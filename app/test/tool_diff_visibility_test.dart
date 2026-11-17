@@ -175,8 +175,12 @@ void main() {
     await tester.pumpWidget(wrap(ToolCallCard(call: editCall())));
     await tester.pump();
 
-    // edit 的标题现在是"局部修改代码"（原先露 schema 名 `edit`）
-    expect(find.text('局部修改代码'), findsOneWidget,
+
+    // ★ 2026-11-17：标题统一走 `toolVerbs`（`编辑了 lib/agent.dart`）。
+    //   断言口径不变：必须是人话，且不许露出 schema 名 `edit`。
+    expect(find.textContaining('编辑了'), findsOneWidget,
+        reason: '`edit` 必须是「编辑了 + 目标」的人话形态');
+    expect(find.text('edit'), findsNothing,
         reason: '`edit` 此前没登记人话名，卡片顶部露出的是给模型看的 schema 名');
     expect(find.text('点击查看改动'), findsOneWidget);
     expect(find.textContaining('lib/agent.dart'), findsWidgets);
@@ -193,8 +197,13 @@ void main() {
 
     expect(find.text('点击查看改动'), findsNothing);
     expect(find.byIcon(Icons.difference_outlined), findsNothing);
-    // 但普通的结果渲染照旧
-    expect(find.text('读取文件'), findsOneWidget);
+    // 但普通的结果渲染照旧。★ 2026-11-17：卡片标题统一走 `toolVerbs`
+    //   （「动词 + 目标」：`读取了 lib/main.dart`），不再是旧的「读取文件」名词短语。
+    //   断言口径不变：**必须是人话，且不许露出 schema 名**。
+    expect(find.textContaining('读取了'), findsOneWidget,
+        reason: '标题必须是「读取了 + 目标」的人话形态');
+    expect(find.text('read_file'), findsNothing,
+        reason: '卡片顶部不许露出给模型看的 schema 名');
   });
 
   testWidgets('★ 写类工具但拿不到 diff 内容时，不摆空区块', (tester) async {
