@@ -10,6 +10,7 @@
 //   ③ 报告文件真的由代码生成（数字不经过模型手抄）。
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 // ignore: depend_on_referenced_packages
 import 'package:dart_agent_core/dart_agent_core.dart';
@@ -154,6 +155,19 @@ class _Store extends SessionStore {
   }
 }
 
+class _BytesWs extends _Ws {
+  Uint8List? bytes;
+  String? path;
+
+  @override
+  Future<CapabilityResult> writeBytes(String path, List<int> data,
+      {int maxBytes = 20 * 1024 * 1024}) async {
+    this.path = path;
+    bytes = Uint8List.fromList(data);
+    return CapabilitySuccess('ok', metadata: {'bytes': data.length});
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -201,5 +215,47 @@ void main() {
       store.rows.any((r) => r['role'] == 'assistant' && '${r['text']}'.contains('完成')),
       isTrue,
     );
+  });
+
+  test('② App 执行器：analyze_table → write_table 直接产出 xlsx（回读一致）', () async {
+    final store = _Store();
+    final ws = _BytesWs();
+    final client = _Steps([
+      (
+        name: 'analyze_table',
+        args: '{"path":"a.csv","operation":"group_by","group_by":"区域",'
+            '"value_column":"金额","agg":"sum"}',
+      ),
+      (
+        name: 'write_table',
+        args: '{"path":"out.xlsx","table_path":"a.csv","operation":"group_by",'
+            '"group_by":"区域","value_column":"金额","agg":"sum"}',
+      ),
+    ]);
+
+    final executor = LocalAgentExecutor(
+      workspacePath: '/ws/fake',
+      settings: _settings(),
+      sessionStore: store,
+      clientForTest: client,
+      capabilitiesForTest: Capabilities(workspace: ws),
+    );
+
+    await executor
+        .run(request: '按区域汇总并导出 Excel', sessionId: _sid)
+        .then((h) => h.result);
+
+    // ① 产出的是真的 xlsx（能被 backend 的 reader 按单元格引用读回）
+    expect(ws.path, 'out.xlsx');
+    final back = TableData.parseXlsx(ws.bytes!);
+    expect(back.columns, ['区域', 'sum(金额)', '非空行数']);
+    final byRegion = {for (final r in back.rows) r[0]: r[1]};
+    expect(byRegion['华东'], '100');
+    expect(byRegion['华南'], '250');
+
+    // ② 两组工具调用都进了会话（回放/导出能看到做了哪一步）
+    final calls = store.rows.where((r) => r['role'] == 'tool_call').toList();
+    expect(calls.map((r) => r['tool']),
+        containsAll(<String>['analyze_table', 'write_table']));
   });
 }
