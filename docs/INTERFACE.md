@@ -1262,3 +1262,23 @@ OOXML 部件、工作表名转义、group_by→xlsx 回读、filter→csv 只写
 
 验收（E1）：`backend/test/file_ops_test.dart` ⑫–⑯（全合法逐条执行、一条不合法全不执行、中途失败逆序回滚、
 回滚失败要求人工核对、两档都要审批）。变异：把回滚循环改成空集合 ⇒ ⑭⑮ 同时变红。
+
+## N34 生成演示文稿 `write_pptx`（2026-11-17 · DOC-01）
+
+> wire 变更：新增模型可见工具（现共 **75 个**含 27 别名）。真 Key/真机验证前只算本地证据（E1）。
+
+| 项 | 内容 |
+|---|---|
+| 工具名 | `write_pptx` |
+| 写操作 | **是** —— 登记 `_workspaceMutating`（manual 要批 / workspaceAuto 自动 / fullAccess 放行） |
+| 输出 | `.pptx`（其它扩展名明确拒绝） |
+| 参数 | `path`、`slides[]` = `{title, bullets[]}`；`bullets` 项为 `{text, level?}`（也接受纯字符串） |
+| 结构 | `[Content_Types].xml` + `ppt/presentation.xml` + `slideMasters/slideMaster1` + `slideLayouts/slideLayout1` + `slides/slideN`（各自带 rels） |
+| 文本 | 全部走 `<a:t>`；XML 特殊字符转义 ⇒ 与 `document_read._readPptx` 同一口径，**生成后可回读** |
+| 边界 | **只做纯文字页**（标题 + 项目符号，最多 4 级缩进）；图片/图表/主题模板/动画/备注页**不做**；空要点页写「（本页无要点）」而不是空白 |
+| 拒绝 | 空 `slides`、某页标题为空 ⇒ 明确失败（不生成打不开的空壳包） |
+
+**已知未验**：真实 PowerPoint / WPS 打开与版式（E3）。本工具保证的是"结构完整 + 自读回一致"。
+
+验收（E1）：`backend/test/pptx_write_test.dart` 9 条（两页回读与页号、OOXML 部件齐全、XML 转义、空 slides/无标题拒绝、
+空要点页占位、工具端到端落盘回读、扩展名拒绝、装配防漏）。变异：把要点循环改成空集合 ⇒ ①③⑥ 变红。

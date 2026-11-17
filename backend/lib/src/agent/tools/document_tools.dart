@@ -18,6 +18,7 @@ import 'package:dart_agent_core/dart_agent_core.dart';
 import '../../capability/capabilities.dart';
 import '../../tools/tool_factory.dart';
 import '../document_read.dart';
+import '../pptx_write.dart';
 import '../document_write.dart';
 
 /// 构建文档读取工具。
@@ -207,6 +208,110 @@ List<Tool> buildDocumentTools(ToolFactory f, Capabilities caps) {
             await ws!.writeBytes(path, bytes, maxBytes: kDocumentMaxBytes);
         if (wrote is CapabilityFailure) return wrote;
         return CapabilitySuccess('已生成 $path（${bytes.length} 字节，DOCX）。');
+      },
+    ),
+
+    // ---------------------------------------------------------------- 写演示
+    f.build(
+      name: 'write_pptx',
+      description: '生成 **.pptx** 演示文稿（每页 = 标题 + 要点列表），写入工作区。'
+          '只支持纯文字页（标题/项目符号）：不做图片、图表、主题模板、动画与备注页；'
+          '需要图文混排请如实告诉用户当前不支持。这是写操作，会经过审批。',
+      parameters: {
+        'type': 'object',
+        'properties': {
+          'path': {
+            'type': 'string',
+            'description': '相对工作区的 .pptx 路径（父目录会自动创建）。',
+          },
+          'slides': {
+            'type': 'array',
+            'description': '按顺序排列的幻灯片（至少 1 页，每页必须有标题）。',
+            'items': {
+              'type': 'object',
+              'properties': {
+                'title': {'type': 'string', 'description': '本页标题。'},
+                'bullets': {
+                  'type': 'array',
+                  'description': '本页要点；字符串即一级要点。',
+                  'items': {
+                    'type': 'object',
+                    'properties': {
+                      'text': {'type': 'string', 'description': '要点文字。'},
+                      'level': {
+                        'type': 'integer',
+                        'description': '缩进层级 0-4（0 = 一级要点）。',
+                      },
+                    },
+                    'required': ['text'],
+                  },
+                },
+              },
+              'required': ['title'],
+            },
+          },
+        },
+        'required': ['path', 'slides'],
+      },
+      isAvailable: () => ws != null,
+      unavailableReason: '当前环境没有工作区能力，写不了演示文稿',
+      run: (args) async {
+        final path = requireString(args, 'path').trim();
+        if (!path.toLowerCase().endsWith('.pptx')) {
+          return const CapabilityFailure('只支持生成 .pptx。');
+        }
+        final rawSlides = args['slides'];
+        if (rawSlides is! List || rawSlides.isEmpty) {
+          return const CapabilityFailure('slides 必须是非空数组（至少 1 页）。');
+        }
+        final slides = <SlideSpec>[];
+        for (var i = 0; i < rawSlides.length; i++) {
+          final raw = rawSlides[i];
+          if (raw is! Map) {
+            return CapabilityFailure('第 ${i + 1} 页不是对象。');
+          }
+          final m = raw.cast<String, dynamic>();
+          final bullets = <SlideBullet>[];
+          final rawBullets = m['bullets'];
+          if (rawBullets is List) {
+            for (final b in rawBullets) {
+              if (b is String) {
+                if (b.trim().isEmpty) continue;
+                bullets.add(SlideBullet(b));
+              } else if (b is Map) {
+                final bm = b.cast<String, dynamic>();
+                final text = (bm['text'] as String?) ?? '';
+                if (text.trim().isEmpty) continue;
+                bullets.add(SlideBullet(
+                  text,
+                  level: (bm['level'] as num?)?.toInt() ?? 0,
+                ));
+              }
+            }
+          }
+          slides.add(SlideSpec(
+            title: (m['title'] as String?) ?? '',
+            bullets: bullets,
+          ));
+        }
+
+        final List<int> bytes;
+        try {
+          bytes = buildPptx(slides);
+        } on PptxWriteError catch (e) {
+          return CapabilityFailure(e.message);
+        }
+        if (bytes.length > kDocumentMaxBytes) {
+          return CapabilityFailure(
+            '生成内容过大（${bytes.length} 字节，上限 $kDocumentMaxBytes）——请拆分。',
+          );
+        }
+        final wrote =
+            await ws!.writeBytes(path, bytes, maxBytes: kDocumentMaxBytes);
+        if (wrote is CapabilityFailure) return wrote;
+        return CapabilitySuccess(
+          '已生成 $path（${slides.length} 页，${bytes.length} 字节，PPTX）。',
+        );
       },
     ),
   ];
