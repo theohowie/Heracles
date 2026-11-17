@@ -2629,6 +2629,8 @@ class _ApprovalHook extends AgentHook {
     'write_research_report',
     // 1.0 DATA-01（2026-11-17）：分析→报告直达，同样是写操作。
     'write_data_report',
+    // 1.0 DATA-01：把分析结果直接落成 CSV/XLSX 也是写操作。
+    'write_table',
     // 1.0 SHARE-01（2026-11-17）：导出分享件同样是写操作。
     'export_session_markdown',
   };

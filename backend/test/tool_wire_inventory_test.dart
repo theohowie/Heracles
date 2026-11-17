@@ -13,7 +13,7 @@
 import 'package:heracles_backend/heracles_backend.dart';
 import 'package:test/test.dart';
 
-/// 2026-11-17 实测的完整工具名（含 27 个别名）。
+/// 2026-11-17 实测的完整工具名（含 27 个别名；共 73 个）。
 const _expected = <String>[
   'ApplyPatch', 'Ask', 'Bash', 'Edit',
   'Exec', 'Find', 'Glob', 'Grep',
@@ -33,10 +33,11 @@ const _expected = <String>[
   'read', 'read_document', 'read_file', 'run_shell_command',
   'save_memory', 'web_fetch', 'web_search', 'write',
   'write_data_report', 'write_document', 'write_file', 'write_research_report',
+  'write_table',
 ];
 
 void main() {
-  test('★★★ 工具名集合与登记快照一致（72 个，含别名）', () {
+  test('★★★ 工具名集合与登记快照一致（73 个，含别名）', () {
     final agent = HeraclesAgent(
       config: const BackendConfig(
         apiKey: 'test-not-used',

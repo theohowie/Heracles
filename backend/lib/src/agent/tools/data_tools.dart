@@ -25,6 +25,7 @@ import '../../capability/capabilities.dart';
 import '../../contract/contract.dart';
 import '../../tools/tool_factory.dart';
 import '../table_data.dart';
+import '../table_write.dart';
 import '../data_report.dart';
 import '../document_write.dart';
 
@@ -274,7 +275,258 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
           '已生成数据报告 $outPath（${sections.length} 个小节，${out.length} 字节）。',
         );
       },
-    ),  ];
+    ),
+
+    // ------------------------------------------------------------ 分析→成表
+    f.build(
+      name: 'write_table',
+      description: '把表格分析结果**直接写成表格文件**（.csv / .tsv / .xlsx），'
+          '数字由代码计算并写入，**不需要你手抄数字**。'
+          'operation 与 analyze_table 相同（describe / aggregate / group_by / '
+          'pivot / filter / sort / top）。这是写操作，会经过审批。',
+      parameters: {
+        'type': 'object',
+        'properties': {
+          'path': {'type': 'string', 'description': '输出路径（.csv / .tsv / .xlsx）。'},
+          'table_path': {
+            'type': 'string',
+            'description': '数据源表格（.csv/.tsv/.txt/.json/.xlsx）。',
+          },
+          'operation': {
+            'type': 'string',
+            'enum': [
+              'describe',
+              'aggregate',
+              'group_by',
+              'pivot',
+              'filter',
+              'sort',
+              'top',
+            ],
+            'description': '要落盘的分析；结果表就是该分析的输出表。',
+          },
+          'column': {
+            'type': 'string',
+            'description': 'aggregate/sort/top/filter 的目标列名（表头原文）。',
+          },
+          'group_by': {'type': 'string', 'description': 'group_by 的分组列名。'},
+          'row_column': {'type': 'string', 'description': 'pivot 的行维度列名。'},
+          'col_column': {'type': 'string', 'description': 'pivot 的列维度列名。'},
+          'value_column': {
+            'type': 'string',
+            'description': 'group_by / pivot 时被聚合的数值列名。',
+          },
+          'where_op': {
+            'type': 'string',
+            'enum': ['=', '!=', '>', '>=', '<', '<=', 'contains'],
+            'description': 'filter 的比较方式（默认 =）。',
+          },
+          'where_value': {'type': 'string', 'description': 'filter 的比较值（数字比较需可解析为数字）。'},
+          'agg': {
+            'type': 'string',
+            'enum': ['sum', 'mean', 'min', 'max', 'count', 'missing', 'distinct'],
+            'description': '聚合方式，默认 sum（group_by 默认 count）。',
+          },
+          'desc': {'type': 'boolean', 'description': 'sort/top 是否降序，默认 true。'},
+          'limit': {'type': 'integer', 'description': 'top/group_by 行数，默认 20。'},
+          'sheet': {'type': 'integer', 'description': '源 XLSX 工作表序号（1 起），默认 1。'},
+          'sheet_name': {'type': 'string', 'description': '输出 XLSX 的工作表名。'},
+        },
+        'required': ['path', 'table_path', 'operation'],
+      },
+      isAvailable: () => ws != null,
+      unavailableReason: '当前环境没有工作区能力，写不了表格',
+      run: (args) async {
+        final outPath = requireString(args, 'path').trim();
+        final lowerOut = outPath.toLowerCase();
+        if (!lowerOut.endsWith('.csv') &&
+            !lowerOut.endsWith('.tsv') &&
+            !lowerOut.endsWith('.xlsx')) {
+          return const CapabilityFailure('只支持 .csv / .tsv / .xlsx 输出。');
+        }
+        final tablePath = requireString(args, 'table_path').trim();
+        final operation = requireString(args, 'operation').trim().toLowerCase();
+
+        final raw = await ws!.readBytes(
+          tablePath,
+          maxBytes: ContractTable.maxBytes,
+        );
+        final bytes = _bytesOf(raw);
+        if (bytes == null) {
+          return raw is CapabilityFailure
+              ? raw
+              : const CapabilityFailure('读取数据源失败（宿主未返回 bytes）。');
+        }
+
+        final TableData source;
+        final TableData result;
+        try {
+          source = parseTableFile(
+            Uint8List.fromList(bytes),
+            tablePath,
+            sheetIndex: optionalInt(args, 'sheet') ?? 1,
+          );
+          result = computeResultTable(
+            source,
+            operation,
+            args,
+            optionalInt(args, 'limit') ?? ContractTable.defaultTopN,
+          );
+        } on TableParseError catch (e) {
+          return CapabilityFailure(e.message, isRetryable: true);
+        }
+
+        if (result.rowCount > ContractTable.maxRows) {
+          return CapabilityFailure(
+            '结果有 ${result.rowCount} 行，超过上限 ${ContractTable.maxRows}；'
+            '请先筛选/取前 N 再写。',
+          );
+        }
+        final out = buildTableBytes(
+          result,
+          outPath,
+          sheetName: (args['sheet_name'] as String?)?.trim().isEmpty ?? true
+              ? null
+              : (args['sheet_name'] as String).trim(),
+        );
+        final wrote = await ws.writeBytes(outPath, out);
+        if (wrote is CapabilityFailure) return wrote;
+        return CapabilitySuccess(
+          '已生成表格 $outPath（${result.rowCount} 行 × '
+          '${result.columns.length} 列，${out.length} 字节）。',
+        );
+      },
+    ),
+  ];
+}
+
+/// **把一次分析变成可落盘的 TableData**（数字仍是代码算出来的，不经过模型）。
+///
+/// 与 [_render] 的口径**必须一致**：同一 operation 下，落盘表里的数字与
+/// 对话里打印的数字来自同一批确定性函数 —— 否则用户会发现"屏幕一个数、
+/// 文件里另一个数"。
+TableData computeResultTable(
+  TableData t,
+  String operation,
+  Map<String, dynamic> args,
+  int limit,
+) {
+  switch (operation) {
+    case 'describe':
+      final rows = <List<String>>[];
+      for (final s in summarizeTable(t)) {
+        rows.add([
+          s.name,
+          '${s.nonEmpty}/${s.total}',
+          '${s.missing}',
+          '${s.numericCount}',
+          '${s.distinctCount}',
+          formatTableNumber(s.sum),
+          formatTableNumber(s.mean),
+          formatTableNumber(s.min),
+          formatTableNumber(s.max),
+        ]);
+      }
+      return TableData(
+        columns: const [
+          '列', '非空/总数', '缺失', '数值个数', '去重',
+          'sum', 'mean', 'min', 'max',
+        ],
+        rows: rows,
+        sheetName: 'describe',
+      );
+
+    case 'aggregate':
+      final col = requireString(args, 'column').trim();
+      final op = (args['agg'] as String?)?.trim().toLowerCase() ?? 'sum';
+      final r = aggregateTable(t, column: col, op: op);
+      return TableData(
+        columns: const ['列', '聚合', '结果', '非空', '总行'],
+        rows: [
+          [
+            col,
+            r.op,
+            r.distinctValues != null
+                ? r.distinctValues!.join('、')
+                : formatTableNumber(r.value),
+            '${r.nonEmpty}',
+            '${r.totalRows}',
+          ],
+        ],
+        sheetName: 'aggregate',
+      );
+
+    case 'group_by':
+      final group = requireString(args, 'group_by').trim();
+      final value = (args['value_column'] as String?)?.trim() ??
+          requireString(args, 'column').trim();
+      final op = (args['agg'] as String?)?.trim().toLowerCase() ?? 'count';
+      final rows = groupTable(
+        t,
+        groupColumn: group,
+        valueColumn: value,
+        op: op,
+        topN: limit,
+      );
+      return TableData(
+        columns: [group, '$op($value)', '非空行数'],
+        rows: [
+          for (final r in rows)
+            [r.key, formatTableNumber(r.value), '${r.count}'],
+        ],
+        sheetName: 'group_by',
+      );
+
+    case 'pivot':
+      final rowCol = requireString(args, 'row_column').trim();
+      final colCol = requireString(args, 'col_column').trim();
+      final valueCol = (args['value_column'] as String?)?.trim() ??
+          requireString(args, 'column').trim();
+      final op = (args['agg'] as String?)?.trim().toLowerCase() ?? 'sum';
+      final p = pivotTable(
+        t,
+        rowColumn: rowCol,
+        colColumn: colCol,
+        valueColumn: valueCol,
+        op: op,
+        topN: limit,
+      );
+      return TableData(
+        columns: [rowCol, ...p.colKeys, '合计'],
+        rows: [
+          for (var r = 0; r < p.rowKeys.length; r++)
+            [
+              p.rowKeys[r],
+              for (final v in p.cells[r]) formatTableNumber(v),
+              formatTableNumber(p.rowTotals[r]),
+            ],
+        ],
+        sheetName: 'pivot',
+      );
+
+    case 'filter':
+      final col = requireString(args, 'column').trim();
+      final wop = (args['where_op'] as String?)?.trim() ?? '=';
+      final wv = (args['where_value'] as String?) ?? '';
+      return filterTable(t, column: col, op: wop, value: wv).table;
+
+    case 'sort':
+    case 'top':
+      final column = requireString(args, 'column').trim();
+      final desc = args['desc'] is bool ? args['desc'] as bool : true;
+      return sortTable(
+        t,
+        column: column,
+        desc: desc,
+        limit: operation == 'top' ? limit : 0,
+      );
+
+    default:
+      throw TableParseError(
+        '不支持的 operation `$operation`（可用：describe / aggregate / '
+        'group_by / pivot / filter / sort / top）。',
+      );
+  }
 }
 
 String _render(

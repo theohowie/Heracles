@@ -1224,3 +1224,21 @@ md 写盘、非 md 拒绝、空源失败、Agent 装配）+ `approval_hook_test.
 
 验收：`table_data_test` ㉔–㉗（数值只认数字行、字符串相等/contains、非数字列比较 0 行、非法 op/列报错）+
 `data_tools_test` ⑩（命中数与只显示匹配行）。变异：把 `>` 改成恒真 ⇒ 两处用例同时变红。
+
+## N32 分析→成表 `write_table`（2026-11-17 · DATA-01 收尾）
+
+> wire 变更：新增模型可见工具（现共 **73 个**含 27 别名）。真 Key/真机验证前只算本地证据（E1）。
+
+| 项 | 内容 |
+|---|---|
+| 工具名 | `write_table` |
+| 写操作 | **是** —— 登记 `_workspaceMutating`（manual 要批 / workspaceAuto 自动 / fullAccess 放行） |
+| 输出 | `.csv` / `.tsv` / `.xlsx`（其它扩展名明确拒绝） |
+| 参数 | `path`、`table_path`（csv/tsv/txt/json/xlsx）、`operation`（describe/aggregate/group_by/pivot/filter/sort/top）、`column`、`group_by`、`row_column`、`col_column`、`value_column`、`where_op`、`where_value`、`agg`、`desc`、`limit`、`sheet`、`sheet_name` |
+| 计算 | 与 `analyze_table` **同一实现**（`table_data.dart`）；结果表由 `computeResultTable` 产出 |
+| 序列化 | `table_write.dart`：CSV 按 RFC4180 加引号；XLSX 写 `inlineStr` 文本 + `<v>` 数字，列引用按坐标生成 |
+| 不猜 | 只有"写成数字再读回字符串完全相同"的单元格才写成数字（`007`、`1.20` 保持文本）；空单元格不写也不写 0 |
+| 上限 | 结果行数 > `ContractTable.maxRows`（200000）⇒ 明确失败并提示先筛选 |
+
+验收（E1）：`backend/test/table_write_test.dart` 10 条（CSV 引号规则、TSV、XLSX 回读对齐、AA 以后的列引用、
+OOXML 部件、工作表名转义、group_by→xlsx 回读、filter→csv 只写命中行、扩展名拒绝、无工作区失败）。
