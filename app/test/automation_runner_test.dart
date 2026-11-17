@@ -397,4 +397,23 @@ void main() {
           reason: '假宿主没真写进去，清单里当然不该有历史');
     });
   });
+
+  test('★★ 系统时钟回拨（lastRun 在未来）⇒ 不能永远跳过', () async {
+    // 现场：用户改系统时间/时区，lastRun.ts 跑到 now 之后。旧逻辑 elapsed 为负
+    // ⇒ 恒小于"间隔一半" ⇒ 任务**永远不跑**（且没有任何提示）。
+    final host = _FakeHost(tasks: [_task()]);
+    host.pending = ['a'];
+    await _runner(host, now: () => _t0).consumeAndRun();
+
+    host.pending = ['a'];
+    final executed = <String>[];
+    final runs = await _runner(
+      host,
+      executed: executed,
+      now: () => _t0 - 3600 * 1000, // 时钟回拨 1 小时
+    ).consumeAndRun();
+
+    expect(executed, ['a'], reason: '时钟回拨不应让任务永久不跑');
+    expect(runs.single.status, AutomationRunStatus.executed);
+  });
 }

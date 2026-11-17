@@ -10,13 +10,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:heracles/models/attachment.dart';
 import 'package:heracles/models/settings.dart';
 import 'package:heracles/screens/chat_screen.dart';
+import 'package:heracles/widgets/input_bar.dart';
 import 'package:heracles/services/agent_bridge.dart'
     show AgentBridge, AgentEvent, AgentRunResult, AgentTurn;
 import 'package:heracles/services/local_agent.dart';
 import 'package:heracles/services/settings_controller.dart';
 import 'package:heracles/theme/app_theme.dart';
-import 'package:heracles/widgets/bw_topbar.dart' show ContextRing;
+import 'package:heracles/widgets/bw_topbar.dart' show TopMetricLine;
 
+import 'support/send_message.dart';
 import 'support/secure_storage_mock.dart';
 
 /// **会话用量在真实界面里的接线测试**（2026-10-11，t13）。
@@ -241,7 +243,7 @@ void main() {
 
   Future<void> send(WidgetTester tester, String text) async {
     await tester.enterText(find.byType(CupertinoTextField).first, text);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await submitMessage(tester);
     await settle(tester);
     await tester.pump(const Duration(milliseconds: 400));
   }
@@ -249,15 +251,13 @@ void main() {
   /// **打开抽屉**：原型 01（2026-10-25）之后顶栏左侧是**品牌图标**
   /// （点它开抽屉），按 **asset 名**定位 —— 见 `session_guard_test.dart`。
   Future<void> openDrawer(WidgetTester tester) async {
-    final opener = find.byWidgetPredicate(
-      (w) =>
-          w is Image &&
-          w.image is AssetImage &&
-          (w.image as AssetImage).assetName.contains('app_icon_source'),
-      description: '顶栏左侧品牌图标（打开抽屉）',
+    // 抽屉入口自 2026-11 起是**输入条里的工作区名**（顶栏图标改成切模式）。
+    final opener = find.descendant(
+      of: find.byType(InputBar),
+      matching: find.text('proj'),
     );
     expect(opener, findsOneWidget,
-        reason: '顶栏左侧必须有品牌图标（点它开抽屉）—— 找不到说明顶栏又改了');
+        reason: '输入条上必须有工作区名「proj」——它是现在的抽屉入口');
     await tester.tap(opener);
     await settle(tester);
   }
@@ -275,19 +275,16 @@ void main() {
   ///
   /// ★ 旧版本这里是"两个值：命中率 + 上下文占比"（`UsageIndicator` 的两格
   /// 文字）。今天顶栏只有一个数 —— 命中率进了半抽屉（见 [swipeToCachePage]）。
+  /// 顶栏「上下文」指标行的数值文字（如 `5%` / `0%` / `—`）。
+  ///
+  /// ★ 口径变更（2026-11-17）：顶栏自 2026-10-25 起是**两行双指标**
+  /// （`TopMetricLine`：上行上下文占用率、下行缓存命中率），不再是单个
+  /// `ContextRing`。这里读组件属性 `valueText`，不靠文本截取。
   String ringText(WidgetTester tester) {
-    expect(find.byType(ContextRing), findsOneWidget,
-        reason: '标题栏必须有常驻的上下文圆环');
-    final texts = tester
-        .widgetList<Text>(find.descendant(
-          of: find.byType(ContextRing),
-          matching: find.byType(Text),
-        ))
-        .map((t) => t.data)
-        .whereType<String>()
-        .toList();
-    expect(texts, isNotEmpty, reason: '圆环中心必须有百分比文字');
-    return texts.first;
+    final lines = tester.widgetList<TopMetricLine>(find.byType(TopMetricLine));
+    final ctx = lines.where((l) => l.label.startsWith('上下文')).toList();
+    expect(ctx, hasLength(1), reason: '顶栏必须有一行常驻的「上下文」指标');
+    return ctx.single.valueText;
   }
 
   /// 点顶栏圆环 → 打开用量半抽屉。
@@ -295,8 +292,12 @@ void main() {
   /// ★ 口径变更：旧版是 `endDrawer`（右侧抽屉，`UsageSidebar`）；
   /// 2026-10-24 黑白改版起是 **modal 半抽屉**（`bw_usage_sheet.dart`）。
   Future<void> openUsageSheet(WidgetTester tester) async {
-    expect(find.byType(ContextRing), findsOneWidget, reason: '顶栏必须有常驻的圆环（点它开详情）');
-    await tester.tap(find.byType(ContextRing));
+    final ctxRow = find.byWidgetPredicate(
+      (w) => w is TopMetricLine && w.label.startsWith('上下文'),
+      description: '顶栏「上下文」指标行（点它开用量详情）',
+    );
+    expect(ctxRow, findsOneWidget, reason: '顶栏必须有常驻的指标行（点它开详情）');
+    await tester.tap(ctxRow);
     await settle(tester);
     expect(find.byType(PageView), findsOneWidget,
         reason: '用量详情必须打得开（半抽屉里用 PageView 分两页）');
@@ -341,7 +342,7 @@ void main() {
 
   // ==================================================================
 
-  testWidgets('★ 圆环常驻可见；跑完后显示真实的上下文占比', (tester) async {
+  testWidgets('★ 顶栏上下文指标常驻可见；跑完后显示真实的上下文占比', (tester) async {
     final c = await freshController();
     installMocks();
     await tester.pumpWidget(wrapScreen(c));
@@ -367,7 +368,9 @@ void main() {
     await openUsageSheet(tester);
     expect(inSheet(find.text('冻结内容')), findsOneWidget,
         reason: '没跑过时画的是"冻结内容/对话内容"两行（旧图例）');
-    expect(inSheet(find.textContaining('5.2K')), findsOneWidget,
+    // 5.2K 在半抽屉里出现两处：「冻结内容」图例行 + 环图下的合计 ——
+    // 两处都是如实显示（不是重复记账），所以这里要求 findsWidgets。
+    expect(inSheet(find.textContaining('5.2K')), findsWidgets,
         reason: '冻结区 5200 必须如实画出来（旧 usageInfo 通道给的同一个数）');
   });
 

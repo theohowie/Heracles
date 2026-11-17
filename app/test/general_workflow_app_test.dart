@@ -1,0 +1,205 @@
+// Copyright (C) 2026 The Heracles Authors
+// SPDX-License-Identifier: GPL-3.0
+//
+// **App 执行器级端到端（2026-11-17）** —— 分析→报告，走 LocalAgentExecutor。
+//
+// 为什么还要这一层：backend 的 `general_workflow_e2e_test` 用的是 `HeraclesAgent` 直连；
+// 而生产路径是 `LocalAgentExecutor`（装配能力、落会话、写用量）。本用例证明：
+//   ① 新工具在 App 装配出来的工具表里可用；
+//   ② 工具调用与结果真的写进会话 JSONL；
+//   ③ 报告文件真的由代码生成（数字不经过模型手抄）。
+import 'dart:async';
+import 'dart:convert';
+
+// ignore: depend_on_referenced_packages
+import 'package:dart_agent_core/dart_agent_core.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:heracles/models/settings.dart';
+import 'package:heracles/services/local_agent.dart';
+import 'package:heracles/services/session_store.dart';
+import 'package:heracles_backend/heracles_backend.dart';
+
+const String _sid = 's1793100000000';
+const String _csv = '区域,金额\n华东,100\n华南,250\n';
+
+AppSettings _settings() => AppSettings(
+      permission: PermissionMode.fullAccess,
+      providers: [
+        AppSettings.defaultProviders.first
+            .copyWith(apiKey: 'k', enabled: true, isDefault: true),
+      ],
+    );
+
+class _Steps implements LLMClient {
+  _Steps(this.steps);
+  final List<({String name, String args})> steps;
+  int calls = 0;
+
+  @override
+  Future<ModelMessage> generate(
+    List<LLMMessage> messages, {
+    List<Tool>? tools,
+    ToolChoice? toolChoice,
+    required ModelConfig modelConfig,
+    bool? jsonOutput,
+    dynamic cancelToken,
+  }) async =>
+      _reply(modelConfig);
+
+  @override
+  Future<Stream<StreamingMessage>> stream(
+    List<LLMMessage> messages, {
+    List<Tool>? tools,
+    ToolChoice? toolChoice,
+    required ModelConfig modelConfig,
+    bool? jsonOutput,
+    dynamic cancelToken,
+  }) async =>
+      Stream<StreamingMessage>.fromIterable([
+        StreamingMessage(modelMessage: _reply(modelConfig)),
+      ]);
+
+  ModelMessage _reply(ModelConfig mc) {
+    calls++;
+    if (calls <= steps.length) {
+      final s = steps[calls - 1];
+      return ModelMessage(
+        model: mc.model,
+        stopReason: 'tool_calls',
+        functionCalls: [
+          FunctionCall(id: 'c$calls', name: s.name, arguments: s.args),
+        ],
+      );
+    }
+    return ModelMessage(
+      model: mc.model,
+      stopReason: 'stop',
+      textOutput: '完成。',
+    );
+  }
+}
+
+class _Ws extends WorkspaceCapability {
+  String? wrotePath;
+  String? wroteText;
+
+  @override
+  Future<CapabilityResult> readBytes(String path,
+          {int maxBytes = 20 * 1024 * 1024}) async =>
+      CapabilitySuccess('', metadata: {'bytes': utf8.encode(_csv)});
+
+  @override
+  Future<CapabilityResult> write(String path, String content) async {
+    wrotePath = path;
+    wroteText = content;
+    return const CapabilitySuccess('ok');
+  }
+
+  @override
+  Future<CapabilityResult> list(String path,
+          {bool recursive = false, int maxEntries = 200}) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> read(String path,
+          {int offset = 1, int limit = 0}) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> edit(String path, String o, String n) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> applyPatch(String path, String patch) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> mkdir(String path) async => const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> delete(String path, {bool recursive = false}) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<bool> exists(String path) async => false;
+  @override
+  Future<CapabilityResult> findFiles(String pattern, {int maxResults = 200}) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> grepFiles(String pattern,
+          {String pathFilter = '', int maxResults = 200}) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> move(String from, String to) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> copy(String from, String to) async =>
+      const CapabilitySuccess('');
+}
+
+class _Store extends SessionStore {
+  _Store() : super(workspaceRoot: '/ws/fake');
+  final List<Map<String, dynamic>> rows = <Map<String, dynamic>>[];
+
+  @override
+  Future<String> createSession(String title) async => _sid;
+  @override
+  Future<void> touchSession(String sessionId) async {}
+  @override
+  Future<List<Map<String, dynamic>>> loadMessages(
+    String sessionId, {
+    int limit = SessionStore.defaultRecentLimit,
+    int offset = 0,
+  }) async =>
+      List<Map<String, dynamic>>.of(rows);
+  @override
+  Future<bool> appendMessage(
+      String sessionId, Map<String, dynamic> message) async {
+    rows.add(Map<String, dynamic>.from(message));
+    return true;
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('① App 执行器：analyze_table → write_data_report 落会话并产出报告', () async {
+    final store = _Store();
+    final ws = _Ws();
+    final client = _Steps([
+      (
+        name: 'analyze_table',
+        args: '{"path":"a.csv","operation":"aggregate","column":"金额","agg":"sum"}',
+      ),
+      (
+        name: 'write_data_report',
+        args: '{"path":"r.md","title":"汇总","table_path":"a.csv",'
+            '"sections":[{"kind":"aggregate","column":"金额","agg":"sum"}]}',
+      ),
+    ]);
+
+    final executor = LocalAgentExecutor(
+      workspacePath: '/ws/fake',
+      settings: _settings(),
+      sessionStore: store,
+      clientForTest: client,
+      capabilitiesForTest: Capabilities(workspace: ws),
+    );
+
+    await executor
+        .run(request: '算金额并出报告', sessionId: _sid)
+        .then((h) => h.result);
+
+    // ① 报告真的生成了，且数字是代码算的
+    expect(ws.wrotePath, 'r.md');
+    expect(ws.wroteText, contains('结果：350'));
+
+    // ② 会话里有两组 tool_call + tool 结果（不只是最后一句）
+    final calls = store.rows.where((r) => r['role'] == 'tool_call').toList();
+    expect(calls.map((r) => r['tool']),
+        containsAll(<String>['analyze_table', 'write_data_report']));
+    final results = store.rows.where((r) => r['role'] == 'tool').toList();
+    expect(results.any((r) => '${r['result']}'.contains('350')), isTrue,
+        reason: '分析结果必须落盘（回放/导出要能读到）');
+
+    // ③ 最终回答落盘
+    expect(
+      store.rows.any((r) => r['role'] == 'assistant' && '${r['text']}'.contains('完成')),
+      isTrue,
+    );
+  });
+}

@@ -11,11 +11,13 @@ import 'package:heracles/models/settings.dart';
 import 'package:heracles/services/agent_bridge.dart'
     show AgentBridge, AgentEvent, AgentRunResult, AgentTurn;
 import 'package:heracles/screens/chat_screen.dart';
+import 'package:heracles/widgets/input_bar.dart';
 import 'package:heracles/services/local_agent.dart';
 import 'package:heracles/services/settings_controller.dart';
 import 'package:heracles/theme/app_theme.dart';
 import 'package:heracles/widgets/stream_step.dart';
 
+import 'support/send_message.dart';
 import 'support/secure_storage_mock.dart';
 
 /// **逐字渲染（S3）的测试** —— 思考与正文两条轨 + buffer/16ms flush。
@@ -187,21 +189,19 @@ void main() {
   /// 起一个被 gate 卡住的运行（`run()` 不返回，事件照收）。
   Future<void> startRun(WidgetTester tester) async {
     await tester.enterText(find.byType(CupertinoTextField).first, '做个任务');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await submitMessage(tester);
     await settle(tester);
   }
 
   /// **打开抽屉**（原型 01 起顶栏左侧是品牌图标）→ 点「新会话」。
   Future<void> tapNewSession(WidgetTester tester) async {
-    final opener = find.byWidgetPredicate(
-      (w) =>
-          w is Image &&
-          w.image is AssetImage &&
-          (w.image as AssetImage).assetName.contains('app_icon_source'),
-      description: '顶栏左侧品牌图标（打开抽屉）',
+    // 2026-11 起抽屉入口 = **输入条里的工作区名**（顶栏图标已改成切模式）。
+    final opener = find.descendant(
+      of: find.byType(InputBar),
+      matching: find.text('proj'),
     );
     expect(opener, findsOneWidget,
-        reason: '顶栏左侧必须有品牌图标（点它开抽屉）—— 找不到说明顶栏又改了');
+        reason: '输入条上必须有工作区名「proj」——它是现在的抽屉入口');
     await tester.tap(opener);
     await settle(tester);
     expect(find.text('新会话'), findsOneWidget, reason: '抽屉里必须有「新会话」入口');

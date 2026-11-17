@@ -36,6 +36,7 @@ import 'package:heracles/theme/app_theme.dart';
 import 'package:heracles_backend/heracles_backend.dart'
     show AskQuestion, AskOption;
 
+import 'support/send_message.dart';
 import 'support/secure_storage_mock.dart';
 
 void main() {
@@ -148,7 +149,7 @@ void main() {
 
   Future<void> sendMessage(WidgetTester tester) async {
     await tester.enterText(find.byType(CupertinoTextField).first, '执行任务');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await submitMessage(tester);
     await settle(tester, times: 14);
   }
 

@@ -31,6 +31,7 @@ import 'package:heracles/services/local_agent.dart';
 import 'package:heracles/services/settings_controller.dart';
 import 'package:heracles/theme/app_theme.dart';
 
+import 'support/send_message.dart';
 import 'support/secure_storage_mock.dart';
 
 void main() {
@@ -150,7 +151,7 @@ void main() {
 
   Future<void> send(WidgetTester tester, String text) async {
     await tester.enterText(find.byType(CupertinoTextField).first, text);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await submitMessage(tester);
     await settle(tester, times: 14);
   }
 

@@ -31,6 +31,10 @@ AppSettings _settings() => AppSettings(
     );
 
 class _OneTurnClient implements LLMClient {
+  _OneTurnClient({this.order});
+
+  final List<String>? order;
+
   ModelMessage _r(ModelConfig mc) => ModelMessage(
         model: mc.model,
         stopReason: 'stop',
@@ -54,8 +58,10 @@ class _OneTurnClient implements LLMClient {
           ToolChoice? toolChoice,
           required ModelConfig modelConfig,
           bool? jsonOutput,
-          dynamic cancelToken}) async =>
-      _r(modelConfig);
+          dynamic cancelToken}) async {
+    order?.add('model');
+    return _r(modelConfig);
+  }
 
   @override
   Future<Stream<StreamingMessage>> stream(List<LLMMessage> messages,
@@ -63,9 +69,11 @@ class _OneTurnClient implements LLMClient {
           ToolChoice? toolChoice,
           required ModelConfig modelConfig,
           bool? jsonOutput,
-          dynamic cancelToken}) async =>
-      Stream<StreamingMessage>.fromIterable(
-          [StreamingMessage(modelMessage: _r(modelConfig))]);
+          dynamic cancelToken}) async {
+    order?.add('model');
+    return Stream<StreamingMessage>.fromIterable(
+        [StreamingMessage(modelMessage: _r(modelConfig))]);
+  }
 }
 
 class _Ws extends WorkspaceCapability {
@@ -213,5 +221,23 @@ void main() {
     final note = LocalAgentExecutor.continuationNoteForTest(2);
     expect(note, contains('自动续跑第 2 轮'));
     expect(note, contains('不要重复已完成的工作'));
+  });
+
+  test('⑥ 宿主前台服务启动完成后才发模型请求', () async {
+    final order = <String>[];
+    final executor = _exec(
+      store: _FakeStore(),
+      client: _OneTurnClient(order: order),
+    );
+    executor.foregroundRunStart = (sid, cancelRun) async {
+      expect(sid, _sid);
+      order.add('foreground');
+      return true;
+    };
+
+    final handle = await executor.run(request: '做个长任务', sessionId: _sid);
+    await handle.result;
+
+    expect(order, ['foreground', 'model']);
   });
 }

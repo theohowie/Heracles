@@ -38,6 +38,7 @@ import 'package:heracles/services/settings_controller.dart';
 import 'package:heracles/theme/app_theme.dart';
 import 'package:heracles/widgets/bw_topbar.dart' show DynamicIsland;
 
+import 'support/send_message.dart';
 import 'support/secure_storage_mock.dart';
 
 void main() {
@@ -187,7 +188,7 @@ void main() {
 
   Future<void> sendMessage(WidgetTester tester) async {
     await tester.enterText(find.byType(CupertinoTextField).first, '把任务拆成 7 步并执行');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await submitMessage(tester);
     await settle(tester, times: 14);
   }
 

@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:heracles/models/message.dart';
 import 'package:heracles/screens/chat_screen.dart';
+import 'package:heracles/widgets/input_bar.dart';
 import 'package:heracles/services/settings_controller.dart';
 import 'package:heracles/theme/app_theme.dart';
 import 'package:heracles/widgets/stream_step.dart';
@@ -155,15 +156,13 @@ void main() {
   /// 开抽屉（顶栏左侧**品牌图标**，原型 01）→ 点会话 A →
   /// 触发 `loadMessages` → `_toMessages` → 渲染
   Future<void> openSessionA(WidgetTester tester) async {
-    final opener = find.byWidgetPredicate(
-      (w) =>
-          w is Image &&
-          w.image is AssetImage &&
-          (w.image as AssetImage).assetName.contains('app_icon_source'),
-      description: '顶栏左侧品牌图标（打开抽屉）',
+    // 2026-11 起抽屉入口 = **输入条里的工作区名**（顶栏图标已改成切模式）。
+    final opener = find.descendant(
+      of: find.byType(InputBar),
+      matching: find.text('proj'),
     );
     expect(opener, findsOneWidget,
-        reason: '顶栏左侧必须有品牌图标（点它开抽屉）—— 找不到说明顶栏又改了');
+        reason: '输入条上必须有工作区名「proj」——它是现在的抽屉入口');
     await tester.tap(opener);
     await settle(tester);
     final inDrawer = find.descendant(

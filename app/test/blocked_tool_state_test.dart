@@ -11,6 +11,7 @@ import 'package:heracles/models/attachment.dart';
 import 'package:heracles/models/message.dart';
 import 'package:heracles/models/settings.dart';
 import 'package:heracles/screens/chat_screen.dart';
+import 'package:heracles/widgets/input_bar.dart';
 import 'package:heracles/services/agent_bridge.dart'
     show AgentBridge, AgentEvent, AgentRunResult, AgentTurn, ToolState;
 import 'package:heracles/services/local_agent.dart';
@@ -19,6 +20,7 @@ import 'package:heracles/theme/app_theme.dart';
 import 'package:heracles/widgets/bw_topbar.dart' show PlainToolLine;
 import 'package:heracles/widgets/message_row.dart';
 
+import 'support/send_message.dart';
 import 'support/secure_storage_mock.dart';
 
 /// **H-1 回归测试**（2026-10-10，t8）—— 被拦截的调用不得被画成「成功」。
@@ -339,15 +341,13 @@ void main() {
   /// **打开抽屉**：原型 01（2026-10-25）之后顶栏左侧是**品牌图标**
   /// （点它开抽屉），按 **asset 名**定位 —— 见 `session_guard_test.dart`。
   Future<void> openDrawer(WidgetTester tester) async {
-    final opener = find.byWidgetPredicate(
-      (w) =>
-          w is Image &&
-          w.image is AssetImage &&
-          (w.image as AssetImage).assetName.contains('app_icon_source'),
-      description: '顶栏左侧品牌图标（打开抽屉）',
+    // 抽屉入口自 2026-11 起是**输入条里的工作区名**（顶栏图标改成切模式）。
+    final opener = find.descendant(
+      of: find.byType(InputBar),
+      matching: find.text('proj'),
     );
     expect(opener, findsOneWidget,
-        reason: '顶栏左侧必须有品牌图标（点它开抽屉）—— 找不到说明顶栏又改了');
+        reason: '输入条上必须有工作区名「proj」——它是现在的抽屉入口');
     await tester.tap(opener);
     await settle(tester);
   }
@@ -384,7 +384,7 @@ void main() {
     await settle(tester);
 
     await tester.enterText(find.byType(CupertinoTextField).first, '写文件');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await submitMessage(tester);
     await settle(tester);
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -425,7 +425,7 @@ void main() {
     await settle(tester);
 
     await tester.enterText(find.byType(CupertinoTextField).first, '写文件');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await submitMessage(tester);
     await settle(tester);
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -459,7 +459,7 @@ void main() {
     await settle(tester);
 
     await tester.enterText(find.byType(CupertinoTextField).first, '写文件');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await submitMessage(tester);
     await settle(tester);
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -540,7 +540,7 @@ void main() {
 
     // ---- 第一次运行 ----
     await tester.enterText(find.byType(CupertinoTextField).first, '第一次');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await submitMessage(tester);
     await settle(tester);
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -549,7 +549,7 @@ void main() {
 
     // ---- 第二次运行（**同一会话**，`_messages` 不会被清空）----
     await tester.enterText(find.byType(CupertinoTextField).first, '第二次');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await submitMessage(tester);
     await settle(tester);
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -579,7 +579,7 @@ void main() {
     await settle(tester);
 
     await tester.enterText(find.byType(CupertinoTextField).first, '写两个文件');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await submitMessage(tester);
     await settle(tester);
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -614,7 +614,7 @@ void main() {
     await settle(tester);
 
     await tester.enterText(find.byType(CupertinoTextField).first, '写文件');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await submitMessage(tester);
     await settle(tester);
     await tester.pump(const Duration(milliseconds: 400));
 

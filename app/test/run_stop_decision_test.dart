@@ -25,6 +25,9 @@ import 'package:heracles_backend/heracles_backend.dart';
 RunStopDecision? call({
   ContinuePolicy policy = ContinuePolicy.off,
   bool cancelled = false,
+  String cancelReason = 'user_cancel',
+  bool hasCheckpoint = false,
+  bool hasPendingToolCalls = false,
   bool failed = false,
   bool taskDone = false,
   int round = 1,
@@ -36,6 +39,9 @@ RunStopDecision? call({
     decideRunStop(
       policy: policy,
       cancelled: cancelled,
+      cancelReason: cancelReason,
+      hasCheckpoint: hasCheckpoint,
+      hasPendingToolCalls: hasPendingToolCalls,
       failed: failed,
       taskDone: taskDone,
       round: round,
@@ -124,5 +130,81 @@ void main() {
       policy: ContinuePolicy.auto,
     );
     expect(tokenWins!.reason, 'token_budget');
+  });
+
+  test('⑪ 后台服务超时：有 checkpoint 且无未完成工具时允许继续', () {
+    final d = call(
+      cancelled: true,
+      cancelReason: 'foreground_service_timeout',
+      hasCheckpoint: true,
+    );
+    expect(d, isNotNull);
+    expect(d!.reason, 'foreground_service_timeout');
+    expect(d.canContinue, isTrue);
+    expect(d.summary, contains('检查点'));
+  });
+
+  test('⑫ 后台服务超时：没有 checkpoint 或存在未完成工具时禁止继续', () {
+    final noCheckpoint = call(
+      cancelled: true,
+      cancelReason: 'foreground_service_timeout',
+    );
+    expect(noCheckpoint!.reason, 'foreground_service_timeout');
+    expect(noCheckpoint.canContinue, isFalse);
+
+    final pendingTool = call(
+      cancelled: true,
+      cancelReason: 'foreground_service_timeout',
+      hasCheckpoint: true,
+      hasPendingToolCalls: true,
+    );
+    expect(pendingTool!.reason, 'foreground_service_timeout');
+    expect(pendingTool.canContinue, isFalse);
+    expect(pendingTool.summary, contains('未完成工具调用'));
+  });
+
+  test('⑬ checkpoint 后完整工具调用批次可安全恢复', () {
+    final rows = <Map<String, dynamic>>[
+      {'role': 'run_checkpoint', 'runId': 'r1', 'round': 1, 'ts': 10},
+      {'role': 'tool_call', 'id': 'c1'},
+      {'role': 'tool', 'id': 'c1', 'ok': true},
+    ];
+    expect(
+      hasUnmatchedToolCallsAfterCheckpoint(rows, rows.first),
+      isFalse,
+    );
+  });
+
+  test('⑭ checkpoint 后未完成或无 id 的工具调用禁止恢复', () {
+    final rows = <Map<String, dynamic>>[
+      {'role': 'run_checkpoint', 'runId': 'r1', 'round': 1, 'ts': 10},
+      {'role': 'tool_call', 'id': 'c1'},
+    ];
+    expect(
+      hasUnmatchedToolCallsAfterCheckpoint(rows, rows.first),
+      isTrue,
+    );
+    expect(
+      hasUnmatchedToolCallsAfterCheckpoint(
+        <Map<String, dynamic>>[
+          rows.first,
+          {'role': 'tool_call', 'id': ''},
+        ],
+        rows.first,
+      ),
+      isTrue,
+    );
+  });
+
+  test('⑮ timeout races after normal completion does not replace success', () {
+    expect(
+      call(
+        cancelled: true,
+        cancelReason: 'foreground_service_timeout',
+        taskDone: true,
+        hasCheckpoint: true,
+      ),
+      isNull,
+    );
   });
 }

@@ -30,6 +30,8 @@
 /// ⇒ 这里直接测**装配函数**本身：`buildDeviceCapabilities()` 必须交出 git。
 library;
 
+// ignore: depend_on_referenced_packages
+import 'package:dart_agent_core/dart_agent_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:heracles_backend/heracles_backend.dart';
 import 'package:heracles/services/device_capabilities.dart';
@@ -83,7 +85,20 @@ void main() {
 
       final status = tools.firstWhere((t) => t.name == 'git_status');
       final r = await status.executable!(<String, dynamic>{});
-      expect(r as String, contains('不支持'));
+      // 工具返回 AgentToolResult（不是裸 String）—— 用统一助手取给模型看的文本。
+      expect(_textOf(r), contains('不支持'));
     });
   });
+}
+
+/// 取工具结果里给模型看的文本（工具返回 `AgentToolResult`，不是裸 String）。
+String _textOf(dynamic r) {
+  if (r is AgentToolResult) {
+    final parts = r.contents ??
+        (r.content == null
+            ? const <UserContentPart>[]
+            : <UserContentPart>[r.content!]);
+    return parts.map((p) => p is TextPart ? p.text : p.toString()).join('\n');
+  }
+  return r.toString();
 }
