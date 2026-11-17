@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -82,6 +83,9 @@ void main() {
 
   Completer<void>? gate;
 
+  /// 会话列表（`sessions.json` 的内容）。测试可按需播种，默认空。
+  late List<Map<String, dynamic>> sessions;
+
   /// **发送**一帧事件到 UI（不等待它到达 —— 与旧 `sink.success` 同形）。
   ///
   /// ⚠️ 刻意**不** `await Future.delayed(Duration.zero)`：
@@ -112,7 +116,9 @@ void main() {
         case 'fs.readText':
           return <String, dynamic>{
             'ok': true,
-            'text': path.endsWith('sessions.json') ? '[]' : '',
+            'text': path.endsWith('sessions.json')
+                ? jsonEncode(sessions)
+                : '',
             'truncated': false,
           };
         case 'fs.readTailLines':
@@ -193,19 +199,19 @@ void main() {
     await settle(tester);
   }
 
-  /// **打开抽屉**（原型 01 起顶栏左侧是品牌图标）→ 点「新会话」。
-  Future<void> tapNewSession(WidgetTester tester) async {
-    // 2026-11 起抽屉入口 = **输入条里的工作区名**（顶栏图标已改成切模式）。
+  /// 打开抽屉 → 点某个会话行（切会话）。
+  Future<void> switchTo(WidgetTester tester, String title) async {
     final opener = find.descendant(
       of: find.byType(InputBar),
       matching: find.text('proj'),
     );
-    expect(opener, findsOneWidget,
-        reason: '输入条上必须有工作区名「proj」——它是现在的抽屉入口');
+    expect(opener, findsOneWidget, reason: '输入条上必须有工作区名「proj」');
     await tester.tap(opener);
     await settle(tester);
-    expect(find.text('新会话'), findsOneWidget, reason: '抽屉里必须有「新会话」入口');
-    await tester.tap(find.text('新会话'));
+    final row =
+        find.descendant(of: find.byType(Drawer), matching: find.text(title));
+    expect(row, findsOneWidget, reason: '抽屉里必须有会话「$title」');
+    await tester.tap(row);
     await settle(tester);
   }
 
@@ -223,6 +229,7 @@ void main() {
       );
 
   setUp(() {
+    sessions = <Map<String, dynamic>>[];
     gate = Completer<void>();
   });
 
@@ -292,7 +299,13 @@ void main() {
       await settle(tester);
       await startRun(tester);
 
-      // 先来一条真实事件，建立一个"有东西"的基线
+      // 先来一条真实事件，建立一个"有东西"的基线。
+      //
+      // ★ 2026-11-17 两处口径变更（意图不变：证明"已有界面"存在且不被未知事件冲掉）：
+      //   ① 步骤标题改由**轮次**决定（`stream_step._label`），事件里的 `title`
+      //      只用于「本轮输出」兜底，不再原样上屏 ⇒ 第一轮显示「正在分析」；
+      //   ② 标题行只在"有内容可预览"时才画 ⇒ 必须先推一个 delta，否则整条
+      //      步骤什么都不渲染（旧断言找 title 文字，本质是空转）。
       push({
         'type': 'step_started',
         'ts': 1,
@@ -300,8 +313,16 @@ void main() {
         'title': '正在生成第 1 轮',
         'index': 1,
       });
+      push({
+        'type': 'step_delta',
+        'ts': 1,
+        'stepId': 'turn-1',
+        'delta': '先来分析一下',
+      });
       await settle(tester);
-      expect(find.text('正在生成第 1 轮'), findsOneWidget);
+      expect(find.text('正在分析'), findsOneWidget);
+      expect(find.textContaining('先来分析一下'), findsOneWidget,
+          reason: '标题行必须给出这一轮的实时预览');
 
       // ★★ 未来的事件类型（Dart 完全不认识）★★
       push({'type': 'totally_unknown_event', 'ts': 2, 'whatever': 1});
@@ -310,8 +331,10 @@ void main() {
       // 不崩 + 已渲染的内容还在
       expect(tester.takeException(), isNull,
           reason: '未知事件类型必须降级忽略，不能抛 —— 否则用户一发消息就闪退');
-      expect(find.text('正在生成第 1 轮'), findsOneWidget,
+      expect(find.text('正在分析'), findsOneWidget,
           reason: '未知事件不该冲掉已经渲染出来的步骤');
+      expect(find.textContaining('先来分析一下'), findsOneWidget,
+          reason: '未知事件不该冲掉已经渲染出来的内容');
 
       // 未知事件之后仍能正常继续收事件（没把订阅搞死）
       push({
@@ -412,24 +435,35 @@ void main() {
       });
       await settle(tester);
 
-      // ★ 两条轨各自完整（顺序也保持）
-      expect(find.text('让我想想好像要算一下'), findsOneWidget,
+      // ★★ 2026-11-17 口径变更（不改意图，只换断言对象）★★
+      //
+      // 产品口径（docs/25 §6 + stream_step.showBody）：**正文这一轮结束后才显示**，
+      // 流式中标题行只给「一行预览」——有思考时预览的是**思考**的尾巴。
+      // 所以流式期间正文文字本来就不在屏幕上，"找文字"必然命中 0。
+      // 这里直接读 widget 的两条轨道数据：串轨 bug 在**数据层**就能抓，
+      // 比找文字更硬（不受显示策略影响）。
+      final stepView = tester
+          .widgetList<StreamStepView>(find.byType(StreamStepView))
+          .first;
+      expect(stepView.step.reasoning, '让我想想好像要算一下',
           reason: '思考轨必须自己累积成一条完整的思考，不能被正文打断');
-      expect(find.text('答案是四十二'), findsOneWidget,
+      expect(stepView.step.text, '答案是四十二',
           reason: '正文轨必须自己累积，不能被思考的字插进来');
 
-      // ★★ 关键：**不得**出现串轨的字符串 ★★
-      // 串轨是这类实现最典型的 bug：一个 buffer 走天下，
-      // 用户看到"思考里混着答案、答案里混着思考"，且**再也分不开**。
-      //
-      // 同样，这几条也是**变异测试的靶子**：把两条轨合成一个 buffer 后，
-      // 下面任何一条都会红。
-      expect(find.textContaining('让我想想答案是'), findsNothing,
+      // 思考原文此刻**必须可见**（流式中默认展开）—— 否则用户看不到"正在想什么"
+      expect(find.text('让我想想好像要算一下'), findsOneWidget,
+          reason: '流式期间思考原文必须可见');
+
+      // ★★ 关键：**不得**出现串轨 ★★
+      // 串轨是这类实现最典型的 bug：一个 buffer 走天下，用户看到
+      // "思考里混着答案、答案里混着思考"，且**再也分不开**。
+      // 这几条仍是**变异测试的靶子**：把两条轨合成一个 buffer 后必然变红。
+      expect(stepView.step.reasoning, isNot(contains('答案是')),
           reason: '★ 串轨：思考轨里混进了正文');
-      expect(find.textContaining('答案是让我想想'), findsNothing,
+      expect(stepView.step.text, isNot(contains('让我想想')),
           reason: '★ 串轨：正文轨里混进了思考');
-      expect(find.text('让我想想好像要算一下答案是四十二'), findsNothing,
-          reason: '★ 两条轨被拼成了一行 —— 用户再也分不清哪句是思考');
+      expect(stepView.step.reasoning, isNot(contains('四十二')),
+          reason: '★ 串轨：正文第二段落进了思考轨');
 
       expect(tester.takeException(), isNull);
       await release(tester);
@@ -589,6 +623,11 @@ void main() {
         'type': 'step_started', 'ts': 0, 'stepId': 'turn-1', 'index': 1,
       });
       // 堆足够多的内容，让列表真的能滚起来（惰性构建：要有东西可滚）
+      //
+      // ★ 2026-11-17：**必须先 step_ended 收口**。产品口径是「正文这一轮
+      //   **结束后**才上屏」（stream_step.showBody），流式期间只有一行预览 ——
+      //   光推 delta 列表根本没有高度，drag 是空操作，后面自然等不到
+      //   「回到底部」按钮（这正是之前 4 条红里的 1 条）。
       for (var i = 0; i < 80; i++) {
         push({
           'type': 'step_delta',
@@ -597,16 +636,33 @@ void main() {
           'delta': '第 $i 行内容\n',
         });
       }
+      push({
+        'type': 'step_ended',
+        'ts': 81,
+        'stepId': 'turn-1',
+        'status': 'ok',
+        'durationMs': 10,
+        'index': 1,
+      });
       await settle(tester);
 
       // 用户手动上滑 = 想看上面的东西
-      final scrollable = find.byType(Scrollable).first;
-      await tester.drag(scrollable, const Offset(0, 240));
+      //
+      // ★ 2026-11-17 两处实测修正（意图不变：用户上滑 = 停止跟随）：
+      //   ① 页面有**两个** Scrollable，`find.byType(Scrollable).first` 不一定命中消息列表
+      //      ⇒ 改在列表区域内按坐标拖；
+      //   ② 这里的内容是**从顶部开始累积**的（`px=0 / max=1657`），所以"上滑"是
+      //      **负位移**（手指往上推）。原夹具写的是 +240（从底部往回拖的方向），
+      //      在列表处于顶部时是空操作 —— 按钮自然永远等不到。
+      await tester.dragFrom(const Offset(400, 250), const Offset(0, -260));
       await settle(tester);
 
       // 上滑之后**再来**新内容 —— 此时应当出现提示按钮
       push({
-        'type': 'step_delta', 'ts': 99, 'stepId': 'turn-1', 'delta': '新来的一段\n',
+        'type': 'step_started', 'ts': 99, 'stepId': 'turn-2', 'index': 2,
+      });
+      push({
+        'type': 'step_delta', 'ts': 100, 'stepId': 'turn-2', 'delta': '新来的一段\n',
       });
       await settle(tester);
 
@@ -715,6 +771,12 @@ void main() {
     testWidgets('★ 切会话后缓冲被清空（旧会话的字不得并进新会话）',
         (tester) async {
       final c = await freshController();
+      // ★ 2026-11-17：会话列表由本文件 mock 提供（之前恒为空 ⇒ 抽屉里没有可点的会话）。
+      //   这里播两条，切到 B —— 与 session_switch_resume_test 同一套打法。
+      sessions = [
+        {'id': 'sess-A', 'title': '会话 A', 'updatedAt': 2000},
+        {'id': 'sess-B', 'title': '会话 B', 'updatedAt': 1000},
+      ];
       installMocks();
       await tester.pumpWidget(wrapScreen(c));
       await settle(tester);
@@ -729,8 +791,8 @@ void main() {
         'type': 'step_delta', 'ts': 1, 'stepId': 'turn-1', 'delta': '旧会话残留',
       });
 
-      // 换上下文（新建会话路径 —— 它会调 _switchContext）
-      await tapNewSession(tester);
+      // 换上下文：切到另一个会话（同样走 _switchContext）
+      await switchTo(tester, '会话 B');
 
       // 现在再推进时钟：残留的缓冲若没被清，会被 flush 出来
       await settle(tester);
