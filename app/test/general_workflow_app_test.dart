@@ -168,6 +168,23 @@ class _BytesWs extends _Ws {
   }
 }
 
+class _FilesWs extends _Ws {
+  final Set<String> existing = {'a.txt', 'b.txt'};
+  final List<String> moves = <String>[];
+
+  @override
+  Future<bool> exists(String path) async => existing.contains(path);
+
+  @override
+  Future<CapabilityResult> move(String from, String to) async {
+    moves.add('$from→$to');
+    existing
+      ..remove(from)
+      ..add(to);
+    return const CapabilitySuccess('ok');
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -257,5 +274,67 @@ void main() {
     final calls = store.rows.where((r) => r['role'] == 'tool_call').toList();
     expect(calls.map((r) => r['tool']),
         containsAll(<String>['analyze_table', 'write_table']));
+  });
+
+  test('③ App 执行器：write_pptx 产出可回读的演示文稿', () async {
+    final store = _Store();
+    final ws = _BytesWs();
+    final client = _Steps([
+      (
+        name: 'write_pptx',
+        args: '{"path":"deck.pptx","slides":['
+            '{"title":"季度分析","bullets":[{"text":"华东 300 万"}]},'
+            '{"title":"下一步","bullets":["补华南渠道"]}]}',
+      ),
+    ]);
+
+    final executor = LocalAgentExecutor(
+      workspacePath: '/ws/fake',
+      settings: _settings(),
+      sessionStore: store,
+      clientForTest: client,
+      capabilitiesForTest: Capabilities(workspace: ws),
+    );
+
+    await executor
+        .run(request: '做个汇报 PPT', sessionId: _sid)
+        .then((h) => h.result);
+
+    expect(ws.path, 'deck.pptx');
+    final doc = readDocument(ws.bytes!, 'deck.pptx');
+    expect(doc.ok, isTrue, reason: doc.error ?? '');
+    expect(doc.text, contains('季度分析'));
+    expect(doc.text, contains('补华南渠道'));
+
+    final calls = store.rows.where((r) => r['role'] == 'tool_call').toList();
+    expect(calls.map((r) => r['tool']), contains('write_pptx'));
+  });
+
+  test('④ App 执行器：apply_file_ops 批量移动（真执行、可核对）', () async {
+    final store = _Store();
+    final ws = _FilesWs();
+    final client = _Steps([
+      (
+        name: 'apply_file_ops',
+        args: '{"ops":[{"from":"a.txt","to":"a2.txt"},'
+            '{"from":"b.txt","to":"b2.txt"}]}',
+      ),
+    ]);
+
+    final executor = LocalAgentExecutor(
+      workspacePath: '/ws/fake',
+      settings: _settings(),
+      sessionStore: store,
+      clientForTest: client,
+      capabilitiesForTest: Capabilities(workspace: ws),
+    );
+
+    await executor
+        .run(request: '把两个文件改名', sessionId: _sid)
+        .then((h) => h.result);
+
+    expect(ws.moves, ['a.txt→a2.txt', 'b.txt→b2.txt']);
+    expect(ws.existing, containsAll(<String>['a2.txt', 'b2.txt']));
+    expect(ws.existing, isNot(contains('a.txt')));
   });
 }
