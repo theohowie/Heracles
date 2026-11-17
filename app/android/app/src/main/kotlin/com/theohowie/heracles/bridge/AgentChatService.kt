@@ -46,6 +46,23 @@ class AgentChatService : Service() {
 
     private var wakeLock: PowerManager.WakeLock? = null
 
+    override fun onTimeout(startId: Int, foregroundServiceType: Int) {
+        try {
+            handleForegroundTimeout(
+                context = this,
+                service = SERVICE_NAME,
+                startId = startId,
+                foregroundServiceType = foregroundServiceType,
+                sessionId = activeSessionId(this),
+            )
+        } finally {
+            running = false
+            releaseWakeLock()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         ensureChannel()
@@ -53,10 +70,33 @@ class AgentChatService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val text = intent?.getStringExtra(EXTRA_TEXT).orEmpty()
+        intent?.getStringExtra(EXTRA_SESSION_ID)?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            setActiveSessionId(this, it)
+        }
         // ★ 每次 onStartCommand 都要 startForeground：服务被系统重建时
         //   如果不调，5 秒后就是 ANR（Android 的硬性要求）。
-        startForeground(NOTIFICATION_ID, buildNotification(text))
+        val foregroundStarted = runCatching {
+            startForeground(NOTIFICATION_ID, buildNotification(text))
+            true
+        }.getOrDefault(false)
+        if (!foregroundStarted) {
+            running = false
+            releaseWakeLock()
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        running = true
         acquireWakeLock()
+        if (intent == null) {
+            // START_STICKY 只重建 native service；Dart Agent 没有随之恢复。
+            // 记录真实中断并立刻撤掉空转通知，不能假装还有任务在执行。
+            markProcessKilled()
+            running = false
+            releaseWakeLock()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         // ★ START_STICKY：系统内存回收杀掉后尽量重建（重建时 intent 为 null，
         //   下面用兜底文案；真正的"继续任务"由宿主的 checkpoint 恢复负责，
         //   本服务**不假装**任务还在跑）。
@@ -77,6 +117,7 @@ class AgentChatService : Service() {
     }
 
     override fun onDestroy() {
+        running = false
         releaseWakeLock()
         super.onDestroy()
     }
@@ -159,11 +200,13 @@ class AgentChatService : Service() {
     }
 
     companion object {
+        const val SERVICE_NAME = "chat"
         private const val CHANNEL_ID = "heracles_chat_running"
 
         /** 与完成通知（2001）不同的 id —— 两者可以同时存在 */
         private const val NOTIFICATION_ID = 2000
         private const val EXTRA_TEXT = "text"
+        private const val EXTRA_SESSION_ID = "sessionId"
 
         /** wakelock 上限（毫秒）：2 小时。超时自动释放，防止"忘了释放"变成耗电事故。 */
         private const val WAKE_LOCK_TIMEOUT_MS = 2L * 60L * 60L * 1000L
@@ -171,45 +214,72 @@ class AgentChatService : Service() {
         private const val PREFS = "heracles_chat_service"
         private const val KEY_PROCESS_KILLED = "process_killed"
         private const val KEY_KILLED_AT = "killed_at"
+        private const val KEY_ACTIVE_SESSION_ID = "active_session_id"
 
         @Volatile
         var running: Boolean = false
             private set
 
+        fun isRunning(): Boolean = running
+
         /** run 开始时调用（App 在前台 ⇒ 允许启动 FGS）。 */
-        fun start(context: Context) {
-            try {
+        fun start(context: Context, sessionId: String): Boolean {
+            val sid = sessionId.trim()
+            if (sid.isEmpty()) return false
+            return try {
                 // 新 run 开始 ⇒ 清掉上次"被系统停止"的标记（那次提示已经消费过）。
                 runCatching {
                     context.getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                         .remove(KEY_PROCESS_KILLED)
+                        .putString(KEY_ACTIVE_SESSION_ID, sid)
                         .apply()
                 }
                 context.startForegroundService(
                     Intent(context, AgentChatService::class.java)
                         .putExtra(EXTRA_TEXT, "正在处理你的请求…")
+                        .putExtra(EXTRA_SESSION_ID, sid)
                 )
-                running = true
+                true
             } catch (_: Exception) {
-                // 启动限制/系统拒绝 —— 不能让"保活失败"把整个 run 弄崩
+                running = false
+                false
             }
         }
 
         /** 每个步骤结束时更新通知文案（真实步骤，不是假进度）。 */
-        fun update(context: Context, text: String) {
-            if (!running) return
-            runCatching {
+        fun update(context: Context, text: String): Boolean {
+            if (!running) return false
+            return runCatching {
                 context.startService(
                     Intent(context, AgentChatService::class.java)
                         .putExtra(EXTRA_TEXT, text)
                 )
-            }
+                true
+            }.getOrDefault(false)
         }
 
         /** run 结束（成功/失败/取消）时调用。 */
         fun stop(context: Context) {
             running = false
+            runCatching {
+                context.getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .remove(KEY_ACTIVE_SESSION_ID)
+                    .apply()
+            }
             runCatching { context.stopService(Intent(context, AgentChatService::class.java)) }
+        }
+
+        fun activeSessionId(context: Context): String? = runCatching {
+            context.getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getString(KEY_ACTIVE_SESSION_ID, null)
+        }.getOrNull()
+
+        private fun setActiveSessionId(context: Context, sessionId: String) {
+            runCatching {
+                context.getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString(KEY_ACTIVE_SESSION_ID, sessionId)
+                    .apply()
+            }
         }
 
         /**

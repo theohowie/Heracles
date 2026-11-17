@@ -14,6 +14,7 @@ import '../models/model_capabilities.dart';
 import '../models/settings.dart';
 import '../models/workspace.dart';
 import 'local_agent.dart';
+import 'automation_schedule_math.dart';
 import 'global_memory.dart';
 import 'memory_service.dart';
 import 'session_store.dart';
@@ -438,6 +439,13 @@ class AgentBridge {
   static final StreamController<Map<String, dynamic>> _workspaceAddedCtl =
       StreamController<Map<String, dynamic>>.broadcast();
 
+  /// 原生前台服务超时回调的当前 Dart 取消入口。
+  ///
+  /// 只保存当前 run 的句柄；没有活跃 run 时回调仍会被记入原生 marker，
+  /// 由下次启动消费，不能把超时事件静默丢掉。
+  static Future<bool> Function(Map<String, dynamic> payload)?
+      _foregroundTimeoutCancel;
+
   static Stream<Map<String, dynamic>> get workspaceAdded =>
       _workspaceAddedCtl.stream;
 
@@ -458,6 +466,14 @@ class AgentBridge {
             ? raw.cast<String, dynamic>()
             : const <String, dynamic>{};
         _workspaceAddedCtl.add(args);
+      } else if (call.method == 'foregroundServiceTimeout') {
+        final raw = call.arguments;
+        final args = raw is Map
+            ? raw.cast<String, dynamic>()
+            : const <String, dynamic>{};
+        final cancel = _foregroundTimeoutCancel;
+        final accepted = cancel == null ? false : await cancel(args);
+        return accepted;
       }
       return null;
     });
@@ -599,9 +615,11 @@ class AgentBridge {
   /// · [consumePendingAutomation]：取出"到点待执行"的任务 id 列表（并清空）。
   Future<bool> saveAutomationTasks(String tasksJson) async {
     try {
+      // ★ 触发时间只在这里算（Kotlin 不解析 cron）：补 `nextRunAtsMs` / `cronError`。
+      final enriched = enrichAutomationTasksJson(tasksJson, now: DateTime.now());
       final m = await _channel.invokeMapMethod<String, dynamic>(
         'automationSave',
-        {'tasks': tasksJson},
+        {'tasks': enriched},
       );
       return m?['ok'] == true;
     } on MissingPluginException {
@@ -1087,6 +1105,7 @@ class AgentBridge {
     //   白名单在宿主侧（gate）判定，backend 的 `_ApprovalHook` 只管"要批谁"。
     askGate.seedAllowed(await alwaysAllowedTools());
     askGate.onAlwaysAllow = _rememberAlwaysAllow;
+    final useTestExecutor = executorFactoryForTest != null;
     final executor = (AgentBridge.executorFactoryForTest ??
             LocalAgentExecutor.new)(
       workspacePath: workspacePath,
@@ -1098,6 +1117,72 @@ class AgentBridge {
     //   测试工厂类型只有 4 个参数，不能加构造参数）。
     executor.processKilledProbe = processKilled;
     executor.processKilledConsume = consumeProcessKilled;
+    LocalRunHandle? activeHandle;
+    String? activeSessionId = sessionId;
+    var runFinished = false;
+    var terminalEventSeen = false;
+    var chatServiceStarted = false;
+    final runCompleted = Completer<void>();
+    final deferredTimeoutAcks = <Future<void>>[];
+
+    Future<bool> handleForegroundTimeout(Map<String, dynamic> payload) async {
+      final service = payload['service'] as String?;
+      final markerSession = payload['sessionId'] as String?;
+      final markerId = payload['id'] as String?;
+      if (service != 'chat' && service != 'build') return false;
+      if (markerSession != null &&
+          activeSessionId != null &&
+          markerSession != activeSessionId) {
+        return false;
+      }
+      if (runFinished || terminalEventSeen) return true;
+      final handle = activeHandle;
+      if (handle == null) return false;
+      final accepted = await handle.cancelWithReason(
+        'foreground_service_timeout',
+        markerId: markerId,
+      );
+      if (!accepted) {
+        try {
+          await handle.result.timeout(const Duration(seconds: 3));
+          return true;
+        } on TimeoutException {
+          return false;
+        } catch (_) {
+          return false;
+        }
+      }
+      if (markerId != null && markerId.isNotEmpty) {
+        final sid = activeSessionId ?? handle.sessionId;
+        if (sid != null) {
+          deferredTimeoutAcks.add(runCompleted.future.then((_) async {
+            final rows = await _storeFor(workspacePath, treeUri)
+                .loadMessages(sid, limit: 0);
+            if (rows.any((row) => row['foregroundTimeoutId'] == markerId)) {
+              await acknowledgeForegroundServiceTimeout(markerId);
+            }
+          }));
+        }
+      }
+      // Native keeps the marker until the Run has persisted its stop record.
+      return false;
+    }
+    final foregroundTimeoutHandler = handleForegroundTimeout;
+
+    if (!useTestExecutor && Platform.isAndroid) {
+      executor.foregroundTimeoutProbe = peekForegroundServiceTimeoutForSession;
+      executor.foregroundRunStart = (sid, _) async {
+        activeSessionId = sid;
+        _foregroundTimeoutCancel = foregroundTimeoutHandler;
+        final result = await chatRunStart(sid);
+        chatServiceStarted = result.ok;
+        if (!result.ok &&
+            identical(_foregroundTimeoutCancel, foregroundTimeoutHandler)) {
+          _foregroundTimeoutCancel = null;
+        }
+        return result.ok;
+      };
+    }
     _currentAskGate = askGate;
 
     try {
@@ -1110,12 +1195,40 @@ class AgentBridge {
         sessionId: sessionId,
         attachments: attachments,
       );
+      activeHandle = handle;
       _currentHandle = handle;
 
       // 把执行器产出的事件搬到全局广播流上（UI 只订阅 `events`）。
-      final pump = handle.events.listen(AgentBridge.emitLocalEvent);
+      final pump = handle.events.listen((event) {
+        if (event.type == AgentEvent.kFinished ||
+            event.type == AgentEvent.kFailed ||
+            event.type == AgentEvent.kRunStopped) {
+          terminalEventSeen = true;
+        }
+        AgentBridge.emitLocalEvent(event);
+        if (!chatServiceStarted) return;
+        final progress = switch (event.type) {
+          AgentEvent.kStepStarted => event.title,
+          AgentEvent.kToolStarted => event.tool == null
+              ? '正在执行工具'
+              : '正在执行 ${event.tool}',
+          _ => null,
+        };
+        if (progress != null) unawaited(chatRunUpdate(progress));
+      });
+      for (final initial in handle.initialEvents) {
+        AgentBridge.emitLocalEvent(initial);
+      }
+      final initialTimeoutId = handle.initialTimeoutMarkerId;
+      if (handle.initialTimeoutMarkerPersisted &&
+          initialTimeoutId != null &&
+          initialTimeoutId.isNotEmpty) {
+        await acknowledgeForegroundServiceTimeout(initialTimeoutId);
+      }
       try {
         final r = await handle.result;
+        runFinished = true;
+        if (!runCompleted.isCompleted) runCompleted.complete();
         // ★ 用量记账落地（2026-10-22）：顶栏"上下文占用"与侧栏读这两个数。
         //   冻结区 = 首轮 promptTokens（provider 真实上报）；
         //   上限 = 用户配置的模型上下文长度（`fetchModels` 从服务端读到的）。
@@ -1158,12 +1271,118 @@ class AgentBridge {
         _currentHandle = null;
       }
     } catch (e) {
+      runFinished = true;
+      if (!runCompleted.isCompleted) runCompleted.complete();
       _currentHandle = null;
       throw AgentBridgeException('运行失败：$e');
     } finally {
+      runFinished = true;
+      if (!runCompleted.isCompleted) runCompleted.complete();
+      for (final ack in deferredTimeoutAcks) {
+        await ack.timeout(const Duration(seconds: 3), onTimeout: () {});
+      }
+      if (identical(_foregroundTimeoutCancel, foregroundTimeoutHandler)) {
+        _foregroundTimeoutCancel = null;
+      }
+      if (chatServiceStarted) await chatRunStop();
+      _currentHandle = null;
       // 本轮结束（成功/失败/取消）⇒ 关闭提问门禁的"当前"指针。
       // 之后迟到的 `replyAsk` 会如实返回 false，而不是打进下一轮。
       if (identical(_currentAskGate, askGate)) _currentAskGate = null;
+    }
+  }
+
+  /// 启动当前聊天 Run 的前台服务。失败只返回事实，不阻断 Dart run。
+  Future<({bool ok, String? error})> chatRunStart(String sessionId) async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'chatRun.start',
+        <String, dynamic>{'sessionId': sessionId},
+      );
+      return (
+        ok: raw?['ok'] == true,
+        error: raw?['error'] as String?,
+      );
+    } on MissingPluginException {
+      return (ok: false, error: '当前宿主不支持聊天后台运行');
+    } on PlatformException catch (e) {
+      return (ok: false, error: e.message ?? e.code);
+    }
+  }
+
+  Future<bool> chatRunUpdate(String text) async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'chatRun.update',
+        <String, dynamic>{'text': text},
+      );
+      return raw?['ok'] == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> chatRunStop() async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'chatRun.stop',
+        const <String, dynamic>{},
+      );
+      return raw?['ok'] == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> peekForegroundServiceTimeout() async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'peekForegroundServiceTimeout',
+        const <String, dynamic>{},
+      );
+      if (raw == null || raw['pending'] != true) return null;
+      return raw;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  /// 消费原生 marker 后，将它交给目标会话的 run-stop UI。
+  /// 若 session 不在当前 UI，marker 仍已被消费；调用方必须先在会话恢复阶段读取。
+  Future<Map<String, dynamic>?> peekForegroundServiceTimeoutForSession(
+    String sessionId,
+  ) async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'peekForegroundServiceTimeout',
+        <String, dynamic>{'sessionId': sessionId},
+      );
+      if (raw == null || raw['pending'] != true) return null;
+      return raw;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<bool> acknowledgeForegroundServiceTimeout(String markerId) async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'acknowledgeForegroundServiceTimeout',
+        <String, dynamic>{'id': markerId},
+      );
+      return raw?['ok'] == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
     }
   }
 

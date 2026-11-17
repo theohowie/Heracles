@@ -62,12 +62,61 @@ object AutomationScheduler {
             if (!t.optBoolean("enabled", true)) continue
             val id = t.optString("id", "")
             if (id.isBlank()) continue
+            // ★ 2026-11-17：Dart 已按 cron/interval 算好**未来 N 次**触发时间。
+            //   有 nextRunAtsMs 就按它注册一次性闹钟；没有才回落到旧的周期闹钟。
+            val nextAts = t.optJSONArray("nextRunAtsMs")
+            if (nextAts != null && nextAts.length() > 0) {
+                registerOneShots(context, am, id, nextAts)
+                continue
+            }
             val minutes = t.optInt("intervalMinutes", 0)
             if (t.optString("schedule", "interval") != "interval" || minutes <= 0) {
-                // cron 解析未实现 ⇒ 不注册（不假装支持）；Dart 侧会如实提示
+                // 既没有时间表也不是合法 interval ⇒ 不注册（不假装支持）
                 continue
             }
             registerInterval(context, am, id, minutes)
+        }
+    }
+
+    /** 每个任务最多排多少个一次性闹钟（与 Dart 侧 horizon 对齐，留余量）。 */
+    private const val ONE_SHOT_SLOTS = 8
+
+    private fun requestCodeFor(id: String, slot: Int): Int = id.hashCode() * 31 + slot
+
+    /**
+     * 按 Dart 算好的时间戳注册**一次性**闹钟。
+     *
+     * · 未来时间 ⇒ `setAndAllowWhileIdle`（无需精确闹钟权限）；
+     * · **已过期**时间（设备关机/App 久未打开）⇒ 只补一次"立即触发"，不把过去的
+     *   每一拍都堆出来（那会一次炸出多条 pending）。
+     */
+    private fun registerOneShots(
+        context: Context,
+        am: AlarmManager,
+        id: String,
+        ats: JSONArray,
+    ) {
+        val now = System.currentTimeMillis()
+        var catchUpScheduled = false
+        for (i in 0 until ats.length()) {
+            val ts = ats.optLong(i, 0L)
+            if (ts <= 0L) continue
+            val whenMs = if (ts <= now) {
+                if (catchUpScheduled) continue
+                catchUpScheduled = true
+                now + 1_000L
+            } else {
+                ts
+            }
+            val pi = PendingIntent.getBroadcast(
+                context,
+                requestCodeFor(id, i),
+                Intent(context, AutomationReceiver::class.java)
+                    .putExtra("taskId", id)
+                    .setAction(ACTION_FIRE),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, pi)
         }
     }
 
@@ -102,6 +151,16 @@ object AutomationScheduler {
         for (i in 0 until tasks.length()) {
             val id = tasks.optJSONObject(i)?.optString("id", "") ?: continue
             if (id.isBlank()) continue
+            // 一次性闹钟按槽位注册 ⇒ 取消时要把所有槽位一起撤掉
+            for (slot in 0 until ONE_SHOT_SLOTS) {
+                val piSlot = PendingIntent.getBroadcast(
+                    context,
+                    requestCodeFor(id, slot),
+                    Intent(context, AutomationReceiver::class.java).setAction(ACTION_FIRE),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                am.cancel(piSlot)
+            }
             val pi = PendingIntent.getBroadcast(
                 context,
                 id.hashCode(),

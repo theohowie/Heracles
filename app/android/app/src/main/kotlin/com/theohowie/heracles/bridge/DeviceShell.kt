@@ -1,10 +1,77 @@
 package com.theohowie.heracles.bridge
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+
+/** Process-scoped state for one `exec.run` RPC. */
+internal class DeviceCommandRegistry {
+    private data class Entry(
+        var cancelRequested: Boolean = false,
+        var completed: Boolean = false,
+        var cancelAction: (() -> Unit)? = null,
+    )
+
+    private val lock = Any()
+    private val entries = mutableMapOf<String, Entry>()
+
+    fun register(id: String): Boolean = synchronized(lock) {
+        if (id.isBlank() || entries.containsKey(id)) return@synchronized false
+        entries[id] = Entry()
+        true
+    }
+
+    fun attach(id: String, cancelAction: () -> Unit): Boolean {
+        val cancelImmediately = synchronized(lock) {
+            val entry = entries[id] ?: return@synchronized true
+            if (entry.completed) return@synchronized true
+            if (entry.cancelRequested) {
+                true
+            } else {
+                entry.cancelAction = cancelAction
+                false
+            }
+        }
+        if (cancelImmediately) runCatching(cancelAction)
+        return !cancelImmediately
+    }
+
+    fun cancel(id: String): Boolean {
+        val action = synchronized(lock) {
+            val entry = entries[id] ?: return false
+            if (entry.completed) return false
+            if (entry.cancelRequested) return true
+            entry.cancelRequested = true
+            entry.cancelAction
+        }
+        action?.let { runCatching(it) }
+        return true
+    }
+
+    fun markCompleted(id: String) = synchronized(lock) {
+        entries[id]?.completed = true
+    }
+
+    fun wasCancelled(id: String): Boolean = synchronized(lock) {
+        entries[id]?.cancelRequested == true
+    }
+
+    fun markTimedOut(id: String): Boolean = synchronized(lock) {
+        val entry = entries[id] ?: return@synchronized false
+        if (entry.completed || entry.cancelRequested) return@synchronized false
+        entry.completed = true
+        true
+    }
+
+    fun finish(id: String) {
+        synchronized(lock) { entries.remove(id) }
+    }
+}
 
 /**
  * **设备侧命令执行**（2026-10-22）—— `heracles/device` 通道里 `exec.run` 的实现。
@@ -47,6 +114,9 @@ import java.util.concurrent.TimeUnit
  */
 class DeviceShell {
     companion object {
+        private const val WAIT_POLL_MS = 50L
+        private val commandRegistry = DeviceCommandRegistry()
+
         /**
          * stdout / stderr **各自**的上限：1MB。
          *
@@ -76,8 +146,24 @@ class DeviceShell {
      * @return `{ok, code, stdout, stderr, timedOut, truncated?}` ——
      *         `ok` 恒等于 `code == 0 && !timedOut`；**任何失败都不抛**，用 `error` 说明
      */
-    suspend fun run(cmd: String, cwd: String?, timeoutMs: Long): Map<String, Any?> =
-        withContext(Dispatchers.IO) {
+    fun registerExecution(executionId: String): Boolean =
+        commandRegistry.register(executionId)
+
+    fun cancelExecution(executionId: String): Boolean =
+        commandRegistry.cancel(executionId)
+
+    fun finishExecution(executionId: String) {
+        commandRegistry.finish(executionId)
+    }
+
+    suspend fun run(
+        cmd: String,
+        cwd: String?,
+        timeoutMs: Long,
+        executionId: String,
+    ): Map<String, Any?> {
+        try {
+            return withContext(Dispatchers.IO) {
             val started = System.currentTimeMillis()
             val budget = when {
                 timeoutMs <= 0 -> DEFAULT_TIMEOUT_MS
@@ -94,6 +180,15 @@ class DeviceShell {
                     stderr = "未检测到 Stellar 或 Shizuku 服务 —— " +
                         "请先在其中一个管理器里启动服务（设备权限页可查看状态）。",
                     timedOut = false,
+                )
+            }
+            if (commandRegistry.wasCancelled(executionId)) {
+                return@withContext result(
+                    code = -1,
+                    stdout = "",
+                    stderr = "命令在启动前已取消",
+                    timedOut = false,
+                    cancelled = true,
                 )
             }
 
@@ -140,6 +235,8 @@ class DeviceShell {
                     timedOut = false,
                 )
             }
+            try {
+            val attached = commandRegistry.attach(executionId) { proc.destroy() }
 
             // ---- 并发读两个流（见类注释 ②）----
             val outBuf = StringBuilder()
@@ -154,14 +251,21 @@ class DeviceShell {
             var exit = -1
             Thread({
                 exit = runCatching { proc.waitFor() }.getOrDefault(-1)
+                commandRegistry.markCompleted(executionId)
                 done.countDown()
             }, "heracles-sh-wait").apply { isDaemon = true; start() }
 
-            val finished = done.await(budget.coerceAtLeast(1), TimeUnit.MILLISECONDS)
-            if (!finished) {
+            var finished = awaitProcess(done, budget.coerceAtLeast(1), executionId)
+            var cancelled = commandRegistry.wasCancelled(executionId)
+            var timedOut = false
+            if (!finished && !cancelled) {
+                timedOut = commandRegistry.markTimedOut(executionId)
+                cancelled = commandRegistry.wasCancelled(executionId)
+            }
+            if (!finished && (timedOut || cancelled || !attached)) {
                 // ★ 这里杀的是**我们自己刚起的那个子进程**，不是用户设备上的应用
                 runCatching { proc.destroy() }
-                done.await(3, TimeUnit.SECONDS)
+                finished = done.await(3, TimeUnit.SECONDS)
             }
             t1.join(2_000)
             t2.join(2_000)
@@ -172,11 +276,12 @@ class DeviceShell {
                 code = if (finished) exit else EXIT_NO_SHELL,
                 stdout = cap(outBuf.toString()),
                 stderr = cap(errBuf.toString()),
-                timedOut = !finished,
+                timedOut = timedOut,
+                cancelled = cancelled || commandRegistry.wasCancelled(executionId),
             ).toMutableMap()
 
-            // 超时的 `code` 如实为 -1（"没有退出码"）—— 不要伪装成 124 之类的 shell 约定
-            if (!finished) m["code"] = -1
+            // 没有退出码时用 -1，不伪装成 shell 的 124 等约定。
+            if (timedOut || !finished || m["cancelled"] == true) m["code"] = -1
             m["durationMs"] = System.currentTimeMillis() - started
 
             // ★ 2026-10-22 真机实测修：**让 App 读得回 shell 写的文件** ★
@@ -202,7 +307,7 @@ class DeviceShell {
             // · **best-effort**：chmod 失败不影响命令本身的成败（不能因为
             //   "权限没修好"就把一条成功的命令报成失败）
             // · 5 秒上限：大项目上别把一次 `ls` 拖成十秒
-            if (finished && exit == 0 && !cwd.isNullOrBlank()) {
+            if (finished && !timedOut && m["cancelled"] != true && exit == 0 && !cwd.isNullOrBlank()) {
                 // 注意：`launch()` 返回的是本类的 `RemoteProc`（stdout/stderr/waitFor/destroy），
                 // **不是** `java.lang.Process` —— 所以关流走 `stdout.close()`。
                 val fix: RemoteProc? = runCatching {
@@ -224,8 +329,10 @@ class DeviceShell {
                 }
             }
 
-            if (!finished) {
+            if (timedOut) {
                 m["error"] = "命令超时（${budget} ms），已终止该子进程"
+            } else if (m["cancelled"] == true) {
+                m["error"] = "命令已取消，已请求终止该子进程"
             } else if (outTrunc || errTrunc) {
                 m["truncated"] = true
                 m["truncatedNote"] =
@@ -233,7 +340,36 @@ class DeviceShell {
                         "stderr=${errTrunc}）"
             }
             m
+            } finally {
+                // Also covers coroutine cancellation, reader setup failures and
+                // a process that ignored the cancellation request.
+                runCatching { proc.destroy() }
+            }
+            }
+        } catch (e: CancellationException) {
+            commandRegistry.cancel(executionId)
+            throw e
         }
+    }
+
+    private suspend fun awaitProcess(
+        done: CountDownLatch,
+        timeoutMs: Long,
+        executionId: String,
+    ): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            if (commandRegistry.wasCancelled(executionId)) return done.count == 0L
+            val remaining = deadline - System.nanoTime()
+            if (remaining <= 0L) return false
+            val slice = minOf(
+                remaining,
+                TimeUnit.MILLISECONDS.toNanos(WAIT_POLL_MS),
+            )
+            if (done.await(slice, TimeUnit.NANOSECONDS)) return true
+        }
+    }
 
     // ------------------------------------------------------------------ 形状
 
@@ -243,12 +379,14 @@ class DeviceShell {
         stdout: String,
         stderr: String,
         timedOut: Boolean,
+        cancelled: Boolean = false,
     ): Map<String, Any?> = mapOf(
-        "ok" to (code == 0 && !timedOut),
+        "ok" to (code == 0 && !timedOut && !cancelled),
         "code" to code,
         "stdout" to stdout,
         "stderr" to stderr,
         "timedOut" to timedOut,
+        "cancelled" to cancelled,
     )
 
     // ------------------------------------------------------------------ 进程

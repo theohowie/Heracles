@@ -52,6 +52,22 @@ import com.theohowie.heracles.MainActivity
  */
 class AgentBuildService : Service() {
 
+    override fun onTimeout(startId: Int, foregroundServiceType: Int) {
+        try {
+            handleForegroundTimeout(
+                context = this,
+                service = SERVICE_NAME,
+                startId = startId,
+                foregroundServiceType = foregroundServiceType,
+                sessionId = AgentChatService.activeSessionId(this),
+            )
+        } finally {
+            running = false
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -126,6 +142,7 @@ class AgentBuildService : Service() {
     }
 
     companion object {
+        const val SERVICE_NAME = "build"
         private const val CHANNEL_ID = "heracles-build"
         private const val NOTIFICATION_ID = 0x4865 // 'He'
         private const val EXTRA_TEXT = "text"
@@ -211,5 +228,103 @@ class AgentBuildService : Service() {
          * `FOREGROUND_SERVICE_DATA_SYNC` 权限必须同时存在。
          */
         val SERVICE_TYPE: Int = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+    }
+}
+
+/** 共享的短时 dataSync FGS timeout 收尾策略。 */
+internal fun handleForegroundTimeout(
+    context: Context,
+    service: String,
+    startId: Int,
+    foregroundServiceType: Int,
+    sessionId: String? = null,
+) {
+    val marker = ForegroundServiceTimeoutStore.record(
+        context = context,
+        service = service,
+        startId = startId,
+        foregroundServiceType = foregroundServiceType,
+        sessionId = sessionId,
+    )
+    if (foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC != 0) {
+        MainActivity.pushForegroundServiceTimeout(context, marker)
+    }
+}
+
+/** 按 session 隔离的 pending marker；Dart 确认已接受后才删除。 */
+internal object ForegroundServiceTimeoutStore {
+    private const val PREFS = "heracles_fgs_timeout"
+    private const val KEY_MARKERS = "markers"
+
+    @Synchronized
+    fun record(
+        context: Context,
+        service: String,
+        startId: Int,
+        foregroundServiceType: Int,
+        sessionId: String?,
+    ): Map<String, Any?> {
+        val id = "$service:$startId:${System.currentTimeMillis()}"
+        val json = org.json.JSONObject()
+            .put("id", id)
+            .put("pending", true)
+            .put("service", service)
+            .put("startId", startId)
+            .put("fgsType", foregroundServiceType)
+            .put("occurredAt", System.currentTimeMillis())
+        if (!sessionId.isNullOrBlank()) json.put("sessionId", sessionId)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val markers = readMarkers(prefs)
+        markers.put(id, json)
+        prefs.edit().putString(KEY_MARKERS, markers.toString()).commit()
+        return buildMap {
+            put("id", id)
+            put("pending", true)
+            put("service", service)
+            if (!sessionId.isNullOrBlank()) put("sessionId", sessionId)
+            put("startId", startId)
+            put("fgsType", foregroundServiceType)
+            put("occurredAt", json.optLong("occurredAt"))
+        }
+    }
+
+    @Synchronized
+    fun peek(context: Context, sessionId: String? = null): Map<String, Any?>? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val markers = readMarkers(prefs)
+        if (markers.length() == 0) return null
+        return runCatching {
+            val ids = markers.keys().asSequence().toList()
+            val selectedId = ids.firstOrNull { id ->
+                val marker = markers.optJSONObject(id) ?: return@firstOrNull false
+                val markerSession = marker.optString("sessionId").takeIf { it.isNotBlank() }
+                sessionId.isNullOrBlank() || markerSession == sessionId
+            } ?: return null
+            toPayload(markers.getJSONObject(selectedId))
+        }.getOrNull()
+    }
+
+    @Synchronized
+    fun acknowledge(context: Context, id: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val markers = readMarkers(prefs)
+        if (markers.remove(id) != null) {
+            prefs.edit().putString(KEY_MARKERS, markers.toString()).commit()
+        }
+    }
+
+    private fun readMarkers(prefs: android.content.SharedPreferences): org.json.JSONObject {
+        val raw = prefs.getString(KEY_MARKERS, null) ?: return org.json.JSONObject()
+        return runCatching { org.json.JSONObject(raw) }.getOrElse { org.json.JSONObject() }
+    }
+
+    private fun toPayload(json: org.json.JSONObject): Map<String, Any?> = buildMap {
+        put("id", json.optString("id"))
+        put("pending", json.optBoolean("pending", false))
+        put("service", json.optString("service").takeIf { it.isNotBlank() })
+        put("sessionId", json.optString("sessionId").takeIf { it.isNotBlank() })
+        put("startId", json.optInt("startId"))
+        put("fgsType", json.optInt("fgsType"))
+        put("occurredAt", json.optLong("occurredAt"))
     }
 }

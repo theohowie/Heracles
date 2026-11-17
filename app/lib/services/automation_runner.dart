@@ -327,6 +327,10 @@ class AutomationRunner {
     final intervalMs = task.intervalMinutes * 60 * 1000;
     final gateMs = (intervalMs * ContractAutomation.dedupeRatio).round();
     final elapsed = _now() - last.ts;
+    // ★ 2026-11-17：**时钟回拨**（lastRun 落在未来）时 elapsed 为负。
+    //   旧逻辑会让任务**永远跳过**且无任何提示（用户改时间/时区就会中招）。
+    //   负值不可能是"重复触发"，按放行处理；真正的去重只对正向时间间隔生效。
+    if (elapsed < 0) return null;
     if (elapsed >= gateMs) return null;
     return '距上次运行不足间隔一半（${elapsed}ms < ${gateMs}ms），判为重复触发';
   }

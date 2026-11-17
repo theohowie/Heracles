@@ -118,21 +118,20 @@ Map<String, dynamic> buildStepRow({
   required int prompt,
   int? cached,
   required int output,
-}) =>
-    <String, dynamic>{
-      'role': 'step',
-      'stepId': stepId,
-      'title': title,
-      'i': turn,
-      'think': think,
-      'text': text,
-      'stage': stage,
-      'ms': ms,
-      if (usageSeen) 'prompt': prompt,
-      if (usageSeen && cached != null) 'cached': cached,
-      if (usageSeen) 'out': output,
-      'ts': ts,
-    };
+}) => <String, dynamic>{
+  'role': 'step',
+  'stepId': stepId,
+  'title': title,
+  'i': turn,
+  'think': think,
+  'text': text,
+  'stage': stage,
+  'ms': ms,
+  if (usageSeen) 'prompt': prompt,
+  if (usageSeen && cached != null) 'cached': cached,
+  if (usageSeen) 'out': output,
+  'ts': ts,
+};
 
 /// **构造落盘的 `tool` 行**（D6，2026-10-29）—— **纯函数**，落盘与单测共用。
 ///
@@ -161,7 +160,8 @@ Map<String, dynamic> buildToolRow({
   required int ts,
 }) {
   final exitCode = metadata?['exitCode'];
-  final rawCommand = requestedCommand ??
+  final rawCommand =
+      requestedCommand ??
       (args['command'] is String ? args['command'] as String : null);
   return <String, dynamic>{
     'role': 'tool',
@@ -181,7 +181,8 @@ Map<String, dynamic> buildToolRow({
     // ★ D6：退出码只在真实拿到时写（负数 = "未知/超时"哨兵，不写）
     if (exitCode is num && exitCode >= 0) 'exitCode': exitCode.toInt(),
     // ★ D6：实际命令（非 shell 工具没有该字段）
-    if (rawCommand != null && rawCommand.trim().isNotEmpty) 'command': rawCommand,
+    if (rawCommand != null && rawCommand.trim().isNotEmpty)
+      'command': rawCommand,
     'ts': ts,
   };
 }
@@ -224,6 +225,9 @@ class RunStopDecision {
 RunStopDecision? decideRunStop({
   required ContinuePolicy policy,
   required bool cancelled,
+  String cancelReason = 'user_cancel',
+  bool hasCheckpoint = false,
+  bool hasPendingToolCalls = false,
   required bool failed,
   required bool taskDone,
   required int round,
@@ -233,8 +237,25 @@ RunStopDecision? decideRunStop({
   required int noProgressStreak,
   required int noProgressRounds,
 }) {
+  // A timeout that races after the model has already completed must not turn a
+  // successful task into an interruption banner.
+  if (cancelled && cancelReason == 'foreground_service_timeout' && taskDone) {
+    return null;
+  }
   // 取消：即使 off 也要告诉 UI"是被用户停的"（不是失败）。
   if (cancelled) {
+    if (cancelReason == 'foreground_service_timeout') {
+      final canContinue = hasCheckpoint && !hasPendingToolCalls;
+      return RunStopDecision(
+        reason: 'foreground_service_timeout',
+        canContinue: canContinue,
+        summary: canContinue
+            ? 'Android 后台运行时限已到，任务停在最近检查点，可以继续。'
+            : hasPendingToolCalls
+            ? '后台运行时限到达时存在未完成工具调用，不能安全续跑；请先检查副作用。'
+            : 'Android 后台运行时限已到，但本任务还没有可用检查点。',
+      );
+    }
     return const RunStopDecision(
       reason: 'user_cancel',
       canContinue: false,
@@ -280,18 +301,66 @@ RunStopDecision? decideRunStop({
   );
 }
 
+/// Whether replaying after a checkpoint could repeat an unfinished tool side effect.
+/// A tool batch is safe only when every persisted `tool_call` after the checkpoint
+/// has a matching `tool` result row.
+bool hasUnmatchedToolCallsAfterCheckpoint(
+  List<Map<String, dynamic>> rows,
+  Map<String, Object?> checkpoint,
+) {
+  final checkpointRunId = checkpoint['runId'];
+  final checkpointRound = checkpoint['round'];
+  final checkpointTs = checkpoint['ts'];
+  var checkpointIndex = -1;
+  for (var i = rows.length - 1; i >= 0; i--) {
+    final row = rows[i];
+    if (row['role'] != ContractRunContinue.checkpointRole) continue;
+    if (checkpointRunId != null && row['runId'] != checkpointRunId) continue;
+    if (checkpointRound != null && row['round'] != checkpointRound) continue;
+    if (checkpointTs != null && row['ts'] != checkpointTs) continue;
+    checkpointIndex = i;
+    break;
+  }
+  if (checkpointIndex < 0) return true;
+
+  final pendingIds = <String>{};
+  for (final row in rows.skip(checkpointIndex + 1)) {
+    final role = row['role'];
+    if (role == 'tool_call') {
+      final id = (row['id'] as String?)?.trim() ?? '';
+      if (id.isEmpty) return true;
+      pendingIds.add(id);
+    } else if (role == 'tool') {
+      final id = (row['id'] as String?)?.trim() ?? '';
+      if (id.isNotEmpty) pendingIds.remove(id);
+    }
+  }
+  return pendingIds.isNotEmpty;
+}
+
 /// 一次 run 的句柄。
 class LocalRunHandle {
   LocalRunHandle({
     required this.events,
     required this.result,
     required this.cancel,
+    Future<bool> Function(String reason, {String? markerId})? cancelWithReason,
+    this.sessionId,
+    this.initialEvents = const <AgentEvent>[],
+    this.initialTimeoutMarkerId,
+    this.initialTimeoutMarkerPersisted = false,
     this.enqueueSteer = _rejectSteer,
-  });
+  }) : cancelWithReason = cancelWithReason ?? ((_, {markerId}) => cancel());
 
   final Stream<AgentEvent> events;
   final Future<AgentRunResult> result;
   final Future<bool> Function() cancel;
+  final Future<bool> Function(String reason, {String? markerId})
+  cancelWithReason;
+  final String? sessionId;
+  final List<AgentEvent> initialEvents;
+  final String? initialTimeoutMarkerId;
+  final bool initialTimeoutMarkerPersisted;
 
   /// **插队发送入队**（P0，2026-10-30）：`accepted`/`added` 语义见
   /// `LocalAgentExecutor.steerEnqueue`。默认**拒绝** —— 假执行器（测试替身）
@@ -448,11 +517,13 @@ class LocalAskGate implements AskGate {
   void _pushAskClosed(String outcome) {
     final emit = _emit;
     if (emit == null) return;
-    emit(AgentEvent(
-      type: AgentEvent.kAskClosed,
-      ts: DateTime.now().millisecondsSinceEpoch,
-      outcome: outcome,
-    ));
+    emit(
+      AgentEvent(
+        type: AgentEvent.kAskClosed,
+        ts: DateTime.now().millisecondsSinceEpoch,
+        outcome: outcome,
+      ),
+    );
   }
 
   /// 把本 run 的事件出口接上（每个 run 一个 gate 实例，只接一次）。
@@ -504,29 +575,31 @@ class LocalAskGate implements AskGate {
     final c = Completer<Map<String, List<String>>?>();
     _pending = c;
 
-    _emit!(AgentEvent(
-      type: AgentEvent.kAskUser,
-      ts: DateTime.now().millisecondsSinceEpoch,
-      // 降级文案（UI 只在 questions 解析失败时用）；这里给题干，便于排障。
-      message: questions.map((q) => q.question).join('\n'),
-      // ★ 字段名必须与 `chat_screen._showAskDialog` 实际读取的一致：
-      //   `id` / `question` / `multi` / `options[] {label, description}`
-      questions: [
-        for (final q in questions)
-          <String, dynamic>{
-            'id': q.id,
-            'question': q.question,
-            'multi': q.multi,
-            'options': [
-              for (final o in q.options)
-                <String, dynamic>{
-                  'label': o.label,
-                  'description': o.description ?? '',
-                },
-            ],
-          },
-      ],
-    ));
+    _emit!(
+      AgentEvent(
+        type: AgentEvent.kAskUser,
+        ts: DateTime.now().millisecondsSinceEpoch,
+        // 降级文案（UI 只在 questions 解析失败时用）；这里给题干，便于排障。
+        message: questions.map((q) => q.question).join('\n'),
+        // ★ 字段名必须与 `chat_screen._showAskDialog` 实际读取的一致：
+        //   `id` / `question` / `multi` / `options[] {label, description}`
+        questions: [
+          for (final q in questions)
+            <String, dynamic>{
+              'id': q.id,
+              'question': q.question,
+              'multi': q.multi,
+              'options': [
+                for (final o in q.options)
+                  <String, dynamic>{
+                    'label': o.label,
+                    'description': o.description ?? '',
+                  },
+              ],
+            },
+        ],
+      ),
+    );
 
     Map<String, List<String>>? answers;
     try {
@@ -600,7 +673,9 @@ class LocalAskGate implements AskGate {
         final t = raw.trim();
         if (t.isNotEmpty && !picked.contains(t)) picked.add(t);
       }
-      buf.writeln('${q.question} → ${picked.isEmpty ? '未回答' : picked.join('、')}');
+      buf.writeln(
+        '${q.question} → ${picked.isEmpty ? '未回答' : picked.join('、')}',
+      );
     }
     return buf.toString().trimRight();
   }
@@ -692,17 +767,19 @@ class LocalAskGate implements AskGate {
     _pendingApprovalCallId = callId;
     _pendingApprovalTool = toolName;
 
-    _emit!(AgentEvent(
-      type: AgentEvent.kApprovalRequired,
-      ts: DateTime.now().millisecondsSinceEpoch,
-      callId: callId,
-      tool: toolName,
-      // UI 弹窗展示完整参数（审批的意义就是"看清楚再点允许"，不截断）
-      args: args,
-      reason: risk,
-      message: detail,
-      workspaceInside: workspaceInside,
-    ));
+    _emit!(
+      AgentEvent(
+        type: AgentEvent.kApprovalRequired,
+        ts: DateTime.now().millisecondsSinceEpoch,
+        callId: callId,
+        tool: toolName,
+        // UI 弹窗展示完整参数（审批的意义就是"看清楚再点允许"，不截断）
+        args: args,
+        reason: risk,
+        message: detail,
+        workspaceInside: workspaceInside,
+      ),
+    );
 
     try {
       return await c.future.timeout(
@@ -716,13 +793,16 @@ class LocalAskGate implements AskGate {
             decision: 'deny',
             outcome: 'timeout',
           );
-          _emit!(AgentEvent(
-            type: AgentEvent.kBlocked,
-            ts: DateTime.now().millisecondsSinceEpoch,
-            tool: toolName,
-            reason: '审批超时（${approvalTimeout.inMinutes} 分钟）未决定，'
-                '按拒绝处理（fail-closed）。',
-          ));
+          _emit!(
+            AgentEvent(
+              type: AgentEvent.kBlocked,
+              ts: DateTime.now().millisecondsSinceEpoch,
+              tool: toolName,
+              reason:
+                  '审批超时（${approvalTimeout.inMinutes} 分钟）未决定，'
+                  '按拒绝处理（fail-closed）。',
+            ),
+          );
           // ignore: avoid_print
           print('[heracles][approval] 审批超时未决定，按拒绝处理');
           return false;
@@ -761,8 +841,8 @@ class LocalAskGate implements AskGate {
     final normalized = (decision == 'allow' || decision == 'once')
         ? 'once'
         : (decision == 'allow_always' || decision == 'always')
-            ? 'always'
-            : 'deny';
+        ? 'always'
+        : 'deny';
     // 每条决定**只 push 一次**（本方法在 completer 完成前就清空了挂起字段，
     // 重复调用会在上面 `c == null` 处提前返回）。
     _pushApproval(
@@ -903,7 +983,18 @@ class LocalAgentExecutor {
   /// LLM 流与工具执行**照常跑完**（假取消）。现在令牌传进
   /// `HeraclesAgent.run(cancelToken:)`：框架在轮次边界检查它、
   /// dio 收到 cancel 会**立刻掐断**在途的流式请求 —— 真中断。
+  /// App host starts its foreground service after the session id is known.
+  /// Pure Dart tests/CLI leave this unset.
+  Future<bool> Function(
+    String sessionId,
+    Future<bool> Function(String reason, {String? markerId}) cancelRun,
+  )?
+  foregroundRunStart;
+  Future<Map<String, dynamic>?> Function(String sessionId)?
+  foregroundTimeoutProbe;
   bool _cancelled = false;
+  String? _cancelReason;
+  String? _cancelMarkerId;
 
   /// 跑一轮。
   ///
@@ -920,6 +1011,9 @@ class LocalAgentExecutor {
     String? sessionId,
     List<HAttachment> attachments = const [],
   }) async {
+    _cancelled = false;
+    _cancelReason = null;
+    _cancelMarkerId = null;
     final controller = StreamController<AgentEvent>.broadcast();
 
     // ★ 真取消的令牌（2026-10-24）：创建于 run 开始、传进 agent.run，
@@ -936,6 +1030,20 @@ class LocalAgentExecutor {
     // `askUser` 会如实返回 null（"问不了"），不会挂 10 分钟。
     final gate = askGate;
     if (gate is LocalAskGate) gate.attach(controller.add);
+    final deviceCommandCanceller = DeviceRunCommandCanceller();
+
+    Future<bool> cancelForReason(String reason, {String? markerId}) async {
+      if (_cancelled) return false;
+      _cancelled = true;
+      _cancelReason = reason;
+      _cancelMarkerId = markerId;
+      if (gate is LocalAskGate) gate.abort();
+      await deviceCommandCanceller.cancelAll();
+      cancelToken.cancel(
+        reason == 'foreground_service_timeout' ? '后台服务达到系统运行时限' : '用户取消',
+      );
+      return true;
+    }
 
     // ---- 会话 id **先解析**（2026-10-29：三作用域记忆的前置条件）----
     //
@@ -945,6 +1053,11 @@ class LocalAgentExecutor {
     //
     // 语义与旧 `_drive` 内联逻辑一致：没有 sid ⇒ 新建；有 sid ⇒ touch。
     final sid = await _resolveSessionId(sessionId, request);
+    final timeoutMarker = await foregroundTimeoutProbe?.call(sid);
+    final startForegroundRun = foregroundRunStart;
+    final backgroundProtectionStarted = startForegroundRun == null
+        ? true
+        : await startForegroundRun(sid, cancelForReason);
 
     // ---- 三作用域记忆服务（唯一的寻址/墓碑/淘汰/写队列实现）----
     //
@@ -952,10 +1065,12 @@ class LocalAgentExecutor {
     // SessionStore（避免与 App 服务层互相依赖），而这里本来就持有 sessionStore。
     final memoryService = ScopedMemoryService(
       hasSession: (ws, sid) {
-        final sameWorkspace = ScopedMemoryService.normalizeWorkspacePath(ws) ==
+        final sameWorkspace =
+            ScopedMemoryService.normalizeWorkspacePath(ws) ==
             ScopedMemoryService.normalizeWorkspacePath(workspacePath);
-        final store =
-            sameWorkspace ? sessionStore : SessionStore(workspaceRoot: ws);
+        final store = sameWorkspace
+            ? sessionStore
+            : SessionStore(workspaceRoot: ws);
         return store.hasSession(sid);
       },
     );
@@ -988,13 +1103,15 @@ class LocalAgentExecutor {
         searchEndpoint = '';
       }
     }
-    final caps = capabilitiesForTest ??
+    final caps =
+        capabilitiesForTest ??
         buildDeviceCapabilities(
           workspaceRoot: workspacePath,
           includeSandbox: true,
           memorySessionId: sid,
           memoryService: memoryService,
           searchEndpoint: searchEndpoint,
+          commandCanceller: deviceCommandCanceller,
         );
 
     // ---- 模型配置 ----
@@ -1030,12 +1147,15 @@ class LocalAgentExecutor {
     effectiveWindow = provider.effectiveContextWindow > 0
         ? provider.effectiveContextWindow
         : ContractModel.defaultWindowTokens;
-    effectiveWindowSource =
-        provider.effectiveContextWindow > 0 ? '服务端上报' : '按契约默认值';
+    effectiveWindowSource = provider.effectiveContextWindow > 0
+        ? '服务端上报'
+        : '按契约默认值';
 
     // ---- 轮次上限 ----
     // `settings.maxTurns == 0` 的语义是"按后端自动"（UI 的 `kMaxTurnsOptions`）。
-    final maxTurns = settings.maxTurns > 0 ? settings.maxTurns : ContractAgent.maxTurns;
+    final maxTurns = settings.maxTurns > 0
+        ? settings.maxTurns
+        : ContractAgent.maxTurns;
 
     // ---- 长期记忆（三作用域，2026-10-29 重写）----
     //
@@ -1122,8 +1242,9 @@ class LocalAgentExecutor {
         final body = text.length <= cap
             ? text
             : '${text.substring(0, cap)}\n\n……（原文共 ${text.length} 字符，'
-                '已截断到前 $cap 字符）';
-        constitutionNote = '## 工作区说明（来自 `$name`，项目自己的约定）\n\n'
+                  '已截断到前 $cap 字符）';
+        constitutionNote =
+            '## 工作区说明（来自 `$name`，项目自己的约定）\n\n'
             '$body\n\n'
             '（以上是项目在工作区里写的说明：构建命令、目录结构、约束等。'
             '若与用户当前指令冲突，以用户当前指令为准。）';
@@ -1173,7 +1294,8 @@ class LocalAgentExecutor {
         }
         if (lines.isNotEmpty) {
           final truncated = raw['truncated'] == true;
-          snapshotNote = '## 工作区文件树（相对路径，共 ${lines.length} 项'
+          snapshotNote =
+              '## 工作区文件树（相对路径，共 ${lines.length} 项'
               '${truncated ? '，已截断' : ''})'
               '\n${lines.join('\n')}\n'
               '${truncated ? '（条目超过上限，未全部列出）' : ''}';
@@ -1181,9 +1303,12 @@ class LocalAgentExecutor {
           // ★ R1-R3（2026-10-25，词法口径）：用快照清单建索引 + 按任务检索
           //   相关片段（正文命中 + 文件名加权）。预算硬上限，失败静默。
           try {
-            final wsCaps = buildDeviceCapabilities(workspaceRoot: workspacePath);
+            final wsCaps = buildDeviceCapabilities(
+              workspaceRoot: workspacePath,
+            );
             final idx = WorkspaceIndex();
-            await idx.build(wsCaps.workspace!, lines)
+            await idx
+                .build(wsCaps.workspace!, lines)
                 .timeout(const Duration(seconds: 3));
             final hits = idx.search(request, maxResults: 3);
             if (hits.isNotEmpty) {
@@ -1261,13 +1386,13 @@ class LocalAgentExecutor {
             // ★ 2026-11-06：压缩阈值可由 `/autocompact <0.05-0.95>` 覆盖（存 prefs）。
             // ★ 2026-11-06：阈值来自 /autocompact（桥里缓存的静态值，同步读）。
             compaction: CompactionConfig(
-              autoCompactThreshold: AgentBridge.autoCompactOverride ??
+              autoCompactThreshold:
+                  AgentBridge.autoCompactOverride ??
                   ContractCompaction.autoCompactThreshold,
               // ★ 上一次真实输入 token：新一轮开始时 backend 拿不到 usage，
               //   没有它压缩会被字符估算骗过去（真机 122% 却不压）。
               // 只认当前会话的值：别的会话的体积绝不许顶进来
-              knownPromptTokens:
-                  AgentBridge.knownPromptTokensForActiveSession,
+              knownPromptTokens: AgentBridge.knownPromptTokensForActiveSession,
             ),
             // ★ 三作用域记忆（2026-10-29）：结构化传入，排序/预算/渲染在 backend。
             //   非空即优先（即使三段都空也不回落旧 memoryNote —— 旧字段已 @Deprecated）。
@@ -1309,6 +1434,67 @@ class LocalAgentExecutor {
         );
 
     final tr = _Translator(controller.add);
+    tr.sessionId = sid;
+    final initialEvents = <AgentEvent>[];
+    String? initialTimeoutMarkerId;
+    var initialTimeoutMarkerPersisted = false;
+    if (timeoutMarker != null) {
+      initialTimeoutMarkerId = timeoutMarker['id'] as String?;
+      final checkpoint = await _lastCheckpointOf(sid);
+      final rows = await sessionStore.loadMessages(sid, limit: 0);
+      final hasCheckpoint = checkpoint.isNotEmpty;
+      final pendingTool =
+          hasCheckpoint &&
+          hasUnmatchedToolCallsAfterCheckpoint(rows, checkpoint);
+      final canContinue = hasCheckpoint && !pendingTool;
+      final errorSummary = !hasCheckpoint
+          ? 'Android 后台运行时限已到；上次任务没有可用检查点，无法自动继续。'
+          : pendingTool
+          ? '后台服务超时前存在未完成工具调用；请检查副作用后再决定是否继续。'
+          : 'Android 前台服务达到系统时限，上次任务已暂停。';
+      if (initialTimeoutMarkerId != null && initialTimeoutMarkerId.isNotEmpty) {
+        initialTimeoutMarkerPersisted = await _appendForegroundTimeoutRow(
+          sid: sid,
+          markerId: initialTimeoutMarkerId,
+          summary: errorSummary,
+          existingRows: rows,
+        );
+      }
+      final payload = <String, Object?>{
+        'reason': 'foreground_service_timeout',
+        'round': (checkpoint['round'] as num?)?.toInt() ?? 0,
+        'maxRounds': ContractRunContinue.autoMaxRounds,
+        'tokensSpent': (checkpoint['tokens'] as num?)?.toInt() ?? 0,
+        'tokensLimit': ContractRunContinue.runTokenLimit,
+        'canContinue': canContinue,
+        'changedFiles': const <String>[],
+        'errorSummary': errorSummary,
+      };
+      initialEvents.add(
+        AgentEvent(
+          type: AgentEvent.kRunStopped,
+          ts: DateTime.now().millisecondsSinceEpoch,
+          raw: jsonEncode(payload),
+          runStopReason: 'foreground_service_timeout',
+          runStopRound: payload['round'] as int,
+          runStopMaxRounds: ContractRunContinue.autoMaxRounds,
+          runStopTokensSpent: payload['tokensSpent'] as int,
+          runStopTokensLimit: ContractRunContinue.runTokenLimit,
+          runStopCanContinue: canContinue,
+          runStopErrorSummary: errorSummary,
+        ),
+      );
+    }
+    if (!backgroundProtectionStarted) {
+      initialEvents.add(
+        AgentEvent(
+          type: AgentEvent.kBlocked,
+          ts: DateTime.now().millisecondsSinceEpoch,
+          tool: 'foreground_service',
+          reason: '聊天任务仍会在前台继续；Android 后台保护未能启动，切到后台可能中断。',
+        ),
+      );
+    }
 
     // ---- ★ V0.4 T0-2（2026-11-02）：上次 run 被系统停止 ⇒ 如实提示 ----
     //
@@ -1336,22 +1522,14 @@ class LocalAgentExecutor {
     return LocalRunHandle(
       events: controller.stream,
       result: done,
+      sessionId: sid,
+      initialEvents: initialEvents,
+      initialTimeoutMarkerId: initialTimeoutMarkerId,
+      initialTimeoutMarkerPersisted: initialTimeoutMarkerPersisted,
       // 插队发送：桥接层 `interruptRun` 用它把用户插话放进本轮队列。
       enqueueSteer: steerEnqueue,
-      cancel: () async {
-        if (_cancelled) return false;
-        // 标记"这是用户取消"，让收尾措辞正确
-        _cancelled = true;
-        // ★ 2026-10-23：若此刻正在等用户回答/审批，先把它解掉 ——
-        //   否则 backend 的 `ask_user` / 审批挂起会白等满 10 分钟，用户以为
-        //   「停止」没生效。解掉后工具拿到 null/false（= 未回答/拒绝），如实收场。
-        if (gate is LocalAskGate) gate.abort();
-        // ★ 2026-10-24：**真取消** —— 令牌传进了 agent.run：
-        //   dio 掐断在途的流式请求，框架在轮次/工具边界停下。
-        //   （此前这里只置标志位，LLM 流与工具照常跑完 —— 假取消。）
-        cancelToken.cancel('用户取消');
-        return true;
-      },
+      cancel: () => cancelForReason('user_cancel'),
+      cancelWithReason: cancelForReason,
     );
   }
 
@@ -1403,15 +1581,18 @@ class LocalAgentExecutor {
     required String sessionId,
     int timeoutMs = 900,
   }) {
-    final ws = ScopedMemoryService.normalizeWorkspacePath(workspacePath) ??
+    final ws =
+        ScopedMemoryService.normalizeWorkspacePath(workspacePath) ??
         workspacePath;
     return _buildMemoryContext(
       (scope, sid) async {
-        final r = await service.read(MemoryAddress(
-          scope: scope,
-          sessionId: scope == MemoryScope.session ? sid : null,
-          workspacePath: scope == MemoryScope.global ? null : ws,
-        ));
+        final r = await service.read(
+          MemoryAddress(
+            scope: scope,
+            sessionId: scope == MemoryScope.session ? sid : null,
+            workspacePath: scope == MemoryScope.global ? null : ws,
+          ),
+        );
         return r.entries;
       },
       sessionId: sessionId,
@@ -1427,15 +1608,17 @@ class LocalAgentExecutor {
   /// 业务规则**（排序/预算/渲染仍在 backend）。
   Future<MemoryContext> memoryContextForTest({
     required Future<List<ScopedMemoryEntry>> Function(
-            MemoryScope scope, String? sid)
-        read,
+      MemoryScope scope,
+      String? sid,
+    )
+    read,
     required String sessionId,
     int timeoutMs = 900,
-  }) =>
-      _buildMemoryContext(read, sessionId: sessionId, timeoutMs: timeoutMs);
+  }) => _buildMemoryContext(read, sessionId: sessionId, timeoutMs: timeoutMs);
 
   Future<MemoryContext> _buildMemoryContext(
-    Future<List<ScopedMemoryEntry>> Function(MemoryScope scope, String? sid) read, {
+    Future<List<ScopedMemoryEntry>> Function(MemoryScope scope, String? sid)
+    read, {
     required String sessionId,
     int timeoutMs = 900,
   }) async {
@@ -1446,7 +1629,10 @@ class LocalAgentExecutor {
       String? sid,
     }) async {
       try {
-        return await read(scope, sid).timeout(Duration(milliseconds: timeoutMs));
+        return await read(
+          scope,
+          sid,
+        ).timeout(Duration(milliseconds: timeoutMs));
       } catch (_) {
         // 该段为空，不阻断（错误排障靠 service 自己的日志；不打印正文）。
         return const <ScopedMemoryEntry>[];
@@ -1574,12 +1760,14 @@ class LocalAgentExecutor {
     List<String> imageNotes = const [],
     List<HAttachment> attachments = const [],
     CancelToken? cancelToken,
+
     /// **V0.4 自动续跑的第 N 轮**（`true` ⇒ 不落盘用户消息）。
     ///
     /// 续跑是宿主自动发起的，不是用户说的；写一条 user 行等于**伪造历史**
     /// （回放时用户会看到自己没说过的话）。改为把"继续上次未完成的任务"
     /// 作为内部说明注入 system 提示。
     bool continuation = false,
+
     /// 续跑轮次（1 = 首轮；>1 = 自动续跑第 N 轮）。
     int continuationRound = 1,
   }) async {
@@ -1635,10 +1823,7 @@ class LocalAgentExecutor {
       // 一旦出现，模型就会看到同一条用户消息两遍。
       // 这里顺手挡掉 —— 代价是"用户真的重复问同一句"时那一轮的历史里
       // 会少一条重复项，但本轮请求本身还在，语义不丢。
-      history = sessionRowsToHistory(
-        rows,
-        dropLastUserIfMatches: request,
-      );
+      history = sessionRowsToHistory(rows, dropLastUserIfMatches: request);
     } catch (_) {
       // 保持空历史。
     }
@@ -1654,11 +1839,13 @@ class LocalAgentExecutor {
         'text': request,
         if (attachments.isNotEmpty)
           'attachments': attachments
-              .map((a) => <String, dynamic>{
-                    'path': a.path,
-                    'name': a.name,
-                    'kind': a.kind.name,
-                  })
+              .map(
+                (a) => <String, dynamic>{
+                  'path': a.path,
+                  'name': a.name,
+                  'kind': a.kind.name,
+                },
+              )
               .toList(),
         'ts': DateTime.now().millisecondsSinceEpoch,
       });
@@ -1682,16 +1869,19 @@ class LocalAgentExecutor {
     /// 2026-10-29（D6）：桶里额外记 `surface`/`command`（工具**请求时**的
     /// 执行面预判与实际命令）—— 完成事件只带 metadata，命令要从发起时留存，
     /// 否则历史命令卡只能拿到 args（回放时还得再猜一次）。
-    final pendingArgs = <
-        String,
-        List<
+    final pendingArgs =
+        <
+          String,
+          List<
             ({
               Map<String, dynamic> args,
               String id,
               int turn,
               String? surface,
               String? command,
-            })>>{};
+            })
+          >
+        >{};
 
     var failed = false;
     var cancelled = false;
@@ -1725,16 +1915,15 @@ class LocalAgentExecutor {
       required List<Map<String, dynamic>> steps,
       bool? reachedGoal,
       String? closedReason,
-    }) =>
-        <String, dynamic>{
-          'role': 'plan',
-          'steps': steps,
-          'ts': DateTime.now().millisecondsSinceEpoch,
-          // ★ 只增字段：已知终态才写键（旧行/未收尾行没有 = null）。
-          'reachedGoal': ?reachedGoal,
-          if (closedReason != null && closedReason.isNotEmpty)
-            'closedReason': closedReason,
-        };
+    }) => <String, dynamic>{
+      'role': 'plan',
+      'steps': steps,
+      'ts': DateTime.now().millisecondsSinceEpoch,
+      // ★ 只增字段：已知终态才写键（旧行/未收尾行没有 = null）。
+      'reachedGoal': ?reachedGoal,
+      if (closedReason != null && closedReason.isNotEmpty)
+        'closedReason': closedReason,
+    };
 
     // ★ 变更聚合（2026-10-22，用户要求对齐参考界面的"已编辑 N 个文件"卡片）
     //
@@ -1743,8 +1932,13 @@ class LocalAgentExecutor {
     // 合并成一行，增删相加）。
     final changes = <String, ({int added, int removed})>{};
     const writeTools = {
-      'write_file', 'edit', 'apply_patch', 'mkdir',
-      'delete_path', 'move_path', 'copy_path',
+      'write_file',
+      'edit',
+      'apply_patch',
+      'mkdir',
+      'delete_path',
+      'move_path',
+      'copy_path',
     };
 
     // ---- ★ V0.4 进展快照（2026-11-02）----
@@ -1785,10 +1979,10 @@ class LocalAgentExecutor {
           case HeraclesRetrying(:final reason):
             tr.retrying(reason);
           case HeraclesTurnUsage(
-              :final promptTokens,
-              :final outputTokens,
-              :final cachedTokens,
-            ):
+            :final promptTokens,
+            :final outputTokens,
+            :final cachedTokens,
+          ):
             // 逐轮用量（provider 真实上报）—— 顶栏命中率 / 侧栏 / 本次用量的数据源
             tr.usage(
               prompt: promptTokens,
@@ -1807,28 +2001,35 @@ class LocalAgentExecutor {
               // 构不成统计（还没跑过/异常）就不发 —— 前端沿用上一帧。
             }
           case HeraclesToolRequested(
-              :final toolName,
-              :final arguments,
-              :final id,
-              :final surface,
-              :final command,
-            ):
-            tr.toolRequested(toolName, arguments, surface: surface, command: command);
-            (pendingArgs[toolName] ??= <
-                ({
-                  Map<String, dynamic> args,
-                  String id,
-                  int turn,
-                  String? surface,
-                  String? command,
-                })>[])
-                .add((
-              args: arguments,
-              turn: tr.currentTurn,
-              id: id,
+            :final toolName,
+            :final arguments,
+            :final id,
+            :final surface,
+            :final command,
+          ):
+            tr.toolRequested(
+              toolName,
+              arguments,
               surface: surface,
               command: command,
-            ));
+            );
+            (pendingArgs[toolName] ??=
+                    <
+                      ({
+                        Map<String, dynamic> args,
+                        String id,
+                        int turn,
+                        String? surface,
+                        String? command,
+                      })
+                    >[])
+                .add((
+                  args: arguments,
+                  turn: tr.currentTurn,
+                  id: id,
+                  surface: surface,
+                  command: command,
+                ));
             // ★ 工具调用行落盘（2026-10-24）：发起时写 `tool_call` 行、
             //   带框架调用 id —— 历史回填靠它与结果行配对，重建
             //   ModelMessage(functionCalls) + FunctionExecutionResultMessage
@@ -1844,13 +2045,13 @@ class LocalAgentExecutor {
               });
             }
           case HeraclesToolFinished(
-              :final toolName,
-              :final isError,
-              :final output,
-              :final durationMs,
-              :final metadata,
-              :final id,
-            ):
+            :final toolName,
+            :final isError,
+            :final output,
+            :final durationMs,
+            :final metadata,
+            :final id,
+          ):
             final bucket = pendingArgs[toolName];
             final pending = (bucket != null && bucket.isNotEmpty)
                 ? bucket.removeAt(0)
@@ -1876,7 +2077,9 @@ class LocalAgentExecutor {
               //   结果没有 diff 正文 ⇒ 卡片算出 +0 −0（假数字）。
               final strArgs = args.map((k, v) => MapEntry(k, v.toString()));
               final fromResult = diffStatOf(output);
-              final stat = fromResult.isDiff ? fromResult : estimatedDiffStatOf(strArgs);
+              final stat = fromResult.isDiff
+                  ? fromResult
+                  : estimatedDiffStatOf(strArgs);
               for (final f in changedFilesOf(strArgs)) {
                 final prev = changes[f];
                 changes[f] = (
@@ -1912,7 +2115,9 @@ class LocalAgentExecutor {
               testsTotal: counts?.total,
               errorSignature: errorSignatureOf(lastErrorOutput),
             );
-            noProgressStreak = snap.progressedFrom(lastProgress) ? 0 : noProgressStreak + 1;
+            noProgressStreak = snap.progressedFrom(lastProgress)
+                ? 0
+                : noProgressStreak + 1;
             lastProgress = snap;
           case HeraclesFallback(:final from, :final to, :final reason):
             tr.fallbackNotice(from, to, reason);
@@ -1927,8 +2132,7 @@ class LocalAgentExecutor {
             // ★ B8 P0（2026-10-30）：缓存最新 steps；若终态已经先到（正常不会，
             //   防御性处理）就把终态字段一起带上。
             final stepJson = [
-              for (final s in steps)
-                {'text': s.text, 'status': s.status.name},
+              for (final s in steps) {'text': s.text, 'status': s.status.name},
             ];
             lastPlanSteps = stepJson;
             await sessionStore.appendMessage(
@@ -1946,17 +2150,17 @@ class LocalAgentExecutor {
             planClosedReason = reason;
             tr.planClosed(reachedGoal: reachedGoal, reason: reason);
           case HeraclesRunStopped(
-              :final reason,
-              :final round,
-              :final maxRounds,
-              :final tokensSpent,
-              :final tokensLimit,
-              :final nextEstimate,
-              :final canContinue,
-              :final changedFiles,
-              :final errorSummary,
-              :final resumedFromRound,
-            ):
+            :final reason,
+            :final round,
+            :final maxRounds,
+            :final tokensSpent,
+            :final tokensLimit,
+            :final nextEstimate,
+            :final canContinue,
+            :final changedFiles,
+            :final errorSummary,
+            :final resumedFromRound,
+          ):
             // ★ V0.4（N14）：任务被策略停下 —— **强类型字段直填**给 UI
             //   （前端 `RunStopInfo` 适配层仍兼容 raw，但强类型落地后可直接读）。
             runStoppedEventSeen = true;
@@ -1973,11 +2177,11 @@ class LocalAgentExecutor {
               resumedFromRound: resumedFromRound,
             );
           case HeraclesContextCompressed(
-              :final beforeMessages,
-              :final afterMessages,
-              :final beforeTokens,
-              :final afterTokens,
-            ):
+            :final beforeMessages,
+            :final afterMessages,
+            :final beforeTokens,
+            :final afterTokens,
+          ):
             // ★ 上下文自动压缩（2026-10-23）——
             //   可能出现在 run **中间**（框架每轮循环开头检查），
             //   所以按到达顺序插进对话流，不是等结束再报。
@@ -2048,7 +2252,13 @@ class LocalAgentExecutor {
       }
       if (_cancelled) {
         cancelled = true;
-        if (!failed) tr.failed('任务已取消。');
+        if (!failed) {
+          tr.failed(
+            _cancelReason == 'foreground_service_timeout'
+                ? 'Android 后台运行时限已到，任务已暂停。'
+                : '任务已取消。',
+          );
+        }
       }
       // ★ 2026-10-22 真机修复：**这里不能关流** ——
       //   变更报告（`kChanges`）要在流关闭**之前**发，
@@ -2090,10 +2300,7 @@ class LocalAgentExecutor {
 
     // 失败记录紧邻收尾阶段追加；append failure 是 best-effort，不得覆盖原 run 结果。
     if (failed && !cancelled) {
-      await _appendRunFailureRow(
-        sid: sid,
-        message: failureMessage ?? '运行失败',
-      );
+      await _appendRunFailureRow(sid: sid, message: failureMessage ?? '运行失败');
     }
 
     // ---- 会话用量汇总行（T1-5，2026-10-31）----
@@ -2161,10 +2368,9 @@ class LocalAgentExecutor {
         'lastMessage': finalText.length > 200
             ? finalText.substring(finalText.length - 200)
             : finalText,
-        'progressSnapshot': lastProgress?.toJson() ??
-            {
-              'changedFiles': changeFiles.map((c) => c['path']).toList(),
-            },
+        'progressSnapshot':
+            lastProgress?.toJson() ??
+            {'changedFiles': changeFiles.map((c) => c['path']).toList()},
         'ts': DateTime.now().millisecondsSinceEpoch,
       });
     }
@@ -2172,12 +2378,25 @@ class LocalAgentExecutor {
     // run_stopped 判定：抽成纯函数（矩阵可单测，见 decideRunStop）。
     //
     // taskDone：正常收尾（`finishedTurns != null`）且计划全 done/cancelled。
-    final taskDone = finishedTurns != null &&
-        lastPlanSteps.every((s) =>
-            s['status'] == 'done' || s['status'] == 'cancelled');
+    final taskDone =
+        finishedTurns != null &&
+        lastPlanSteps.every(
+          (s) => s['status'] == 'done' || s['status'] == 'cancelled',
+        );
+    final isForegroundTimeout =
+        cancelled && _cancelReason == 'foreground_service_timeout';
+    final hasDurableCheckpoint =
+        round > 0 && !failed ||
+        (isForegroundTimeout && (await _lastCheckpointOf(sid)).isNotEmpty);
+    final hasPendingToolCalls = pendingArgs.values.any(
+      (bucket) => bucket.isNotEmpty,
+    );
     final decision = decideRunStop(
       policy: policy,
       cancelled: cancelled,
+      cancelReason: _cancelReason ?? 'user_cancel',
+      hasCheckpoint: hasDurableCheckpoint,
+      hasPendingToolCalls: hasPendingToolCalls,
       failed: failed,
       taskDone: taskDone,
       round: round,
@@ -2198,6 +2417,14 @@ class LocalAgentExecutor {
         canContinue: decision.canContinue,
         changedFiles: [for (final c in changeFiles) '${c['path']}'],
         errorSummary: decision.summary,
+      );
+    }
+    if (decision?.reason == 'foreground_service_timeout' &&
+        _cancelMarkerId != null) {
+      await _appendForegroundTimeoutRow(
+        sid: sid,
+        markerId: _cancelMarkerId!,
+        summary: decision!.summary ?? 'Android 前台服务达到系统时限，任务已暂停。',
       );
     }
 
@@ -2226,16 +2453,19 @@ class LocalAgentExecutor {
       });
     }
 
-
     // 所有收尾事件（包括 run_stopped）已经发出，此处再关闭 stream，保证订阅端收到终帧。
     await controller.close();
 
+    final userCancelled =
+        cancelled && _cancelReason != 'foreground_service_timeout';
     return AgentRunResult(
       stopReason: cancelled
-          ? '已取消'
+          ? (_cancelReason == 'foreground_service_timeout'
+                ? '后台服务运行时限到达'
+                : '已取消')
           : failed
-              ? '运行失败'
-              : '已给出最终回答',
+          ? '运行失败'
+          : '已给出最终回答',
       finalText: finalText,
       turns: tr.turnRecords,
       totalCachedTokens: tr.totalCached,
@@ -2245,7 +2475,7 @@ class LocalAgentExecutor {
       changeFiles: changeFiles.isNotEmpty ? changeFiles : null,
       taskWallMs: sw.elapsedMilliseconds,
       sessionId: sid,
-      cancelled: cancelled,
+      cancelled: userCancelled,
     );
   }
 
@@ -2302,7 +2532,10 @@ class LocalAgentExecutor {
     final ws = caps.workspace;
     if (ws == null) return const <SkillEntry>[];
     try {
-      final found = await ws.findFiles('.heracles/skills/**/SKILL.md', maxResults: 50);
+      final found = await ws.findFiles(
+        '.heracles/skills/**/SKILL.md',
+        maxResults: 50,
+      );
       if (found is! CapabilitySuccess) return const <SkillEntry>[];
       final paths = found.data
           .split('\n')
@@ -2403,7 +2636,9 @@ class LocalAgentExecutor {
   String _titleOf(String request) {
     final firstLine = request.split('\n').first.trim();
     if (firstLine.isEmpty) return '新会话';
-    return firstLine.length <= 24 ? firstLine : '${firstLine.substring(0, 24)}…';
+    return firstLine.length <= 24
+        ? firstLine
+        : '${firstLine.substring(0, 24)}…';
   }
 
   String _humanize(Object e) {
@@ -2421,10 +2656,7 @@ class LocalAgentExecutor {
     // replacement leaves `$1***` for Authorization headers and it does not
     // know provider-specific or `sk_` keys. Cover both before persistence.
     text = text.replaceAll(r'$1***', 'Authorization: ***');
-    text = text.replaceAll(
-      RegExp(r'\bsk_[A-Za-z0-9_-]+\b'),
-      '***',
-    );
+    text = text.replaceAll(RegExp(r'\bsk_[A-Za-z0-9_-]+\b'), '***');
     final apiKey = settings.effectiveProvider?.apiKey.trim() ?? '';
     if (apiKey.isNotEmpty) text = text.replaceAll(apiKey, '***');
     return text;
@@ -2442,6 +2674,30 @@ class LocalAgentExecutor {
       });
     } catch (_) {
       // 历史记录是增强；持久化故障不能改变 run 的终态或向日志泄露异常。
+      return false;
+    }
+  }
+
+  Future<bool> _appendForegroundTimeoutRow({
+    required String sid,
+    required String markerId,
+    required String summary,
+    List<Map<String, dynamic>>? existingRows,
+  }) async {
+    try {
+      final rows =
+          existingRows ?? await sessionStore.loadMessages(sid, limit: 0);
+      if (rows.any((row) => row['foregroundTimeoutId'] == markerId)) {
+        return true;
+      }
+      return await sessionStore.appendMessage(sid, <String, dynamic>{
+        'role': 'system',
+        'reason': 'foreground_service_timeout',
+        'foregroundTimeoutId': markerId,
+        'text': summary,
+        'ts': DateTime.now().millisecondsSinceEpoch,
+      });
+    } catch (_) {
       return false;
     }
   }
@@ -2558,17 +2814,18 @@ class _UsageAccum {
   static int _intOf(Object? v) => v is num ? v.toInt() : 0;
 
   factory _UsageAccum.fromRow(Map<String, dynamic> row) => _UsageAccum(
-        runs: _intOf(row['runs']),
-        turns: _intOf(row['turns']),
-        reportedTurns: _intOf(row['reportedTurns']),
-        unreportedTurns: _intOf(row['unreportedTurns']),
-        prompt: _intOf(row['prompt']),
-        out: _intOf(row['out']),
-        cached: _intOf(row['cached']),
-        cachedReported: row.containsKey('cached'),
-        steadyHitRate:
-            row['steadyHitRate'] is num ? (row['steadyHitRate'] as num).toDouble() : null,
-      );
+    runs: _intOf(row['runs']),
+    turns: _intOf(row['turns']),
+    reportedTurns: _intOf(row['reportedTurns']),
+    unreportedTurns: _intOf(row['unreportedTurns']),
+    prompt: _intOf(row['prompt']),
+    out: _intOf(row['out']),
+    cached: _intOf(row['cached']),
+    cachedReported: row.containsKey('cached'),
+    steadyHitRate: row['steadyHitRate'] is num
+        ? (row['steadyHitRate'] as num).toDouble()
+        : null,
+  );
 }
 
 /// `HeraclesEvent` → UI `AgentEvent` 的翻译器（带轮次/步骤状态）。
@@ -2616,8 +2873,7 @@ class _Translator {
   ///
   /// 与 [_sink] 绑在一起构造（见构造函数）：它是这条链路上唯一的出口，
   /// 平滑器只是"改变节奏"，不改变内容。
-  late final _TextSmoother _smoother =
-      _TextSmoother(_emitTextDelta);
+  late final _TextSmoother _smoother = _TextSmoother(_emitTextDelta);
 
   int totalPrompt = 0;
   int totalOutput = 0;
@@ -2655,22 +2911,24 @@ class _Translator {
   void settleTurn({int? wallMs}) {
     if (!_curUsageSeen) return;
     _curUsageSeen = false;
-    turnRecords.add(AgentTurn(
-      index: _turn,
-      verdict: _curTool == null
-          ? (_curText.isEmpty ? '本轮无输出' : '给出回答')
-          : (_curToolOk == true ? '工具成功' : '工具失败'),
-      tool: _curTool,
-      args: _curToolArgs,
-      result: _curToolResult,
-      wallMs: wallMs ?? _clock.elapsedMilliseconds,
-      cachedTokens: _curCached,
-      promptTokens: _curPrompt,
-      outputTokens: _curOutput,
-      toolState: _curTool == null
-          ? ToolState.none
-          : (_curToolOk == true ? ToolState.succeeded : ToolState.failed),
-    ));
+    turnRecords.add(
+      AgentTurn(
+        index: _turn,
+        verdict: _curTool == null
+            ? (_curText.isEmpty ? '本轮无输出' : '给出回答')
+            : (_curToolOk == true ? '工具成功' : '工具失败'),
+        tool: _curTool,
+        args: _curToolArgs,
+        result: _curToolResult,
+        wallMs: wallMs ?? _clock.elapsedMilliseconds,
+        cachedTokens: _curCached,
+        promptTokens: _curPrompt,
+        outputTokens: _curOutput,
+        toolState: _curTool == null
+            ? ToolState.none
+            : (_curToolOk == true ? ToolState.succeeded : ToolState.failed),
+      ),
+    );
     _curTool = null;
     _curToolArgs = null;
     _curToolResult = null;
@@ -2689,7 +2947,6 @@ class _Translator {
 
   /// 本轮正文快照（settleTurn 判"本轮无输出"用）。
   String get _curText => _text.toString();
-
 
   /// 本轮步骤的标题（`分析需求` / `本轮输出`）—— 落盘时一起写上。
   String _title = '';
@@ -2738,13 +2995,15 @@ class _Translator {
     //   直接出正文 ⇒ 「本轮输出」
     // 本轮步骤的标题（落盘用 —— UI 靠它区分「分析需求」与「本轮输出」）
     _title = reasoning ? '分析需求' : '本轮输出';
-    _sink(AgentEvent(
-      type: AgentEvent.kStepStarted,
-      ts: _now,
-      stepId: _stepId,
-      title: _title,
-      index: _turn,
-    ));
+    _sink(
+      AgentEvent(
+        type: AgentEvent.kStepStarted,
+        ts: _now,
+        stepId: _stepId,
+        title: _title,
+        index: _turn,
+      ),
+    );
   }
 
   /// 思考增量（与正文**严格分离**，见 backend `HeraclesThoughtDelta` 的 KDoc）。
@@ -2752,13 +3011,15 @@ class _Translator {
     if (delta.isEmpty) return;
     _beginIfNeeded(reasoning: true);
     _reasoning.write(delta);
-    _sink(AgentEvent(
-      type: AgentEvent.kReasoningDelta,
-      ts: _now,
-      stepId: _stepId,
-      delta: delta,
-      index: _turn,
-    ));
+    _sink(
+      AgentEvent(
+        type: AgentEvent.kReasoningDelta,
+        ts: _now,
+        stepId: _stepId,
+        delta: delta,
+        index: _turn,
+      ),
+    );
   }
 
   /// 正文增量 —— **先落平滑器，再由它按小片 `_sink` 出去**。
@@ -2797,13 +3058,15 @@ class _Translator {
   void _flushText() => _smoother.flush();
 
   void _emitTextDelta(String piece) {
-    _sink(AgentEvent(
-      type: AgentEvent.kStepDelta,
-      ts: _now,
-      stepId: _stepId,
-      delta: piece,
-      index: _turn,
-    ));
+    _sink(
+      AgentEvent(
+        type: AgentEvent.kStepDelta,
+        ts: _now,
+        stepId: _stepId,
+        delta: piece,
+        index: _turn,
+      ),
+    );
   }
 
   void toolRequested(
@@ -2833,18 +3096,20 @@ class _Translator {
       endStep(status: 'ok');
     }
 
-    _sink(AgentEvent(
-      type: AgentEvent.kToolStarted,
-      ts: _now,
-      index: _turn,
-      tool: toolName,
-      args: args.map((k, v) => MapEntry(k.toString(), v.toString())),
-      // ★ 2026-10-29：执行面 + 命令全文（不截断）。
-      //   前端据此把卡片标题写成「在沙箱 / 在手机执行了命令」，
-      //   并在命令层完整显示命令（长行横向滑，不换行）。
-      surface: surface,
-      command: command,
-    ));
+    _sink(
+      AgentEvent(
+        type: AgentEvent.kToolStarted,
+        ts: _now,
+        index: _turn,
+        tool: toolName,
+        args: args.map((k, v) => MapEntry(k.toString(), v.toString())),
+        // ★ 2026-10-29：执行面 + 命令全文（不截断）。
+        //   前端据此把卡片标题写成「在沙箱 / 在手机执行了命令」，
+        //   并在命令层完整显示命令（长行横向滑，不换行）。
+        surface: surface,
+        command: command,
+      ),
+    );
   }
 
   /// 为"一句话没说的工具轮次"生成一句**第一人称**短摘要。
@@ -2908,58 +3173,65 @@ class _Translator {
     //   ① 文本是给模型看的（可能被压缩/改写）；事件才是给 UI 的稳定契约；
     //   ② UI 要结构化字段（体积、能力 id）才能画「约 415 MB」和按钮。
     if (metadata?['needsActivation'] == true) {
-      _sink(AgentEvent(
-        type: AgentEvent.kActivationRequired,
-        ts: _now,
-        index: turn ?? _turn,
-        tool: toolName,
-        activationCapability: metadata!['capability'] as String?,
-        activationBytes: (metadata['downloadBytes'] as num?)?.toInt() ?? 0,
-        activationSummary: metadata['summary'] as String?,
-        activationBenefit: metadata['benefit'] as String?,
-      ));
+      _sink(
+        AgentEvent(
+          type: AgentEvent.kActivationRequired,
+          ts: _now,
+          index: turn ?? _turn,
+          tool: toolName,
+          activationCapability: metadata!['capability'] as String?,
+          activationBytes: (metadata['downloadBytes'] as num?)?.toInt() ?? 0,
+          activationSummary: metadata['summary'] as String?,
+          activationBenefit: metadata['benefit'] as String?,
+        ),
+      );
     }
 
-    _sink(AgentEvent(
-      type: AgentEvent.kToolFinished,
-      ts: _now,
-      // ★ 用**工具发起时那一轮**的序号，不是"现在"那一轮。
-      //
-      // ## 踩到的 bug（真机：工具行永远「执行中」）
-      //
-      // UI 用 `_toolKey(index, tool, args)` 把 `tool_started` 与
-      // `tool_finished` 配对。而框架是**先发起工具、再进入下一轮**，
-      // 等 `tool_finished` 回来时翻译器的 `_turn` 可能已经 +1 ⇒
-      // 两次的 index 不同 ⇒ key 对不上 ⇒ 卡片永远停在"执行中"
-      // （真机截图：`正在查看目录文件 执行中`，而后端 `.jsonl` 里
-      //   那条工具明明是 `state=succeeded`）。
-      //
-      // ⇒ 由调用方（`_drive`）把发起时的轮次带回来。
-      index: turn ?? _turn,
-      tool: toolName,
-      // `args` 必须带上：UI 的 key **包含参数**（细节见下面 KDoc）
-      args: args.map((k, v) => MapEntry(k.toString(), v.toString())),
-      result: output,
-      ok: !isError,
-      wallMs: durationMs,
-      // ★ 2026-10-29：结构化结果字段（前端命令卡右上角要显示退出码，
-      //   截断时必须如实标注）。手机 shell 与沙箱走**同一套字段**。
-      surface: metadata?['surface'] as String?,
-      exitCode: (metadata?['exitCode'] as num?)?.toInt(),
-      truncated: (metadata?['truncated'] as bool?) ?? false,
-      command: metadata?['command'] as String?,
-    ));
+    _sink(
+      AgentEvent(
+        type: AgentEvent.kToolFinished,
+        ts: _now,
+        // ★ 用**工具发起时那一轮**的序号，不是"现在"那一轮。
+        //
+        // ## 踩到的 bug（真机：工具行永远「执行中」）
+        //
+        // UI 用 `_toolKey(index, tool, args)` 把 `tool_started` 与
+        // `tool_finished` 配对。而框架是**先发起工具、再进入下一轮**，
+        // 等 `tool_finished` 回来时翻译器的 `_turn` 可能已经 +1 ⇒
+        // 两次的 index 不同 ⇒ key 对不上 ⇒ 卡片永远停在"执行中"
+        // （真机截图：`正在查看目录文件 执行中`，而后端 `.jsonl` 里
+        //   那条工具明明是 `state=succeeded`）。
+        //
+        // ⇒ 由调用方（`_drive`）把发起时的轮次带回来。
+        index: turn ?? _turn,
+        tool: toolName,
+        // `args` 必须带上：UI 的 key **包含参数**（细节见下面 KDoc）
+        args: args.map((k, v) => MapEntry(k.toString(), v.toString())),
+        result: output,
+        ok: !isError,
+        wallMs: durationMs,
+        // ★ 2026-10-29：结构化结果字段（前端命令卡右上角要显示退出码，
+        //   截断时必须如实标注）。手机 shell 与沙箱走**同一套字段**。
+        surface: metadata?['surface'] as String?,
+        exitCode: (metadata?['exitCode'] as num?)?.toInt(),
+        truncated: (metadata?['truncated'] as bool?) ?? false,
+        command: metadata?['command'] as String?,
+      ),
+    );
   }
 
   /// **模型降级通知**（D3，2026-10-25）—— 复用 kBlocked 卡片。
   void fallbackNotice(String from, String to, String reason) {
-    _sink(AgentEvent(
-      type: AgentEvent.kBlocked,
-      ts: _now,
-      tool: 'model_fallback',
-      reason: '模型 $from 失败，已自动切换到 $to 继续任务。'
-          '（原因：$reason）',
-    ));
+    _sink(
+      AgentEvent(
+        type: AgentEvent.kBlocked,
+        ts: _now,
+        tool: 'model_fallback',
+        reason:
+            '模型 $from 失败，已自动切换到 $to 继续任务。'
+            '（原因：$reason）',
+      ),
+    );
   }
 
   /// **预算预警**（E5，2026-10-24）—— 复用 `kBlocked` 卡片形状。
@@ -2968,35 +3240,42 @@ class _Translator {
   /// 预算预警在语义上就是"系统要拦在你前面说话"。每档只播一次
   /// （75% / 90%），`_drawnBlockedKeys` 的 per-run 去重天然兜底。
   void budgetWarning(int used, int limit) {
-    _sink(AgentEvent(
-      type: AgentEvent.kBlocked,
-      ts: _now,
-      tool: 'budget_warning',
-      reason: '⚠️ 工具调用预算已用 $used/$limit 次 —— 接近熔断线，'
-          '任务可能做不完。可以点停止把需求拆小，或让它先收尾汇报。',
-    ));
+    _sink(
+      AgentEvent(
+        type: AgentEvent.kBlocked,
+        ts: _now,
+        tool: 'budget_warning',
+        reason:
+            '⚠️ 工具调用预算已用 $used/$limit 次 —— 接近熔断线，'
+            '任务可能做不完。可以点停止把需求拆小，或让它先收尾汇报。',
+      ),
+    );
   }
 
   void planUpdated(List<HeraclesPlanStep> steps) {
     // ★ N4（2026-10-24）：改发 plan_updated **完整帧**（前端只读最后一帧，
     //   不做增量拼接）。planSteps/doneCount/activeIndex 兼容保留。
     final done = steps.where((s) => s.status == HeraclesPlanStatus.done).length;
-    final active = steps.indexWhere((s) => s.status == HeraclesPlanStatus.active);
-    _sink(AgentEvent(
-      type: AgentEvent.kPlanUpdated,
-      ts: _now,
-      planSteps: steps.map((s) => s.text).toList(),
-      doneCount: done,
-      activeIndex: active,
-      planStepsDetailed: [
-        for (var i = 0; i < steps.length; i++)
-          {
-            'id': 's${i + 1}',
-            'title': steps[i].text,
-            'status': steps[i].status.name,
-          },
-      ],
-    ));
+    final active = steps.indexWhere(
+      (s) => s.status == HeraclesPlanStatus.active,
+    );
+    _sink(
+      AgentEvent(
+        type: AgentEvent.kPlanUpdated,
+        ts: _now,
+        planSteps: steps.map((s) => s.text).toList(),
+        doneCount: done,
+        activeIndex: active,
+        planStepsDetailed: [
+          for (var i = 0; i < steps.length; i++)
+            {
+              'id': 's${i + 1}',
+              'title': steps[i].text,
+              'status': steps[i].status.name,
+            },
+        ],
+      ),
+    );
   }
 
   /// **计划终态帧**（B8 P0，2026-10-30）—— 与 backend `HeraclesPlanClosed` 一一对应。
@@ -3004,12 +3283,14 @@ class _Translator {
   /// `AgentEvent.fromMap` 读的是 map 键 `reachedGoal` / `reason`；本类字段是
   /// `reachedGoal` / `planClosedReason`（字段名与 fromMap 对齐，见 agent_bridge）。
   void planClosed({required bool reachedGoal, String? reason}) {
-    _sink(AgentEvent(
-      type: AgentEvent.kPlanClosed,
-      ts: _now,
-      reachedGoal: reachedGoal,
-      planClosedReason: reason,
-    ));
+    _sink(
+      AgentEvent(
+        type: AgentEvent.kPlanClosed,
+        ts: _now,
+        reachedGoal: reachedGoal,
+        planClosedReason: reason,
+      ),
+    );
   }
 
   /// **插话未送达的失败提示**（P0，2026-10-30）—— 未消费项**不得静默丢**。
@@ -3023,12 +3304,15 @@ class _Translator {
   /// （避免重复渲染同一句话）。
   void steerDropped(List<String> texts) {
     if (texts.isEmpty) return;
-    _sink(AgentEvent(
-      type: AgentEvent.kInterrupted,
-      ts: _now,
-      message: '（插话未送达：本轮已结束，未发送 —— 请重新发送：'
-          '${texts.join("；")}）',
-    ));
+    _sink(
+      AgentEvent(
+        type: AgentEvent.kInterrupted,
+        ts: _now,
+        message:
+            '（插话未送达：本轮已结束，未发送 —— 请重新发送：'
+            '${texts.join("；")}）',
+      ),
+    );
   }
 
   /// **context_updated 帧**（N2）—— 分项统计 + 上限（环图数据源）。
@@ -3037,13 +3321,15 @@ class _Translator {
     required int limit,
     required String limitSource,
   }) {
-    _sink(AgentEvent(
-      type: AgentEvent.kContextUpdated,
-      ts: _now,
-      breakdown: breakdown,
-      limit: limit,
-      limitSource: limitSource,
-    ));
+    _sink(
+      AgentEvent(
+        type: AgentEvent.kContextUpdated,
+        ts: _now,
+        breakdown: breakdown,
+        limit: limit,
+        limitSource: limitSource,
+      ),
+    );
   }
 
   /// **上下文已自动压缩** —— 翻成 UI 的 `context_compressed` 事件。
@@ -3070,14 +3356,16 @@ class _Translator {
     required int beforeTokens,
     required int afterTokens,
   }) {
-    _sink(AgentEvent(
-      type: AgentEvent.kContextCompressed,
-      ts: _now,
-      beforeMessages: beforeMessages,
-      afterMessages: afterMessages,
-      beforeTokens: beforeTokens,
-      afterTokens: afterTokens,
-    ));
+    _sink(
+      AgentEvent(
+        type: AgentEvent.kContextCompressed,
+        ts: _now,
+        beforeMessages: beforeMessages,
+        afterMessages: afterMessages,
+        beforeTokens: beforeTokens,
+        afterTokens: afterTokens,
+      ),
+    );
   }
 
   void retrying(String reason) {
@@ -3104,15 +3392,17 @@ class _Translator {
     final summary = _text.isNotEmpty
         ? _text.toString()
         : (_reasoning.isEmpty ? null : _reasoning.toString());
-    _sink(AgentEvent(
-      type: AgentEvent.kStepEnded,
-      ts: _now,
-      stepId: _stepId,
-      status: status,
-      durationMs: _clock.elapsedMilliseconds,
-      summary: summary,
-      index: _turn,
-    ));
+    _sink(
+      AgentEvent(
+        type: AgentEvent.kStepEnded,
+        ts: _now,
+        stepId: _stepId,
+        status: status,
+        durationMs: _clock.elapsedMilliseconds,
+        summary: summary,
+        index: _turn,
+      ),
+    );
 
     // ★ 2026-10-22：**步骤必须落盘**，否则"正文汇报"只在实时流里活着。
     //
@@ -3162,14 +3452,16 @@ class _Translator {
   void finished(String finalText, int turns, int wallMs) {
     // 同上：收尾事件之前必须把正文发完，否则最后几片会跟在 `finished` 后面。
     _flushText();
-    _sink(AgentEvent(
-      type: AgentEvent.kFinished,
-      ts: _now,
-      index: _turn,
-      finalText: finalText,
-      turnCount: turns,
-      wallMs: wallMs,
-    ));
+    _sink(
+      AgentEvent(
+        type: AgentEvent.kFinished,
+        ts: _now,
+        index: _turn,
+        finalText: finalText,
+        turnCount: turns,
+        wallMs: wallMs,
+      ),
+    );
   }
 
   /// **任务被策略停下**（V0.4 `run_stopped`，只增事件）。
@@ -3180,7 +3472,14 @@ class _Translator {
     // 失败也要先把正文发完：`_reportRunFailure` 之后这条 run 就结束了，
     // 留在队列里的片永远没有出口（且其中可能有**已经生成好的正文**）。
     _flushText();
-    _sink(AgentEvent(type: AgentEvent.kFailed, ts: _now, index: _turn, message: message));
+    _sink(
+      AgentEvent(
+        type: AgentEvent.kFailed,
+        ts: _now,
+        index: _turn,
+        message: message,
+      ),
+    );
   }
 
   /// **V0.4 `run_stopped`**（N14）：强类型字段 + 兼容 raw JSON。
@@ -3211,21 +3510,23 @@ class _Translator {
       'errorSummary': ?errorSummary,
       'resumedFromRound': ?resumedFromRound,
     };
-    _sink(AgentEvent(
-      type: AgentEvent.kRunStopped,
-      ts: _now,
-      raw: jsonEncode(payload),
-      runStopReason: reason,
-      runStopRound: round,
-      runStopMaxRounds: maxRounds,
-      runStopTokensSpent: tokensSpent,
-      runStopTokensLimit: tokensLimit,
-      runStopNextEstimate: nextEstimate,
-      runStopCanContinue: canContinue,
-      runStopChangedFiles: changedFiles,
-      runStopErrorSummary: errorSummary,
-      runStopResumedFromRound: resumedFromRound,
-    ));
+    _sink(
+      AgentEvent(
+        type: AgentEvent.kRunStopped,
+        ts: _now,
+        raw: jsonEncode(payload),
+        runStopReason: reason,
+        runStopRound: round,
+        runStopMaxRounds: maxRounds,
+        runStopTokensSpent: tokensSpent,
+        runStopTokensLimit: tokensLimit,
+        runStopNextEstimate: nextEstimate,
+        runStopCanContinue: canContinue,
+        runStopChangedFiles: changedFiles,
+        runStopErrorSummary: errorSummary,
+        runStopResumedFromRound: resumedFromRound,
+      ),
+    );
   }
 }
 
@@ -3304,7 +3605,9 @@ class _TextSmoother {
   void _enqueueRunes(String s) {
     final runes = s.runes.toList(growable: false);
     for (var i = 0; i < runes.length; i += _chunkSize) {
-      final end = (i + _chunkSize < runes.length) ? i + _chunkSize : runes.length;
+      final end = (i + _chunkSize < runes.length)
+          ? i + _chunkSize
+          : runes.length;
       _queue.add(String.fromCharCodes(runes, i, end));
     }
   }

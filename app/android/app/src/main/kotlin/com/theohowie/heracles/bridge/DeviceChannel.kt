@@ -9,6 +9,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -226,9 +227,37 @@ class DeviceChannel(
             "exec.run" -> {
                 val cmd = call.stringArg("cmd")
                     ?: return reply(result, failure("exec.run 缺少参数 cmd"))
+                val executionId = call.stringArg("executionId")?.trim().orEmpty()
+                if (executionId.isEmpty()) {
+                    return reply(result, failure("exec.run 缺少参数 executionId"))
+                }
                 val cwd = call.argument<String>("cwd")
                 val timeoutMs = (call.argument<Number>("timeoutMs"))?.toLong() ?: 0L
-                scope.launch { reply(result, shell.run(cmd, cwd, timeoutMs)) }
+                if (!shell.registerExecution(executionId)) {
+                    return reply(result, failure("exec.run executionId 已在使用"))
+                }
+                val job = scope.launch {
+                    try {
+                        reply(result, shell.run(cmd, cwd, timeoutMs, executionId))
+                    } finally {
+                        shell.finishExecution(executionId)
+                    }
+                }
+                job.invokeOnCompletion { cause ->
+                    if (cause is CancellationException) {
+                        shell.cancelExecution(executionId)
+                        shell.finishExecution(executionId)
+                    }
+                }
+            }
+            "exec.cancel" -> {
+                val executionId = call.stringArg("executionId")?.trim().orEmpty()
+                if (executionId.isEmpty()) {
+                    return reply(result, failure("exec.cancel 缺少参数 executionId"))
+                }
+                result.success(
+                    mapOf("ok" to true, "cancelled" to shell.cancelExecution(executionId)),
+                )
             }
 
             // ---------------------------------------------------------- 健康

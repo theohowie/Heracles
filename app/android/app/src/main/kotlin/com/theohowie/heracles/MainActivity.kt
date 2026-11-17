@@ -17,6 +17,7 @@ import android.provider.Settings
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import com.theohowie.heracles.bridge.AgentChatService
@@ -27,6 +28,7 @@ import com.theohowie.heracles.bridge.DeviceHealth
 import com.theohowie.heracles.bridge.DevicePermissionChecker
 import com.theohowie.heracles.bridge.DeviceShell
 import com.theohowie.heracles.bridge.DeviceShellManager
+import com.theohowie.heracles.bridge.ForegroundServiceTimeoutStore
 import com.theohowie.heracles.bridge.BuildTaskProgress
 import com.theohowie.heracles.bridge.CameraBridge
 import com.theohowie.heracles.bridge.VoiceRecorder
@@ -47,6 +49,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -437,6 +440,57 @@ class MainActivity : FlutterActivity() {
             "consumeProcessKilled" -> {
                 AgentChatService.consumeProcessKilled(this)
                 result.success(mapOf("ok" to true))
+            }
+            "chatRun.start" -> {
+                val sessionId = call.argument<String>("sessionId")?.trim().orEmpty()
+                if (sessionId.isEmpty()) {
+                    result.success(mapOf("ok" to false, "error" to "缺少 sessionId"))
+                } else {
+                    val accepted = AgentChatService.start(this, sessionId)
+                    if (!accepted) {
+                        result.success(mapOf("ok" to false, "error" to "Android 拒绝启动聊天前台服务"))
+                    } else {
+                        processScope.launch {
+                            val deadline = SystemClock.elapsedRealtime() + 2_000L
+                            while (!AgentChatService.isRunning() &&
+                                SystemClock.elapsedRealtime() < deadline) {
+                                delay(25)
+                            }
+                            val running = AgentChatService.isRunning()
+                            if (!running) AgentChatService.stop(this@MainActivity)
+                            result.success(
+                                mapOf(
+                                    "ok" to running,
+                                    "error" to if (running) null else "聊天前台服务未能进入运行状态",
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+            "chatRun.update" -> {
+                val text = call.argument<String>("text") ?: ""
+                result.success(mapOf("ok" to AgentChatService.update(this, text)))
+            }
+            "chatRun.stop" -> {
+                AgentChatService.stop(this)
+                result.success(mapOf("ok" to true))
+            }
+            "peekForegroundServiceTimeout" -> {
+                val sessionId = call.argument<String>("sessionId")
+                result.success(
+                    ForegroundServiceTimeoutStore.peek(this, sessionId)
+                        ?: mapOf("pending" to false),
+                )
+            }
+            "acknowledgeForegroundServiceTimeout" -> {
+                val id = call.argument<String>("id")?.trim().orEmpty()
+                if (id.isEmpty()) {
+                    result.success(mapOf("ok" to false, "error" to "缺少 timeout marker id"))
+                } else {
+                    ForegroundServiceTimeoutStore.acknowledge(this, id)
+                    result.success(mapOf("ok" to true))
+                }
             }
 
             // ---- ★ V0.4 T1-4（2026-11-02）：`notify_user` 工具的宿主能力 ----
@@ -1318,6 +1372,41 @@ otify_user 工具的宿主实现，2026-11-02）。
         /** 重建后**新引擎**上的 `heracles/command`（推送 `workspaceAdded` 用）。 */
         @Volatile
         private var liveCommandChannel: MethodChannel? = null
+
+        /**
+         * Native service timeout → Dart callback. The marker is written before this call;
+         * Dart acknowledges only after it has accepted the signal for the active run.
+         */
+        fun pushForegroundServiceTimeout(
+            context: Context,
+            marker: Map<String, Any?>,
+        ) {
+            val id = marker["id"] as? String ?: return
+            val channel = liveCommandChannel ?: return
+            processScope.launch {
+                runCatching {
+                    channel.invokeMethod(
+                        "foregroundServiceTimeout",
+                        marker,
+                        object : MethodChannel.Result {
+                            override fun success(result: Any?) {
+                                if (result == true) {
+                                    ForegroundServiceTimeoutStore.acknowledge(context, id)
+                                }
+                            }
+
+                            override fun error(
+                                errorCode: String,
+                                errorMessage: String?,
+                                errorDetails: Any?,
+                            ) = Unit
+
+                            override fun notImplemented() = Unit
+                        },
+                    )
+                }
+            }
+        }
 
         /** 首帧看门狗：判定"卡住"的等待时长。 */
         private const val WATCHDOG_DELAY_MS = 2_500L

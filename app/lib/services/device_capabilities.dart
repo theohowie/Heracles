@@ -122,7 +122,7 @@ abstract final class _Limits {
 class DeviceChannelClient {
   /// [channel] 可注入（测试里换 `MethodChannel('test')` + mock handler）。
   const DeviceChannelClient({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel(channelName);
+    : _channel = channel ?? const MethodChannel(channelName);
 
   /// 通道名 —— **必须与 `DeviceChannel.CHANNEL` 逐字一致**。
   static const String channelName = 'heracles/device';
@@ -140,14 +140,16 @@ class DeviceChannelClient {
     } on MissingPluginException {
       return <String, Object?>{
         'ok': false,
-        'error': '设备通道 `$channelName` 不可用（App 没有挂上原生实现，'
+        'error':
+            '设备通道 `$channelName` 不可用（App 没有挂上原生实现，'
             '或当前跑在纯 Dart 环境里）。文件 / 命令 / 温度这类设备能力全部不可用。',
       };
     } on PlatformException catch (e) {
       // 契约规定通道不该抛 —— 但"不该"不是"不会"，兜住比让 agent 崩了好。
       return <String, Object?>{
         'ok': false,
-        'error': '设备通道抛出异常（本不该发生，$kDeviceBridgeBugHint）：'
+        'error':
+            '设备通道抛出异常（本不该发生，$kDeviceBridgeBugHint）：'
             '${e.code}${e.message == null ? "" : " ${e.message}"}',
       };
     } catch (e) {
@@ -162,9 +164,50 @@ class DeviceChannelClient {
     }
     return <String, Object?>{
       'ok': false,
-      'error': '设备通道 $method 返回了意料之外的形状（${raw.runtimeType}），'
+      'error':
+          '设备通道 $method 返回了意料之外的形状（${raw.runtimeType}），'
           '预期是 Map。这是原生侧的 bug。',
     };
+  }
+}
+
+/// Tracks device shell RPCs owned by one Agent Run.
+///
+/// The host invokes native cancellation before stopping the model request so a
+/// long shell command does not remain detached from a cancelled run.
+class DeviceRunCommandCanceller {
+  static int _sequence = 0;
+
+  final Map<String, Future<void> Function()> _cancelers = {};
+  bool _cancelled = false;
+
+  bool get isCancelled => _cancelled;
+
+  static String newExecutionId() =>
+      '${DateTime.now().microsecondsSinceEpoch}-${_sequence++}';
+
+  String? register(Future<void> Function(String executionId) cancel) {
+    if (_cancelled) return null;
+    final executionId = newExecutionId();
+    _cancelers[executionId] = () => cancel(executionId);
+    return executionId;
+  }
+
+  void unregister(String executionId) => _cancelers.remove(executionId);
+
+  Future<void> cancelAll() async {
+    if (_cancelled) return;
+    _cancelled = true;
+    final pending = List<Future<void> Function()>.of(_cancelers.values);
+    await Future.wait(
+      pending.map((cancel) async {
+        try {
+          await cancel();
+        } catch (_) {
+          // Cancellation is best-effort; the run still cancels its model token.
+        }
+      }),
+    );
   }
 }
 
@@ -211,12 +254,14 @@ String? errorOf(Map<String, Object?> raw) {
 /// **不假装打开了**。
 class FolderOpener {
   const FolderOpener({DeviceChannelClient? channel})
-      : _ch = channel ?? const DeviceChannelClient();
+    : _ch = channel ?? const DeviceChannelClient();
 
   final DeviceChannelClient _ch;
 
   Future<String?> open(String path) async {
-    final raw = await _ch.call('fs.openFolder', <String, Object?>{'path': path});
+    final raw = await _ch.call('fs.openFolder', <String, Object?>{
+      'path': path,
+    });
     return errorOf(raw);
   }
 }
@@ -227,8 +272,8 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
   DeviceWorkspaceCapability({
     required String workspaceRoot,
     DeviceChannelClient? channel,
-  })  : _root = _normalizeRoot(workspaceRoot),
-        _ch = channel ?? const DeviceChannelClient();
+  }) : _root = _normalizeRoot(workspaceRoot),
+       _ch = channel ?? const DeviceChannelClient();
 
   final String _root;
   final DeviceChannelClient _ch;
@@ -281,7 +326,8 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     final looksAbsolute =
         raw.startsWith('/') || RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path);
     if (looksAbsolute) {
-      _lastError = '只接受相对工作区的路径，收到绝对路径 `$path`。'
+      _lastError =
+          '只接受相对工作区的路径，收到绝对路径 `$path`。'
           '请改成相对路径（例如 `src/main.dart`）。';
       return null;
     }
@@ -291,7 +337,8 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
       if (seg.isEmpty || seg == '.') continue;
       if (seg == '..') {
         if (parts.isEmpty) {
-          _lastError = '路径 `$path` 越出了工作区根目录（`$_root`）。'
+          _lastError =
+              '路径 `$path` 越出了工作区根目录（`$_root`）。'
               '工作区以外的文件不可访问。';
           return null;
         }
@@ -304,8 +351,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     return '$_root/${parts.join('/')}';
   }
 
-  CapabilityFailure _fail() =>
-      CapabilityFailure(_lastError ?? '路径无法解析（未知原因）。');
+  CapabilityFailure _fail() => CapabilityFailure(_lastError ?? '路径无法解析（未知原因）。');
 
   /// 绝对路径 → 相对工作区的展示形式（`''` → `.`）。
   String relativeOf(String absolute) {
@@ -355,8 +401,10 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     }
     if (truncated) {
       buf.writeln();
-      buf.writeln('⚠️ 已截断：最多返回 $limit 项（另有未列出的条目）。'
-          '需要更精确的结果请用 find_files 按模式查找。');
+      buf.writeln(
+        '⚠️ 已截断：最多返回 $limit 项（另有未列出的条目）。'
+        '需要更精确的结果请用 find_files 按模式查找。',
+      );
     }
     return CapabilitySuccess(
       buf.toString().trimRight(),
@@ -377,12 +425,14 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
           final name = item['name'];
           final p = item['path'];
           if (name is String && p is String) {
-            out.add(_FsEntry(
-              name: name,
-              path: p,
-              isDir: item['isDir'] == true,
-              size: _asInt(item['size']) ?? 0,
-            ));
+            out.add(
+              _FsEntry(
+                name: name,
+                path: p,
+                isDir: item['isDir'] == true,
+                size: _asInt(item['size']) ?? 0,
+              ),
+            );
           }
         }
       }
@@ -429,9 +479,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
       );
     }
     if (stat['isDir'] == true) {
-      return CapabilityFailure(
-        '`${path.trim()}` 是目录，不是文件。列目录请用 list_files。',
-      );
+      return CapabilityFailure('`${path.trim()}` 是目录，不是文件。列目录请用 list_files。');
     }
     final size = _asInt(stat['size']) ?? 0;
     if (size > _Limits.maxReadFileBytes) {
@@ -474,9 +522,11 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
       // 通道的 1MB 文本上限与"文件太大"是两件事：这里说清是哪一道闸卡住的，
       // 否则模型会以为是自己的 offset/limit 写错了。
       buf.writeln();
-      buf.writeln('（注：这个文件 ${_formatSize(size)}，超过设备通道 '
-          '${_formatSize(_Limits.channelTextBytes)} 的文本读取上限 —— '
-          '超过该上限的部分读不回来。更深的内容请用 grep_files 定位行号后用 offset 精确读。）');
+      buf.writeln(
+        '（注：这个文件 ${_formatSize(size)}，超过设备通道 '
+        '${_formatSize(_Limits.channelTextBytes)} 的文本读取上限 —— '
+        '超过该上限的部分读不回来。更深的内容请用 grep_files 定位行号后用 offset 精确读。）',
+      );
     }
     return CapabilitySuccess(
       buf.toString().trimRight(),
@@ -528,20 +578,23 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     final abs = resolve(path);
     if (abs == null) return _fail();
     try {
-      final raw = await _ch.call('fs.readBytes', <String, Object?>{'path': abs});
+      final raw = await _ch.call('fs.readBytes', <String, Object?>{
+        'path': abs,
+      });
       final err = errorOf(raw);
       if (err != null) return CapabilityFailure(err);
       final bytes = raw['bytes'];
       final list = bytes is List
-          ? [for (final b in bytes) if (b is int) b]
+          ? [
+              for (final b in bytes)
+                if (b is int) b,
+            ]
           : const <int>[];
       if (list.isEmpty) {
         return const CapabilityFailure('读取二进制失败（通道未返回 bytes）');
       }
       if (list.length > maxBytes) {
-        return CapabilityFailure(
-          '文件过大（${list.length} 字节，上限 $maxBytes）——请先拆分',
-        );
+        return CapabilityFailure('文件过大（${list.length} 字节，上限 $maxBytes）——请先拆分');
       }
       return CapabilitySuccess(
         '已读取 ${list.length} 字节',
@@ -554,6 +607,45 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     }
   }
 
+  /// **写二进制文件**（1.0 DOC-01，2026-11-17）：`write_document` 生成 DOCX 用。
+  ///
+  /// 走 `fs.writeBytes`（Kotlin 侧有 `MAX_BINARY_BYTES` 硬上限）；写前先
+  /// stat 一次，把"新建 / 覆盖"如实回报（与 [write] 同口径）。
+  @override
+  Future<CapabilityResult> writeBytes(
+    String path,
+    List<int> bytes, {
+    int maxBytes = 20 * 1024 * 1024,
+  }) async {
+    final abs = resolve(path);
+    if (abs == null) return _fail();
+    if (bytes.isEmpty) {
+      return const CapabilityFailure('要写入的内容为空（0 字节）——拒绝创建空文件');
+    }
+    if (bytes.length > maxBytes) {
+      return CapabilityFailure('写入过大（${bytes.length} 字节，上限 $maxBytes）——请拆分');
+    }
+    final existed = await exists(path);
+    try {
+      final raw = await _ch.call('fs.writeBytes', <String, Object?>{
+        'path': abs,
+        // ⚠️ 必须是 Uint8List：Flutter 标准编解码只有它走 byte[]；
+        //    普通 List<int> 会变成 int 数组，Kotlin 侧 byteArrayArg 直接拒。
+        'bytes': Uint8List.fromList(bytes),
+      });
+      final err = errorOf(raw);
+      if (err != null) return CapabilityFailure(err);
+      final verb = existed ? '覆盖' : '创建';
+      return CapabilitySuccess(
+        '已$verb $path（${bytes.length} 字节）',
+        metadata: {'bytes': bytes.length, 'created': !existed},
+      );
+    } on MissingPluginException {
+      return const CapabilityFailure('当前环境不支持二进制写入（通道缺失）');
+    } on PlatformException catch (e) {
+      return CapabilityFailure('写入二进制失败：${e.message ?? e.code}');
+    }
+  }
   // ------------------------------------------------------------------ write
 
   @override
@@ -581,7 +673,11 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
   // ------------------------------------------------------------------ edit
 
   @override
-  Future<CapabilityResult> edit(String path, String oldText, String newText) async {
+  Future<CapabilityResult> edit(
+    String path,
+    String oldText,
+    String newText,
+  ) async {
     final abs = resolve(path);
     if (abs == null) return _fail();
     if (oldText.isEmpty) {
@@ -798,10 +894,16 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
   }
 
   /// `@@ -12,3 +12,4 @@`（逗号与数量可省，省了就是 1）。
-  static final RegExp _hunkHeader =
-      RegExp(r'^@@\s+-(\d+)(?:,(\d+))?\s+\+(\d+)(?:,(\d+))?\s+@@');
+  static final RegExp _hunkHeader = RegExp(
+    r'^@@\s+-(\d+)(?:,(\d+))?\s+\+(\d+)(?:,(\d+))?\s+@@',
+  );
 
-  _HunkOutcome _applyHunk(List<String> lines, _Hunk hunk, int hunkNo, String path) {
+  _HunkOutcome _applyHunk(
+    List<String> lines,
+    _Hunk hunk,
+    int hunkNo,
+    String path,
+  ) {
     final expected = <String>[
       for (final l in hunk.lines)
         if (l.kind != _PatchKind.add) l.text,
@@ -817,7 +919,11 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     if (at < 0) {
       final actualAt = claimed.clamp(0, lines.isEmpty ? 0 : lines.length - 1);
       final slice = <String>[];
-      for (var i = actualAt; i < lines.length && slice.length < expected.length; i++) {
+      for (
+        var i = actualAt;
+        i < lines.length && slice.length < expected.length;
+        i++
+      ) {
         slice.add(lines[i]);
       }
       return _HunkOutcome.error(
@@ -886,9 +992,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     if (abs == null) return _fail();
     if (abs == _root) {
       // 与 backend 一致：拒绝删工作区根本身（删除不可恢复）
-      return const CapabilityFailure(
-        '拒绝删除工作区根目录本身。要清理内容请指定具体的子目录或文件。',
-      );
+      return const CapabilityFailure('拒绝删除工作区根目录本身。要清理内容请指定具体的子目录或文件。');
     }
 
     final raw = await _ch.call('fs.delete', <String, Object?>{
@@ -903,9 +1007,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     if (raw['existed'] == false) {
       return CapabilityFailure('路径不存在：`${path.trim()}`（没有可删除的东西）。');
     }
-    return CapabilitySuccess(
-      '已删除 `${path.trim()}`${recursive ? "（递归）" : ""}。',
-    );
+    return CapabilitySuccess('已删除 `${path.trim()}`${recursive ? "（递归）" : ""}。');
   }
 
   // --------------------------------------------------------- move / copy
@@ -927,7 +1029,9 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     if (err != null) return CapabilityFailure(err);
 
     final note = raw['note'];
-    final extra = (note is String && note.trim().isNotEmpty) ? '（注意：$note）' : '';
+    final extra = (note is String && note.trim().isNotEmpty)
+        ? '（注意：$note）'
+        : '';
     return CapabilitySuccess('已移动 `${from.trim()}` → `${to.trim()}`。$extra');
   }
 
@@ -989,8 +1093,10 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     }
 
     final buf = StringBuffer();
-    buf.writeln('glob `$pattern` 找到 ${hits.length} 个文件'
-        '${truncated ? "（已截断）" : ""}：');
+    buf.writeln(
+      'glob `$pattern` 找到 ${hits.length} 个文件'
+      '${truncated ? "（已截断）" : ""}：',
+    );
     if (hits.isEmpty) {
       buf.writeln('（没有匹配。模式区分大小写；`**` 匹配任意层目录。）');
     } else {
@@ -1000,12 +1106,16 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     }
     if (treeTruncated) {
       buf.writeln();
-      buf.writeln('⚠️ 结果被截断，可能还有更多：目录条目超过通道上限 '
-          '${_Limits.channelHardMaxEntries} 项，工作区比这更大。');
+      buf.writeln(
+        '⚠️ 结果被截断，可能还有更多：目录条目超过通道上限 '
+        '${_Limits.channelHardMaxEntries} 项，工作区比这更大。',
+      );
     } else if (truncated) {
       buf.writeln();
-      buf.writeln('⚠️ 结果被截断，可能还有更多：最多返回 $maxResults 个文件。'
-          '请用更精确的模式缩小范围。');
+      buf.writeln(
+        '⚠️ 结果被截断，可能还有更多：最多返回 $maxResults 个文件。'
+        '请用更精确的模式缩小范围。',
+      );
     }
     return CapabilitySuccess(
       buf.toString().trimRight(),
@@ -1113,8 +1223,10 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     }
 
     final buf = StringBuffer();
-    buf.writeln('正则 `$pattern` 找到 ${out.length} 条匹配'
-        '（搜索了 $searchedFiles 个文件${truncated ? "，已截断" : ""}）：');
+    buf.writeln(
+      '正则 `$pattern` 找到 ${out.length} 条匹配'
+      '（搜索了 $searchedFiles 个文件${truncated ? "，已截断" : ""}）：',
+    );
     if (out.isEmpty) {
       buf.writeln('（没有匹配。）');
     } else {
@@ -1124,17 +1236,23 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     }
     if (treeTruncated) {
       buf.writeln();
-      buf.writeln('⚠️ 结果被截断，可能还有更多：目录条目超过通道上限 '
-          '${_Limits.channelHardMaxEntries} 项。');
+      buf.writeln(
+        '⚠️ 结果被截断，可能还有更多：目录条目超过通道上限 '
+        '${_Limits.channelHardMaxEntries} 项。',
+      );
     } else if (truncated) {
       buf.writeln();
-      buf.writeln('⚠️ 结果被截断，可能还有更多：'
-          '本次最多扫 ${_Limits.grepMaxFilesPerCall} 个文件 / 返回 $maxResults 条匹配。'
-          '请用更精确的正则或 path_filter 缩小范围。');
+      buf.writeln(
+        '⚠️ 结果被截断，可能还有更多：'
+        '本次最多扫 ${_Limits.grepMaxFilesPerCall} 个文件 / 返回 $maxResults 条匹配。'
+        '请用更精确的正则或 path_filter 缩小范围。',
+      );
     }
     if (skippedTooBig > 0) {
-      buf.writeln('（跳过 $skippedTooBig 个文件：超过通道 1MB 文本上限，'
-          '读不全所以不做内容判断。）');
+      buf.writeln(
+        '（跳过 $skippedTooBig 个文件：超过通道 1MB 文本上限，'
+        '读不全所以不做内容判断。）',
+      );
     }
     return CapabilitySuccess(
       buf.toString().trimRight(),
@@ -1165,13 +1283,12 @@ class _FsEntry {
 
 /// `fs.readText` 的内部结果（**不抛**，用 [error] 表达失败）。
 class _TextRead {
-  const _TextRead({required this.text, required this.truncated})
-      : error = null;
+  const _TextRead({required this.text, required this.truncated}) : error = null;
 
   const _TextRead.error(String reason)
-      : text = '',
-        truncated = false,
-        error = reason;
+    : text = '',
+      truncated = false,
+      error = reason;
 
   final String text;
   final bool truncated;
@@ -1320,11 +1437,13 @@ class DeviceShellCapability implements ShellCapability {
   DeviceShellCapability({
     required String workspaceRoot,
     DeviceChannelClient? channel,
-  })  : _cwd = workspaceRoot.trim(),
-        _ch = channel ?? const DeviceChannelClient();
+    this._commandCanceller,
+  }) : _cwd = workspaceRoot.trim(),
+       _ch = channel ?? const DeviceChannelClient();
 
   final String _cwd;
   final DeviceChannelClient _ch;
+  final DeviceRunCommandCanceller? _commandCanceller;
 
   @override
   Future<CapabilityResult> run(
@@ -1336,11 +1455,27 @@ class DeviceShellCapability implements ShellCapability {
       return const CapabilityFailure('命令为空。', isRetryable: true);
     }
 
-    final raw = await _ch.call('exec.run', <String, Object?>{
-      'cmd': command,
-      'cwd': _cwd,
-      'timeoutMs': timeout.inMilliseconds,
-    });
+    final canceller = _commandCanceller;
+    final executionId = canceller == null
+        ? DeviceRunCommandCanceller.newExecutionId()
+        : canceller.register((id) async {
+            await _ch.call('exec.cancel', <String, Object?>{'executionId': id});
+          });
+    if (executionId == null) {
+      return const CapabilityFailure('Run 已取消，设备命令未启动。', isRetryable: false);
+    }
+
+    late final Map<String, Object?> raw;
+    try {
+      raw = await _ch.call('exec.run', <String, Object?>{
+        'cmd': command,
+        'cwd': _cwd,
+        'timeoutMs': timeout.inMilliseconds,
+        'executionId': executionId,
+      });
+    } finally {
+      canceller?.unregister(executionId);
+    }
 
     // ★★ `exec.run` 的 `ok` 是**派生值**（`ok = code == 0 && !timedOut`），
     // 不是"通道调用是否成功" —— 见 `DeviceShell.result()`。
@@ -1364,6 +1499,7 @@ class DeviceShellCapability implements ShellCapability {
 
     final code = _asInt(codeRaw) ?? -1;
     final timedOut = raw['timedOut'] == true;
+    final cancelled = raw['cancelled'] == true;
     final stdout = (raw['stdout'] as String?) ?? '';
     final stderr = (raw['stderr'] as String?) ?? '';
     final truncated = raw['truncated'] == true;
@@ -1384,6 +1520,13 @@ class DeviceShellCapability implements ShellCapability {
     );
 
     onOutput?.call(text);
+
+    if (cancelled) {
+      return CapabilityFailure(
+        '${text.trimRight()}\n\n设备命令已随 Agent Run 取消。',
+        isRetryable: false,
+      );
+    }
 
     final meta = <String, dynamic>{
       'exitCode': code,
@@ -1459,9 +1602,11 @@ class DeviceShellCapability implements ShellCapability {
     }
     if (truncated) {
       buf.writeln();
-      buf.writeln('⚠️ 输出已截断：stdout / stderr 各自上限 1MB。'
-          '${truncatedNote?.trim().isNotEmpty == true ? truncatedNote!.trim() : ""}'
-          '需要看完整输出请把命令改成输出到文件，再用 read_file 分段读。');
+      buf.writeln(
+        '⚠️ 输出已截断：stdout / stderr 各自上限 1MB。'
+        '${truncatedNote?.trim().isNotEmpty == true ? truncatedNote!.trim() : ""}'
+        '需要看完整输出请把命令改成输出到文件，再用 read_file 分段读。',
+      );
     }
     if (durationMs != null && durationMs >= 0) {
       buf.writeln();
@@ -1490,10 +1635,10 @@ class HealthSnapshot {
   });
 
   const HealthSnapshot.error(String reason)
-      : batteryPercent = null,
-        temperatureCelsius = null,
-        charging = null,
-        error = reason;
+    : batteryPercent = null,
+      temperatureCelsius = null,
+      charging = null,
+      error = reason;
 
   final int? batteryPercent;
   final double? temperatureCelsius;
@@ -1526,7 +1671,7 @@ class HealthSnapshot {
 /// [isCharging] 的 KDoc 里说清这一点。
 class ChannelHealthCapability implements DeviceHealthCapability {
   const ChannelHealthCapability({DeviceChannelClient? channel})
-      : _ch = channel ?? const DeviceChannelClient();
+    : _ch = channel ?? const DeviceChannelClient();
 
   final DeviceChannelClient _ch;
 
@@ -1616,8 +1761,8 @@ class ChannelSandboxCapability implements SandboxCapability {
     SandboxService? service,
     this.workspacePath,
     bool? workspaceIsSaf,
-  })  : _sandbox = service ?? SandboxService(),
-        _workspaceIsSafOverride = workspaceIsSaf;
+  }) : _sandbox = service ?? SandboxService(),
+       _workspaceIsSafOverride = workspaceIsSaf;
 
   final SandboxService _sandbox;
 
@@ -1779,8 +1924,7 @@ class ChannelSandboxCapability implements SandboxCapability {
     // ★ B5：用户工作区打通。有物理路径 ⇒ 幂等注册 `userws` 且 workdir 指过去；
     //   SAF（无物理路径）⇒ 不挂载，保持 `/workspace` 并如实提示"两套 FS"。
     final userws = await _ensureUserWorkspace();
-    final workdir =
-        userws.isMounted ? userWorkspaceGuestPath : '/workspace';
+    final workdir = userws.isMounted ? userWorkspaceGuestPath : '/workspace';
 
     final stdoutBuf = StringBuffer();
     final stderrBuf = StringBuffer();
@@ -1818,14 +1962,18 @@ class ChannelSandboxCapability implements SandboxCapability {
     }
 
     subs.add(_sandbox.outputStream.listen(acceptChunk));
-    subs.add(_sandbox.doneStream.listen((d) {
-      if (myId != null && d.id != myId) return; // ★ 不是我的结束帧
-      if (!done.isCompleted && !failed.isCompleted) done.complete(d.result);
-    }));
-    subs.add(_sandbox.errorStream.listen((e) {
-      if (myId != null && e.id != myId) return;
-      if (!done.isCompleted && !failed.isCompleted) failed.complete(e);
-    }));
+    subs.add(
+      _sandbox.doneStream.listen((d) {
+        if (myId != null && d.id != myId) return; // ★ 不是我的结束帧
+        if (!done.isCompleted && !failed.isCompleted) done.complete(d.result);
+      }),
+    );
+    subs.add(
+      _sandbox.errorStream.listen((e) {
+        if (myId != null && e.id != myId) return;
+        if (!done.isCompleted && !failed.isCompleted) failed.complete(e);
+      }),
+    );
 
     try {
       final submit = await _sandbox.execute(
@@ -1836,7 +1984,10 @@ class ChannelSandboxCapability implements SandboxCapability {
         timeoutMs: timeout.inMilliseconds,
       );
       if (!submit.ok) {
-        return CapabilityFailure(submit.error ?? '沙箱拒绝了这次执行', isRetryable: true);
+        return CapabilityFailure(
+          submit.error ?? '沙箱拒绝了这次执行',
+          isRetryable: true,
+        );
       }
 
       // 定下本次执行 id，并把 submit 之前就到达的缓冲回放进来
@@ -1874,9 +2025,7 @@ class ChannelSandboxCapability implements SandboxCapability {
         stdoutBuf.toString(),
         if (stderrBuf.isNotEmpty) '[stderr]\n${stderrBuf.toString()}',
       ].where((s) => s.isNotEmpty).join('\n');
-      final body = rawText.isEmpty
-          ? '（命令无输出，退出码 ${result.exitCode}）'
-          : rawText;
+      final body = rawText.isEmpty ? '（命令无输出，退出码 ${result.exitCode}）' : rawText;
       // ★ B5：SAF / 挂载失败时把"两套 FS"的事实说在输出最前面（每条实例只提示一次）
       final note = _userWorkspaceNote(userws);
       final text = note == null ? body : '$note\n$body';
@@ -1954,17 +2103,16 @@ class _UserWorkspaceMount {
 
   const _UserWorkspaceMount.none() : this._(wireState: 'none');
 
-  const _UserWorkspaceMount.saf()
-      : this._(wireState: 'saf-no-physical-path');
+  const _UserWorkspaceMount.saf() : this._(wireState: 'saf-no-physical-path');
 
   const _UserWorkspaceMount.failed(String reason)
-      : this._(wireState: 'failed', failedReason: reason);
+    : this._(wireState: 'failed', failedReason: reason);
 
   const _UserWorkspaceMount.mounted({bool skippedRegister = false})
-      : this._(
-          wireState: skippedRegister ? 'mounted(already)' : 'mounted',
-          skippedRegister: skippedRegister,
-        );
+    : this._(
+        wireState: skippedRegister ? 'mounted(already)' : 'mounted',
+        skippedRegister: skippedRegister,
+      );
 
   final String wireState;
   final String? failedReason;
@@ -2166,16 +2314,17 @@ class DeviceWebCapability implements WebCapability {
     }
     final Uri uri;
     try {
-      uri = Uri.parse(ep).replace(queryParameters: {
-        'q': query,
-        'limit': '$limit',
-      });
+      uri = Uri.parse(
+        ep,
+      ).replace(queryParameters: {'q': query, 'limit': '$limit'});
     } catch (e) {
       return CapabilityFailure('搜索 endpoint 非法：`$ep`（${_humanize(e)}）');
     }
     // 搜索 endpoint 也必须过 SSRF 闸（同一套纪律）
     final rejection = await checkUrl(uri);
-    if (rejection != null) return CapabilityFailure(rejection, isRetryable: false);
+    if (rejection != null) {
+      return CapabilityFailure(rejection, isRetryable: false);
+    }
 
     final fetched = await _fetchRaw(uri);
     if (fetched.error != null) {
@@ -2208,7 +2357,10 @@ class DeviceWebCapability implements WebCapability {
 
   /// 抓取网页并转成可读文本。
   @override
-  Future<CapabilityResult> fetch(String url, {int maxChars = _Limits.webMaxChars}) async {
+  Future<CapabilityResult> fetch(
+    String url, {
+    int maxChars = _Limits.webMaxChars,
+  }) async {
     final Uri uri;
     try {
       uri = Uri.parse(url.trim());
@@ -2254,20 +2406,26 @@ class DeviceWebCapability implements WebCapability {
     if (trimmed.isEmpty) {
       buf.writeln('（页面抓到了，但抽不出文本内容 —— 可能是纯脚本页面或空页。）');
       buf.writeln('URL：${uri.toString()}');
-      buf.writeln('Content-Type：${fetched.contentType.isEmpty ? "未知" : fetched.contentType}');
+      buf.writeln(
+        'Content-Type：${fetched.contentType.isEmpty ? "未知" : fetched.contentType}',
+      );
     } else if (trimmed.length <= maxChars) {
       buf.write(trimmed);
     } else {
       buf.write(trimmed.substring(0, maxChars));
       buf.writeln();
       buf.writeln();
-      buf.writeln('⚠️ 已截断：只返回前 $maxChars 个字符'
-          '（全文约 ${trimmed.length} 字符）。需要后面的内容请换更具体的页面。');
+      buf.writeln(
+        '⚠️ 已截断：只返回前 $maxChars 个字符'
+        '（全文约 ${trimmed.length} 字符）。需要后面的内容请换更具体的页面。',
+      );
     }
     if (fetched.truncated) {
       buf.writeln();
-      buf.writeln('⚠️ 下载被截断：响应体超过 '
-          '${_formatSize(_Limits.webMaxResponseBytes)} 上限，只读了前面一部分。');
+      buf.writeln(
+        '⚠️ 下载被截断：响应体超过 '
+        '${_formatSize(_Limits.webMaxResponseBytes)} 上限，只读了前面一部分。',
+      );
     }
 
     return CapabilitySuccess(
@@ -2426,8 +2584,8 @@ class DeviceWebCapability implements WebCapability {
             .timeout(const Duration(seconds: _Limits.webTimeoutSeconds));
         req.followRedirects = false;
         final res = await req.close().timeout(
-              const Duration(seconds: _Limits.webTimeoutSeconds),
-            );
+          const Duration(seconds: _Limits.webTimeoutSeconds),
+        );
 
         final status = res.statusCode;
         final location = res.headers.value(HttpHeaders.locationHeader);
@@ -2468,9 +2626,7 @@ class DeviceWebCapability implements WebCapability {
           truncated: truncated,
         );
       }
-      return _FetchedPage.error(
-        '重定向次数超过 $_maxRedirects 跳，已放弃（可能是循环重定向）。',
-      );
+      return _FetchedPage.error('重定向次数超过 $_maxRedirects 跳，已放弃（可能是循环重定向）。');
     } on TimeoutException {
       return _FetchedPage.error(
         '抓取超时（${_Limits.webTimeoutSeconds} 秒）：`$uri`。'
@@ -2509,15 +2665,19 @@ class DeviceWebCapability implements WebCapability {
     var s = html;
     s = s.replaceAll(RegExp(r'<!--[\s\S]*?-->'), ' ');
     s = s.replaceAll(
-      RegExp(r'<(script|style|noscript)\b[^>]*>[\s\S]*?</\1\s*>',
-          caseSensitive: false),
+      RegExp(
+        r'<(script|style|noscript)\b[^>]*>[\s\S]*?</\1\s*>',
+        caseSensitive: false,
+      ),
       ' ',
     );
     // 块级元素换行，行内元素变空格（保住"单词不粘连"）
     s = s.replaceAll(
-      RegExp(r'</?(p|div|br|hr|li|tr|h[1-6]|section|article|header|footer|'
-          r'blockquote|pre|table|thead|tbody|ul|ol|dl|dt|dd)\b[^>]*>',
-          caseSensitive: false),
+      RegExp(
+        r'</?(p|div|br|hr|li|tr|h[1-6]|section|article|header|footer|'
+        r'blockquote|pre|table|thead|tbody|ul|ol|dl|dt|dd)\b[^>]*>',
+        caseSensitive: false,
+      ),
       '\n',
     );
     s = s.replaceAll(RegExp(r'<[^>]+>'), ' ');
@@ -2578,7 +2738,11 @@ class DeviceNotificationCapability implements NotificationCapability {
   final MethodChannel channel;
 
   @override
-  Future<CapabilityResult> notify(String title, String body, {String? id}) async {
+  Future<CapabilityResult> notify(
+    String title,
+    String body, {
+    String? id,
+  }) async {
     try {
       final m = await channel.invokeMapMethod<String, dynamic>('notifyUser', {
         'title': title,
@@ -2609,15 +2773,15 @@ class _FetchedPage {
     required this.charset,
     required this.body,
     required this.truncated,
-  })  : error = null;
+  }) : error = null;
 
   const _FetchedPage.error(String reason)
-      : statusCode = 0,
-        contentType = '',
-        charset = null,
-        body = const <int>[],
-        truncated = false,
-        error = reason;
+    : statusCode = 0,
+      contentType = '',
+      charset = null,
+      body = const <int>[],
+      truncated = false,
+      error = reason;
 
   final int statusCode;
   final String contentType;
@@ -2680,16 +2844,18 @@ class ScopedMemoryCapability extends MemoryCapability {
   MemoryAddress _addressOf(MemoryScope scope, {String? sessionId}) =>
       MemoryAddress(
         scope: scope,
-        sessionId: scope == MemoryScope.session ? (sessionId ?? this.sessionId) : null,
+        sessionId: scope == MemoryScope.session
+            ? (sessionId ?? this.sessionId)
+            : null,
         workspacePath: scope == MemoryScope.global ? null : workspacePath,
       );
 
   /// 作用域中文名（结果文案用）。
   static String _scopeLabel(MemoryScope scope) => switch (scope) {
-        MemoryScope.session => '本会话私有',
-        MemoryScope.workspace => '本工作区共享',
-        MemoryScope.global => '全局',
-      };
+    MemoryScope.session => '本会话私有',
+    MemoryScope.workspace => '本工作区共享',
+    MemoryScope.global => '全局',
+  };
 
   /// 概念路径（排障用；路径规则唯一来源是 [ScopedMemoryService]）。
   String get memoryPath {
@@ -2715,9 +2881,8 @@ class ScopedMemoryCapability extends MemoryCapability {
 
   /// 老接口：读默认作用域（没会话 id 时退到 workspace）。
   @override
-  Future<String> read() => readScope(
-        sessionId == null ? MemoryScope.workspace : defaultWriteScope,
-      );
+  Future<String> read() =>
+      readScope(sessionId == null ? MemoryScope.workspace : defaultWriteScope);
 
   /// 老接口：追加到默认作用域（= [appendScoped]）。
   @override
@@ -2771,7 +2936,8 @@ class ScopedMemoryCapability extends MemoryCapability {
       // （entryTooLong 明确不可重试；其余给可重试以便模型改内容）。
       return CapabilityFailure(
         e.message,
-        isRetryable: e.code != MemoryErrorCode.entryTooLong &&
+        isRetryable:
+            e.code != MemoryErrorCode.entryTooLong &&
             e.code != MemoryErrorCode.secretRejected,
       );
     } catch (e) {
@@ -2844,6 +3010,7 @@ Capabilities buildDeviceCapabilities({
   bool includeMemory = true,
   bool includeHealth = true,
   bool includeGit = true,
+
   /// 是否注入沙箱执行面（**默认关**，见下）。
   ///
   /// ## 为什么默认 `false`
@@ -2856,14 +3023,18 @@ Capabilities buildDeviceCapabilities({
   /// 真机上由 `local_agent` 显式传 `true`。
   bool includeSandbox = false,
   SandboxService? sandboxService,
+
   /// **当前会话 id**（2026-10-29）：会话私有记忆的寻址锚点。
   ///
   /// `null` ⇒ 记忆能力只能读/写 workspace 作用域（`save_memory` 默认的
   /// session 会**明确失败**，而不是偷偷落到全局/工作区）。
   /// 跑 agent 时由 `LocalAgentExecutor` 传入已解析的 sid。
   String? memorySessionId,
+
   /// 三作用域记忆服务（测试可注入假实现；默认按通道构造）。
   ScopedMemoryService? memoryService,
+  DeviceRunCommandCanceller? commandCanceller,
+
   /// **搜索服务 endpoint**（V0.4 F4，2026-11-02；空 = 未配置）。
   ///
   /// ## 为什么由调用方注入，而不是这里直接读 `SearchConfigService`
@@ -2883,10 +3054,16 @@ Capabilities buildDeviceCapabilities({
 }) {
   final ch = channel ?? const DeviceChannelClient();
   return Capabilities(
-    workspace: DeviceWorkspaceCapability(workspaceRoot: workspaceRoot, channel: ch),
-    shell: DeviceShellCapability(workspaceRoot: workspaceRoot, channel: ch),
-    deviceHealth:
-        includeHealth ? ChannelHealthCapability(channel: ch) : null,
+    workspace: DeviceWorkspaceCapability(
+      workspaceRoot: workspaceRoot,
+      channel: ch,
+    ),
+    shell: DeviceShellCapability(
+      workspaceRoot: workspaceRoot,
+      channel: ch,
+      commandCanceller: commandCanceller,
+    ),
+    deviceHealth: includeHealth ? ChannelHealthCapability(channel: ch) : null,
     apk: includeApk ? const DeviceApkCapability() : null,
     // ★ F4（2026-11-02）：endpoint 由调用方注入（见 [searchEndpoint] 的 KDoc）。
     //   不传时是空串 ⇒ `search()` 仍明确失败，行为与旧代码一致。
