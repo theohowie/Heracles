@@ -1242,3 +1242,23 @@ md 写盘、非 md 拒绝、空源失败、Agent 装配）+ `approval_hook_test.
 
 验收（E1）：`backend/test/table_write_test.dart` 10 条（CSV 引号规则、TSV、XLSX 回读对齐、AA 以后的列引用、
 OOXML 部件、工作表名转义、group_by→xlsx 回读、filter→csv 只写命中行、扩展名拒绝、无工作区失败）。
+
+## N33 批量文件操作执行 `apply_file_ops`（2026-11-17 · FILE-01）
+
+> wire 变更：新增模型可见工具（现共 **74 个**含 27 别名）。真 Key/真机验证前只算本地证据（E1）。
+
+| 项 | 内容 |
+|---|---|
+| 工具名 | `apply_file_ops` |
+| 写操作 | **是**，且登记 `_destructive`（manual / workspaceAuto 两档都要审批；fullAccess 放行） |
+| 参数 | `ops`：`[{from, to}]`（相对工作区）；单次上限 `ContractFileOps.maxOps` |
+| 前置校验 | 复用 `planFileOps`：源存在、目标不存在、目标不重复、不越界、链式冲突；**任一条不合法 ⇒ 一条都不执行** |
+| 执行 | 逐条 `WorkspaceCapability.move` |
+| 失败语义 | 中途失败 ⇒ **逆序回滚已完成项**，如实报告 `已回滚 N/M`；回滚也失败 ⇒ 明写"需要人工核对"，不假装干净 |
+| 与预检的关系 | `preview_file_ops`（只读）→ `apply_file_ops`（执行）；两者共用同一份规划逻辑 |
+
+**为什么单独做一个工具而不是让模型连调 `move_path`**：一次模型轮次里逐条调 `move_path` 无法保证
+"全批次要么都成立、要么都不动"，也无法在失败时回滚已完成的项 —— 中途停下会留下半套改名，用户很难收拾。
+
+验收（E1）：`backend/test/file_ops_test.dart` ⑫–⑯（全合法逐条执行、一条不合法全不执行、中途失败逆序回滚、
+回滚失败要求人工核对、两档都要审批）。变异：把回滚循环改成空集合 ⇒ ⑭⑮ 同时变红。

@@ -2636,7 +2636,14 @@ class _ApprovalHook extends AgentHook {
   };
 
   /// **破坏性三件套** —— 删/移/复制都是不可逆或难逆的，任何非完全访问档都批。
-  static const _destructive = {'delete_path', 'move_path', 'copy_path'};
+  static const _destructive = {
+    'delete_path',
+    'move_path',
+    'copy_path',
+    // 1.0 FILE-01（2026-11-17）：批量改名/移动是"多条破坏性操作的组合"，
+    // 不可逆（虽然实现了回滚，但回滚本身也可能失败）⇒ 与三件套同级。
+    'apply_file_ops',
+  };
 
   /// shell —— 能执行任意命令，是最大的权力面；硬禁令（kill 等）在工具层，
   /// 这里管的是"剩下的所有命令"要不要用户点头。
