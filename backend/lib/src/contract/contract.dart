@@ -991,6 +991,42 @@ abstract final class ContractSearch {
   static const String errInvalidEndpoint = 'E_SEARCH_ENDPOINT_INVALID';
 }
 
+/// **表格数据分析（2026-11-17，1.0 DATA-01 底座）**。
+///
+/// 数值必须由**确定性计算**得出（`table_data.dart`），模型只负责提出
+/// 分析与解释结果；不得让模型凭文本心算最终数字。
+///
+/// 上限的存在理由：手机上解析超大表会 OOM，超限要**明确拒绝**而不是静默截断。
+abstract final class ContractTable {
+  /// 单次读入的最大字节（CSV/TSV/XLSX）。
+  static const int maxBytes = 16 * 1024 * 1024;
+
+  /// 最大数据行数（不含表头）。超出即拒绝并要求先筛选/拆分。
+  static const int maxRows = 200000;
+
+  /// 最大列数。
+  static const int maxColumns = 256;
+
+  /// 单元格总数上限（行 × 列），防"很多列 × 很多行"的笛卡尔式爆内存。
+  static const int maxCells = 4000000;
+
+  /// 工具回给模型的最大字符数（超了截断并标注；不静默）。
+  static const int maxOutputChars = 20000;
+
+  /// `top` / 分组结果默认返回条数。
+  static const int defaultTopN = 20;
+
+  /// 单列 `distinct` 列表最多展示的取值个数。
+  static const int maxDistinctListed = 50;
+
+  /// 浮点比较/展示的容差（判断"是否数值列"和相等分组用）。
+  static const double numberTolerance = 1e-9;
+}
+/// **批量文件操作预检（2026-11-17，1.0 FILE-01）**。
+abstract final class ContractFileOps {
+  /// 一次最多预检的操作条数（防模型一次甩几千条把界面/上下文打爆）。
+  static const int maxOps = 500;
+}
 /// **BotGateway（V0.5 第一批 · QQ/OneBot 11）**（2026-11-03；契约见
 /// `docs/INTERFACE.md` §N19）。
 ///

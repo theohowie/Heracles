@@ -119,7 +119,7 @@
 ### N9 取消真生效 —— ✅ 已实现
 
 - `CancelToken` 已传入 `agent.run(cancelToken:)`：cancel 时 dio 掐断在途流式请求、框架在轮次/工具边界停，收尾措辞"任务已取消"（`AgentRunResult.cancelled` + `failed` 事件）；
-- ⚠️ 验收口径偏差如实说明："2 秒内收到 finished(cancelled) 且进程被杀" —— **在途模型流会被立即掐断**，但**已开始的本 地 shell 命令**走到的是超时机制（工具进程不强制杀，防止误杀用户应用 —— 产品铁律）。如需强杀工作区内的命令进程，另行评估白名单式强杀。
+- ⚠️ 历史验收口径已由 N20 更新：在途模型流会被立即掐断；设备 shell 命令现在按 Run 级 `executionId` 请求终止本次由 Heracles 启动的直接进程，禁止按 PID/包名扫描。Shizuku/Stellar 的真实设备终止行为仍需单独验收。
 
 ### N10 提问（ask_user） —— ✅ 登记为正式契约
 
@@ -410,7 +410,7 @@ class VoicePartial {
 | `errorSummary` | String? | 人话错误摘要（**不得是堆栈/内部 id**） |
 | `resumedFromRound` | int? | 本次是从第几轮 checkpoint 恢复的（非恢复=null） |
 
-`reason` 枚举（只增）：`max_rounds`（轮数到上限）· `token_budget`（token 到上限）· `no_progress`（连续 2 轮无进展）· `provider_timeout`（模型侧超时）· `network`（网络不可恢复）· `process_killed`（进程被杀后恢复发现）· `context_compress_failed`（压缩失败且无法继续）· `user_cancel`（用户取消）。
+`reason` 枚举（只增）：`max_rounds`（轮数到上限）· `token_budget`（token 到上限）· `no_progress`（连续 2 轮无进展）· `provider_timeout`（模型侧超时）· `network`（网络不可恢复）· `process_killed`（进程被杀后恢复发现）· `foreground_service_timeout`（Android 前台服务达到系统时限；任务在最近 checkpoint 中断）· `context_compress_failed`（压缩失败且无法继续）· `user_cancel`（用户取消）。
 
 #### N14.2 续跑策略 `ContinuePolicy`
 
@@ -447,6 +447,7 @@ class VoicePartial {
 
 - 网络/流式超时：**分类重试**（backoff，最多 N 次，`ContractAgent.*Retry*` 常量），可恢复 ⇒ 续跑；不可恢复 ⇒ `run_stopped(provider_timeout|network)`。
 - 进程被杀：下次启动从最后 checkpoint 恢复，并如实提示（`process_killed` 语义，`canContinue=true`）。
+- 前台服务达到 Android 系统时限：Kotlin 先及时停止 service 并通过 `heracles/command` 回调当前 Dart Run；Dart 复用 `CancelToken` 收尾，落 `run_stopped(foreground_service_timeout)`。`canContinue=true` 需要同时满足：存在完整 `run_checkpoint`、当前无未完成 `tool_call`、取消收尾成功；否则 false，避免重放未知副作用。若 Dart isolate 不可达，冷启动消费原生 pending marker，关联 `sessionId` 后再提示。不得复用 `process_killed` 原因或假报成功。
 - 状态：⚠️ 后端落码中；真机（长任务 3 轮续跑/锁屏续跑）**未验证**。
 
 ### N15 V0.4 扩展面（2026-11-02 · 只增契约）
@@ -455,9 +456,16 @@ class VoicePartial {
 
 #### N15.1 后台保活（Android）
 
-- 前台服务 `AgentChatService`：`START_STICKY`、`onTaskRemoved`、`PARTIAL_WAKE_LOCK`（2h 超时兜底、结束必释放）、
-  Manifest `android:stopWithTask="false"`；通知显示**真实步骤文案** + 点击回跳。
-- `heracles/command` 只增 4 方法：`requestIgnoreBatteryOptimizations`（返回 bool，只引导不改设置）/
+- 聊天 run 由 `AgentBridge → LocalAgentExecutor` 接线启动 `AgentChatService`；会话开始时带 `sessionId`，步骤变化更新通知，成功/失败/用户停止时确保 stop。
+- 前台 service 超时：聊天和构建 service 均声明 `dataSync`；必须实现 Android `Service.onTimeout(startId, fgsType)`，立即释放 WakeLock/进度资源并 stop；Dart 侧取消对应 run。`heracles/command` 以原生 MethodCall `foregroundServiceTimeout` 回传 `{id, service, sessionId?, startId, fgsType, occurredAt}`，实时回调失败则 `peekForegroundServiceTimeout` 读取 marker。marker 只有在 stop 行及说明行已 append 到会话后才由 `acknowledgeForegroundServiceTimeout` 清除；读取本身不消费。该事件不复用 EventChannel `heracles/events`（已删除）。
+- `AgentChatService` 保留 `START_STICKY` / `onTaskRemoved` / `PARTIAL_WAKE_LOCK`（2h 本地安全兜底；正常结束、timeout、`onTaskRemoved` 与 `onDestroy` 都释放）/ Manifest `android:stopWithTask="false"`；通知显示真实步骤 + 点击回跳。Service 被系统重建不代表 Dart run 自动重建；恢复仍以 JSONL checkpoint 为准。
+- `heracles/command` 现有 4 个保活查询/引导方法保持原义；新增 `chatRun.start/update/stop`、`peekForegroundServiceTimeout` 和 `acknowledgeForegroundServiceTimeout`：
+  - `chatRun.start({sessionId}) -> {ok, error?}`；Dart 收到 `ok:false` 时不得宣称后台保护已启动。
+  - `chatRun.update({text}) -> {ok}`；只显示真实步骤，不显示伪百分比。
+  - `chatRun.stop({}) -> {ok}`；run 收尾幂等停止服务。
+  - `peekForegroundServiceTimeout({sessionId?}) -> {pending, id?, service?, sessionId?, startId?, fgsType?, occurredAt?}`；按会话读取但不删除 marker。
+  - `acknowledgeForegroundServiceTimeout({id}) -> {ok}`；仅在对应停止事件已持久化后删除 marker。
+- `requestIgnoreBatteryOptimizations`（返回 bool，只引导不改系统设置）/
   `autostartGuide`（`{brand, path}`，**不自动跳转**）/ `processKilled`（`{killed, killedAt}`）/
   `consumeProcessKilled`。Dart 同名封装（通道缺失安全降级）。
 
@@ -971,3 +979,248 @@ disabled / connected ──(stop)──▶ unconfigured
   限流（会话 + 主动写）/ 重连退避（指数封顶、成功重置）/ 排队与 drain / 审计脱敏
   （正文与 token 不出现）
 - **真实 NapCat 无凭据 ⇒ 标"未验证"**（无局域网 NapCat 与 token）
+## N20 Device shell command cancellation（2026-11-17）
+
+`heracles/device` 的设备命令是一次性 RPC，但必须能随 Agent Run 取消：
+
+- `exec.run({cmd,cwd?,timeoutMs,executionId})`：`executionId` 由 App 为每次调用生成，在原有 `{ok,code,stdout,stderr,timedOut,...}` 上只增 `cancelled`（bool）。正常/超时结果 `cancelled=false`；被取消时 `cancelled=true`、`timedOut=false`，不能把取消伪装成超时或命令退出码。
+- `exec.cancel({executionId}) -> {ok,cancelled}`：只请求终止该 ID 对应的 `DeviceShell` 本次启动进程；未知/已完成 ID 返回 `cancelled=false`。重复取消幂等。禁止按 PID、进程名或包名扫描/终止其它设备进程。
+- Kotlin 在收到 `exec.run` 时同步登记 ID，再启动异步执行；这样紧随其后的 cancel 不会落在“命令尚未登记”的窗口里。进程创建后绑定到该登记项；若登记项已收到取消，立即销毁新进程。
+- Run 级 Dart 登记器记录本次 Run 的活跃 executionId。Run 取消/前台服务超时时逐个调用 `exec.cancel`，然后再取消模型请求；命令结束时注销 ID。每次 `exec.run` Future 无论成功、失败或 Dart 协程取消，都必须在 Kotlin `finally` 清理登记并销毁仍存活的直接进程。
+- Activity 生命周期取消也要触发上述清理。进程死亡后已失去原生 RemoteProc 句柄，不承诺恢复时追杀脱离句柄的进程；该 Run 留在 interrupted，存在未完成 `tool_call` 时禁止续跑。
+- `RemoteProc.destroy()` 的语义限于该 `exec.run` 启动并持有的直接远程进程；不声称能终止命令自行 daemonize/detach 的后代。支持的构建命令必须在其工具时限内响应，结果不确定时不得自动重放。
+
+验收覆盖：Dart Run 取消逐个发送活跃 ID、完成后不再发送；Kotlin 未知 ID / 重复取消 / cancel 与 launch 竞态 / 正常完成与 timeout 区分 / Activity scope 取消后销毁直接进程；真实 Shizuku 与 Stellar 路由验证各自 `destroy()` 行为。当前实现状态以验收记录为准，契约先行不代表已验收。
+
+## N21 表格确定性分析工具 `analyze_table`（2026-11-17 · 1.0 DATA-01）
+
+> ⚠️ **wire 变更**：本工具会进入模型可见的 `tools` schema 数组 ⇒ 按仓库纪律，
+> **未经真 Key 请求验证前不得宣称"模型侧已可用"**。当前只有本地假模型/
+> 纯 Dart 单测证据（E1）。
+
+| 项 | 内容 |
+|---|---|
+| 工具名 | `analyze_table` |
+| 是否只读 | 是（不写文件；写报告仍走 `write_file` 的审批链） |
+| 支持格式 | `.csv` / `.tsv` / `.txt`（UTF-8）/ `.xlsx`（按单元格引用对齐） |
+| 必填参数 | `path`、`operation` ∈ `describe/aggregate/group_by/pivot/sort/top` |
+| 可选参数 | `column`、`group_by`、`row_column`、`col_column`、`value_column`、`agg` ∈ `sum/mean/min/max/count/missing/distinct`、`desc`、`limit`、`sheet`（XLSX 1 起） |
+
+**语义要点（都是"不猜"）**
+
+- 数字由 `backend/lib/src/agent/table_data.dart` 的确定性代码计算，模型只解释结果；
+- 空值计为缺失，**不参与** sum/mean/min/max；非数值单元格也排除并在输出里说明个数；
+- 千分位 `1,234`、`NaN`、`Infinity` 一律不判为数字（避免悄悄改数值）；
+- 非数值列做 sum/mean ⇒ **明确失败**，不返回 0 冒充结果；
+- XLSX 只读 `<v>` 缓存值，不求值公式、不解析日期序列号；
+- 超上限（`ContractTable.maxBytes/maxRows/maxColumns/maxCells`）**明确拒绝**，不静默截断；
+- 输出超 `ContractTable.maxOutputChars` 截断并标注。
+- `pivot`（交叉表，2026-11-17）：`row_column × col_column` 对 `value_column` 聚合；**无数据组合渲染 `—`（不是 0）**；行按合计降序、最多 `limit` 行；`合计`/`总计` 按**全部数据**计算，截断时明确标注。
+
+**审批分类（2026-11-17 修正）**
+
+`analyze_table` 与 `read_document` 都是**纯读**，已登记进 `_ApprovalHook._readOnly`：
+`manual` / `workspaceAuto` 档**不触发审批**（与"读取/分析可自动执行"的产品裁定一致）。
+fail-closed 的默认是"未登记 ⇒ 要审批"，所以曾漏登记导致读表格/读文档弹审批；
+现由 `approval_hook_test.dart` 的两条 e2e 钉住（变异：移出白名单 ⇒ 两例变红）。
+
+**验收现状**
+
+- E1 已过：`backend/test/table_data_test.dart`（14）+ `backend/test/data_tools_test.dart`（7）；
+- 未验证：真 Key 下模型能否正确选择该工具/填参数（E4）；真实用户表格（E3）。
+
+## N22 文档生成工具 `write_document`（2026-11-17 · 1.0 DOC-01）
+
+> ⚠️ **两处 wire 变更**：① 模型可见 `tools` 新增 `write_document`；② 宿主能力
+> 新增 `WorkspaceCapability.writeBytes`（带默认实现，老宿主不改也能编译，
+> 但**只有实现了才能真正生成 DOCX**）。真 Key 与真机验证前只算本地验证（E1）。
+
+| 项 | 内容 |
+|---|---|
+| 工具名 | `write_document` |
+| 写操作 | **是** —— 已登记 `_workspaceMutating`：`manual` 档必须审批，`workspaceAuto` 档作为工作区内写自动执行，`fullAccess` 放行 |
+| 支持输出 | 仅 `.docx`（Markdown/CSV 等文本走 `write_file`） |
+| 参数 | `path`（.docx）、`blocks`（`heading/paragraph/bullets/table` 数组） |
+| 生成器 | `backend/lib/src/agent/document_write.dart`（zip store + CRC32 + OOXML：document/styles/rels/content-types） |
+
+**明确不支持（如实告知，不假装）**：图片、页眉页脚、脚注、目录、复杂版式/主题、
+公式与批注；这类需求必须说明限制，不能承诺"和 Word 里做的一样"。
+
+**验收现状（E1）**
+
+- `backend/test/document_write_test.dart` 7 条：生成→用 `read_document` **回读**文本一致、
+  必需 OOXML 部件齐全、XML 特殊字符转义/还原、空内容拒绝、工具写入路径与回读、
+  非 .docx 拒绝、未知 block 类型报错。
+- `approval_hook_test.dart` 两条：`manual` 拒绝 ⇒ 不写文件；`workspaceAuto` ⇒ 自动执行。
+- **未验证**：真实 Word/WPS 打开与版式效果、真机 SAF 工作区写入、真 Key 下的模型选择（E3/E4）。
+- **App 接线（E2）**：`app/test/device_write_bytes_test.dart` 4 条钉住 `fs.writeBytes` 方法名、`Uint8List` 参数、失败透传与空/越界拦截（变异：改错方法名 ⇒ 红）。
+
+## N23 `read_document` 的 XLSX 读取改为按单元格引用对齐（2026-11-17）
+
+**背景（真实缺陷）**：旧实现只把存在的 `<c>` 依次塞进一行 —— 中间缺一个单元格，
+**后面所有列都左移**，用户看到的数据与表头对不上（"数据分析几乎没用"的一个根因）。
+
+**改动（只影响 xlsx 输出文本，工具名/参数不变）**
+
+- 每张表输出 `=== 表 N（R 行 × C 列）===`，随后是**表头行**与对齐的数据行（TAB 分隔）。
+- 空单元格保留占位（TAB 之间为空），不再压缩列。
+- 表头空缺列命名 `col_K`（与 `analyze_table` 同规则）。
+- 空表跳过；全部为空 ⇒ 明确失败（不返回空成功）。
+- 实现改为复用 `TableData.parseXlsx`；共享 zip/XML 工具抽到 `ooxml_zip.dart`
+  （`document_read.dart` 继续 `export` 旧名字，调用方无需改）。
+
+**验收**：`backend/test/document_read_test.dart` ⑧ 稀疏单元格用例（表头必须占满 3 列、
+金额仍在第 3 列）。变异：把行渲染改成"过滤空单元格" ⇒ ⑧ 变红，还原后 9/9 绿。
+
+**边界**：仍只读 `<v>` 缓存值，不求值公式、不解析日期序列号；pptx/docx/pdf 未变。
+
+## N24 研究报告工具 `write_research_report`（2026-11-17 · 1.0 RESEARCH-01）
+
+> ⚠️ wire 变更：新增模型可见工具；真 Key 与真机验证前只算本地验证（E1）。
+
+| 项 | 内容 |
+|---|---|
+| 工具名 | `write_research_report` |
+| 写操作 | **是** —— 登记 `_workspaceMutating`：manual 必须审批，workspaceAuto 自动，fullAccess 放行 |
+| 输出 | 仅 `.md`（其余格式走 `write_file`） |
+| 参数 | `path/title/question/findings[]`（必填）、`conflicts[]`、`next_steps[]` |
+
+**架构级约束（不是提示词建议）**
+
+- **每条结论必须带 ≥1 个非空 `url` 来源**，否则整份拒绝生成——不允许"无出处的事实"；
+- 冲突（`conflicts`）中的每个立场同样必须带来源；
+- 来源按 URL 去重统一编号 `[S#]`，文末列出清单（标题/访问时间/引用片段）；
+- 报告开头固定声明"**来源未独立验证**"，不把"抓过网页"说成"验证了事实"；
+- 置信度只接受 `high/medium/low`，其它值按 `medium` 并在文中标注原值。
+
+**明确不做**：不抓取、不校验 URL 可达性、不判断结论真假（这些属网络层/用户判断）。
+
+**验收（E1）**：`backend/test/research_report_test.dart` 8 条（去重编号、无 url 拒绝、空标题/空结论报错、
+冲突带来源与"未解决"、工具写盘、缺 sources 不落文件、非 .md 拒绝、Agent 工具清单含该工具）；
+`approval_hook_test.dart` 两条（manual 必须问、workspaceAuto 不问）。
+
+## N25 批量文件操作预检 `preview_file_ops`（2026-11-17 · 1.0 FILE-01）
+
+> wire 变更：新增模型可见工具（只读）。真 Key/真机验证前只算本地证据（E1）。
+
+| 项 | 内容 |
+|---|---|
+| 工具名 | `preview_file_ops` |
+| 是否只读 | **是** —— 已登记 `_readOnly`（manual/workspaceAuto 均免审批）；**不执行任何写操作** |
+| 参数 | `ops: [{from, to}]`（工作区相对路径），上限 `ContractFileOps.maxOps = 500` |
+| 执行路径 | 仍走既有 `move_path`（破坏性，逐条审批） |
+
+**预检项（阻断 = 不允许执行）**
+
+- 源不存在；
+- 目标已存在（会覆盖）；
+- 源与目标相同（无意义）；
+- 多个操作写同一目标（目标重复）；
+- 路径越界（绝对路径 / 包含 `..`）。
+- **警告**：链式改名（前一项目标 = 后一项源）——顺序执行会冲突，需拆开或调整顺序。
+
+**输出**：`数量 + 阻断/警告统计 + 结论（通过 ⇒ 提示用 move_path；有阻断 ⇒ 明确"不要执行"）+ 逐条 markdown 表`。
+
+**验收（E1）**：`backend/test/file_ops_test.dart` 11 条（规划器 7 + 工具 3 + 装配防漏 1）；
+`approval_hook_test.dart` 一条（manual 档免审批）。变异：把该工具移出 `_readOnly` ⇒ 免审批用例变红。
+
+## N26 分析→报告 `write_data_report`（2026-11-17 · 1.0 DATA-01 收口）
+
+> wire 变更：新增模型可见工具。真 Key/真机验证前只算本地证据（E1）。
+
+| 项 | 内容 |
+|---|---|
+| 工具名 | `write_data_report` |
+| 写操作 | **是** —— 登记 `_workspaceMutating`（manual 要批 / workspaceAuto 自动 / fullAccess 放行） |
+| 输出 | `.md` 或 `.docx` |
+| 参数 | `path`、`title`、`table_path`（csv/tsv/txt/xlsx）、`sheet?`、`sections[]`（`describe/aggregate/group_by/pivot`） |
+| 计算 | 全在 `table_data.dart`（与 `analyze_table` 同一实现）；报告由 `data_report.dart` 渲染 |
+| 文档渲染 | DOCX 复用 `document_write.dart`；Markdown 由同一份 `DocBlock` 列表渲染 |
+
+**为什么需要它**：`analyze_table` 只把数字回给模型，模型再手抄进报告就会抄错。
+本工具让**代码直接把数字写进产物**，模型只负责选择小节与标题 —— 消除转录风险。
+
+**语义**：缺 column/value_column 等必要参数 ⇒ 明确失败；非法小节类型 ⇒ 失败且不落盘；
+输出扩展名非 `.md/.docx` ⇒ 拒绝。
+
+**验收（E1）**：`backend/test/data_report_test.dart` 7 条（Markdown 数值、DOCX 回读、md/docx 写盘、
+非法小节、非法扩展名、Agent 装配）；`approval_hook_test.dart` 2 条（manual 必须问、workspaceAuto 不问）。
+变异：把工具名从 `_workspaceMutating` 移除 ⇒ workspaceAuto 用例变红。
+
+## N27 会话导出 `export_session_markdown`（2026-11-17 · 1.0 SHARE-01）
+
+> wire 变更：新增模型可见工具。真 Key/真机验证前只算本地证据（E1）。
+
+| 项 | 内容 |
+|---|---|
+| 工具名 | `export_session_markdown` |
+| 写操作 | **是** —— 登记 `_workspaceMutating`（manual 要批 / workspaceAuto 自动 / fullAccess 放行） |
+| 参数 | `source_path`（会话 JSONL 相对路径）、`path`（导出 `.md`）、`title?` |
+| 渲染 | `user/assistant/tool_call/tool/plan/run_stopped/changes/system` → Markdown；`session_usage` 等内部行**跳过并计数** |
+| **脱敏** | `sk-…`、`Bearer …`、`api_key=…`/`token=…` 一律替换为 `前缀+***`；导出件首行声明“已自动脱敏” |
+| 失败 | 源为空 / 目标非 `.md` ⇒ 明确失败且不写文件 |
+
+**边界（如实）**：只导出会话正文与工具痕迹；工具结果里的私密路径/业务数据不会自动打码 ——
+导出件首行已提示“分享前自行确认”。不提供 JSON 原始格式导出。
+
+**验收（E1）**：`backend/test/session_export_test.dart` 6 条（行映射与计数、脱敏、
+md 写盘、非 md 拒绝、空源失败、Agent 装配）+ `approval_hook_test.dart` 2 条（manual 必问、workspaceAuto 不问）。
+变异：把工具名改掉（脱离 `_workspaceMutating`）⇒ workspaceAuto 用例变红。
+
+## N28 工具表上下文预算 + 别名描述精简（2026-11-17）
+
+**实测（2026-11-17，`toolsForTest()` 全量）**：72 个工具（含别名），
+描述合计 11,227 → **5,812** 字符，Schema 20,688 字符，总计 **31,915 → 26,500** 字符（−17%）。
+
+**改动**：别名（`Read/Write/Exec/Bash/Shell/…` 27 个）**不再复制**正式工具的长描述，
+改为一句 `别名 \`X\` → \`正式名\`（参数与正式工具完全相同）`；**schema 仍完整复制**
+（模型要靠它填参数）。别名名与执行体不变，旧写法照常可用。
+
+**门禁**：`backend/test/tools_budget_test.dart`
+- 描述+Schema 总量 ≤ 30,000 字符；
+- 工具数（含别名）≤ 80；
+- 单工具描述 ≤ 900 字符；
+- **别名描述 ≤ 60 字符**（防止再把长文案复制回来）。
+
+变异：把别名描述改回 `canonical.description` ⇒ 两条用例同时变红（总量超限 + 别名过长）。
+
+## N29 表格数据源支持 JSON（2026-11-17 · DATA-01）
+
+`analyze_table` 与 `write_data_report` 的 `table_path` 新增 **`.json`**：
+
+- 接受**对象数组** `[{"a":1,"b":2}, …]`，列 = 所有对象键的并集（按首次出现顺序），缺键为空串；
+- 也接受 `{"rows": [...]}` 包裹形状（常见导出）；
+- 嵌套对象/数组**序列化为 JSON 文本**（不猜怎么展开成多列）；`null` ⇒ 空串；数字/布尔保持原样；
+- 非数组、空数组、混入非对象 ⇒ 明确报错（不静默跳过）。
+
+验收：`backend/test/table_data_test.dart` ⑲–㉓（并集/缺键、嵌套序列化、rows 包裹、四种错误、`parseTableFile` 认扩展名）。
+变异：列只取第一行 ⇒ ⑲ 变红。工具层无需新参数 —— 仍是 `table_path`。
+
+**实现要点（2026-11-17 修正）**：会话必须用 `readBytes` 读**原始字节**再 UTF-8 解码 ——
+能力层的 `read()` 返回的是**带行号前缀**的文本（`   12| {...}`），按行 `jsonDecode` 会全部失败。
+`session_export_test` 的假工作区特意让 `read()` 返回行号文本，并断言 `readCalls == 0`，防止再退回。
+
+## N30 自动化触发时间协议（2026-11-17 · AUTO-01）
+
+`automationSave` 的 `tasks` JSON 现在由 Dart **补齐 `nextRunAtsMs`（未来 5 次）**：
+
+- cron 走 backend `nextCronTime`（唯一实现）；非法 ⇒ `cronError` + 空数组；
+- interval 同样写 5 次，Kotlin 仍保留旧周期闹钟回落；
+- Kotlin 按时间戳注册一次性闹钟（`setAndAllowWhileIdle`），**过期只补一次**；
+- `cancelAll` 覆盖基础 id 与 8 个槽位。
+
+离线最多 5 次触发，回前台续排。真机行为未验（E3）。
+
+## N31 表格行过滤 `analyze_table` · `operation=filter`（2026-11-17）
+
+| 项 | 内容 |
+|---|---|
+| 新增操作 | `filter`（同一工具，无新增工具名） |
+| 参数 | `column`、`where_op` ∈ `= != > >= < <= contains`（默认 `=`）、`where_value` |
+| 数量语义 | 输出固定写 `命中 M / 共 N 行`，只列匹配行（超过 `limit` 时明说还有多少未显示） |
+
+**语义（不猜）**：`> >= < <=` **只对能解析为数字的单元格生效**——非数字行一律不匹配（不把"日期"当数字比）；
+`= !=` 按去空白字符串比较；`contains` 忽略大小写；非法操作符/列不存在 ⇒ 明确报错。
+
+验收：`table_data_test` ㉔–㉗（数值只认数字行、字符串相等/contains、非数字列比较 0 行、非法 op/列报错）+
+`data_tools_test` ⑩（命中数与只显示匹配行）。变异：把 `>` 改成恒真 ⇒ 两处用例同时变红。

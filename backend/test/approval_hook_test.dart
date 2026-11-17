@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dart_agent_core/dart_agent_core.dart';
 import 'package:heracles_backend/heracles_backend.dart';
 import 'package:test/test.dart';
@@ -355,6 +357,228 @@ void main() {
       expect(events.whereType<HeraclesBudgetWarning>(), isEmpty);
     });
   });
+  group('只读工具免审批（2026-11-17）', () {
+    test('manual：analyze_table 是纯读 ⇒ 不弹审批且真的执行', () async {
+      final client = _ScriptedClient(
+        toolName: 'analyze_table',
+        toolArgs: '{"path":"a.csv","operation":"aggregate","column":"金额","agg":"sum"}',
+      );
+      final gate = _FakeGate(approve: false); // 被问到即说明漏登记
+      final agent = agentWith(
+        client,
+        mode: ApprovalMode.manual,
+        gate: gate,
+        caps: Capabilities(workspace: _BytesWorkspace('区域,金额\n华东,100\n华南,250\n')),
+      );
+
+      final events = <HeraclesEvent>[];
+      await for (final e in agent.run('算一下金额合计').timeout(const Duration(seconds: 10))) {
+        events.add(e);
+      }
+
+      expect(gate.asks, isEmpty, reason: '纯读工具不该触发审批（fail-closed 白名单漏登记就会问）');
+      final finished = events.whereType<HeraclesToolFinished>().toList();
+      expect(finished, isNotEmpty, reason: '工具应当真的执行');
+      expect(finished.first.isError, isFalse);
+      expect(finished.first.output, contains('350'));
+    });
+
+    test('manual：write_document 是写操作 ⇒ 必须审批；拒绝则不写文件', () async {
+      final client = _ScriptedClient(
+        toolName: 'write_document',
+        toolArgs: '{"path":"a.docx","blocks":[{"type":"paragraph","text":"hi"}]}',
+      );
+      final gate = _FakeGate(approve: false);
+      final ws = _BytesWorkspace('x');
+      final agent = agentWith(
+        client,
+        mode: ApprovalMode.manual,
+        gate: gate,
+        caps: Capabilities(workspace: ws),
+      );
+
+      await for (final _ in agent.run('写个文档').timeout(const Duration(seconds: 10))) {}
+
+      expect(gate.asks, contains('write_document'));
+      expect(ws.lastBytes, isEmpty, reason: '用户拒绝后绝不能写文件');
+    });
+
+    test('workspaceAuto：write_document 属工作区写 ⇒ 自动执行（不问）', () async {
+      final client = _ScriptedClient(
+        toolName: 'write_document',
+        toolArgs: '{"path":"b.docx","blocks":[{"type":"paragraph","text":"hi"}]}',
+      );
+      final gate = _FakeGate(approve: false); // 被问到即失败
+      final ws = _BytesWorkspace('x');
+      final agent = agentWith(
+        client,
+        mode: ApprovalMode.workspaceAuto,
+        gate: gate,
+        caps: Capabilities(workspace: ws),
+      );
+
+      await for (final _ in agent.run('写个文档').timeout(const Duration(seconds: 10))) {}
+
+      expect(gate.asks, isEmpty);
+      expect(ws.lastBytes, isNotEmpty, reason: 'workspaceAuto 档应自动执行工作区内写');
+    });
+
+    test('manual：write_research_report 是写操作 ⇒ 必须审批', () async {
+      final client = _ScriptedClient(
+        toolName: 'write_research_report',
+        toolArgs: '{"path":"r.md","title":"t","question":"q","findings":['
+            '{"statement":"s","sources":[{"url":"https://a"}]}]}',
+      );
+      final gate = _FakeGate(approve: false);
+      final ws = _BytesWorkspace('x');
+      final agent = agentWith(
+        client,
+        mode: ApprovalMode.manual,
+        gate: gate,
+        caps: Capabilities(workspace: ws),
+      );
+
+      await for (final _ in agent.run('写份调研报告').timeout(const Duration(seconds: 10))) {}
+
+      expect(gate.asks, contains('write_research_report'));
+    });
+
+    test('workspaceAuto：write_research_report 属工作区写 ⇒ 不弹审批', () async {
+      final client = _ScriptedClient(
+        toolName: 'write_research_report',
+        toolArgs: '{"path":"r.md","title":"t","question":"q","findings":['
+            '{"statement":"s","sources":[{"url":"https://a"}]}]}',
+      );
+      final gate = _FakeGate(approve: false); // 被问到即失败
+      final ws = _BytesWorkspace('x');
+      final agent = agentWith(
+        client,
+        mode: ApprovalMode.workspaceAuto,
+        gate: gate,
+        caps: Capabilities(workspace: ws),
+      );
+
+      await for (final _ in agent.run('写份调研报告').timeout(const Duration(seconds: 10))) {}
+
+      expect(gate.asks, isEmpty);
+    });
+
+    test('manual：preview_file_ops 是纯读预检 ⇒ 不弹审批', () async {
+      final client = _ScriptedClient(
+        toolName: 'preview_file_ops',
+        toolArgs: '{"ops":[{"from":"a.txt","to":"b.txt"}]}',
+      );
+      final gate = _FakeGate(approve: false); // 被问到即失败
+      final ws = _BytesWorkspace('x');
+      final agent = agentWith(
+        client,
+        mode: ApprovalMode.manual,
+        gate: gate,
+        caps: Capabilities(workspace: ws),
+      );
+
+      await for (final _ in agent.run('先预览再改').timeout(const Duration(seconds: 10))) {}
+
+      expect(gate.asks, isEmpty,
+          reason: '预检只查存在性，不改任何状态，不该弹审批');
+    });
+
+    test('manual：write_data_report 是写操作 ⇒ 必须审批', () async {
+      final client = _ScriptedClient(
+        toolName: 'write_data_report',
+        toolArgs: '{"path":"r.md","title":"t","table_path":"a.csv",'
+            '"sections":[{"kind":"describe"}]}',
+      );
+      final gate = _FakeGate(approve: false);
+      final ws = _BytesWorkspace('区域,金额\n华东,1\n');
+      final agent = agentWith(
+        client,
+        mode: ApprovalMode.manual,
+        gate: gate,
+        caps: Capabilities(workspace: ws),
+      );
+
+      await for (final _ in agent.run('出个报表').timeout(const Duration(seconds: 10))) {}
+
+      expect(gate.asks, contains('write_data_report'));
+    });
+
+    test('workspaceAuto：write_data_report 属工作区写 ⇒ 不弹审批', () async {
+      final client = _ScriptedClient(
+        toolName: 'write_data_report',
+        toolArgs: '{"path":"r.md","title":"t","table_path":"a.csv",'
+            '"sections":[{"kind":"describe"}]}',
+      );
+      final gate = _FakeGate(approve: false); // 被问到即失败
+      final ws = _BytesWorkspace('区域,金额\n华东,1\n');
+      final agent = agentWith(
+        client,
+        mode: ApprovalMode.workspaceAuto,
+        gate: gate,
+        caps: Capabilities(workspace: ws),
+      );
+
+      await for (final _ in agent.run('出个报表').timeout(const Duration(seconds: 10))) {}
+
+      expect(gate.asks, isEmpty);
+    });
+
+    test('manual：export_session_markdown 是写操作 ⇒ 必须审批', () async {
+      final client = _ScriptedClient(
+        toolName: 'export_session_markdown',
+        toolArgs: '{"source_path":"a.jsonl","path":"s.md"}',
+      );
+      final gate = _FakeGate(approve: false);
+      final ws = _BytesWorkspace('x');
+      final agent = agentWith(
+        client,
+        mode: ApprovalMode.manual,
+        gate: gate,
+        caps: Capabilities(workspace: ws),
+      );
+
+      await for (final _ in agent.run('导出会话').timeout(const Duration(seconds: 10))) {}
+
+      expect(gate.asks, contains('export_session_markdown'));
+    });
+
+    test('workspaceAuto：export_session_markdown 属工作区写 ⇒ 不弹审批', () async {
+      final client = _ScriptedClient(
+        toolName: 'export_session_markdown',
+        toolArgs: '{"source_path":"a.jsonl","path":"s.md"}',
+      );
+      final gate = _FakeGate(approve: false); // 被问到即失败
+      final ws = _BytesWorkspace('x');
+      final agent = agentWith(
+        client,
+        mode: ApprovalMode.workspaceAuto,
+        gate: gate,
+        caps: Capabilities(workspace: ws),
+      );
+
+      await for (final _ in agent.run('导出会话').timeout(const Duration(seconds: 10))) {}
+
+      expect(gate.asks, isEmpty);
+    });
+
+    test('manual：read_document 是纯读 ⇒ 不弹审批', () async {
+      final client = _ScriptedClient(
+        toolName: 'read_document',
+        toolArgs: '{"path":"a.docx"}',
+      );
+      final gate = _FakeGate(approve: false);
+      final agent = agentWith(
+        client,
+        mode: ApprovalMode.manual,
+        gate: gate,
+        caps: Capabilities(workspace: _BytesWorkspace('not-a-zip')),
+      );
+
+      await for (final _ in agent.run('读一下这个文档').timeout(const Duration(seconds: 10))) {}
+
+      expect(gate.asks, isEmpty);
+    });
+  });
 }
 
 // ============================================================================
@@ -362,6 +586,7 @@ void main() {
 // ============================================================================
 
 /// 脚本 client：第 1 轮请求一个工具，之后给最终回答。
+
 class _ScriptedClient implements LLMClient {
   _ScriptedClient({
     this.toolName = 'run_shell_command',
@@ -559,4 +784,62 @@ class _FakeSandbox implements SandboxCapability {
   @override
   Future<CapabilityResult> reset({String snapshot = ''}) async =>
       CapabilitySuccess('重置完成');
+}
+
+/// 只读测试用：readBytes 返回给定文本（UTF-8），其余方法不会被调用。
+class _BytesWorkspace extends WorkspaceCapability {
+  _BytesWorkspace(this.text);
+
+  final String text;
+  List<int> lastBytes = const [];
+
+  @override
+  Future<CapabilityResult> writeBytes(String path, List<int> bytes,
+      {int maxBytes = 20 * 1024 * 1024}) async {
+    lastBytes = bytes;
+    return const CapabilitySuccess('已写入');
+  }
+
+  @override
+  Future<CapabilityResult> readBytes(String path,
+          {int maxBytes = 20 * 1024 * 1024}) async =>
+      CapabilitySuccess('', metadata: {'bytes': utf8.encode(text)});
+
+  @override
+  Future<CapabilityResult> list(String path,
+          {bool recursive = false, int maxEntries = 200}) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> read(String path,
+          {int offset = 1, int limit = 0}) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> write(String path, String content) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> edit(String path, String o, String n) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> applyPatch(String path, String patch) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> mkdir(String path) async => const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> delete(String path, {bool recursive = false}) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<bool> exists(String path) async => true;
+  @override
+  Future<CapabilityResult> findFiles(String pattern, {int maxResults = 200}) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> grepFiles(String pattern,
+          {String pathFilter = '', int maxResults = 200}) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> move(String from, String to) async =>
+      const CapabilitySuccess('');
+  @override
+  Future<CapabilityResult> copy(String from, String to) async =>
+      const CapabilitySuccess('');
 }

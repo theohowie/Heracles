@@ -102,7 +102,9 @@ List<Tool> buildAliasTools(List<Tool> tools) {
       if (!taken.add(alias)) continue; // 与正式名/别的别名冲突 ⇒ 跳过（安全）
       out.add(Tool(
         name: alias,
-        description: canonical.description,
+        // ★ 2026-11-17：别名**不复制**正式工具的长描述（每轮上下文的纯浪费）；
+        //   schema 仍完整复制（模型要靠它填参数）。
+        description: '别名 $alias → ${entry.key}（参数与正式工具完全相同）',
         parameters: canonical.parameters,
         parameterMode: canonical.parameterMode,
         resultIsError: canonical.resultIsError,

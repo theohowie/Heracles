@@ -18,6 +18,7 @@ import 'package:dart_agent_core/dart_agent_core.dart';
 import '../../capability/capabilities.dart';
 import '../../tools/tool_factory.dart';
 import '../document_read.dart';
+import '../document_write.dart';
 
 /// 构建文档读取工具。
 List<Tool> buildDocumentTools(ToolFactory f, Capabilities caps) {
@@ -75,6 +76,137 @@ List<Tool> buildDocumentTools(ToolFactory f, Capabilities caps) {
         buf.writeln('---');
         buf.write(doc.text);
         return CapabilitySuccess(buf.toString());
+      },
+    ),
+    // ---------------------------------------------------------------- 写文档
+    f.build(
+      name: 'write_document',
+      description: '生成 **.docx** 文档并写入工作区（标题/段落/列表/表格）。'
+          '内容是结构化 blocks，不是 HTML/Markdown。只支持 DOCX：'
+          '不支持图片、页眉页脚、目录与复杂版式；Markdown/CSV 请用 write_file。'
+          '这是写操作，会经过审批。',
+      parameters: {
+        'type': 'object',
+        'properties': {
+          'path': {
+            'type': 'string',
+            'description': '相对工作区的 .docx 路径（父目录会自动创建）。',
+          },
+          'blocks': {
+            'type': 'array',
+            'description': '按顺序排列的内容块。',
+            'items': {
+              'type': 'object',
+              'properties': {
+                'type': {
+                  'type': 'string',
+                  'enum': ['heading', 'paragraph', 'bullets', 'table'],
+                },
+                'text': {'type': 'string', 'description': 'heading/paragraph 的文本。'},
+                'level': {'type': 'integer', 'description': 'heading 级别 1-3。'},
+                'items': {
+                  'type': 'array',
+                  'items': {'type': 'string'},
+                  'description': 'bullets 的条目。',
+                },
+                'header': {
+                  'type': 'array',
+                  'items': {'type': 'string'},
+                  'description': 'table 的表头。',
+                },
+                'rows': {
+                  'type': 'array',
+                  'items': {
+                    'type': 'array',
+                    'items': {'type': 'string'},
+                  },
+                  'description': 'table 的数据行。',
+                },
+              },
+              'required': ['type'],
+            },
+          },
+        },
+        'required': ['path', 'blocks'],
+      },
+      isAvailable: () => ws != null,
+      unavailableReason: '当前环境没有工作区能力，写不了文档',
+      run: (args) async {
+        final path = requireString(args, 'path').trim();
+        if (!path.toLowerCase().endsWith('.docx')) {
+          return const CapabilityFailure(
+            '只支持生成 .docx；Markdown/CSV 等文本请用 write_file。',
+          );
+        }
+        final rawBlocks = args['blocks'];
+        if (rawBlocks is! List || rawBlocks.isEmpty) {
+          return const CapabilityFailure('blocks 必须是非空数组。');
+        }
+        final blocks = <DocBlock>[];
+        for (var i = 0; i < rawBlocks.length; i++) {
+          final raw = rawBlocks[i];
+          if (raw is! Map) {
+            return CapabilityFailure('第 ${i + 1} 个 block 不是对象。');
+          }
+          final m = raw.cast<String, dynamic>();
+          final type = (m['type'] as String?)?.trim().toLowerCase() ?? '';
+          switch (type) {
+            case 'heading':
+              blocks.add(HeadingBlock(
+                (m['level'] as num?)?.toInt() ?? 1,
+                (m['text'] as String?) ?? '',
+              ));
+            case 'paragraph':
+              blocks.add(ParagraphBlock((m['text'] as String?) ?? ''));
+            case 'bullets':
+              final items = m['items'];
+              if (items is! List) {
+                return CapabilityFailure(
+                  '第 ${i + 1} 个 block（bullets）缺少 items 数组。',
+                );
+              }
+              blocks.add(BulletsBlock([
+                for (final e in items)
+                  if (e is String) e,
+              ]));
+            case 'table':
+              final header = m['header'];
+              final rows = m['rows'];
+              blocks.add(TableBlock(
+                header is List
+                    ? [for (final e in header) if (e is String) e]
+                    : const [],
+                rows is List
+                    ? [
+                        for (final r in rows)
+                          if (r is List)
+                            [for (final e in r) if (e is String) e],
+                      ]
+                    : const [],
+              ));
+            default:
+              return CapabilityFailure(
+                '第 ${i + 1} 个 block 的 type 不支持：`$type`'
+                '（可用 heading / paragraph / bullets / table）。',
+              );
+          }
+        }
+
+        final List<int> bytes;
+        try {
+          bytes = buildDocx(blocks);
+        } on DocWriteError catch (e) {
+          return CapabilityFailure(e.message);
+        }
+        if (bytes.length > kDocumentMaxBytes) {
+          return CapabilityFailure(
+            '生成内容过大（${bytes.length} 字节，上限 $kDocumentMaxBytes）——请拆分。',
+          );
+        }
+        final wrote =
+            await ws!.writeBytes(path, bytes, maxBytes: kDocumentMaxBytes);
+        if (wrote is CapabilityFailure) return wrote;
+        return CapabilitySuccess('已生成 $path（${bytes.length} 字节，DOCX）。');
       },
     ),
   ];

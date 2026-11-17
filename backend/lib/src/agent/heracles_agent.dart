@@ -39,6 +39,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dart_agent_core/dart_agent_core.dart';
+import 'package:meta/meta.dart';
 import 'package:dio/dio.dart';
 
 import '../capability/capabilities.dart';
@@ -63,6 +64,10 @@ import 'tools/interaction_tools.dart';
 import 'tools/shell_tools.dart';
 import 'v4_extensions.dart';
 import 'tools/document_tools.dart';
+import 'tools/data_tools.dart';
+import 'tools/research_tools.dart';
+import 'tools/file_ops_tools.dart';
+import 'tools/session_export_tools.dart';
 import 'tools/tool_aliases.dart';
 import 'tools/v4_tools.dart';
 
@@ -919,13 +924,19 @@ class HeraclesAgent {
     return WindowRatioCompressor.scaleToRealTotal(parts, realPrompt);
   }
 
-  /// 构建全部工具（**33 个**）。
+  /// 构建全部工具（**42 个**）。
   ///
-  /// 33 的来源：**各 builder 实际返回数之和**，不是估的 ——
-  /// 断言见 `test/tools_completeness_test.dart`（"必须恰好 33 个"）：
+  /// 42 的来源：**各 builder 实际返回数之和**，不是估的：
   /// `buildFileTools` 8 + `buildShellTools` 1 + `buildFileManageTools` 3 +
   /// `buildInfoTools` 2 + `buildApkTools` 5 + `buildInteractionTools` 3 +
-  /// `buildGitTools` 11 = 33。
+  /// `buildGitTools` 11 = 33（core 33，`tools_completeness_test.dart` 的
+  /// Schema 门禁覆盖这一组）+ `buildV4Tools` 2（web_search / notify_user）+
+  /// `buildDocumentTools` 2（read_document / write_document）+ `buildDataTools` 2
+  /// （analyze_table / write_data_report，2026-11-17 1.0 DATA-01）
+  /// + `buildResearchTools` 1（write_research_report，1.0 RESEARCH-01）
+  /// + `buildFileOpsTools` 1（preview_file_ops，1.0 FILE-01）`n  /// + `buildSessionExportTools` 1（export_session_markdown，1.0 SHARE-01）= 42。
+  ///
+  /// ⚠️ 2026-11-17 更正：旧注释只写 33，漏了 v4/document 两组（已过时）。
   ///
   /// 历史：旧注释写"18 个"（审计 §3.3 #1）；2026-10-27 加 git 后 21 → 32；
   /// **2026-10-29 记忆三作用域重设计**加 `propose_global_memory` 后 32 → 33
@@ -938,6 +949,14 @@ class HeraclesAgent {
   /// 比"明确说当前环境不支持"更难排查。
   ///
   /// ## 分组顺序即日志阅读顺序：**高频基础 → 危险手段 → 长耗时 → 交互 → 版本控制**
+  /// **测试缝**：暴露完整工具清单，防"装配漏接"。
+  ///
+  /// 历史教训：`Capabilities.git` 加了字段却在装配函数里忘了注入 ⇒
+  /// 工具"看得见、一调就不可用"，单测全绿而真机全废。工具清单是模型的手，
+  /// 必须有断言证明新工具真的接进了 Agent。
+  @visibleForTesting
+  List<Tool> toolsForTest({Future<String> Function()? verify}) =>
+      _buildTools(verify: verify);
   List<Tool> _buildTools({Future<String> Function()? verify}) {
     final factory = ToolFactory(_caps);
     // ★ H3/K2（2026-10-25）：verifyCommand 配置后，写/编辑成功自动跑
@@ -960,6 +979,14 @@ class HeraclesAgent {
       ...buildV4Tools(factory, _caps),
       // ★ V0.4 T1-4（2026-11-02）：read_document（docx/xlsx/pptx/pdf 文本提取）
       ...buildDocumentTools(factory, _caps),
+      // ★ 1.0 DATA-01（2026-11-17）：analyze_table（CSV/TSV/XLSX 确定性统计）
+      ...buildDataTools(factory, _caps),
+      // ★ 1.0 RESEARCH-01（2026-11-17）：write_research_report（来源绑定报告）
+      ...buildResearchTools(factory, _caps),
+      // ★ 1.0 FILE-01（2026-11-17）：preview_file_ops（批量改名/移动预检，只读）
+      ...buildFileOpsTools(factory, _caps),
+      // ★ 1.0 SHARE-01（2026-11-17）：export_session_markdown（脱敏导出）
+      ...buildSessionExportTools(factory, _caps),
     ];
     // ★ V0.4 T1-4 别名执行层（2026-11-02）：框架按 `Tool.name` 精确匹配，
     //   所以别名必须作为**独立 Tool 注册**（执行体转调正式工具），光有解析函数不够。
@@ -2594,7 +2621,17 @@ class _ApprovalHook extends AgentHook {
 
   /// **会改工作区状态**的文件工具 —— `manual` 档要批；
   /// `workspaceAuto` 档放行（这正是该档位文案"工作区内修改自动执行"的含义）。
-  static const _workspaceMutating = {'write_file', 'edit', 'apply_patch', 'mkdir'};
+  static const _workspaceMutating = {
+    'write_file', 'edit', 'apply_patch', 'mkdir',
+    // 1.0 DOC-01（2026-11-17）：生成 DOCX 是写操作 ⇒ 与 write_file 同级审批。
+    'write_document',
+    // 1.0 RESEARCH-01（2026-11-17）：写调研报告同样是写操作。
+    'write_research_report',
+    // 1.0 DATA-01（2026-11-17）：分析→报告直达，同样是写操作。
+    'write_data_report',
+    // 1.0 SHARE-01（2026-11-17）：导出分享件同样是写操作。
+    'export_session_markdown',
+  };
 
   /// **破坏性三件套** —— 删/移/复制都是不可逆或难逆的，任何非完全访问档都批。
   static const _destructive = {'delete_path', 'move_path', 'copy_path'};
@@ -2640,6 +2677,14 @@ class _ApprovalHook extends AgentHook {
   static const _readOnly = {
     // 文件读
     'read_file', 'list_files', 'find_files', 'grep_files',
+    // 文档 / 表格的**纯读**（2026-11-17）：只读字节并解析，不写任何状态。
+    // ⚠️ 曾经漏登记 ⇒ manual/workspaceAuto 下读文档/分析表格会弹审批，
+    //    与"读取/分析可自动执行"的产品裁定冲突（fail-closed 默认把未知工具
+    //    当成要审批）。新增只读工具务必同时登记这里。
+    'read_document', 'analyze_table',
+    // 批量文件操作**预检**是纯读（只查存在性、不执行）⇒ 免审批；
+    // 真正执行走 move_path（破坏性，逐条审批）。
+    'preview_file_ops',
     // 网络 / 设备读
     'web_fetch', 'check_device_state',
     // 交互 / 记忆 / 计划（不改工作区）

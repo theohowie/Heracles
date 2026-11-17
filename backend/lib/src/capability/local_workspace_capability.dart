@@ -797,6 +797,37 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
       return CapabilityFailure('读取失败：${e.runtimeType}');
     }
   }
+  /// **写二进制文件**（1.0 DOC-01，2026-11-17）：`write_document` 生成 DOCX 用。
+  ///
+  /// 与 [write] 同口径：父目录**自动逐级创建**（Kotlin `fs.writeBytes` 语义一致），
+  /// 空内容拒绝（不创建空文件），超上限拒绝（不 OOM）。
+  @override
+  Future<CapabilityResult> writeBytes(
+    String path,
+    List<int> bytes, {
+    int maxBytes = 20 * 1024 * 1024,
+  }) async {
+    final abs = _resolve(path);
+    if (abs == null) return _fail();
+    if (bytes.isEmpty) {
+      return const CapabilityFailure('要写入的内容为空（0 字节）——拒绝创建空文件');
+    }
+    if (bytes.length > maxBytes) {
+      return CapabilityFailure('写入过大（${bytes.length} 字节，上限 $maxBytes）——请拆分');
+    }
+    try {
+      final file = File(abs);
+      final existed = await file.exists();
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(bytes, flush: true);
+      return CapabilitySuccess(
+        '${existed ? "已覆盖写入" : "已创建"} `$path`（${_formatSize(bytes.length)}）。',
+        metadata: {'bytes': bytes.length, 'created': !existed},
+      );
+    } catch (e) {
+      return _ex('写二进制文件', e);
+    }
+  }
 
   @override
   Future<bool> exists(String path) async {

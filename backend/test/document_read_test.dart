@@ -193,4 +193,28 @@ void main() {
     expect(r.ok, isFalse);
     expect(r.error, contains('过大'));
   });
+
+  test('⑧ xlsx 稀疏单元格：缺失列不再让后面列左移（2026-11-17 修）', () {
+    // A 列有值、B 列整列缺失、C 列有值。旧实现把"存在的 <c>"依次入行 ⇒
+    // 金额会被塞到第 2 列，用户看到的数据与表头对不上。
+    final sheet = '<worksheet><sheetData>'
+        '<row r="1">'
+        '<c r="A1" t="inlineStr"><is><t>区域</t></is></c>'
+        '<c r="C1" t="inlineStr"><is><t>金额</t></is></c>'
+        '</row>'
+        '<row r="2">'
+        '<c r="A2" t="inlineStr"><is><t>华东</t></is></c>'
+        '<c r="C2"><v>100</v></c>'
+        '</row>'
+        '</sheetData></worksheet>';
+    final r = readDocument(
+      buildZip({'xl/worksheets/sheet1.xml': sheet}),
+      'sparse.xlsx',
+    );
+    expect(r.ok, isTrue, reason: r.error ?? '');
+    expect(r.text, contains('区域\tcol_2\t金额'),
+        reason: '表头必须占满 3 列，B 列用占位名');
+    expect(r.text, contains('华东\t\t100'),
+        reason: '空单元格要保留占位，金额必须仍在第 3 列');
+  });
 }

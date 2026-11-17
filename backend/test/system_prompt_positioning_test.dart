@@ -17,12 +17,14 @@ import 'package:test/test.dart';
 Capabilities _caps() => Capabilities();
 
 void main() {
-  test('① 定位：任意代码项目 + APK 只是能力之一', () {
+  test('① 定位：通用执行智能体（通实性），编程只是能力之一', () {
     final p = defaultSystemPrompt(_caps());
-    expect(p, contains('能完成任意代码项目'));
+    expect(p, contains('通用执行智能体'), reason: '定位必须是通用执行，不是代码专用');
+    expect(p, contains('通实性智能体'));
+    expect(p, contains('编程是你的强项之一，不是唯一用途'));
     expect(p, contains('APK 只是能力之一'));
-    // 旧定位句不能还在（"一个运行在 Android 手机上的开发智能体。" 单句版）
-    expect(p.contains('开发智能体。\n\n## 语言'), isFalse);
+    // 不能退回"只做代码"的单句定位
+    expect(p.contains('一个运行在 Android 手机上的开发智能体'), isFalse);
   });
 
   test('② 传识别结果 ⇒ 类型 + 建议命令', () {

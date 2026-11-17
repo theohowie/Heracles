@@ -171,6 +171,18 @@ abstract class WorkspaceCapability {
   /// `bytes`（`List<int>`）—— 见 `document_tools.dart`。
   Future<CapabilityResult> readBytes(String path, {int maxBytes = 20 * 1024 * 1024}) async =>
       const CapabilityFailure('宿主不支持二进制读取（readBytes 未实现）');
+
+  /// **写二进制文件**（1.0 DOC-01，2026-11-17；**只增，带默认实现**）。
+  ///
+  /// 用途：write_document 生成 DOCX（zip 是二进制）—— 文本 write 写不了。
+  ///
+  /// 默认实现 = **明确失败"宿主不支持二进制写入"**，老宿主不改也能编译
+  /// （契约只增纪律）。实现方成功时返回 CapabilitySuccess，正文给人看。
+  /// ⚠️ 这与 write 一样属于**写操作**：审批由工具层负责（write_document
+  /// 登记在 _workspaceMutating），本能力层不自己决定放行。
+  Future<CapabilityResult> writeBytes(String path, List<int> bytes,
+          {int maxBytes = 20 * 1024 * 1024}) async =>
+      const CapabilityFailure('宿主不支持二进制写入（writeBytes 未实现）');
 }
 
 /// **进程执行能力**。

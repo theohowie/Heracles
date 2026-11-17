@@ -1,0 +1,439 @@
+// Copyright (C) 2026 The Heracles Authors
+// SPDX-License-Identifier: GPL-3.0
+//
+// **表格分析工具（1.0 DATA-01，2026-11-17）** —— `analyze_table`。
+//
+// ## 它解决什么
+//
+// 用户给一张 CSV/XLSX 时，模型最容易犯的错是"自己心算总数/均值" ——
+// 那既慢又不可核验。本工具把计算交给 `table_data.dart` 的确定性代码，
+// 返回**可核对**的数字与列结构，模型只负责选操作、解释结果。
+//
+// ## 不假装
+//
+// · 文件不存在 / 读不到 / 编码不对 / 超上限 ⇒ 明确失败并说原因；
+// · 非数值列做 sum/mean ⇒ 明确失败（不返回 0 冒充结果）；
+// · 输出超长 ⇒ 截断并标注（不静默）。
+library;
+
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dart_agent_core/dart_agent_core.dart';
+
+import '../../capability/capabilities.dart';
+import '../../contract/contract.dart';
+import '../../tools/tool_factory.dart';
+import '../table_data.dart';
+import '../data_report.dart';
+import '../document_write.dart';
+
+/// 构建表格分析工具。
+List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
+  final ws = caps.workspace;
+
+  return [
+    f.build(
+      name: 'analyze_table',
+      description: '对工作区里的表格做**确定性**分析（CSV/TSV/XLSX）。'
+          '数值由代码计算，不靠心算：describe 列出每列类型/缺失/统计；'
+          'aggregate 算单列 sum/mean/min/max/count/missing/distinct；'
+          'group_by 分组聚合；sort/top 排序取前 N 行。'
+          '只读，不改文件。写报告请随后用 write_file。',
+      parameters: {
+        'type': 'object',
+        'properties': {
+          'path': {
+            'type': 'string',
+            'description': '相对工作区的表格路径（.csv / .tsv / .txt / .json / .xlsx）。',
+          },
+          'operation': {
+            'type': 'string',
+            'enum': [
+              'describe',
+              'aggregate',
+              'group_by',
+              'pivot',
+              'filter',
+              'sort',
+              'top',
+            ],
+            'description': 'describe=列概览；aggregate=单列聚合；'
+                'group_by=分组聚合；pivot=交叉表（A×B 看 C）；sort=按列排序；top=按列排序取前 N。',
+          },
+          'column': {
+            'type': 'string',
+            'description': 'aggregate/sort/top 的目标列名（表头原文）。',
+          },
+          'group_by': {
+            'type': 'string',
+            'description': 'group_by 的分组列名。',
+          },
+          'value_column': {
+            'type': 'string',
+            'description': 'group_by / pivot 时被聚合的数值列名。',
+          },
+          'row_column': {
+            'type': 'string',
+            'description': 'pivot 的行维度列名。',
+          },
+          'where_op': {
+            'type': 'string',
+            'enum': ['=', '!=', '>', '>=', '<', '<=', 'contains'],
+            'description': 'filter 的比较方式（默认 =）。',
+          },
+          'where_value': {
+            'type': 'string',
+            'description': 'filter 的比较值（数字比较需可解析为数字）。',
+          },
+          'col_column': {
+            'type': 'string',
+            'description': 'pivot 的列维度列名。',
+          },
+          'agg': {
+            'type': 'string',
+            'enum': ['sum', 'mean', 'min', 'max', 'count', 'missing', 'distinct'],
+            'description': '聚合方式，默认 sum（group_by 默认 count；pivot 默认 sum）。',
+          },
+          'desc': {
+            'type': 'boolean',
+            'description': 'sort/top 是否降序，默认 true。',
+          },
+          'limit': {
+            'type': 'integer',
+            'description': 'top/group_by 返回条数，默认 20。',
+          },
+          'sheet': {
+            'type': 'integer',
+            'description': 'XLSX 工作表序号（1 起），默认 1。',
+          },
+        },
+        'required': ['path', 'operation'],
+      },
+      isAvailable: () => ws != null,
+      unavailableReason: '当前环境没有工作区能力，读不了表格',
+      run: (args) async {
+        final path = requireString(args, 'path').trim();
+        final operation = requireString(args, 'operation').trim().toLowerCase();
+        if (path.isEmpty) return const CapabilityFailure('path 不能为空。');
+
+        final raw = await ws!.readBytes(path, maxBytes: ContractTable.maxBytes);
+        final bytes = _bytesOf(raw);
+        if (bytes == null) {
+          return raw is CapabilityFailure
+              ? raw
+              : const CapabilityFailure('读取表格字节失败（宿主未返回 bytes）。');
+        }
+
+        final TableData table;
+        try {
+          table = parseTableFile(
+            Uint8List.fromList(bytes),
+            path,
+            sheetIndex: optionalInt(args, 'sheet') ?? 1,
+          );
+        } on TableParseError catch (e) {
+          return CapabilityFailure(e.message, isRetryable: true);
+        }
+
+        final limit = optionalInt(args, 'limit') ?? ContractTable.defaultTopN;
+        try {
+          final text = _render(table, operation, args, limit, path);
+          return CapabilitySuccess(_cap(text));
+        } on TableParseError catch (e) {
+          return CapabilityFailure(e.message, isRetryable: true);
+        }
+      },
+    ),
+
+    // ------------------------------------------------------------ 分析→报告
+    f.build(
+      name: 'write_data_report',
+      description: '把表格分析**直接写成报告文件**（.md 或 .docx），数字由代码计算并写入，'
+          '**不需要你手抄数字**。sections 支持 describe / aggregate / group_by / pivot。'
+          '这是写操作，会经过审批。',
+      parameters: {
+        'type': 'object',
+        'properties': {
+          'path': {'type': 'string', 'description': '输出路径（.md 或 .docx）。'},
+          'title': {'type': 'string', 'description': '报告标题。'},
+          'table_path': {
+            'type': 'string',
+            'description': '数据源表格（.csv/.tsv/.txt/.json/.xlsx）。',
+          },
+          'sheet': {'type': 'integer', 'description': 'XLSX 工作表序号（1 起），默认 1。'},
+          'sections': {
+            'type': 'array',
+            'description': '报告小节（按顺序）。',
+            'items': {
+              'type': 'object',
+              'properties': {
+                'kind': {
+                  'type': 'string',
+                  'enum': ['describe', 'aggregate', 'group_by', 'pivot'],
+                },
+                'column': {'type': 'string'},
+                'group_by': {'type': 'string'},
+                'row_column': {'type': 'string'},
+                'col_column': {'type': 'string'},
+                'value_column': {'type': 'string'},
+                'agg': {
+                  'type': 'string',
+                  'enum': [
+                    'sum',
+                    'mean',
+                    'min',
+                    'max',
+                    'count',
+                    'missing',
+                    'distinct',
+                  ],
+                },
+                'limit': {'type': 'integer'},
+              },
+              'required': ['kind'],
+            },
+          },
+        },
+        'required': ['path', 'title', 'table_path', 'sections'],
+      },
+      isAvailable: () => ws != null,
+      unavailableReason: '当前环境没有工作区能力，写不了报告',
+      run: (args) async {
+        final outPath = requireString(args, 'path').trim();
+        final lower = outPath.toLowerCase();
+        if (!lower.endsWith('.md') && !lower.endsWith('.docx')) {
+          return const CapabilityFailure('只支持 .md 或 .docx 报告。');
+        }
+        final tablePath = requireString(args, 'table_path').trim();
+        final rawSections = args['sections'];
+        if (rawSections is! List || rawSections.isEmpty) {
+          return const CapabilityFailure('sections 必须是非空数组。');
+        }
+        final sections = <ReportSection>[];
+        for (var i = 0; i < rawSections.length; i++) {
+          final raw = rawSections[i];
+          if (raw is! Map) {
+            return CapabilityFailure('第 ${i + 1} 个 section 不是对象。');
+          }
+          final m = raw.cast<String, dynamic>();
+          sections.add(ReportSection(
+            kind: (m['kind'] as String?) ?? '',
+            column: m['column'] as String?,
+            groupBy: m['group_by'] as String?,
+            rowColumn: m['row_column'] as String?,
+            colColumn: m['col_column'] as String?,
+            valueColumn: m['value_column'] as String?,
+            agg: (m['agg'] as String?) ?? 'sum',
+            limit: (m['limit'] as num?)?.toInt() ?? ContractTable.defaultTopN,
+          ));
+        }
+
+        final rawTable =
+            await ws!.readBytes(tablePath, maxBytes: ContractTable.maxBytes);
+        final bytes = _bytesOf(rawTable);
+        if (bytes == null) {
+          return rawTable is CapabilityFailure
+              ? rawTable
+              : const CapabilityFailure('读取数据源失败（宿主未返回 bytes）。');
+        }
+        final TableData table;
+        try {
+          table = parseTableFile(
+            Uint8List.fromList(bytes),
+            tablePath,
+            sheetIndex: optionalInt(args, 'sheet') ?? 1,
+          );
+        } on TableParseError catch (e) {
+          return CapabilityFailure(e.message, isRetryable: true);
+        }
+
+        final Uint8List out;
+        try {
+          final blocks = buildDataReportBlocks(
+            title: requireString(args, 'title'),
+            tableName: tablePath,
+            table: table,
+            sections: sections,
+          );
+          out = buildDataReportBytes(path: outPath, blocks: blocks);
+        } on DocWriteError catch (e) {
+          return CapabilityFailure(e.message);
+        } on TableParseError catch (e) {
+          return CapabilityFailure(e.message);
+        }
+
+        final CapabilityResult wrote;
+        if (lower.endsWith('.md')) {
+          wrote = await ws.write(outPath, utf8.decode(out));
+        } else {
+          wrote = await ws.writeBytes(outPath, out);
+        }
+        if (wrote is CapabilityFailure) return wrote;
+        return CapabilitySuccess(
+          '已生成数据报告 $outPath（${sections.length} 个小节，${out.length} 字节）。',
+        );
+      },
+    ),  ];
+}
+
+String _render(
+  TableData t,
+  String operation,
+  Map<String, dynamic> args,
+  int limit,
+  String path,
+) {
+  final buf = StringBuffer();
+  final sheet = t.sheetName == null ? '' : '（工作表：${t.sheetName}）';
+  buf.writeln('文件：$path$sheet');
+  buf.writeln('尺寸：${t.rowCount} 行 × ${t.columns.length} 列');
+  buf.writeln('列：${t.columns.join(' | ')}');
+
+  switch (operation) {
+    case 'describe':
+      buf.writeln('');
+      buf.writeln('| 列 | 非空/总数 | 缺失 | 数值个数 | 去重 | 数值统计 |');
+      buf.writeln('|---|---|---|---|---|---|');
+      for (final s in summarizeTable(t)) {
+        final stats = s.isNumeric
+            ? 'sum=${formatTableNumber(s.sum)} mean=${formatTableNumber(s.mean)} '
+                'min=${formatTableNumber(s.min)} max=${formatTableNumber(s.max)}'
+            : '非数值列';
+        buf.writeln('| ${s.name} | ${s.nonEmpty}/${s.total} | ${s.missing} | '
+            '${s.numericCount} | ${s.distinctCount} | $stats |');
+      }
+      final mixed = summarizeTable(t).where((s) => s.numericCount > 0 && !s.isNumeric);
+      if (mixed.isNotEmpty) {
+        buf.writeln('');
+        buf.writeln('注意：${mixed.map((s) => s.name).join('、')} 只有部分单元格是数字'
+            '（其余按缺失/非数值处理，未参与统计）。');
+      }
+
+    case 'aggregate':
+      final column = requireString(args, 'column').trim();
+      final op = (args['agg'] as String?)?.trim().toLowerCase() ?? 'sum';
+      final r = aggregateTable(t, column: column, op: op);
+      buf.writeln('');
+      buf.writeln('聚合：$column · ${r.op}（总行 ${r.totalRows}，非空 ${r.nonEmpty}）');
+      buf.writeln('结果：${formatTableNumber(r.value)}');
+      if (r.op != 'count' && r.op != 'missing' && r.nonEmpty > 0) {
+        final nums = t.columnValues(column).map(parseTableNumber).whereType<double>();
+        if (nums.length != r.nonEmpty) {
+          buf.writeln('注意：该列有 ${r.nonEmpty - nums.length} 个非空单元格不是数字，'
+              '未参与 ${r.op} 计算。');
+        }
+      }
+      if (r.distinctValues != null) {
+        buf.writeln('取值：${r.distinctValues!.join('、')}');
+      }
+
+    case 'group_by':
+      final group = requireString(args, 'group_by').trim();
+      final value = (args['value_column'] as String?)?.trim() ??
+          requireString(args, 'column').trim();
+      final op = (args['agg'] as String?)?.trim().toLowerCase() ?? 'count';
+      final rows = groupTable(
+        t,
+        groupColumn: group,
+        valueColumn: value,
+        op: op,
+        topN: limit,
+      );
+      buf.writeln('');
+      buf.writeln('按 `$group` 分组，对 `$value` 求 $op，共 ${rows.length} 组（前 $limit）');
+      buf.writeln('| $group | $op($value) | 非空行数 |');
+      buf.writeln('|---|---|---|');
+      for (final r in rows) {
+        buf.writeln('| ${r.key} | ${formatTableNumber(r.value)} | ${r.count} |');
+      }
+
+    case 'pivot':
+      final rowCol = requireString(args, 'row_column').trim();
+      final colCol = requireString(args, 'col_column').trim();
+      final valueCol = (args['value_column'] as String?)?.trim() ??
+          requireString(args, 'column').trim();
+      final op = (args['agg'] as String?)?.trim().toLowerCase() ?? 'sum';
+      final p = pivotTable(
+        t,
+        rowColumn: rowCol,
+        colColumn: colCol,
+        valueColumn: valueCol,
+        op: op,
+        topN: limit,
+      );
+      buf.writeln('');
+      buf.writeln('交叉表：`$rowCol` × `$colCol`，对 `$valueCol` 求 ${p.op}'
+          '（${p.rowKeys.length} 行 × ${p.colKeys.length} 列）');
+      buf.writeln('');
+      buf.writeln('| $rowCol | ${p.colKeys.join(' | ')} | 合计 |');
+      buf.writeln('|${List.filled(p.colKeys.length + 2, '---').join('|')}|');
+      for (var r = 0; r < p.rowKeys.length; r++) {
+        final cells = [
+          for (final v in p.cells[r]) formatTableNumber(v),
+        ].join(' | ');
+        buf.writeln('| ${p.rowKeys[r]} | $cells | '
+            '${formatTableNumber(p.rowTotals[r])} |');
+      }
+      // 列合计：仅当所有行都被保留时有意义（截断时明确标注，不假装全量）
+      final truncated = p.rowKeys.length > limit;
+      buf.writeln('| **总计** | '
+          '${List.filled(p.colKeys.length, '—').join(' | ')} | '
+          '${formatTableNumber(p.grandTotal)} |');
+      if (truncated) {
+        buf.writeln('');
+        buf.writeln('注意：只展示了前 $limit 行（按合计降序），总计列仍按**全部数据**计算。');
+      }
+    case 'filter':
+      final col = requireString(args, 'column').trim();
+      final wop = (args['where_op'] as String?)?.trim() ?? '=';
+      final wv = (args['where_value'] as String?) ?? '';
+      final f = filterTable(t, column: col, op: wop, value: wv);
+      buf.writeln('');
+      buf.writeln('过滤：`$col $wop $wv` ⇒ 命中 ${f.matched} / 共 ${f.total} 行');
+      buf.writeln('');
+      buf.writeln('| ${f.table.columns.join(' | ')} |');
+      buf.writeln('|${List.filled(f.table.columns.length, '---').join('|')}|');
+      final shown = f.table.rows.take(limit).toList();
+      for (final r in shown) {
+        buf.writeln('| ${r.join(' | ')} |');
+      }
+      if (f.matched > shown.length) {
+        buf.writeln('');
+        buf.writeln('（只显示前 ${shown.length} 行，另有 ${f.matched - shown.length} 行未显示）');
+      }
+    case 'sort':
+    case 'top':
+      final column = requireString(args, 'column').trim();
+      final desc = args['desc'] is bool ? args['desc'] as bool : true;
+      final n = operation == 'top' ? limit : 0;
+      final sorted = sortTable(t, column: column, desc: desc, limit: n);
+      buf.writeln('');
+      buf.writeln('按 `$column` ${desc ? '降序' : '升序'}'
+          '${n > 0 ? '，前 $n 行' : ''}：');
+      buf.writeln('');
+      buf.writeln('| ${sorted.columns.join(' | ')} |');
+      buf.writeln('|${List.filled(sorted.columns.length, '---').join('|')}|');
+      for (final r in sorted.rows) {
+        buf.writeln('| ${r.join(' | ')} |');
+      }
+
+    default:
+      throw TableParseError(
+        '不支持的 operation `$operation`（可用：describe / aggregate / group_by / sort / top）。',
+      );
+  }
+  return buf.toString();
+}
+
+String _cap(String text) => text.length <= ContractTable.maxOutputChars
+    ? text
+    : '${text.substring(0, ContractTable.maxOutputChars)}\n'
+        '……（输出超过 ${ContractTable.maxOutputChars} 字符，已截断）';
+
+List<int>? _bytesOf(CapabilityResult r) {
+  if (r is! CapabilitySuccess) return null;
+  final raw = r.metadata?['bytes'];
+  if (raw is List) return [for (final b in raw) if (b is int) b];
+  return null;
+}

@@ -169,8 +169,11 @@ void main() {
       expect(all.any((t) => t.name == 'web_search'), isTrue);
       // 别名已注册（框架按 name 精确匹配，光有解析函数不够）
       final alias = all.firstWhere((t) => t.name == 'WebSearch');
-      expect(alias.description, _tool(base, 'web_search').description,
-          reason: '别名应复制正式工具的描述/schema');
+      // 2026-11-17：别名**不再复制**长描述（省每轮上下文）；schema 仍完整复制。
+      expect(alias.description, contains('web_search'),
+          reason: '别名描述要指明它对应哪个正式工具');
+      expect(alias.description.length, lessThanOrEqualTo(60),
+          reason: '别名不复制长文案（上下文预算）');
       // 别名能真正跑（转调正式工具的执行体）
       final r = await alias.executable!(const <String, dynamic>{'query': 'dart'});
       final text = _textOfToolResult(r);

@@ -24,7 +24,12 @@
 library;
 
 import 'dart:convert';
-import 'dart:io';
+import 'ooxml_zip.dart';
+import 'table_data.dart';
+
+/// **兼容旧导入**：zip/XML 工具已移到 `ooxml_zip.dart`，这里继续导出，
+/// 既有调用方（含 `heracles_backend.dart` 的再导出）不需要改。
+export 'ooxml_zip.dart' show unzipEntries, stripXml;
 import 'dart:typed_data';
 
 /// 单次读取上限（字节）。超过就拒绝 —— 手机上解析 50MB docx 会 OOM。
@@ -101,52 +106,40 @@ DocumentText _readXlsx(Uint8List bytes) {
   if (entries == null) {
     return const DocumentText(ok: false, error: '不是合法的 xlsx（zip 解析失败）');
   }
-  final shared = <String>[];
-  final sst = entries['xl/sharedStrings.xml'];
-  if (sst != null) {
-    for (final m in RegExp(r'<si>(.*?)</si>', dotAll: true).allMatches(sst)) {
-      shared.add(stripXml(m.group(1)!));
-    }
-  }
-  final sheets = entries.keys
+  final sheetCount = entries.keys
       .where((k) => RegExp(r'^xl/worksheets/sheet\d+\.xml$').hasMatch(k))
-      .toList()
-    ..sort();
-  if (sheets.isEmpty) {
+      .length;
+  if (sheetCount == 0) {
     return const DocumentText(ok: false, error: 'xlsx 里没有工作表');
   }
+
+  // ★ 2026-11-17：改用 TableData 的**按引用对齐**解析。
+  //   旧实现只把"存在的 <c>"依次塞进一行 ⇒ 中间缺一个单元格，后面所有
+  //   列都会左移（用户看到的"数据对不上"就是这么来的）。
   final out = StringBuffer();
-  for (var i = 0; i < sheets.length; i++) {
-    out.writeln('=== 表 ${i + 1} ===');
-    final xml = entries[sheets[i]]!;
-    for (final row
-        in RegExp(r'<row[^>]*>(.*?)</row>', dotAll: true).allMatches(xml)) {
-      final cells = <String>[];
-      for (final c in RegExp(r'<c([^>]*)>(.*?)</c>', dotAll: true)
-          .allMatches(row.group(1)!)) {
-        final attrs = c.group(1)!;
-        final inner = c.group(2)!;
-        final v = RegExp(r'<v>(.*?)</v>', dotAll: true).firstMatch(inner);
-        final t = RegExp(r't="([^"]+)"').firstMatch(attrs)?.group(1);
-        final raw = v?.group(1) ?? '';
-        if (t == 's') {
-          final idx = int.tryParse(raw);
-          cells.add(
-              (idx != null && idx >= 0 && idx < shared.length) ? shared[idx] : '');
-        } else {
-          cells.add(stripXml(raw));
-        }
-      }
-      if (cells.any((c) => c.trim().isNotEmpty)) {
-        out.writeln(cells.join('\t'));
-      }
+  var rendered = 0;
+  for (var i = 1; i <= sheetCount; i++) {
+    TableData t;
+    try {
+      t = TableData.parseXlsx(bytes, sheetIndex: i);
+    } on TableParseError {
+      continue; // 空表跳过：不因一张空表丢掉整本
     }
+    rendered++;
+    out.writeln('=== 表 $i（${t.rowCount} 行 × ${t.columns.length} 列）===');
+    out.writeln(t.columns.join('\t'));
+    for (final row in t.rows) {
+      out.writeln(row.join('\t'));
+    }
+  }
+  if (rendered == 0) {
+    return const DocumentText(ok: false, error: 'xlsx 里没有可读的表格数据');
   }
   final text = out.toString().trim();
   if (text.isEmpty) {
     return const DocumentText(ok: false, error: 'xlsx 里没有提取到文本');
   }
-  return DocumentText(ok: true, text: text, tables: sheets.length);
+  return DocumentText(ok: true, text: text, tables: rendered);
 }
 
 DocumentText _readPptx(Uint8List bytes) {
@@ -215,112 +208,3 @@ String _unescapePdf(String s) => s
     .replaceAll(r'\n', '\n')
     .replaceAll(r'\r', '\r')
     .replaceAll(r'\t', '\t');
-
-// ============================================================================
-// 极简 zip 读取（中央目录 + store/deflate；**deflate 用 raw 解码**）
-// ============================================================================
-
-/// **解 zip**：返回 `{条目名: 文本}`（只处理 xml/rels 文本类条目；失败返回 null）。
-///
-/// 支持 store(0) 与 deflate(8)；不支持 zip64/加密（跳过）。
-Map<String, String>? unzipEntries(Uint8List bytes) {
-  try {
-    var eocd = -1;
-    final minPos = bytes.length - 65536 < 0 ? 0 : bytes.length - 65536;
-    for (var i = bytes.length - 22; i >= minPos; i--) {
-      if (bytes[i] == 0x50 &&
-          bytes[i + 1] == 0x4b &&
-          bytes[i + 2] == 0x05 &&
-          bytes[i + 3] == 0x06) {
-        eocd = i;
-        break;
-      }
-    }
-    if (eocd < 0) return null;
-    final count = _u16(bytes, eocd + 10);
-    final cdOffset = _u32(bytes, eocd + 16);
-    final out = <String, String>{};
-    var p = cdOffset;
-    for (var n = 0; n < count; n++) {
-      if (p + 46 > bytes.length) break;
-      if (bytes[p] != 0x50 ||
-          bytes[p + 1] != 0x4b ||
-          bytes[p + 2] != 0x01 ||
-          bytes[p + 3] != 0x02) {
-        return out; // 结构不对 ⇒ 返回已解析部分
-      }
-      final method = _u16(bytes, p + 10);
-      final compSize = _u32(bytes, p + 20);
-      final nameLen = _u16(bytes, p + 28);
-      final extraLen = _u16(bytes, p + 30);
-      final commentLen = _u16(bytes, p + 32);
-      final localOffset = _u32(bytes, p + 42);
-      final name = latin1.decode(
-        bytes.sublist(p + 46, p + 46 + nameLen),
-        allowInvalid: true,
-      );
-      p += 46 + nameLen + extraLen + commentLen;
-
-      // 只取文本类条目（避免解出图片占内存）
-      final want = name.endsWith('.xml') || name.endsWith('.rels');
-      if (!want || compSize == 0) continue;
-      final content = _extractLocal(bytes, localOffset, method, compSize);
-      if (content != null) out[name] = content;
-    }
-    return out;
-  } catch (_) {
-    return null;
-  }
-}
-
-String? _extractLocal(
-  Uint8List bytes,
-  int localOffset,
-  int method,
-  int compSize,
-) {
-  try {
-    if (localOffset + 30 > bytes.length) return null;
-    final nameLen = _u16(bytes, localOffset + 26);
-    final extraLen = _u16(bytes, localOffset + 28);
-    final dataStart = localOffset + 30 + nameLen + extraLen;
-    final dataEnd = dataStart + compSize;
-    if (dataEnd > bytes.length) return null;
-    final data = bytes.sublist(dataStart, dataEnd);
-    final Uint8List plain;
-    if (method == 0) {
-      plain = data;
-    } else if (method == 8) {
-      // ★ zip 条目是 **raw deflate**（无 zlib header）⇒ 必须 raw: true
-      plain = Uint8List.fromList(ZLibDecoder(raw: true).convert(data));
-    } else {
-      return null; // 其它压缩方式（bzip2 等）⇒ 跳过
-    }
-    return utf8.decode(plain, allowMalformed: true);
-  } catch (_) {
-    return null;
-  }
-}
-
-int _u16(Uint8List b, int i) => b[i] | (b[i + 1] << 8);
-
-int _u32(Uint8List b, int i) =>
-    b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24);
-
-/// **剥 XML 标签**：去掉标签、解码常见实体、折叠空白、按行 trim。
-String stripXml(String xml) {
-  var s = xml.replaceAll(RegExp(r'<[^>]+>'), ' ');
-  s = s
-      .replaceAll('&lt;', '<')
-      .replaceAll('&gt;', '>')
-      .replaceAll('&amp;', '&')
-      .replaceAll('&quot;', '"')
-      .replaceAll('&apos;', "'")
-      .replaceAll('&#160;', ' ');
-  s = s.replaceAll(RegExp(r'[ \t]+'), ' ');
-  return s
-      .split('\n')
-      .map((l) => l.trim())
-      .where((l) => l.isNotEmpty)
-      .join('\n');
-}
