@@ -897,3 +897,142 @@ TableData parseTableFile(Uint8List bytes, String path, {int sheetIndex = 1}) {
   }
   throw const TableParseError('格式不支持：只认 .csv / .tsv / .txt / .json / .xlsx。');
 }
+
+// ============================================================================
+// 两表关联（join）—— VLOOKUP / 「把两张导出表合起来」这一类真实需求
+// ============================================================================
+
+/// 两表按 key 关联的结果。
+class JoinResult {
+  JoinResult({
+    required this.table,
+    required this.leftRows,
+    required this.rightRows,
+    required this.outputRows,
+    required this.unmatchedLeft,
+    required this.unmatchedRight,
+  });
+
+  /// 输出表（列 = 左表全部列 + 右表列加 `right.` 前缀）。
+  final TableData table;
+  final int leftRows;
+  final int rightRows;
+
+  /// 输出行数（**重复键会展开成多行**，所以它可能大于任一输入表）。
+  final int outputRows;
+
+  /// 左表里**一条都没匹配上**的行数（不因重复展开而重复计）。
+  final int unmatchedLeft;
+
+  /// 右表里**没被任何左行用到**的行数。
+  final int unmatchedRight;
+}
+
+/// 两表按单列 key 关联。
+///
+/// ## 语义（SQL 直觉，但两处不猜）
+///
+/// · `how`：`inner`（默认，只留两边都有的）/ `left` / `right` / `full`；
+/// · **空 key 永不匹配**（与 SQL 的 NULL 一致）—— 两张表里都有空 key 也不会被凑成一对；
+/// · **重复 key 展开成笛卡尔积**（左 1 行 × 右 3 行 = 输出 3 行）；这是 VLOOKUP 容易踩的坑，
+///   所以 [JoinResult] 把 `unmatchedLeft/unmatchedRight` 单独报出来；
+/// · 列名：左表原样，右表一律加 `right.` 前缀（重名也不歧义）；
+/// · `select` 按**输出列名**筛选（顺序即给定顺序）；未知列 ⇒ 抛错（不静默丢列）；
+/// · `how=left` 时未匹配的右半部分填**空串**（不是 0、不是 null —— 表里没有值与 0 是两件事）。
+JoinResult joinTables(
+  TableData left,
+  TableData right, {
+  required String leftKey,
+  required String rightKey,
+  String how = 'inner',
+  List<String>? select,
+}) {
+  final li = left.indexOf(leftKey);
+  final ri = right.indexOf(rightKey);
+  if (li == null) {
+    throw TableParseError('左表没有名为 `$leftKey` 的列。现有列：${left.columns.join('、')}');
+  }
+  if (ri == null) {
+    throw TableParseError('右表没有名为 `$rightKey` 的列。现有列：${right.columns.join('、')}');
+  }
+  final mode = how.trim().toLowerCase();
+  if (!const {'inner', 'left', 'right', 'full'}.contains(mode)) {
+    throw TableParseError('不支持的 how `$how`（可用：inner / left / right / full）。');
+  }
+
+  // 右表 key 建索引（空 key 不入索引 ⇒ 永不匹配）
+  final index = <String, List<int>>{};
+  for (var j = 0; j < right.rows.length; j++) {
+    final k = right.rows[j][ri].trim();
+    // 空 key **永不匹配**（与 SQL 的 NULL 一致）：不入索引。
+    if (k.isEmpty) continue;
+    (index[k] ??= <int>[]).add(j);
+  }
+
+  final columns = <String>[
+    ...left.columns,
+    for (final c in right.columns) 'right.$c',
+  ];
+  final rows = <List<String>>[];
+  final usedRight = <int>{};
+  var unmatchedLeft = 0;
+
+  for (var i = 0; i < left.rows.length; i++) {
+    final key = left.rows[i][li].trim();
+    // 空 key 在建索引时就被排除了 ⇒ 这里不需要再判一次（单一来源）。
+    final hits = index[key] ?? const <int>[];
+    if (hits.isEmpty) {
+      unmatchedLeft++;
+      if (mode == 'left' || mode == 'full') {
+        rows.add([
+          ...left.rows[i],
+          ...List<String>.filled(right.columns.length, ''),
+        ]);
+      }
+      continue;
+    }
+    for (final j in hits) {
+      usedRight.add(j);
+      rows.add([...left.rows[i], ...right.rows[j]]);
+    }
+  }
+
+  var unmatchedRight = 0;
+  for (var j = 0; j < right.rows.length; j++) {
+    if (usedRight.contains(j)) continue;
+    unmatchedRight++;
+    if (mode == 'right' || mode == 'full') {
+      rows.add([
+        ...List<String>.filled(left.columns.length, ''),
+        ...right.rows[j],
+      ]);
+    }
+  }
+
+  var outColumns = columns;
+  var outRows = rows;
+  if (select != null && select.isNotEmpty) {
+    final idxs = <int>[];
+    for (final name in select) {
+      final i = columns.indexOf(name.trim());
+      if (i < 0) {
+        throw TableParseError(
+            'select 里的 `$name` 不是输出列。可选：${columns.join('、')}');
+      }
+      idxs.add(i);
+    }
+    outColumns = [for (final i in idxs) columns[i]];
+    outRows = [
+      for (final r in rows) [for (final i in idxs) r[i]],
+    ];
+  }
+
+  return JoinResult(
+    table: TableData(columns: outColumns, rows: outRows, sheetName: 'join'),
+    leftRows: left.rows.length,
+    rightRows: right.rows.length,
+    outputRows: outRows.length,
+    unmatchedLeft: unmatchedLeft,
+    unmatchedRight: unmatchedRight,
+  );
+}

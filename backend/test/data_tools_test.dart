@@ -70,9 +70,9 @@ void main() {
 
   test('① 有工作区 ⇒ 能跑；无工作区 ⇒ 调用即失败并给原因（工具仍可见）', () async {
     final on = buildDataTools(ToolFactory(capsWith(csvBytes)), capsWith(csvBytes));
-    expect(on, hasLength(3));
+    expect(on, hasLength(4));
     expect(on.map((t) => t.name),
-        containsAll(<String>['analyze_table', 'write_data_report', 'write_table']));
+        containsAll(<String>['analyze_table', 'write_data_report', 'write_table', 'join_tables']));
 
     const empty = Capabilities();
     final off = buildDataTools(const ToolFactory(empty), empty).firstWhere((t) => t.name == 'analyze_table');

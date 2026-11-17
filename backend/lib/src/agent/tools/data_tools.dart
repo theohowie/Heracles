@@ -36,11 +36,9 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
   return [
     f.build(
       name: 'analyze_table',
-      description: '对工作区里的表格做**确定性**分析（CSV/TSV/XLSX）。'
-          '数值由代码计算，不靠心算：describe 列出每列类型/缺失/统计；'
-          'aggregate 算单列 sum/mean/min/max/count/missing/distinct；'
-          'group_by 分组聚合；sort/top 排序取前 N 行。'
-          '只读，不改文件。写报告请随后用 write_file。',
+      description: '对表格做**确定性**分析（CSV/TSV/XLSX），数值由代码算、不靠心算：'
+          'describe 列概览；aggregate 单列聚合；group_by 分组；pivot 交叉表；'
+          'filter 行过滤；sort/top 排序。只读。',
       parameters: {
         'type': 'object',
         'properties': {
@@ -70,10 +68,7 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
             'type': 'string',
             'description': 'group_by 的分组列名。',
           },
-          'value_column': {
-            'type': 'string',
-            'description': 'group_by / pivot 时被聚合的数值列名。',
-          },
+          'value_column': {'type': 'string', 'description': '被聚合的数值列名。'},
           'row_column': {
             'type': 'string',
             'description': 'pivot 的行维度列名。',
@@ -150,18 +145,14 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
     // ------------------------------------------------------------ 分析→报告
     f.build(
       name: 'write_data_report',
-      description: '把表格分析**直接写成报告文件**（.md 或 .docx），数字由代码计算并写入，'
-          '**不需要你手抄数字**。sections 支持 describe / aggregate / group_by / pivot。'
-          '这是写操作，会经过审批。',
+      description: '把表格分析直接写成报告（.md / .docx），数字由代码算并写入，'
+          '**不用你手抄**。sections: describe/aggregate/group_by/pivot。写操作，会审批。',
       parameters: {
         'type': 'object',
         'properties': {
           'path': {'type': 'string', 'description': '输出路径（.md 或 .docx）。'},
           'title': {'type': 'string', 'description': '报告标题。'},
-          'table_path': {
-            'type': 'string',
-            'description': '数据源表格（.csv/.tsv/.txt/.json/.xlsx）。',
-          },
+          'table_path': {'type': 'string', 'description': '数据源表格路径。'},
           'sheet': {'type': 'integer', 'description': 'XLSX 工作表序号（1 起），默认 1。'},
           'sections': {
             'type': 'array',
@@ -280,14 +271,13 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
     // ------------------------------------------------------------ 分析→成表
     f.build(
       name: 'write_table',
-      description: '把表格分析结果**直接写成表格文件**（.csv / .tsv / .xlsx），'
-          '数字由代码计算并写入，**不需要你手抄数字**。'
-          'operation 与 analyze_table 相同（describe / aggregate / group_by / '
-          'pivot / filter / sort / top）。这是写操作，会经过审批。',
+      description: '把表格分析结果直接写成 .csv / .tsv / .xlsx，数字由代码算并写入，'
+          '**不用你手抄**。operation 同 analyze_table，另有 join（两表关联，'
+          '需 right_table_path / left_key / right_key）。写操作，会审批。',
       parameters: {
         'type': 'object',
         'properties': {
-          'path': {'type': 'string', 'description': '输出路径（.csv / .tsv / .xlsx）。'},
+          'path': {'type': 'string', 'description': '输出路径。'},
           'table_path': {
             'type': 'string',
             'description': '数据源表格（.csv/.tsv/.txt/.json/.xlsx）。',
@@ -302,16 +292,27 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
               'filter',
               'sort',
               'top',
+              'join',
             ],
-            'description': '要落盘的分析；结果表就是该分析的输出表。',
+            'description': '要落盘的分析；结果表就是该分析的输出表（join = 两表关联）。',
           },
-          'column': {
+          'right_table_path': {'type': 'string', 'description': 'join 的右表路径。'},
+          'left_key': {'type': 'string', 'description': 'join 左表关联列。'},
+          'right_key': {'type': 'string', 'description': 'join 右表关联列。'},
+          'how': {
             'type': 'string',
-            'description': 'aggregate/sort/top/filter 的目标列名（表头原文）。',
+            'enum': ['inner', 'left', 'right', 'full'],
+            'description': 'join 方式，默认 inner。',
           },
-          'group_by': {'type': 'string', 'description': 'group_by 的分组列名。'},
-          'row_column': {'type': 'string', 'description': 'pivot 的行维度列名。'},
-          'col_column': {'type': 'string', 'description': 'pivot 的列维度列名。'},
+          'select': {
+            'type': 'array',
+            'items': {'type': 'string'},
+            'description': '只保留这些输出列。',
+          },
+          'column': {'type': 'string', 'description': '目标列名（表头原文）。'},
+          'group_by': {'type': 'string', 'description': '分组列名。'},
+          'row_column': {'type': 'string', 'description': 'pivot 行维度列。'},
+          'col_column': {'type': 'string', 'description': 'pivot 列维度列。'},
           'value_column': {
             'type': 'string',
             'description': 'group_by / pivot 时被聚合的数值列名。',
@@ -321,16 +322,15 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
             'enum': ['=', '!=', '>', '>=', '<', '<=', 'contains'],
             'description': 'filter 的比较方式（默认 =）。',
           },
-          'where_value': {'type': 'string', 'description': 'filter 的比较值（数字比较需可解析为数字）。'},
+          'where_value': {'type': 'string', 'description': 'filter 比较值。'},
           'agg': {
             'type': 'string',
             'enum': ['sum', 'mean', 'min', 'max', 'count', 'missing', 'distinct'],
-            'description': '聚合方式，默认 sum（group_by 默认 count）。',
+            'description': '聚合方式，默认 sum。',
           },
-          'desc': {'type': 'boolean', 'description': 'sort/top 是否降序，默认 true。'},
+          'desc': {'type': 'boolean', 'description': '是否降序，默认 true。'},
           'limit': {'type': 'integer', 'description': 'top/group_by 行数，默认 20。'},
-          'sheet': {'type': 'integer', 'description': '源 XLSX 工作表序号（1 起），默认 1。'},
-          'sheet_name': {'type': 'string', 'description': '输出 XLSX 的工作表名。'},
+          'sheet': {'type': 'integer', 'description': '源 XLSX 工作表序号，默认 1。'},
         },
         'required': ['path', 'table_path', 'operation'],
       },
@@ -366,12 +366,49 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
             tablePath,
             sheetIndex: optionalInt(args, 'sheet') ?? 1,
           );
-          result = computeResultTable(
-            source,
-            operation,
-            args,
-            optionalInt(args, 'limit') ?? ContractTable.defaultTopN,
-          );
+          if (operation == 'join') {
+            // join 要读**第二张表**：右表路径是必填的，读不到就明确失败。
+            final rightPath =
+                (args['right_table_path'] as String?)?.trim() ?? '';
+            if (rightPath.isEmpty) {
+              return const CapabilityFailure('join 需要 right_table_path。');
+            }
+            final rawRight = await ws.readBytes(
+              rightPath,
+              maxBytes: ContractTable.maxBytes,
+            );
+            final rightBytes = _bytesOf(rawRight);
+            if (rightBytes == null) {
+              return rawRight is CapabilityFailure
+                  ? rawRight
+                  : const CapabilityFailure('读取右表失败（宿主未返回 bytes）。');
+            }
+            final right = parseTableFile(
+              Uint8List.fromList(rightBytes),
+              rightPath,
+              sheetIndex: optionalInt(args, 'right_sheet') ?? 1,
+            );
+            final sel = (args['select'] as List?)
+                ?.whereType<String>()
+                .map((e) => e.trim())
+                .where((e) => e.isNotEmpty)
+                .toList();
+            result = joinTables(
+              source,
+              right,
+              leftKey: requireString(args, 'left_key').trim(),
+              rightKey: requireString(args, 'right_key').trim(),
+              how: (args['how'] as String?)?.trim() ?? 'inner',
+              select: sel,
+            ).table;
+          } else {
+            result = computeResultTable(
+              source,
+              operation,
+              args,
+              optionalInt(args, 'limit') ?? ContractTable.defaultTopN,
+            );
+          }
         } on TableParseError catch (e) {
           return CapabilityFailure(e.message, isRetryable: true);
         }
@@ -395,6 +432,107 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
           '已生成表格 $outPath（${result.rowCount} 行 × '
           '${result.columns.length} 列，${out.length} 字节）。',
         );
+      },
+    ),
+    // ------------------------------------------------------------ 两表关联（只读预览）
+    f.build(
+      name: 'join_tables',
+      description: '按 key 关联两表并预览（只读）。how=inner/left/right/full；右表列加 right. 前缀；'
+          '空 key 不匹配；重复 key 展开并报数。落盘用 write_table(join)。',
+      parameters: {
+        'type': 'object',
+        'properties': {
+          'left_path': {'type': 'string', 'description': '左表路径。'},
+          'right_path': {'type': 'string', 'description': '右表路径。'},
+          'left_key': {'type': 'string', 'description': '左表关联列。'},
+          'right_key': {'type': 'string', 'description': '右表关联列。'},
+          'how': {
+            'type': 'string',
+            'enum': ['inner', 'left', 'right', 'full'],
+            'description': 'join 方式，默认 inner。',
+          },
+          'select': {
+            'type': 'array',
+            'items': {'type': 'string'},
+            'description': '只保留这些输出列（右表列带 right. 前缀）。',
+          },
+          'limit': {'type': 'integer', 'description': '预览行数，默认 20。'},
+          'left_sheet': {'type': 'integer', 'description': '左表 XLSX 的工作表序号，默认 1。'},
+          'right_sheet': {'type': 'integer', 'description': '右表 XLSX 的工作表序号，默认 1。'},
+        },
+        'required': ['left_path', 'right_path', 'left_key', 'right_key'],
+      },
+      isAvailable: () => ws != null,
+      unavailableReason: '当前环境没有工作区能力，读不了表格',
+      run: (args) async {
+        final leftPath = requireString(args, 'left_path').trim();
+        final rightPath = requireString(args, 'right_path').trim();
+        if (leftPath.isEmpty || rightPath.isEmpty) {
+          return const CapabilityFailure('left_path / right_path 不能为空。');
+        }
+
+        Future<TableData?> readTable(String path, int sheet) async {
+          final raw = await ws!.readBytes(path, maxBytes: ContractTable.maxBytes);
+          final bytes = _bytesOf(raw);
+          if (bytes == null) return null;
+          return parseTableFile(
+            Uint8List.fromList(bytes),
+            path,
+            sheetIndex: sheet,
+          );
+        }
+
+        final left = await readTable(
+          leftPath,
+          optionalInt(args, 'left_sheet') ?? 1,
+        );
+        if (left == null) {
+          return const CapabilityFailure('读取左表失败（宿主未返回 bytes 或文件不存在）。');
+        }
+        final right = await readTable(
+          rightPath,
+          optionalInt(args, 'right_sheet') ?? 1,
+        );
+        if (right == null) {
+          return const CapabilityFailure('读取右表失败（宿主未返回 bytes 或文件不存在）。');
+        }
+
+        final limit = optionalInt(args, 'limit') ?? ContractTable.defaultTopN;
+        final sel = (args['select'] as List?)
+            ?.whereType<String>()
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+
+        try {
+          final r = joinTables(
+            left,
+            right,
+            leftKey: requireString(args, 'left_key').trim(),
+            rightKey: requireString(args, 'right_key').trim(),
+            how: (args['how'] as String?)?.trim() ?? 'inner',
+            select: sel,
+          );
+          final buf = StringBuffer()
+            ..writeln('左表 $leftPath（${r.leftRows} 行） ⟕  右表 $rightPath（${r.rightRows} 行）')
+            ..writeln('方式：${(args['how'] as String?)?.trim() ?? 'inner'}；输出 ${r.outputRows} 行 × ${r.table.columns.length} 列')
+            ..writeln('未匹配：左 ${r.unmatchedLeft} 行 · 右 ${r.unmatchedRight} 行')
+            ..writeln('');
+          final shown = r.table.rows.take(limit).toList();
+          buf.writeln('| ${r.table.columns.join(' | ')} |');
+          buf.writeln('|${List.filled(r.table.columns.length, '---').join('|')}|');
+          for (final row in shown) {
+            buf.writeln('| ${row.join(' | ')} |');
+          }
+          if (r.table.rows.length > shown.length) {
+            buf.writeln('');
+            buf.writeln('（只预览前 ${shown.length} 行，另有 ${r.table.rows.length - shown.length} 行未显示；'
+                '要落盘请用 write_table(operation=join)）');
+          }
+          return CapabilitySuccess(_cap(buf.toString()));
+        } on TableParseError catch (e) {
+          return CapabilityFailure(e.message, isRetryable: true);
+        }
       },
     ),
   ];

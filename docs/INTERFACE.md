@@ -1282,3 +1282,25 @@ OOXML 部件、工作表名转义、group_by→xlsx 回读、filter→csv 只写
 
 验收（E1）：`backend/test/pptx_write_test.dart` 9 条（两页回读与页号、OOXML 部件齐全、XML 转义、空 slides/无标题拒绝、
 空要点页占位、工具端到端落盘回读、扩展名拒绝、装配防漏）。变异：把要点循环改成空集合 ⇒ ①③⑥ 变红。
+
+## N35 两表关联 `join_tables` / `write_table(operation=join)`（2026-11-17 · DATA-01）
+
+> wire 变更：新增模型可见工具 `join_tables`（现共 **76 个**含 27 别名），并给 `write_table` 增加 `join` 动作。
+> 真 Key/真机验证前只算本地证据（E1）。
+
+| 项 | 内容 |
+|---|---|
+| 只读预览 | `join_tables`：`left_path`/`right_path`/`left_key`/`right_key`/`how`/`select?limit?left_sheet?right_sheet?；**不改文件**（登记 `_readOnly`） |
+| 落盘 | `write_table(operation='join')`：额外 `right_table_path`/`left_key`/`right_key`/`how`/`select`；复用 `table_write.dart` 写 csv/tsv/xlsx |
+| 语义 | `how` ∈ inner（默认）/left/right/full；**空 key 永不匹配**（与 SQL NULL 一致，建索引时就排除）；**重复 key 展开成笛卡尔积**，并单独报 `unmatchedLeft/unmatchedRight` |
+| 列名 | 左表原样；右表一律 `right.` 前缀（重名也不歧义）；`select` 按**输出列名**筛选，未知列⇒报错 |
+| 未匹配填充 | `left/right/full` 下缺失的一侧填**空串**（不是 0、不是 null） |
+| 守卫 | 结果行数 > `ContractTable.maxRows` ⇒ 明确失败；缺 `right_table_path` ⇒ 明确失败且不写文件 |
+
+验收（E1）：`backend/test/join_tables_test.dart` 11 条（inner 前缀与未匹配计数、空 key 不匹配、重复 key 展开、
+left/right/full 填空串、select 顺序与未知列报错、关联列不存在/how 非法报错、预览只读、write_table(join) 落盘回读、
+缺右表失败、装配防漏）。变异：**建索引时不排除空 key** ⇒ 第②条立刻变红（已实测）。
+
+**工具预算**：加完新工具后总字符一度到 30,691（超 30,000 上限）⇒ 压缩了 `analyze_table`/`write_data_report`/
+`write_research_report`/`write_pptx`/`write_document`/`write_table` 的描述，并去掉 `write_table` 里两个有默认值的
+参数广告（代码仍支持），现为 **30,046**（门禁 ≤30,000 通过）。

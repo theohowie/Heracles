@@ -82,10 +82,9 @@ List<Tool> buildDocumentTools(ToolFactory f, Capabilities caps) {
     // ---------------------------------------------------------------- 写文档
     f.build(
       name: 'write_document',
-      description: '生成 **.docx** 文档并写入工作区（标题/段落/列表/表格）。'
-          '内容是结构化 blocks，不是 HTML/Markdown。只支持 DOCX：'
-          '不支持图片、页眉页脚、目录与复杂版式；Markdown/CSV 请用 write_file。'
-          '这是写操作，会经过审批。',
+      description: '生成 .docx 文档并写入工作区（标题/段落/列表/表格）。'
+          'blocks 是结构化内容，不是 HTML/Markdown。只支持 DOCX：图片/页眉页脚/目录/复杂版式不支持；'
+          'Markdown/CSV 用 write_file。写操作，会审批。',
       parameters: {
         'type': 'object',
         'properties': {
@@ -214,9 +213,8 @@ List<Tool> buildDocumentTools(ToolFactory f, Capabilities caps) {
     // ---------------------------------------------------------------- 写演示
     f.build(
       name: 'write_pptx',
-      description: '生成 **.pptx** 演示文稿（每页 = 标题 + 要点列表），写入工作区。'
-          '只支持纯文字页（标题/项目符号）：不做图片、图表、主题模板、动画与备注页；'
-          '需要图文混排请如实告诉用户当前不支持。这是写操作，会经过审批。',
+      description: '生成 .pptx 演示文稿（每页 = 标题 + 要点），写入工作区。'
+          '只支持纯文字页：图片/图表/模板/动画/备注**不做**（如实告知用户）。写操作，会审批。',
       parameters: {
         'type': 'object',
         'properties': {

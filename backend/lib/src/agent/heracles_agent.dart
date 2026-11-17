@@ -2693,6 +2693,8 @@ class _ApprovalHook extends AgentHook {
     //    与"读取/分析可自动执行"的产品裁定冲突（fail-closed 默认把未知工具
     //    当成要审批）。新增只读工具务必同时登记这里。
     'read_document', 'analyze_table',
+    // 1.0 DATA-01：两表关联的**只读预览**（要落盘走 write_table）。
+    'join_tables',
     // 批量文件操作**预检**是纯读（只查存在性、不执行）⇒ 免审批；
     // 真正执行走 move_path（破坏性，逐条审批）。
     'preview_file_ops',

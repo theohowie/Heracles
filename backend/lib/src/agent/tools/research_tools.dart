@@ -26,10 +26,8 @@ List<Tool> buildResearchTools(ToolFactory f, Capabilities caps) {
   return [
     f.build(
       name: 'write_research_report',
-      description: '把**带来源**的调研结论生成 Markdown 研究报告并写入工作区。'
-          '每条结论必须至少有一个来源 url（否则拒绝生成——不允许无来源的"事实"）。'
-          '报告会统一编号来源、列出冲突、标注置信度，并声明来源未独立验证。'
-          '这是写操作，会经过审批。',
+      description: '把带来源的调研结论写成 Markdown 报告。每条结论必须有 ≥1 个非空 url'
+          '（否则整份拒绝）。统一编号来源、列冲突、标置信度，并声明来源未独立验证。写操作，会审批。',
       parameters: {
         'type': 'object',
         'properties': {
