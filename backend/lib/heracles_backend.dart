@@ -55,6 +55,7 @@ export 'src/agent/research_report.dart';
 export 'src/agent/table_data.dart';
 export 'src/agent/document_write.dart';
 export 'src/agent/data_report.dart';
+export 'src/agent/chart_write.dart';
 export 'src/agent/table_write.dart';
 export 'src/agent/pptx_write.dart';
 export 'src/agent/ui_automation.dart';

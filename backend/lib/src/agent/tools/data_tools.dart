@@ -26,6 +26,7 @@ import '../../contract/contract.dart';
 import '../../tools/tool_factory.dart';
 import '../table_data.dart';
 import '../table_write.dart';
+import '../chart_write.dart';
 import '../data_report.dart';
 import '../document_write.dart';
 
@@ -84,6 +85,11 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
             'type': 'string',
             'description': 'pivot 的列维度列名。',
           },
+                'chart': {
+                  'type': 'string',
+                  'enum': ['bar', 'line', 'pie'],
+                  'description': '可选：把这一节画成图（只对 group_by / pivot 有效）。',
+                },
           'agg': {
             'type': 'string',
             'enum': ['sum', 'mean', 'min', 'max', 'count', 'missing', 'distinct'],
@@ -216,7 +222,22 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
             valueColumn: m['value_column'] as String?,
             agg: (m['agg'] as String?) ?? 'sum',
             limit: (m['limit'] as num?)?.toInt() ?? ContractTable.defaultTopN,
+            chart: ((m['chart'] as String?) ?? '').trim().isEmpty
+                ? null
+                : (m['chart'] as String).trim(),
           ));
+        }
+
+        // ★ chart 取值**先校验**：不认识的取值必须立刻报错，
+        //   而不是等某节形状不适合画图时被静默跳过。
+        for (var i = 0; i < sections.length; i++) {
+          final c = (sections[i].chart ?? '').trim().toLowerCase();
+          if (c.isEmpty) continue;
+          if (!const {'bar', 'line', 'pie'}.contains(c)) {
+            return CapabilityFailure(
+              '第 ${i + 1} 个小节的 chart 不支持：$c（可用 bar / line / pie）。',
+            );
+          }
         }
 
         final rawTable =
@@ -238,6 +259,26 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
           return CapabilityFailure(e.message, isRetryable: true);
         }
 
+        // ---- 图表：先落 SVG（纯文本、可回读），再把文件名写进报告正文 ----
+        final imagePaths = <int, String>{};
+        try {
+          for (var i = 0; i < sections.length; i++) {
+            final d = chartDataFor(table, sections[i]);
+            if (d == null) continue;
+            final kind = (sections[i].chart ?? '').trim().toLowerCase();
+            final svg = buildSectionChartSvg(sections[i], d);
+            final name = _chartFileName(outPath, i, kind);
+            final chartPath = _siblingPath(outPath, name);
+            final wr = await ws.write(chartPath, svg);
+            if (wr is CapabilityFailure) return wr;
+            imagePaths[i] = name;
+          }
+        } on ChartError catch (e) {
+          return CapabilityFailure(e.message);
+        } on TableParseError catch (e) {
+          return CapabilityFailure(e.message);
+        }
+
         final Uint8List out;
         try {
           final blocks = buildDataReportBlocks(
@@ -245,6 +286,7 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
             tableName: tablePath,
             table: table,
             sections: sections,
+            imagePaths: imagePaths,
           );
           out = buildDataReportBytes(path: outPath, blocks: blocks);
         } on DocWriteError catch (e) {
@@ -261,7 +303,8 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
         }
         if (wrote is CapabilityFailure) return wrote;
         return CapabilitySuccess(
-          '已生成数据报告 $outPath（${sections.length} 个小节，${out.length} 字节）。',
+          '已生成数据报告 $outPath（${sections.length} 个小节'
+          '${imagePaths.isEmpty ? '' : '，附图 ${imagePaths.length} 张'}，${out.length} 字节）。',
         );
       },
     ),
@@ -530,6 +573,20 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
       },
     ),
   ];
+}
+
+/// 图表文件名：`报告名.节号.kind.svg`（节号从 1 起，便于人工对照）。
+String _chartFileName(String reportPath, int sectionIndex, String kind) {
+  final base = reportPath.split('/').last;
+  final dot = base.lastIndexOf('.');
+  final stem = dot > 0 ? base.substring(0, dot) : base;
+  return '$stem.${sectionIndex + 1}.$kind.svg';
+}
+
+/// 与报告同目录的路径（相对工作区）。
+String _siblingPath(String reportPath, String name) {
+  final i = reportPath.lastIndexOf('/');
+  return i < 0 ? name : '${reportPath.substring(0, i)}/$name';
 }
 
 /// **把一次分析变成可落盘的 TableData**（数字仍是代码算出来的，不经过模型）。

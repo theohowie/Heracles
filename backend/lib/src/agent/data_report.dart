@@ -19,6 +19,7 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'chart_write.dart';
 import 'document_write.dart';
 import 'table_data.dart';
 
@@ -33,6 +34,7 @@ class ReportSection {
     this.valueColumn,
     this.agg = 'sum',
     this.limit = 20,
+    this.chart,
   });
 
   /// `describe` / `aggregate` / `group_by` / `pivot`。
@@ -44,6 +46,9 @@ class ReportSection {
   final String? valueColumn;
   final String agg;
   final int limit;
+
+  /// 可选图表：bar / line / pie（只对 group_by / pivot 有意义）。
+  final String? chart;
 }
 
 /// 生成报告的内容块（可直接喂给 [buildDocx]）。
@@ -52,6 +57,9 @@ List<DocBlock> buildDataReportBlocks({
   required String tableName,
   required TableData table,
   required List<ReportSection> sections,
+  /// 小节序号（0 起）→ 图片相对路径。有图的节在小节末尾插一行 Markdown 图片语法
+  /// （DOCX 里会变成一行纯文本 —— 内嵌图片未实现，不假装）。
+  Map<int, String> imagePaths = const {},
 }) {
   final blocks = <DocBlock>[
     HeadingBlock(1, title),
@@ -149,8 +157,77 @@ List<DocBlock> buildDataReportBlocks({
           '第 ${i + 1} 个小节类型不支持：`${s.kind}`（可用 describe / aggregate / group_by / pivot）。',
         );
     }
+    final img = imagePaths[i];
+    if (img != null && img.isNotEmpty) {
+      blocks.add(ParagraphBlock('![图表]($img)'));
+    }
   }
   return blocks;
+}
+
+/// **这个节能画图吗** —— 只有 group_by / pivot 有「标签 → 数值」的形状。
+///
+/// 返回 null 的情形：没要求画图、或该节形状不适合（describe 是列概览、aggregate 是单值）。
+/// **不硬凑**：宁可说「这节没图」，也不画一张没有意义的图。
+({String title, List<ChartPoint> points})? chartDataFor(
+  TableData t,
+  ReportSection s,
+) {
+  final want = (s.chart ?? '').trim().toLowerCase();
+  if (want.isEmpty) return null;
+  final kind = s.kind.trim().toLowerCase();
+
+  if (kind == 'group_by') {
+    final g = (s.groupBy ?? s.column ?? '').trim();
+    final v = (s.valueColumn ?? '').trim();
+    if (g.isEmpty || v.isEmpty) return null;
+    final rows = groupTable(
+      t,
+      groupColumn: g,
+      valueColumn: v,
+      op: s.agg,
+      topN: s.limit,
+    );
+    return (
+      title: '$g · ${s.agg}($v)',
+      points: [for (final r in rows) ChartPoint(r.key, r.value ?? 0)],
+    );
+  }
+
+  if (kind == 'pivot') {
+    final rowCol = (s.rowColumn ?? '').trim();
+    final colCol = (s.colColumn ?? '').trim();
+    final v = (s.valueColumn ?? '').trim();
+    if (rowCol.isEmpty || colCol.isEmpty || v.isEmpty) return null;
+    final p = pivotTable(
+      t,
+      rowColumn: rowCol,
+      colColumn: colCol,
+      valueColumn: v,
+      op: s.agg,
+      topN: s.limit,
+    );
+    return (
+      title: '$rowCol 合计（${s.agg}($v)）',
+      points: [
+        for (var i = 0; i < p.rowKeys.length; i++)
+          ChartPoint(p.rowKeys[i], p.rowTotals[i] ?? 0),
+      ],
+    );
+  }
+
+  return null;
+}
+
+/// 按小节里的 `chart` 生成 SVG（未知取值 ⇒ 明确报错，不静默降级）。
+String buildSectionChartSvg(ReportSection s, ({String title, List<ChartPoint> points}) d) {
+  final kind = (s.chart ?? '').trim().toLowerCase();
+  return switch (kind) {
+    'bar' => buildBarChartSvg(title: d.title, points: d.points),
+    'line' => buildLineChartSvg(title: d.title, points: d.points),
+    'pie' => buildPieChartSvg(title: d.title, points: d.points),
+    _ => throw ChartError('不支持的 chart `$kind`（可用 bar / line / pie）。'),
+  };
 }
 
 /// 把同样的内容块渲染成 Markdown（供 `.md` 产物）。
