@@ -64,6 +64,22 @@ void main() {
           reason: 'reason 要说清"为什么沙箱做不了"，而不是只丢一个规则名');
     });
 
+    test('④b 读屏/点屏/输入法命令 → device（手机操作的前提）', () {
+      // ★ 2026-11-17：`uiautomator` 此前**没在白名单里** ⇒ `uiautomator dump` 会被送进沙箱，
+      //   而沙箱里既没有这个二进制、也没有真实窗口 ⇒ agent 永远「看不见界面」，
+      //   点屏就只剩盲点坐标。这条把「看见界面」的路由钉住。
+      final dump = d('uiautomator dump /sdcard/ui.xml');
+      expect(dump.surface, ExecutionSurface.device);
+      expect(dump.matchedRule, 'command:uiautomator');
+      expect(dump.reason, contains('控件树'));
+
+      expect(d('input tap 500 800').matchedRule, 'command:input');
+      expect(d('input text hello').matchedRule, 'command:input');
+      expect(d('input keyevent 4').matchedRule, 'command:input');
+      expect(d('ime list -s').matchedRule, 'command:ime');
+      expect(d('screencap -p /sdcard/s.png').matchedRule, 'command:screencap');
+    });
+
     test('⑤ 沙箱未就绪 → surface 仍是 sandbox + sandboxNotReady=true（不可回落）', () {
       for (final cmd in <String>['ls', 'cat @workspace/a.txt', 'pm list packages']) {
         final r = d(cmd, ready: false);

@@ -28,9 +28,8 @@ List<Tool> buildDocumentTools(ToolFactory f, Capabilities caps) {
   return [
     f.build(
       name: 'read_document',
-      description: '读取工作区里的**文档**并提取文本（支持 .docx / .xlsx / .pptx / .pdf）。'
-          'PDF 只提文本层（扫描件没有文本层时会明确说明，不做 OCR）。'
-          '二进制/普通文本文件请用 `read_file`。',
+      description: '读工作区文档并提文本（docx/xlsx/pptx/pdf）。PDF 只提文本层、扫描件明确说明（无 OCR）；'
+          '普通文本用 read_file。',
       parameters: {
         'type': 'object',
         'properties': {
@@ -82,19 +81,18 @@ List<Tool> buildDocumentTools(ToolFactory f, Capabilities caps) {
     // ---------------------------------------------------------------- 写文档
     f.build(
       name: 'write_document',
-      description: '生成 .docx 文档并写入工作区（标题/段落/列表/表格）。'
-          'blocks 是结构化内容，不是 HTML/Markdown。只支持 DOCX：图片/页眉页脚/目录/复杂版式不支持；'
-          'Markdown/CSV 用 write_file。写操作，会审批。',
+      description: '生成 .docx（标题/段落/列表/表格）。blocks 是结构化内容，不是 HTML/Markdown。'
+          '只支持 DOCX：图片/页眉页脚/目录/复杂版式不支持（Markdown/CSV 用 write_file）。写操作。',
       parameters: {
         'type': 'object',
         'properties': {
           'path': {
             'type': 'string',
-            'description': '相对工作区的 .docx 路径（父目录会自动创建）。',
+            'description': '相对工作区的 .docx 路径。',
           },
           'blocks': {
             'type': 'array',
-            'description': '按顺序排列的内容块。',
+            'description': '按顺序的内容块。',
             'items': {
               'type': 'object',
               'properties': {
@@ -102,17 +100,17 @@ List<Tool> buildDocumentTools(ToolFactory f, Capabilities caps) {
                   'type': 'string',
                   'enum': ['heading', 'paragraph', 'bullets', 'table'],
                 },
-                'text': {'type': 'string', 'description': 'heading/paragraph 的文本。'},
+                'text': {'type': 'string', 'description': '文本。'},
                 'level': {'type': 'integer', 'description': 'heading 级别 1-3。'},
                 'items': {
                   'type': 'array',
                   'items': {'type': 'string'},
-                  'description': 'bullets 的条目。',
+                  'description': '条目。',
                 },
                 'header': {
                   'type': 'array',
                   'items': {'type': 'string'},
-                  'description': 'table 的表头。',
+                  'description': '表头。',
                 },
                 'rows': {
                   'type': 'array',
@@ -120,7 +118,7 @@ List<Tool> buildDocumentTools(ToolFactory f, Capabilities caps) {
                     'type': 'array',
                     'items': {'type': 'string'},
                   },
-                  'description': 'table 的数据行。',
+                  'description': '数据行。',
                 },
               },
               'required': ['type'],
@@ -213,8 +211,8 @@ List<Tool> buildDocumentTools(ToolFactory f, Capabilities caps) {
     // ---------------------------------------------------------------- 写演示
     f.build(
       name: 'write_pptx',
-      description: '生成 .pptx 演示文稿（每页 = 标题 + 要点），写入工作区。'
-          '只支持纯文字页：图片/图表/模板/动画/备注**不做**（如实告知用户）。写操作，会审批。',
+      description: '生成 .pptx（每页 = 标题 + 要点）。只支持纯文字页：图片/图表/模板/动画/备注不做'
+          '（如实告知用户）。写操作。',
       parameters: {
         'type': 'object',
         'properties': {
@@ -224,21 +222,21 @@ List<Tool> buildDocumentTools(ToolFactory f, Capabilities caps) {
           },
           'slides': {
             'type': 'array',
-            'description': '按顺序排列的幻灯片（至少 1 页，每页必须有标题）。',
+            'description': '幻灯片（≥1 页，每页要有标题）。',
             'items': {
               'type': 'object',
               'properties': {
                 'title': {'type': 'string', 'description': '本页标题。'},
                 'bullets': {
                   'type': 'array',
-                  'description': '本页要点；字符串即一级要点。',
+                  'description': '本页要点。',
                   'items': {
                     'type': 'object',
                     'properties': {
                       'text': {'type': 'string', 'description': '要点文字。'},
                       'level': {
                         'type': 'integer',
-                        'description': '缩进层级 0-4（0 = 一级要点）。',
+                        'description': '缩进层级 0-4。',
                       },
                     },
                     'required': ['text'],

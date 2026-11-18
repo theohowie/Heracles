@@ -68,6 +68,7 @@ import 'tools/data_tools.dart';
 import 'tools/research_tools.dart';
 import 'tools/file_ops_tools.dart';
 import 'tools/session_export_tools.dart';
+import 'tools/phone_tools.dart';
 import 'tools/tool_aliases.dart';
 import 'tools/v4_tools.dart';
 
@@ -987,6 +988,8 @@ class HeraclesAgent {
       ...buildFileOpsTools(factory, _caps),
       // ★ 1.0 SHARE-01（2026-11-17）：export_session_markdown（脱敏导出）
       ...buildSessionExportTools(factory, _caps),
+      // ★ 1.0 DEVICE-01（2026-11-17）：phone_ui（看/点/输入真实手机界面）
+      ...buildPhoneTools(factory, _caps),
     ];
     // ★ V0.4 T1-4 别名执行层（2026-11-02）：框架按 `Tool.name` 精确匹配，
     //   所以别名必须作为**独立 Tool 注册**（执行体转调正式工具），光有解析函数不够。
@@ -2651,6 +2654,9 @@ class _ApprovalHook extends AgentHook {
   /// 这里管的是"剩下的所有命令"要不要用户点头。
   static const _shell = {'run_shell_command'};
 
+  /// 手机界面操作 —— 点下去就是**在用户手机上真的点了一下**（可能下单、发消息、付款）。
+  static const _deviceUi = {'phone_ui'};
+
   /// APK 五件套 —— 构建写 staging、安装直接动设备，全部按高危算。
   static const _apk = {
     'build_apk', 'apk_decompile', 'apk_recompile', 'apk_sign', 'install_apk',
@@ -2824,6 +2830,9 @@ class _ApprovalHook extends AgentHook {
     }
     if (_destructive.contains(tool)) {
       return '删除/移动/复制操作，不可逆或难逆 —— 删错数据找不回来。';
+    }
+    if (_deviceUi.contains(tool)) {
+      return '操作你手机的真实界面（点击/输入/滑动）—— 可能触发真实副作用（下单、发消息、付款）。';
     }
     if (_apk.contains(tool)) {
       return '构建/逆向/安装 APK —— 写入沙箱外 staging、安装直接动设备。';

@@ -1304,3 +1304,27 @@ left/right/full 填空串、select 顺序与未知列报错、关联列不存在
 **工具预算**：加完新工具后总字符一度到 30,691（超 30,000 上限）⇒ 压缩了 `analyze_table`/`write_data_report`/
 `write_research_report`/`write_pptx`/`write_document`/`write_table` 的描述，并去掉 `write_table` 里两个有默认值的
 参数广告（代码仍支持），现为 **30,046**（门禁 ≤30,000 通过）。
+
+## N36 手机界面观察与操作 `phone_ui`（2026-11-17 · DEVICE-01 第一片）
+
+> wire 变更：新增模型可见工具（现共 **77 个**含 27 别名）。**真机行为未验（E3）**，本地只算 E1。
+
+| 项 | 内容 |
+|---|---|
+| 工具名 | `phone_ui` |
+| 动作 | `observe`（看界面）/ `tap`（文字/`contains`/`id`/`index`/坐标）/ `type`（仅 ASCII）/ `swipe` / `key` / `back` |
+| 底座 | `uiautomator dump` + `input ...`（**手机 shell**）；解析与命令生成在 `ui_automation.dart`（纯逻辑） |
+| 审批 | 登记 `_deviceUi`：manual 与 workspaceAuto 两档都要批；fullAccess 放行；风险文案点明真实副作用（下单/发消息/付款） |
+| 定位 | 精确文字 / 包含 / `resource-id`（可只给后半段）/ 节点序号；多命中取**面积最小**（最内层），同尺寸多命中 ⇒ 报错要 id/index |
+| 不猜 | 找不到 ⇒ 报错并列出当前可见文字；命中但 `clickable=false` ⇒ 报错并给区域；`input text` 只吃 ASCII ⇒ 非 ASCII **明确拒绝** |
+| 观察上限 | dump 渲染文本上限 `kUiObserveMaxChars`=6000 字符（超出截断并标注） |
+
+### 路由（同批修复）
+
+`decideSurface` 的命令白名单补入 **`uiautomator`** 与 **`ime`**：此前 `uiautomator dump` 会被送进沙箱
+（沙箱里既没这个二进制、也没有真实窗口）⇒ 模型永远「看不见界面」。现在读屏/点屏/输入法命令一律落**手机 shell**。
+
+验收（E1）：`backend/test/phone_ui_test.dart` 16 条 + `sandbox_surface_matrix_test` ④b（uiautomator/input/ime/screencap 路由）。
+变异：把 `resolveUiTarget` 的可点过滤去掉 ⇒ 第⑤条（命中但不可点要报错）立刻变红。
+
+**未验（E3）**：真机上的 dump 耗时/锁屏/系统弹窗干扰、`input tap` 的坐标精度（刘海/手势区）、Shizuku 与 Stellar 两种通道。

@@ -36,15 +36,14 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
   return [
     f.build(
       name: 'analyze_table',
-      description: '对表格做**确定性**分析（CSV/TSV/XLSX），数值由代码算、不靠心算：'
-          'describe 列概览；aggregate 单列聚合；group_by 分组；pivot 交叉表；'
-          'filter 行过滤；sort/top 排序。只读。',
+      description: '对表格做确定性分析（CSV/TSV/XLSX），数值由代码算：describe 概览；'
+          'aggregate 聚合；group_by 分组；pivot 交叉表；filter 过滤；sort/top 排序。只读。',
       parameters: {
         'type': 'object',
         'properties': {
           'path': {
             'type': 'string',
-            'description': '相对工作区的表格路径（.csv / .tsv / .txt / .json / .xlsx）。',
+            'description': '表格路径（csv/tsv/txt/json/xlsx）。',
           },
           'operation': {
             'type': 'string',
@@ -57,8 +56,7 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
               'sort',
               'top',
             ],
-            'description': 'describe=列概览；aggregate=单列聚合；'
-                'group_by=分组聚合；pivot=交叉表（A×B 看 C）；sort=按列排序；top=按列排序取前 N。',
+            'description': 'describe 列概览；aggregate 单列聚合；group_by 分组；pivot 交叉表；filter 过滤；sort/top 排序。',
           },
           'column': {
             'type': 'string',
@@ -76,11 +74,11 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
           'where_op': {
             'type': 'string',
             'enum': ['=', '!=', '>', '>=', '<', '<=', 'contains'],
-            'description': 'filter 的比较方式（默认 =）。',
+            'description': '比较方式，默认 =。',
           },
           'where_value': {
             'type': 'string',
-            'description': 'filter 的比较值（数字比较需可解析为数字）。',
+            'description': '比较值。',
           },
           'col_column': {
             'type': 'string',
@@ -89,19 +87,19 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
           'agg': {
             'type': 'string',
             'enum': ['sum', 'mean', 'min', 'max', 'count', 'missing', 'distinct'],
-            'description': '聚合方式，默认 sum（group_by 默认 count；pivot 默认 sum）。',
+            'description': '聚合方式，默认 sum。',
           },
           'desc': {
             'type': 'boolean',
-            'description': 'sort/top 是否降序，默认 true。',
+            'description': '是否降序，默认 true。',
           },
           'limit': {
             'type': 'integer',
-            'description': 'top/group_by 返回条数，默认 20。',
+            'description': '返回条数，默认 20。',
           },
           'sheet': {
             'type': 'integer',
-            'description': 'XLSX 工作表序号（1 起），默认 1。',
+            'description': '工作表序号，默认 1。',
           },
         },
         'required': ['path', 'operation'],
@@ -145,8 +143,8 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
     // ------------------------------------------------------------ 分析→报告
     f.build(
       name: 'write_data_report',
-      description: '把表格分析直接写成报告（.md / .docx），数字由代码算并写入，'
-          '**不用你手抄**。sections: describe/aggregate/group_by/pivot。写操作，会审批。',
+      description: '把分析直接写成报告（.md / .docx），数字由代码算并写入，不用你手抄。'
+          'sections: describe/aggregate/group_by/pivot。写操作。',
       parameters: {
         'type': 'object',
         'properties': {
@@ -307,7 +305,7 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
           'select': {
             'type': 'array',
             'items': {'type': 'string'},
-            'description': '只保留这些输出列。',
+            'description': '保留的输出列。',
           },
           'column': {'type': 'string', 'description': '目标列名（表头原文）。'},
           'group_by': {'type': 'string', 'description': '分组列名。'},
@@ -315,7 +313,7 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
           'col_column': {'type': 'string', 'description': 'pivot 列维度列。'},
           'value_column': {
             'type': 'string',
-            'description': 'group_by / pivot 时被聚合的数值列名。',
+            'description': '被聚合的数值列名。',
           },
           'where_op': {
             'type': 'string',
@@ -328,9 +326,7 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
             'enum': ['sum', 'mean', 'min', 'max', 'count', 'missing', 'distinct'],
             'description': '聚合方式，默认 sum。',
           },
-          'desc': {'type': 'boolean', 'description': '是否降序，默认 true。'},
           'limit': {'type': 'integer', 'description': 'top/group_by 行数，默认 20。'},
-          'sheet': {'type': 'integer', 'description': '源 XLSX 工作表序号，默认 1。'},
         },
         'required': ['path', 'table_path', 'operation'],
       },
@@ -438,7 +434,7 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
     f.build(
       name: 'join_tables',
       description: '按 key 关联两表并预览（只读）。how=inner/left/right/full；右表列加 right. 前缀；'
-          '空 key 不匹配；重复 key 展开并报数。落盘用 write_table(join)。',
+          '空 key 不匹配；重复 key 展开报数。落盘用 write_table(join)。',
       parameters: {
         'type': 'object',
         'properties': {
@@ -457,8 +453,6 @@ List<Tool> buildDataTools(ToolFactory f, Capabilities caps) {
             'description': '只保留这些输出列（右表列带 right. 前缀）。',
           },
           'limit': {'type': 'integer', 'description': '预览行数，默认 20。'},
-          'left_sheet': {'type': 'integer', 'description': '左表 XLSX 的工作表序号，默认 1。'},
-          'right_sheet': {'type': 'integer', 'description': '右表 XLSX 的工作表序号，默认 1。'},
         },
         'required': ['left_path', 'right_path', 'left_key', 'right_key'],
       },

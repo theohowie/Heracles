@@ -73,7 +73,9 @@ class SurfaceDecision {
 /// 每条都要能回答「为什么沙箱做不了」：
 /// - `pm` / `am` / `cmd` / `dumpsys` / `settings` / `wm` / `svc` / `monkey`
 ///   → 操作 **Android 框架本身**（装包、启停 Activity、改系统设置）。rootfs 里没有这些二进制。
-/// - `input` / `screencap` / `screenrecord` → **操作/读取真实屏幕**。沙箱里没有对应的设备节点语义。
+/// - `input` / `screencap` / `screenrecord` / `uiautomator` → **操作/读取真实屏幕**。
+///   沙箱里没有对应的设备节点语义；`uiautomator dump` 是「看见界面」的唯一可靠来源，必须落真机。
+/// - `ime` → 输入法（`input text` 打不了中文时的兜底路径）。
 /// - `content` / `media` / `appops` → 访问 **Android 的 ContentProvider / 权限系统**。
 /// - `su` → 需要 **真实 root**，沙箱里的 `-0` 只是假象。
 /// - `getprop` / `setprop` → **系统属性**，rootfs 里没有。
@@ -91,6 +93,8 @@ const Map<String, String> kDeviceOnlyCommandPrefixes = {
   'monkey': '向真实应用注入事件 —— 沙箱内无 monkey',
   'input': '向真实屏幕注入触摸/按键 —— 沙箱内无 input',
   'screencap': '截真实屏幕 —— 沙箱内无 screencap',
+  'uiautomator': '读取真实界面的控件树（dump）—— 沙箱内无 uiautomator，也没有真实窗口',
+  'ime': '切换/查询输入法 —— 沙箱内无 ime',
   'screenrecord': '录真实屏幕 —— 沙箱内无 screenrecord',
   'content': '查询 Android ContentProvider —— 沙箱内无 content',
   'appops': '改应用权限（AppOps）—— 沙箱内无 appops',

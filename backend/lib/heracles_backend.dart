@@ -47,6 +47,7 @@ export 'src/agent/tools/document_tools.dart';
 export 'src/agent/tools/research_tools.dart';
 export 'src/agent/tools/file_ops_tools.dart';
 export 'src/agent/tools/session_export_tools.dart';
+export 'src/agent/tools/phone_tools.dart';
 export 'src/agent/session_export.dart';
 export 'src/agent/cron_next.dart';
 export 'src/agent/file_ops_plan.dart';
@@ -56,6 +57,7 @@ export 'src/agent/document_write.dart';
 export 'src/agent/data_report.dart';
 export 'src/agent/table_write.dart';
 export 'src/agent/pptx_write.dart';
+export 'src/agent/ui_automation.dart';
 // ★ V0.4 T1-5：Skills 扫描 / MCP 配置 / Automation 存储（纯逻辑 + 校验）。
 export 'src/agent/v4_extensions.dart';
 // ★ V0.4 F3（2026-11-02）：MCP 探活 —— 真实 JSON-RPC 握手 + tools/list 发现（纯数据返回）。

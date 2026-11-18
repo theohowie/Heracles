@@ -109,10 +109,8 @@ List<Tool> buildFileOpsTools(ToolFactory f, Capabilities caps) {
     // ------------------------------------------------------------ 批量执行
     f.build(
       name: 'apply_file_ops',
-      description: '按预检通过的 from→to 列表**批量重命名/移动**（写操作，会审批）。'
-          '执行前再全量校验一次：源必须存在、目标必须不存在、目标不重复、不越界；'
-          '只要有一条不合法就**一条都不执行**。执行中途失败会**回滚已完成的项**'
-          '并如实报告，不留半套。',
+      description: '按 from→to 批量重命名/移动（写操作）。执行前全量校验：源存在、目标不存在、'
+          '不重复、不越界；有一条不合法就一条都不执行。中途失败会回滚已完成项并如实报告。',
       parameters: {
         'type': 'object',
         'properties': {
