@@ -204,6 +204,35 @@ object DeviceShellManager {
     }
 
     /**
+     * **设备 shell 不可用时，给模型的具体原因**（2026-11-18 真机反馈）。
+     *
+     * ## 修的是什么
+     *
+     * 真机上 Stellar 服务明明在跑（`stellar_server` 进程存在），但 Heracles 没拿到
+     * `stellar` 权限 ⇒ `currentRoute()` 返回 NONE ⇒ 旧文案一律说「未检测到服务」，
+     * 用户会以为服务没启动、反复重启管理器。
+     *
+     * 这里按**真实诊断**分三种情况说人话：服务在跑但没授权 / 服务没跑 / 都没有。
+     * 纯函数（输入 diagnostics 映射），便于单测。
+     */
+    fun unavailableReason(diag: Map<String, Any?> = diagnostics()): String {
+        val stellarRunning = diag["stellarRunning"] == true
+        val stellarGranted = diag["stellarGranted"] == true
+        val shizukuPing = diag["shizukuPing"] == true
+        val shizukuGranted = diag["shizukuGranted"] == true
+        return when {
+            stellarRunning && !stellarGranted ->
+                "Stellar 正在运行，但 Heracles 还没有获得 stellar 授权 —— " +
+                    "请到 Stellar 管理器里给本应用授权后重试。"
+            shizukuPing && !shizukuGranted ->
+                "Shizuku 正在运行，但 Heracles 还没有获得授权 —— " +
+                    "请在 Shizuku 里允许本应用后重试。"
+            else ->
+                "未检测到 Stellar 或 Shizuku 服务 —— 请先在其中一个管理器里启动服务" +
+                    "（设备权限页可查看状态）。"
+        }
+    }
+    /**
      * **诊断信息**（给设备权限页显示）——
      * 把两个管理器的真实状态都摊开，用户不必猜。
      */

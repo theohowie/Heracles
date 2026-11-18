@@ -177,8 +177,7 @@ class DeviceShell {
                 return@withContext result(
                     code = EXIT_NO_SHELL,
                     stdout = "",
-                    stderr = "未检测到 Stellar 或 Shizuku 服务 —— " +
-                        "请先在其中一个管理器里启动服务（设备权限页可查看状态）。",
+                    stderr = DeviceShellManager.unavailableReason(),
                     timedOut = false,
                 )
             }
