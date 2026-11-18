@@ -96,7 +96,7 @@ List<Tool> buildPhoneTools(ToolFactory f, Capabilities caps) {
               final capped = body.length <= kUiObserveMaxChars
                   ? body
                   : '${body.substring(0, kUiObserveMaxChars)}\n…（节点过多，已截断）';
-              return CapabilitySuccess(capped);
+              return CapabilitySuccess(capped, metadata: const {'surface': 'device'});
 
             case 'tap':
               final x = optionalInt(args, 'x');
@@ -122,14 +122,14 @@ List<Tool> buildPhoneTools(ToolFactory f, Capabilities caps) {
               }
               final r = await runOnDevice(cmd);
               if (r is CapabilityFailure) return r;
-              return CapabilitySuccess('已点击（`$cmd`）。建议随后 action=observe 复核界面。');
+              return CapabilitySuccess('已点击（`$cmd`）。建议随后 action=observe 复核界面。', metadata: const {'surface': 'device'});
 
             case 'type':
               final t = (args['text'] as String?) ?? '';
               final cmd = typeCommand(t);
               final r = await runOnDevice(cmd);
               if (r is CapabilityFailure) return r;
-              return CapabilitySuccess('已输入（`$cmd`）。');
+              return CapabilitySuccess('已输入（`$cmd`）。', metadata: const {'surface': 'device'});
 
             case 'swipe':
               final x1 = optionalInt(args, 'x');
@@ -143,7 +143,7 @@ List<Tool> buildPhoneTools(ToolFactory f, Capabilities caps) {
                   durationMs: optionalInt(args, 'ms') ?? 300);
               final r = await runOnDevice(cmd);
               if (r is CapabilityFailure) return r;
-              return CapabilitySuccess('已滑动（`$cmd`）。');
+              return CapabilitySuccess('已滑动（`$cmd`）。', metadata: const {'surface': 'device'});
 
             case 'key':
             case 'back':
@@ -152,7 +152,7 @@ List<Tool> buildPhoneTools(ToolFactory f, Capabilities caps) {
               );
               final r = await runOnDevice(cmd);
               if (r is CapabilityFailure) return r;
-              return CapabilitySuccess('已按键（`$cmd`）。');
+              return CapabilitySuccess('已按键（`$cmd`）。', metadata: const {'surface': 'device'});
 
             default:
               return CapabilityFailure(

@@ -134,6 +134,10 @@ void main() {
       final sh = _FakeShell(dumpXml: _xml);
       final r = await toolOf(sh).executable!(<String, dynamic>{'action': 'observe'});
       final text = textOf(r);
+      // ★ 2026-11-18（真机反馈）：phone_ui 不是 shell 工具，但执行面确实是**手机**；
+      //   不写 metadata ⇒ 历史工具卡显示 surface=unknown。这里钉死 'device'。
+      expect((r as AgentToolResult).metadata?['surface'], 'device',
+          reason: 'phone_ui 必须把执行面标成 device（否则 UI 卡片显示未知）');
       expect(text, contains('可点 2 个'));
       expect(text, contains('登录'));
       expect(text, contains('@(300,250)'));
