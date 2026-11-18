@@ -92,7 +92,7 @@ if (-not $SkipApk) {
   if (Test-Path $apk) {
     $hash = (Get-FileHash $apk -Algorithm SHA256).Hash
     $size = (Get-Item $apk).Length
-    Add-Result 'APK 产物' 'INFO' ('$size B / SHA-256 $hash')
+    Add-Result 'APK 产物' 'INFO' ('{0} B / SHA-256 {1}' -f $size, $hash)
   } else {
     Add-Result 'APK 产物' 'FAIL' '构建后找不到 app-debug.apk'
   }
