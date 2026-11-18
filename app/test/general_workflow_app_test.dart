@@ -132,6 +132,31 @@ class _Ws extends WorkspaceCapability {
       const CapabilitySuccess('');
 }
 
+/// 假「手机 shell」：只认 `uiautomator dump`，回一段固定控件树。
+class _Shell implements ShellCapability {
+  final List<String> commands = <String>[];
+
+  @override
+  Future<CapabilityResult> run(
+    String command, {
+    Duration timeout = const Duration(minutes: 5),
+    void Function(String chunk)? onOutput,
+  }) async {
+    commands.add(command);
+    if (command.contains('uiautomator dump')) return CapabilitySuccess(_uiXml);
+    return const CapabilitySuccess('ok');
+  }
+}
+
+const String _uiXml = '''<hierarchy rotation="0">
+  <node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="com.demo"
+        content-desc="" clickable="false" enabled="true" scrollable="false" bounds="[0,0][1080,2400]">
+    <node index="1" text="登录" resource-id="com.demo:id/btn_login" class="android.widget.Button"
+          package="com.demo" content-desc="" clickable="true" enabled="true" scrollable="false"
+          bounds="[100,200][500,300]" />
+  </node>
+</hierarchy>''';
+
 class _Store extends SessionStore {
   _Store() : super(workspaceRoot: '/ws/fake');
   final List<Map<String, dynamic>> rows = <Map<String, dynamic>>[];
@@ -336,5 +361,30 @@ void main() {
     expect(ws.moves, ['a.txt→a2.txt', 'b.txt→b2.txt']);
     expect(ws.existing, containsAll(<String>['a2.txt', 'b2.txt']));
     expect(ws.existing, isNot(contains('a.txt')));
+  });
+
+  test('⑤ App 执行器：phone_ui 走手机 shell（observe 真解析 dump）', () async {
+    final store = _Store();
+    final ws = _Ws();
+    final sh = _Shell();
+    final client = _Steps([
+      (name: 'phone_ui', args: '{"action":"observe"}'),
+    ]);
+
+    final executor = LocalAgentExecutor(
+      workspacePath: '/ws/fake',
+      settings: _settings(),
+      sessionStore: store,
+      clientForTest: client,
+      capabilitiesForTest: Capabilities(workspace: ws, shell: sh),
+    );
+
+    await executor.run(request: '看看屏幕上有什么', sessionId: _sid).then((h) => h.result);
+
+    expect(sh.commands, isNotEmpty, reason: 'phone_ui 必须真的调用手机 shell');
+    expect(sh.commands.first, contains('uiautomator dump'));
+    final toolRows = store.rows.where((r) => r['role'] == 'tool').toList();
+    expect(toolRows.any((r) => '${r['result']}'.contains('可点')), isTrue,
+        reason: '观察结果必须落进会话（回放/审计要能读到）');
   });
 }

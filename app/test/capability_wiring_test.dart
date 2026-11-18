@@ -89,6 +89,24 @@ void main() {
       expect(_textOf(r), contains('不支持'));
     });
   });
+
+  group('★ phone_ui 的底座：shell 必须真的接上', () {
+    test('★★★ 默认参数下 caps.shell 非空（phone_ui 靠它跑 uiautomator/input）', () {
+      final caps = buildDeviceCapabilities(workspaceRoot: '/tmp/ws');
+      expect(caps.shell, isNotNull,
+          reason: 'shell 为 null ⇒ phone_ui 在清单里但一调就失败（「没有手机 shell 能力」）');
+      expect(caps.shell, isA<ShellCapability>());
+    });
+
+    test('★ 没有 shell 时调用 phone_ui ⇒ 明确失败并说清原因', () async {
+      const caps = Capabilities();
+      final tool = buildPhoneTools(ToolFactory(caps), caps).single;
+      final r = await tool.executable!(<String, dynamic>{'action': 'observe'});
+      final text = _textOf(r);
+      expect(text, contains('手机 shell'),
+          reason: '没有 shell 时必须明确说原因，而不是静默什么都不做');
+    });
+  });
 }
 
 /// 取工具结果里给模型看的文本（工具返回 `AgentToolResult`，不是裸 String）。
@@ -101,4 +119,5 @@ String _textOf(dynamic r) {
     return parts.map((p) => p is TextPart ? p.text : p.toString()).join('\n');
   }
   return r.toString();
+
 }
