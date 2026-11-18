@@ -1,10 +1,12 @@
 package com.theohowie.heracles.bridge
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.InputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -174,6 +176,44 @@ class DeviceShell {
             val route = runCatching { DeviceShellManager.currentRoute() }
                 .getOrDefault(DeviceShellManager.Route.NONE)
             if (route == DeviceShellManager.Route.NONE) {
+                // ★ 2026-11-18 真机反馈：服务在跑但**没授权**时，旧实现直接报错 ——
+                //   用户手里根本看不到授权框，只能去管理器里翻。这里主动发起授权：
+                //   Stellar / Shizuku 各自弹自己的授权对话，同意后立即执行本条命令。
+                //
+                // ⚠️ 这一次执行走的是管理器的 request-then-run（授权框的回调里执行），
+                //   因此不经过本文件的 cancelRegistry / 超时切片；授权完成后的后续命令
+                //   仍走正常路径。这里只对"首次授权"这一条命令成立。
+                val diag = runCatching { DeviceShellManager.diagnostics() }
+                    .getOrDefault(emptyMap())
+                val serviceRunning =
+                    diag["stellarRunning"] == true || diag["shizukuPing"] == true
+                if (serviceRunning) {
+                    val deferred = CompletableDeferred<Pair<Boolean, String>>()
+                    val fullCmd = buildString {
+                        append("umask 0000; ")
+                        if (!cwd.isNullOrBlank()) append("cd ${sq(cwd)} && ")
+                        append(cmd)
+                    }
+                    DeviceShellManager.requestPermissionAndRun(fullCmd) { ok, out ->
+                        deferred.complete(ok to out)
+                    }
+                    val waitMs = timeoutMs.coerceAtLeast(1_000L)
+                    val got = withTimeoutOrNull(waitMs + 5_000L) { deferred.await() }
+                    if (got == null) {
+                        return@withContext result(
+                            code = -1,
+                            stdout = "",
+                            stderr = "等待授权/执行超时（${waitMs}ms）—— 请在管理器里确认授权",
+                            timedOut = true,
+                        )
+                    }
+                    return@withContext result(
+                        code = if (got.first) 0 else 1,
+                        stdout = if (got.first) got.second else "",
+                        stderr = if (got.first) "" else got.second,
+                        timedOut = false,
+                    )
+                }
                 return@withContext result(
                     code = EXIT_NO_SHELL,
                     stdout = "",
