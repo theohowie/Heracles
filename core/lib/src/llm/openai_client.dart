@@ -549,6 +549,12 @@ ModelMessage _parseResponse(
   }
 }
 
+/// Internal marker emitted by [OpenAIChunkDecoder] for the explicit SSE
+/// `[DONE]` frame. Keeping it in-band lets the response transformer distinguish
+/// a provider that cleanly ended the stream without `finish_reason` from one
+/// whose connection simply closed mid-response.
+const openAiStreamDoneMarker = '__dart_agent_core_openai_stream_done__';
+
 class OpenAIChunkDecoder
     extends StreamTransformerBase<String, Map<String, dynamic>> {
   @override
@@ -556,7 +562,10 @@ class OpenAIChunkDecoder
     await for (final line in stream) {
       if (line.startsWith('data: ')) {
         final data = line.substring(6).trim();
-        if (data == '[DONE]') return;
+        if (data == '[DONE]') {
+          yield const {openAiStreamDoneMarker: true};
+          return;
+        }
         try {
           yield jsonDecode(data);
         } catch (e) {
@@ -597,6 +606,8 @@ class OpenAIResponseTransformer
     final Map<int, Map<String, dynamic>> toolCallBuffer = {};
     String? pendingFinishReason;
     ModelUsage? latestUsage;
+    var explicitDone = false;
+    var emittedResponseContent = false;
 
     List<FunctionCall> finalizeToolCalls() {
       List<FunctionCall> finalFunctionCalls = [];
@@ -662,6 +673,11 @@ class OpenAIResponseTransformer
     }
 
     await for (final data in stream) {
+      if (data[openAiStreamDoneMarker] == true) {
+        explicitDone = true;
+        continue;
+      }
+
       final metadata = {
         'model': data["model"],
         'object': data["object"],
@@ -717,6 +733,7 @@ class OpenAIResponseTransformer
 
       // 1. Handle Text Content
       if (delta['content'] != null) {
+        emittedResponseContent = true;
         yield ModelMessage(
           textOutput: delta['content'],
           metadata: metadata,
@@ -726,6 +743,7 @@ class OpenAIResponseTransformer
 
       // 1.5. Handle Reasoning Content (e.g. Kimi thinking models)
       if (delta['reasoning_content'] != null) {
+        emittedResponseContent = true;
         yield ModelMessage(
           thought: delta['reasoning_content'],
           metadata: metadata,
@@ -735,6 +753,7 @@ class OpenAIResponseTransformer
 
       // 2. Handle Audio Content
       if (delta['audio'] != null) {
+        emittedResponseContent = true;
         final audio = delta['audio'];
         final audioContent = audio['data'] as String?;
         final audioTranscript = audio['transcript'] as String?;
@@ -807,6 +826,21 @@ class OpenAIResponseTransformer
         usage: latestUsage,
         model: modelConfig.model,
       );
+    } else if (explicitDone) {
+      final hadBufferedToolCalls = toolCallBuffer.isNotEmpty;
+      final functionCalls =
+          finalizeAbruptStreamToolCalls() ?? const <FunctionCall>[];
+      // A partial tool-call batch is a failed response even if the provider
+      // emitted some prose before it. Never turn that into a successful stop.
+      if (functionCalls.isNotEmpty ||
+          (emittedResponseContent && !hadBufferedToolCalls)) {
+        yield ModelMessage(
+          stopReason: functionCalls.isNotEmpty ? 'tool_calls' : 'stop',
+          functionCalls: functionCalls,
+          usage: latestUsage,
+          model: modelConfig.model,
+        );
+      }
     } else if (toolCallBuffer.isNotEmpty) {
       final functionCalls = finalizeAbruptStreamToolCalls();
       if (functionCalls != null && functionCalls.isNotEmpty) {

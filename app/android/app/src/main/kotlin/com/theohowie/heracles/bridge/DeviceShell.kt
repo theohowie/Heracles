@@ -136,6 +136,24 @@ class DeviceShell {
 
         /** 允许的**最大**超时：15 min。模型可以要更长时间，但必须有上限。 */
         const val MAX_TIMEOUT_MS: Long = 15 * 60_000
+
+        /**
+         * 把一条命令包进独立 session，并在收到终止信号时清理该进程组。
+         *
+         * `setsid` 让本命令不继承 Stellar server 的进程组；`kill -TERM 0`
+         * 只作用于本 session 自己的进程组。`setsid` 必须是远端 argv[0]：
+         * 外层再套一个 `sh -c setsid ...` 时，destroy() 只会杀掉外层 sh。
+         */
+        internal fun stellarCommandArgv(command: String): Array<String?> =
+            arrayOf(
+                "/system/bin/setsid",
+                "/system/bin/sh",
+                "-c",
+                "trap 'kill -TERM 0' TERM HUP INT; " + command,
+            )
+
+        /** 单引号包裹（命令里出现单引号时用最朴素的转义）。 */
+        internal fun sq(s: String): String = "'" + s.replace("'", "'\\''") + "'"
     }
 
     /**
@@ -440,6 +458,10 @@ class DeviceShell {
 
     private fun launch(route: DeviceShellManager.Route, command: String): RemoteProc =
         when (route) {
+            // Stellar 的 destroy() 只终止远端外层进程；StellarProc 会把
+            // setsid 作为 argv[0]，并在 TERM/HUP/INT 时终止本命令的进程组，
+            // 让 cancel/timeout 覆盖本次命令树。kill 的目标是本命令自己的
+            // 进程组（0），不是按 PID/包名扫描用户进程。
             DeviceShellManager.Route.STELLAR -> StellarProc(command)
             DeviceShellManager.Route.SHIZUKU -> ShizukuProc(command)
             DeviceShellManager.Route.NONE -> error("无可用路由")
@@ -447,7 +469,13 @@ class DeviceShell {
 
     /** Stellar：流是普通 `InputStream`。 */
     private class StellarProc(command: String) : RemoteProc {
-        private val p = roro.stellar.Stellar.newProcess(arrayOf("sh", "-c", command), null, null)
+        // 直接把 setsid 作为远端 argv[0]，不要套一层 `sh -c setsid ...`：
+        // 后者会让 destroy() 只杀外层 sh，setsid 及其子进程继续存活。
+        private val p = roro.stellar.Stellar.newProcess(
+            Companion.stellarCommandArgv(command),
+            null,
+            null,
+        )
         override val stdout: InputStream get() = p.inputStream
         override val stderr: InputStream get() = p.errorStream
         override fun waitFor(): Int = p.waitFor()
@@ -523,5 +551,5 @@ class DeviceShell {
         }
 
     /** 单引号包裹（命令里出现单引号时用最朴素的转义）。 */
-    private fun sq(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+    private fun sq(s: String): String = Companion.sq(s)
 }

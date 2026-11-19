@@ -2,6 +2,8 @@ package com.theohowie.heracles.bridge
 
 import android.content.Context
 import android.content.pm.PackageManager
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import roro.stellar.Stellar
 import rikka.shizuku.Shizuku
 
@@ -33,6 +35,15 @@ import rikka.shizuku.Shizuku
 object DeviceShellManager {
 
     const val REQUEST_CODE = 2001
+
+    /**
+     * Stellar 权限结果监听器由 SDK 投递到主线程；远程进程的创建与 waitFor
+     * 必须在这个执行器上完成，不能阻塞 UI 线程。
+     */
+    private val stellarCommandExecutor: Executor =
+        Executors.newCachedThreadPool { task ->
+            Thread(task, "heracles-stellar").apply { isDaemon = true }
+        }
 
     /** 执行路由：谁在提供 shell 能力 */
     enum class Route(val label: String) {
@@ -147,6 +158,28 @@ object DeviceShellManager {
         onResult(false, "未检测到 Stellar 或 Shizuku 服务")
     }
 
+    /**
+     * Stellar 的权限结果由 SDK 投递到主线程；执行命令必须离开该线程。
+     *
+     * `executor` / `runner` 是测试注入点：生产路径提交到后台线程，测试可确认
+     * 监听器返回时命令尚未同步执行。
+     */
+    internal fun handleStellarPermissionResult(
+        requestCode: Int,
+        allowed: Boolean,
+        command: String,
+        onResult: (Boolean, String) -> Unit,
+        executor: Executor,
+        runner: (String, (Boolean, String) -> Unit) -> Unit,
+    ) {
+        if (requestCode != REQUEST_CODE) return
+        if (allowed) {
+            executor.execute { runner(command, onResult) }
+        } else {
+            onResult(false, "Stellar 授权被拒绝")
+        }
+    }
+
     /** Stellar：请求权限 → 授权后执行 */
     private fun stellarRequestThenRun(
         command: String,
@@ -161,11 +194,15 @@ object DeviceShellManager {
                 ) {
                     if (requestCode != REQUEST_CODE) return
                     Stellar.removeRequestPermissionResultListener(this)
-                    if (allowed) {
-                        runViaStellar(command, onResult)
-                    } else {
-                        onResult(false, "Stellar 授权被拒绝")
-                    }
+                    // Stellar 通过主线程 Handler 回调；这里不能同步 waitFor 远程进程。
+                    handleStellarPermissionResult(
+                        requestCode = requestCode,
+                        allowed = allowed,
+                        command = command,
+                        onResult = onResult,
+                        executor = stellarCommandExecutor,
+                        runner = ::runViaStellarBlocking,
+                    )
                 }
             }
         Stellar.addRequestPermissionResultListener(listener)
@@ -186,6 +223,16 @@ object DeviceShellManager {
      * 所以直接 `bufferedReader()` 即可。
      */
     private fun runViaStellar(
+        command: String,
+        onResult: (success: Boolean, output: String) -> Unit,
+    ) {
+        stellarCommandExecutor.execute {
+            runViaStellarBlocking(command, onResult)
+        }
+    }
+
+    /** 只能在 [stellarCommandExecutor] 的线程调用；内部会同步等待远程进程。 */
+    private fun runViaStellarBlocking(
         command: String,
         onResult: (success: Boolean, output: String) -> Unit,
     ) {

@@ -126,6 +126,39 @@ void main() {
     expect(terminal.usage?.totalTokens, 6);
   });
 
+  test('synthesizes stop at [DONE] when provider omits finish_reason', () async {
+    final lines = <String>[
+      'data: {"choices":[{"index":0,"delta":{"content":"done"},"finish_reason":null}]}',
+      '',
+      'data: [DONE]',
+    ];
+
+    final messages = await Stream<String>.fromIterable(lines)
+        .transform(OpenAIChunkDecoder())
+        .transform(OpenAIResponseTransformer(config))
+        .toList();
+
+    expect(
+      messages.where((m) => m.textOutput != null).single.textOutput,
+      'done',
+    );
+    expect(messages.where((m) => m.stopReason == 'stop'), hasLength(1));
+  });
+
+  test('does not turn an abrupt stream close into a successful stop', () async {
+    final lines = <String>[
+      'data: {"choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":null}]}',
+    ];
+
+    final messages = await Stream<String>.fromIterable(lines)
+        .transform(OpenAIChunkDecoder())
+        .transform(OpenAIResponseTransformer(config))
+        .toList();
+
+    expect(messages.single.textOutput, 'partial');
+    expect(messages.any((m) => m.stopReason != null), isFalse);
+  });
+
   test('combines a pending finish reason with the final usage chunk', () async {
     final chunks = <Map<String, dynamic>>[
       {
@@ -364,6 +397,74 @@ void main() {
     },
   );
 
+  test('marks a complete tool call as tool_calls when [DONE] arrives without finish_reason', () async {
+    final chunks = <Map<String, dynamic>>[
+      {
+        'choices': [
+          {
+            'index': 0,
+            'delta': {
+              'tool_calls': [
+                {
+                  'index': 0,
+                  'id': 'call_1',
+                  'function': {
+                    'name': 'lookup',
+                    'arguments': '{"q":"dart"}',
+                  },
+                },
+              ],
+            },
+            'finish_reason': null,
+          },
+        ],
+      },
+      {openAiStreamDoneMarker: true},
+    ];
+
+    final messages = await Stream<Map<String, dynamic>>.fromIterable(chunks)
+        .transform(OpenAIResponseTransformer(config))
+        .toList();
+
+    final terminal = messages.singleWhere((m) => m.stopReason != null);
+    expect(terminal.stopReason, 'tool_calls');
+    expect(terminal.functionCalls.single.id, 'call_1');
+    expect(terminal.functionCalls.single.name, 'lookup');
+  });
+
+  test('does not accept text alongside an incomplete tool call at [DONE]', () async {
+    final chunks = <Map<String, dynamic>>[
+      {
+        'choices': [
+          {
+            'index': 0,
+            'delta': {
+              'content': 'I will look that up.',
+              'tool_calls': [
+                {
+                  'index': 0,
+                  'id': 'call_1',
+                  'function': {
+                    'name': 'lookup',
+                    'arguments': '{"q":"dart',
+                  },
+                },
+              ],
+            },
+            'finish_reason': null,
+          },
+        ],
+      },
+      {openAiStreamDoneMarker: true},
+    ];
+
+    final messages = await Stream<Map<String, dynamic>>.fromIterable(chunks)
+        .transform(OpenAIResponseTransformer(config))
+        .toList();
+
+    expect(messages.where((m) => m.textOutput != null).single.textOutput, 'I will look that up.');
+    expect(messages.any((m) => m.stopReason != null), isFalse);
+  });
   test(
     'does not flush a mixed complete and truncated batch on abrupt stream end',
     () async {

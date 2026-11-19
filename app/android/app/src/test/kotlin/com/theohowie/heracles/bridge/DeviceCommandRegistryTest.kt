@@ -59,6 +59,18 @@ class DeviceCommandRegistryTest {
     }
 
     @Test
+    fun stellarCommandMakesSetsidTheRemoteArgvZero() {
+        val argv = DeviceShell.stellarCommandArgv("sleep 60; echo done")
+
+        assertEquals("/system/bin/setsid", argv[0])
+        assertEquals("/system/bin/sh", argv[1])
+        assertEquals("-c", argv[2])
+        assertTrue(argv[3]!!.contains("kill -TERM 0"))
+        assertTrue(argv[3]!!.contains("TERM HUP INT"))
+        assertTrue(argv[3]!!.endsWith("sleep 60; echo done"))
+    }
+
+    @Test
     fun duplicateExecutionIdIsRejected() {
         val registry = DeviceCommandRegistry()
 
