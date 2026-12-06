@@ -159,4 +159,43 @@ class SandboxEnvManagerTest {
         assertEquals(false, result["ok"])
         assertTrue((result["error"] as String).contains("未知环境（不猜）"))
     }
+
+    // ---- 6. 已安装环境**真实探测**（2026-12-03，用户报识别异常）----
+    //
+    // 背景：旧实现只认 App 登记表 ⇒ agent 在沙箱里 `apk add nodejs` 装好后
+    // UI 仍显示「未安装」（真机复现）。这里钉住探测输出的解析规则：
+    // · 看到什么报什么（agent 装的也算）；
+    // · **没看到哨兵 = 输出不完整 ⇒ null**（调用方退回登记表，不能当成"都没装"）。
+
+    @Test
+    fun `probe parses agent-installed environments from real filesystem`() {
+        val out = """
+            env:node
+            env:python3
+            env:__probe_done__
+        """.trimIndent()
+        assertEquals(listOf("node", "python3"), SandboxEnvManager.parseProbeOutput(out))
+    }
+
+    @Test
+    fun `probe reports empty list only when sentinel is present`() {
+        assertEquals(
+            emptyList<String>(),
+            SandboxEnvManager.parseProbeOutput("env:__probe_done__"),
+        )
+    }
+
+    @Test
+    fun `probe without sentinel is inconclusive (null, fall back to registry)`() {
+        assertNull(
+            "输出被截断/命令没跑完时不许断言'都没装'",
+            SandboxEnvManager.parseProbeOutput("env:node"),
+        )
+    }
+
+    @Test
+    fun `probe ignores unknown names and keeps recipe order`() {
+        val out = "env:go\nenv:ruby\nenv:node\nenv:__probe_done__"
+        assertEquals(listOf("node", "go"), SandboxEnvManager.parseProbeOutput(out))
+    }
 }

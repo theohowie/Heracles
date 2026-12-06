@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import 'agent_bridge.dart';
 import 'voice_asr.dart';
+import 'voice_cloud_asr.dart';
 import 'voice_service.dart';
 import 'voice_stream.dart';
 
@@ -67,54 +68,65 @@ class VoiceInputController extends ChangeNotifier {
       return;
     }
 
+    final asrConfig = await VoiceAsrProviderStore.load();
     final voice = VoiceModelController.shared();
-    if (!voice.loaded) await voice.load();
-    // 真卸载时由本控制器释放当前流式 session（注册到 engineReleaseHooks）。
-    VoiceModelController.registerEngineRelease(_releaseStreamingEngine);
-    // ★ T0-2 真卸载闸门：用户卸载过 ⇒ 明确人话提示，**不录音、不解压、不转写**。
-    if (voice.voiceUninstalled || !voice.voiceEnabled) {
-      toast('语音模型已卸载：设置 → 语音识别 里可重新安装');
-      return;
-    }
-    // ★ 每次点麦克风都重新看一次磁盘：模型可能在设置页刚下完、或某处被
-    // 删除/改名（§N13.4 的回退判定必须即时，不能吃启动时的缓存）。只做
-    // 几个 `File.existsSync/lengthSync`，主 isolate 开销可忽略。
-    voice.refreshInstalled();
-    // ★ B1（2026-10-30）：内置 14M 中文流式模型**开箱即用** —— 第一次点
-    // 麦克风时幂等解压（≈24MB，断网也可用，普通用户无需下载任何东西）。
-    // ★ 即使设备上还留着"可选下载的 200MB 双语模型"，也优先把**内置模型**
-    // 备好（默认用内置；老模型只有在用户明确需要高精度时才被 `activeStreamingModel`
-    // 在 bundled 不可用时选中）。解压失败不崩，照旧走整段回退。
-    if (!voice.bundledStreamingReady) {
-      final ensured = await voice.ensureStreamingReady();
-      // 双保险：解压期间用户可能刚好点了卸载。
-      if (ensured.uninstalled) {
+    if (asrConfig.isCloud) {
+      if (!asrConfig.isConfigured) {
+        toast('请先在 设置 → 语音识别 配置${asrConfig.kind.label}凭据');
+        return;
+      }
+    } else {
+      if (!voice.loaded) await voice.load();
+      // 真卸载时由本控制器释放当前流式 session（注册到 engineReleaseHooks）。
+      VoiceModelController.registerEngineRelease(_releaseStreamingEngine);
+      // ★ T0-2 真卸载闸门：用户卸载过 ⇒ 明确人话提示，**不录音、不解压、不转写**。
+      if (voice.voiceUninstalled || !voice.voiceEnabled) {
         toast('语音模型已卸载：设置 → 语音识别 里可重新安装');
         return;
       }
-    }
-    // 两条路径的模型门槛分开算（§N13.4）：
-    // · 流式：内置解压完成（或可选下载完整）即可录（边说边出字）；
-    // · 整段回退：需要 SenseVoice 的引擎产物（补完 metadata + 词表）。
-    // 流式可用 ⇒ 不为整段路径的准备状态挡路；整段只作后台兜底。
-    final streamingReady = voice.streamingInstalled;
-    final wholeReady = voice.installed && voice.engineReady;
-    if (!streamingReady && !wholeReady) {
-      if (!voice.installed) {
-        toast('先下载语音模型：设置 → 语音识别');
+      // ★ 每次点麦克风都重新看一次磁盘：模型可能在设置页刚下完、或某处被
+      // 删除/改名（§N13.4 的回退判定必须即时，不能吃启动时的缓存）。只做
+      // 几个 `File.existsSync/lengthSync`，主 isolate 开销可忽略。
+      voice.refreshInstalled();
+      // ★ B1（2026-10-30）：内置 14M 中文流式模型**开箱即用** —— 第一次点
+      // 麦克风时幂等解压（≈24MB，断网也可用，普通用户无需下载任何东西）。
+      // ★ 即使设备上还留着"可选下载的 200MB 双语模型"，也优先把**内置模型**
+      // 备好（默认用内置；老模型只有在用户明确需要高精度时才被 `activeStreamingModel`
+      // 在 bundled 不可用时选中）。解压失败不崩，照旧走整段回退。
+      if (!voice.bundledStreamingReady) {
+        final ensured = await voice.ensureStreamingReady();
+        // 双保险：解压期间用户可能刚好点了卸载。
+        if (ensured.uninstalled) {
+          toast('语音模型已卸载：设置 → 语音识别 里可重新安装');
+          return;
+        }
+      }
+      // 两条路径的模型门槛分开算（§N13.4）：
+      // · 流式：内置解压完成（或可选下载完整）即可录（边说边出字）；
+      // · 整段回退：需要 SenseVoice 的引擎产物（补完 metadata + 词表）。
+      // 流式可用 ⇒ 不为整段路径的准备状态挡路；整段只作后台兜底。
+      final streamingReady = voice.streamingInstalled;
+      final wholeReady = voice.installed && voice.engineReady;
+      if (!streamingReady && !wholeReady) {
+        if (!voice.installed) {
+          toast('先下载语音模型：设置 → 语音识别');
+          return;
+        }
+        if (voice.prepareError != null) {
+          toast(voice.prepareError!);
+        } else {
+          if (!voice.preparing) unawaited(voice.prepareEngine());
+          toast('语音模型正在准备，稍候再点麦克风');
+        }
         return;
       }
-      if (voice.prepareError != null) {
-        toast(voice.prepareError!);
-      } else {
-        if (!voice.preparing) unawaited(voice.prepareEngine());
-        toast('语音模型正在准备，稍候再点麦克风');
+      // 流式可用但整段模型也在 ⇒ 后台把回退路径备好（不挡本次录音）。
+      if (streamingReady &&
+          voice.installed &&
+          !voice.engineReady &&
+          !voice.preparing) {
+        unawaited(voice.prepareEngine());
       }
-      return;
-    }
-    // 流式可用但整段模型也在 ⇒ 后台把回退路径备好（不挡本次录音）。
-    if (streamingReady && voice.installed && !voice.engineReady && !voice.preparing) {
-      unawaited(voice.prepareEngine());
     }
 
     final bridge = AgentBridge();
@@ -137,8 +149,14 @@ class VoiceInputController extends ChangeNotifier {
     phase = VoiceInputPhase.recording;
     notifyListeners();
 
-    // 流式：模型已下载 + 宿主回了 sessionId 才尝试；任何一步不满足都回退。
-    final streamed = await _startStreaming(bridge, started, target, toast);
+    // 流式：云端配置就绪 或 本地模型已下载 + 宿主回了 sessionId 才尝试。
+    final streamed = await _startStreaming(
+      bridge,
+      started,
+      target,
+      toast,
+      asrConfig: asrConfig,
+    );
     toast(
       streamed
           ? '录音中，再点一次麦克风结束'
@@ -157,16 +175,18 @@ class VoiceInputController extends ChangeNotifier {
     AgentBridge bridge,
     Map<String, dynamic> started,
     TextEditingController target,
-    void Function(String message) toast,
-  ) async {
+    void Function(String message) toast, {
+    VoiceAsrProviderConfig asrConfig = const VoiceAsrProviderConfig(),
+  }) async {
     final voice = VoiceModelController.shared();
-    // 流式模型仍不可用（内置解压失败且没下载过）⇒ 不报错，回退整段（§N13.4）。
-    if (!voice.streamingInstalled) return false;
+    if (!asrConfig.isCloud && !voice.streamingInstalled) return false;
     final sessionId = (started['sessionId'] as String?) ?? '';
     // 旧包 start 不回 sessionId：拿不到会话就只能整段识别。
     if (sessionId.isEmpty) return false;
-    final decoder =
-        decoderFactoryForTest?.call(voice) ?? createSherpaStreamDecoder(voice);
+    final decoder = decoderFactoryForTest?.call(voice) ??
+        (asrConfig.isCloud
+            ? createCloudStreamDecoder(asrConfig)
+            : createSherpaStreamDecoder(voice));
     if (decoder == null) return false;
     final runner = VoiceStreamRunner(
       sessionId: sessionId,

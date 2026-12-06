@@ -20,6 +20,7 @@ Future<void> showUsageSheet(
   ContextUsage contextUsage,
 ) {
   return showModalBottomSheet<void>(
+      enableDrag: false,
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
@@ -81,16 +82,25 @@ class _UsageSheetState extends State<_UsageSheet> {
                     ),
                   ),
                   const Spacer(),
-                  // 页点：当前页黑圆点，其余灰点
+                  // 页点：当前页黑圆点，其余灰点（可点击切换）
                   for (var i = 0; i < 2; i++)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: Container(
-                        width: _index == i ? 7 : 5,
-                        height: _index == i ? 7 : 5,
-                        decoration: BoxDecoration(
-                          color: _index == i ? h.text : h.textFaint,
-                          shape: BoxShape.circle,
+                    GestureDetector(
+                      onTap: () => _page.animateToPage(
+                        i,
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOut,
+                      ),
+                      behavior: HitTestBehavior.opaque,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 4, vertical: 8),
+                        child: Container(
+                          width: _index == i ? 7 : 5,
+                          height: _index == i ? 7 : 5,
+                          decoration: BoxDecoration(
+                            color: _index == i ? h.text : h.textFaint,
+                            shape: BoxShape.circle,
+                          ),
                         ),
                       ),
                     ),
@@ -109,13 +119,6 @@ class _UsageSheetState extends State<_UsageSheet> {
                   _ContextPage(contextUsage: widget.contextUsage),
                   _CachePage(usage: widget.usage),
                 ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                _index == 0 ? '左滑查看缓存命中' : '右滑返回上下文占用',
-                style: TextStyle(fontSize: 12, color: h.textFaint),
               ),
             ),
           ],
@@ -257,7 +260,7 @@ class _ContextPage extends StatelessWidget {
                     ),
                     Text(
                       '已用',
-                      style: TextStyle(fontSize: 12, color: h.textDim),
+                      style: TextStyle(fontSize: kBodySize, color: h.textDim),
                     ),
                   ],
                 ),
@@ -307,7 +310,7 @@ class _ContextPage extends StatelessWidget {
               padding: const EdgeInsets.only(top: 8),
               child: Text(
                 '已超出上下文上限 —— 下一轮可能被截断',
-                style: TextStyle(fontSize: 12, color: HColors.errorOn(h.dark)),
+                style: TextStyle(fontSize: kBodySize, color: HColors.errorOn(h.dark)),
               ),
             ),
         ],
@@ -347,7 +350,7 @@ class _CachePage extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 '缓存命中（累计·加权）',
-                style: TextStyle(fontSize: 12, color: h.textFaint),
+                style: TextStyle(fontSize: kBodySize, color: h.textFaint),
               ),
             ],
           ),
@@ -356,7 +359,7 @@ class _CachePage extends StatelessWidget {
               padding: const EdgeInsets.only(top: 4),
               child: Text(
                 '当前后端未上报缓存字段 —— 不是 0%',
-                style: TextStyle(fontSize: 12, color: h.textFaint),
+                style: TextStyle(fontSize: kBodySize, color: h.textFaint),
               ),
             ),
           const SizedBox(height: 16),
@@ -375,7 +378,7 @@ class _CachePage extends StatelessWidget {
                 '共 ${usage.turns} 轮，其中 ${usage.unreportedTurns} 轮未上报缓存。'
                 '命中率只统计已上报的 ${usage.reportedTurns} 轮 —— 未上报不等于 0。',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: kBodySize,
                   height: 1.6,
                   color: h.textDim,
                 ),
@@ -400,7 +403,7 @@ Widget _kv(Hue h, String k, String v, {Color? swatch}) {
           ),
           const SizedBox(width: 8),
         ],
-        Text(k, style: TextStyle(fontSize: 14, color: h.textDim)),
+        Text(k, style: TextStyle(fontSize: kBodySize, color: h.textDim)),
         const Spacer(),
         Text(
           v,

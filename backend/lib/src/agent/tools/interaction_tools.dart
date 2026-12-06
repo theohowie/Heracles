@@ -67,6 +67,37 @@ abstract class AskGate {
     required String detail,
     required bool workspaceInside,
   });
+
+  /// **当前是否整轮豁免审批** —— **不放在 [AskGate] 上**，见 [ApprovalWaiver]。
+  ///
+  /// 为什么不放在 [AskGate]：Dart 的 `implements` **不继承默认实现**，
+  /// 给接口加一个带默认体的成员会让所有既有实现（宿主、测试替身、CLI）
+  /// 立刻编译失败。豁免是一个**可选能力**，所以单独一个接口。
+}
+
+/// **可选能力：整轮豁免审批**（2026-11-25，对齐 dsh-go 的 `ConfirmMode`）。
+///
+/// 用户要的是 dsh-go 那种三档「确认方式」：
+///
+/// | 档位 | 宿主应返回 |
+/// |---|---|
+/// | 每次都询问（ask，默认）| `false` —— 该批还是批 |
+/// | 本任务免确认（task）| **本轮点过「本轮允许」之后**返回 `true`，在此之前 `false` |
+/// | 始终免确认（always）| 恒 `true` |
+///
+/// ## 为什么是独立接口而不是 [AskGate] 的成员
+///
+/// 见 [AskGate.requestApproval] 后的说明：加在 [AskGate] 上会让所有实现
+/// （包括 4 个测试替身）编译失败。做成可选接口后，**不实现 = 永不豁免**，
+/// 与旧行为逐字一致（fail-closed：默认仍然问）。
+///
+/// ## 它不是万能钥匙
+///
+/// 豁免只作用于**"要不要问用户"**这一层；凭据填写 / 支付 / 系统权限弹窗
+/// 这类硬红线由工具层（`phone_tools.dart` 的 `highRiskGate`）直接拒，
+/// 根本不经过这里 —— 与 dsh-go「硬规则独立于档位」一致。
+abstract interface class ApprovalWaiver {
+  bool get approvalsWaived;
 }
 
 /// 疑似密钥/令牌的特征（SEC4）。宽匹配宁可误拦 —— 误拦的代价是

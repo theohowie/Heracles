@@ -67,25 +67,23 @@ List<Tool> buildFileTools(
     // ------------------------------------------------------------------ 读文件
     f.build(
       name: 'read_file',
-      description: '读取工作区中某个文件的内容。大文件可用 offset/limit 读指定行区间。'
-          '返回内容包含行号，便于后续用 edit 精确修改。'
-          '返回：带行号前缀（"   12| 内容"）的全文或指定行区间；文件不存在则报错。',
+      description: '读取工作区文件（带行号）。支持 offset/limit 分段读。',
       parameters: {
         'type': 'object',
         'properties': {
           'path': {
             'type': 'string',
-            'description': '相对工作区的文件路径。',
+            'description': '相对工作区路径',
           },
           'offset': {
             'type': 'integer',
-            'description': '起始行号（从 1 开始）。默认 1。',
+            'description': '起始行（从1开始）',
             'default': 1,
             'minimum': 1,
           },
           'limit': {
             'type': 'integer',
-            'description': '读取多少行。0 或省略 = 读到文件末尾。',
+            'description': '读取行数（0=到末尾）',
             'default': 0,
             'minimum': 0,
             'maximum': 1000000,
@@ -119,21 +117,18 @@ List<Tool> buildFileTools(
     // ------------------------------------------------------------------ 写文件
     f.build(
       name: 'write_file',
-      description: '把内容完整写入文件（覆盖已有内容）。返回：写入确认（路径+字符数）。'
-          '如果文件不存在会自动创建；父目录不存在需要先 mkdir。'
-          '⚠️ 这是覆盖写，不是追加。追加请先 read_file 再 write_file 全文。'
-          '⚠️ 覆盖**已存在**的文件前必须先 read_file（或本会话写过它）—— '
-          '没读过会被拒绝，防止盲覆盖丢掉现有内容。',
+      description: '覆盖写工作区文件（不存在则创建，父目录需先 mkdir）。'
+          '覆盖已有文件前必须先 read_file。',
       parameters: {
         'type': 'object',
         'properties': {
           'path': {
             'type': 'string',
-            'description': '相对工作区的文件路径。',
+            'description': '相对工作区路径',
           },
           'content': {
             'type': 'string',
-            'description': '要写入的完整内容。支持多行、中文、任意字符。',
+            'description': '完整文件内容',
           },
         },
         'required': ['path', 'content'],

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Heracles</string>
+    <string name="accessibility_service_description">允许 Heracles 读取当前界面并执行你明确要求的点击、输入、滑动和返回操作。服务不会保存密码或验证码。</string>
+</resources>

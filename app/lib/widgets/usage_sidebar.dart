@@ -159,7 +159,7 @@ class UsageSidebar extends StatelessWidget {
               // ★ 口径写进标签本身。原先只写「缓存命中」，
               //   与消息下方那个**单轮**命中率同名 ⇒ 94% vs 96% 看起来像 bug。
               '缓存命中（累计·加权）',
-              style: TextStyle(fontSize: 12, color: h.textFaint),
+              style: TextStyle(fontSize: kBodySize, color: h.textFaint),
             ),
           ],
         ),
@@ -168,7 +168,7 @@ class UsageSidebar extends StatelessWidget {
             padding: const EdgeInsets.only(top: HSpace.xs),
             child: Text(
               '当前后端未上报缓存字段 —— 不是 0%',
-              style: TextStyle(fontSize: 11, color: h.textFaint),
+              style: TextStyle(fontSize: kBodySize, color: h.textFaint),
             ),
           ),
         // ★★ 稳态命中率（2026-10-21，BUG-5）★★
@@ -218,7 +218,7 @@ class UsageSidebar extends StatelessWidget {
                 '命中率**只统计已上报的 ${usage.reportedTurns} 轮** —— '
                 '未上报不等于 0。',
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: kBodySize,
                   height: 1.5,
                   color: HColors.warnOn(h.dark),
                 ),
@@ -268,7 +268,7 @@ class UsageSidebar extends StatelessWidget {
               style: TextStyle(
                 fontFamily: kMonoFontFamily,
                 fontFamilyFallback: kMonoFallback,
-                fontSize: 11.5,
+                fontSize: kBodySize,
                 color: h.textDim,
               ),
             ),
@@ -296,7 +296,7 @@ class UsageSidebar extends StatelessWidget {
             padding: const EdgeInsets.only(top: HSpace.xs),
             child: Text(
               '已超出上下文上限 —— 下一轮可能被截断',
-              style: TextStyle(fontSize: 11, color: HColors.errorOn(h.dark)),
+              style: TextStyle(fontSize: kBodySize, color: HColors.errorOn(h.dark)),
             ),
           ),
         const SizedBox(height: HSpace.md),
@@ -342,7 +342,7 @@ class UsageSidebar extends StatelessWidget {
             Expanded(
               child: Text(
                 label,
-                style: TextStyle(fontSize: 12, color: h.textDim),
+                style: TextStyle(fontSize: kBodySize, color: h.textDim),
               ),
             ),
             Text(
@@ -350,7 +350,7 @@ class UsageSidebar extends StatelessWidget {
               style: TextStyle(
                 fontFamily: kMonoFontFamily,
                 fontFamilyFallback: kMonoFallback,
-                fontSize: 11.5,
+                fontSize: kBodySize,
                 color: h.textFaint,
               ),
             ),
@@ -420,7 +420,7 @@ class UsageSidebar extends StatelessWidget {
             Expanded(
               child: Text(
                 k,
-                style: TextStyle(fontSize: 12.5, color: h.textDim),
+                style: TextStyle(fontSize: kBodySize, color: h.textDim),
               ),
             ),
             Text(
@@ -428,7 +428,7 @@ class UsageSidebar extends StatelessWidget {
               style: TextStyle(
                 fontFamily: kMonoFontFamily,
                 fontFamilyFallback: kMonoFallback,
-                fontSize: 12.5,
+                fontSize: kBodySize,
                 fontWeight: FontWeight.w600,
                 color: h.text,
               ),
@@ -454,7 +454,7 @@ class _Section extends StatelessWidget {
         Text(
           title,
           style: TextStyle(
-            fontSize: 11,
+            fontSize: kBodySize,
             fontWeight: FontWeight.w600,
             color: h.textFaint,
             letterSpacing: 0.8,
@@ -540,7 +540,7 @@ class UsageIndicator extends StatelessWidget {
                 Text(
                   '*',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: kBodySize,
                     fontWeight: FontWeight.w700,
                     color: HColors.warnOn(h.dark),
                   ),
@@ -565,7 +565,7 @@ class UsageIndicator extends StatelessWidget {
   TextStyle _num(Hue h, Color color) => TextStyle(
         fontFamily: kMonoFontFamily,
         fontFamilyFallback: kMonoFallback,
-        fontSize: 12,
+        fontSize: kBodySize,
         fontWeight: FontWeight.w600,
         color: color,
       );

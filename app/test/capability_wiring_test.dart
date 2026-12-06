@@ -43,7 +43,8 @@ void main() {
       expect(
         caps.git,
         isNotNull,
-        reason: '★ 这是 2026-10-27 的真实 bug：字段加了、工具写了、'
+        reason:
+            '★ 这是 2026-10-27 的真实 bug：字段加了、工具写了、'
             '但宿主忘了注入 ⇒ 11 个 git 工具全部不可用。'
             '这条断言就是防止它再发生。',
       );
@@ -59,8 +60,7 @@ void main() {
         workspaceRoot: '/tmp/ws',
         includeGit: false,
       );
-      expect(caps.git, isNull,
-          reason: '有了显式开关，null 才是一种"故意的选择"而不是"忘了"');
+      expect(caps.git, isNull, reason: '有了显式开关，null 才是一种"故意的选择"而不是"忘了"');
     });
 
     test('★★ 其余能力不被 git 的加入影响（回归保护）', () {
@@ -80,8 +80,7 @@ void main() {
       // 让"为什么不能忘"这件事在测试里可读。
       const caps = Capabilities();
       final tools = buildGitTools(ToolFactory(caps), caps);
-      expect(tools, hasLength(11),
-          reason: '工具始终会被列出来（否则模型凭记忆乱调，报"未知工具"）');
+      expect(tools, hasLength(11), reason: '工具始终会被列出来（否则模型凭记忆乱调，报"未知工具"）');
 
       final status = tools.firstWhere((t) => t.name == 'git_status');
       final r = await status.executable!(<String, dynamic>{});
@@ -90,11 +89,29 @@ void main() {
     });
   });
 
+  group('★ phone_ui 的底座：无障碍能力注入', () {
+    test('★★★ buildDeviceCapabilities 原样保留宿主注入的 PhoneAutomationCapability', () {
+      final phone = DevicePhoneAutomationCapability();
+      final caps = buildDeviceCapabilities(
+        workspaceRoot: '/tmp/ws',
+        phoneAutomation: phone,
+      );
+      expect(
+        identical(caps.phoneAutomation, phone),
+        isTrue,
+        reason: '漏传 ⇒ App 内 phone_ui 只能走 shell，悬浮小岛也无法显示',
+      );
+    });
+  });
+
   group('★ phone_ui 的底座：shell 必须真的接上', () {
     test('★★★ 默认参数下 caps.shell 非空（phone_ui 靠它跑 uiautomator/input）', () {
       final caps = buildDeviceCapabilities(workspaceRoot: '/tmp/ws');
-      expect(caps.shell, isNotNull,
-          reason: 'shell 为 null ⇒ phone_ui 在清单里但一调就失败（「没有手机 shell 能力」）');
+      expect(
+        caps.shell,
+        isNotNull,
+        reason: 'shell 为 null ⇒ phone_ui 在清单里但一调就失败（「没有手机 shell 能力」）',
+      );
       expect(caps.shell, isA<ShellCapability>());
     });
 
@@ -103,8 +120,11 @@ void main() {
       final tool = buildPhoneTools(ToolFactory(caps), caps).single;
       final r = await tool.executable!(<String, dynamic>{'action': 'observe'});
       final text = _textOf(r);
-      expect(text, contains('手机 shell'),
-          reason: '没有 shell 时必须明确说原因，而不是静默什么都不做');
+      expect(
+        text,
+        contains('手机 shell'),
+        reason: '没有 shell 时必须明确说原因，而不是静默什么都不做',
+      );
     });
   });
 }
@@ -112,12 +132,12 @@ void main() {
 /// 取工具结果里给模型看的文本（工具返回 `AgentToolResult`，不是裸 String）。
 String _textOf(dynamic r) {
   if (r is AgentToolResult) {
-    final parts = r.contents ??
+    final parts =
+        r.contents ??
         (r.content == null
             ? const <UserContentPart>[]
             : <UserContentPart>[r.content!]);
     return parts.map((p) => p is TextPart ? p.text : p.toString()).join('\n');
   }
   return r.toString();
-
 }

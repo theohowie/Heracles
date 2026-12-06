@@ -29,7 +29,10 @@ import 'support/secure_storage_mock.dart';
 import 'package:heracles/screens/automation_screen.dart';
 import 'package:heracles/screens/mcp_screen.dart';
 import 'package:heracles/screens/skills_screen.dart';
+import 'package:heracles/services/mcp_service.dart';
 import 'package:heracles/theme/app_theme.dart';
+import 'package:heracles_backend/heracles_backend.dart'
+    show ContractMcp, McpServerConfig;
 
 Widget _wrap(Widget child) => MaterialApp(
       theme: buildHeraclesTheme(),
@@ -97,10 +100,13 @@ void main() {
     expect(sw.value, isFalse,
         reason: '开关状态来自重读结果 —— 不许本地点一下就当已生效');
 
-    // 安装/卸载通道没有 ⇒ 不画假按钮，放「下一批」说明
-    expect(find.text('安装技能'), findsNothing);
-    expect(find.textContaining('下一批'), findsOneWidget);
-    // 权限说明照旧
+    // ★ 2026-11-27：安装入口已落地（技能是全局的）—— 这里钉「按钮在」
+    //   而不是原来的「不许有按钮」。
+    expect(find.byKey(const Key('skills-install')), findsOneWidget,
+        reason: '安装入口必须真的在（不再是"下一批"占位）');
+    expect(find.textContaining('下一批'), findsNothing,
+        reason: '占位文案必须消失');
+    // 权限说明照旧（这是安全边界，属于决策必需事实）
     expect(find.textContaining('不绕过工具审批门禁'), findsOneWidget);
   });
 
@@ -121,29 +127,144 @@ void main() {
         reason: '没有数据就没有开关 —— 假开关比没有开关更伤信任');
   });
 
-  testWidgets('★★ MCP：提交必须明确失败，不许假保存成功', (tester) async {
-    await tester.pumpWidget(_wrap(const McpScreen()));
+  // ★ 2026-11-27：MCP 页从「摆设」改成真接 McpService。原用例钉的是
+  //   「提交必须明确失败、不许假保存」—— 现在保存是**真的**，所以改成钉
+  //   「真的落盘 + 列表以重读为准 + 真能删」。
+  // ★ 2026-11-27 用户报的 bug：「添加 mcp 返回上一级不是返回到 mcp 服务器」。
+  //   表单是同页状态，系统返回键以前会把整个 McpScreen 弹掉。现在必须
+  //   **先回列表**，再按一次才离开本页。
+  testWidgets('★★ MCP：编辑中按返回 ⇒ 回到 MCP 列表（不退出本页）', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(800, 1500));
+    final svc = _FakeMcpService()
+      ..servers = [
+        const McpServerConfig(
+            name: 'srv', transport: 'http', url: 'https://example.com/mcp')
+      ];
+
+    // 外层套一个可被 pop 的路由，才能验证"有没有真的退出本页"。
+    await tester.pumpWidget(_wrap(
+      Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: TextButton(
+              key: const Key('open-mcp'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => McpScreen(service: svc),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.byKey(const Key('open-mcp')));
     await tester.pumpAndSettle();
 
-    // ★ §4 唯一形态（组件类型断言）：分档 = StretchSegmented、开关 = ElasticSwitch
-    expect(find.byType(StretchSegmented), findsOneWidget,
-        reason: '传输方式（stdio/http）必须用 StretchSegmented —— ChoiceChip 是第二套形态');
-    expect(find.byType(ElasticSwitch), findsOneWidget,
-        reason: '启用开关必须用 ElasticSwitch —— SwitchListTile/Material Switch 已清零');
+    // 进新增表单
+    await tester.tap(find.byKey(const Key('mcp-add')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('mcp-name')), findsOneWidget,
+        reason: '应进入编辑表单');
+
+    // 按左上角「返回」⇒ 必须回到列表（仍在 MCP 页）
+    await tester.tap(find.byKey(const Key('mcp-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('mcp-name')), findsNothing,
+        reason: '表单应被撤销');
+    expect(find.byKey(const Key('mcp-row-srv')), findsOneWidget,
+        reason: '★ 必须回到 MCP 服务器列表，而不是退出到上一个页面');
+
+    // 再按一次才真正离开本页
+    await tester.tap(find.byKey(const Key('mcp-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('open-mcp')), findsOneWidget,
+        reason: '列表态按返回才退出本页');
+  });
+
+  testWidgets('★★ MCP：保存真的落盘、列表以重读为准、能删', (tester) async {
+    // 编辑表单现在有 5 个 48dp 输入框 + label，默认 800×600 装不下。
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(800, 1500));
+    final svc = _FakeMcpService();
+    await tester.pumpWidget(_wrap(McpScreen(service: svc)));
+    await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('mcp-empty')), findsOneWidget);
+
+    // 打开新增表单
+    await tester.tap(find.byKey(const Key('mcp-add')));
+    await tester.pumpAndSettle();
+
+    // ★ §4 唯一形态：分档 = StretchSegmented、开关 = ElasticSwitch
+    expect(find.byType(StretchSegmented), findsOneWidget,
+        reason: '传输方式（stdio/http）必须用 StretchSegmented');
+    expect(find.byType(ElasticSwitch), findsOneWidget,
+        reason: '启用开关必须用 ElasticSwitch');
+
     await tester.enterText(find.byKey(const Key('mcp-name')), 'demo');
+    await tester.tap(find.text('http'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const Key('mcp-url')), 'https://example.com/mcp');
     await tester.ensureVisible(find.byKey(const Key('mcp-save')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('mcp-save')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('mcp-submit-error')), findsOneWidget);
-    expect(find.textContaining('未保存'), findsOneWidget);
-    expect(find.textContaining('已保存'), findsNothing,
-        reason: '没有通道时绝不允许显示保存成功');
-    // 校验规则必须写清"密钥不许进 env"
-    expect(find.textContaining('密钥不许放进 env'), findsOneWidget);
+    // 1) 真的写进服务层
+    expect(svc.servers.length, 1, reason: '保存必须真的调用 saveServer');
+    expect(svc.servers.first.name, 'demo');
+    // 2) 列表来自**重读**（不是本地乐观插入）
+    expect(find.byKey(const Key('mcp-row-demo')), findsOneWidget);
+    expect(find.byKey(const Key('mcp-empty')), findsNothing);
+
+    // 3) 删除也真的走服务层，且列表跟着变
+    await tester.tap(find.byKey(const Key('mcp-delete-demo')));
+    await tester.pumpAndSettle();
+    expect(svc.servers, isEmpty);
+    expect(find.byKey(const Key('mcp-empty')), findsOneWidget);
+  });
+
+  testWidgets('★★ MCP：保存被服务层拒绝时如实显示原因，不强装成功', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(800, 1500));
+    final svc = _FakeMcpService()..rejectSave = '名字重复';
+    await tester.pumpWidget(_wrap(McpScreen(service: svc)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('mcp-add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('mcp-name')), 'dup');
+    await tester.ensureVisible(find.byKey(const Key('mcp-save')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('mcp-save')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('mcp-error')), findsOneWidget);
+    expect(find.textContaining('名字重复'), findsOneWidget);
+    expect(find.byKey(const Key('mcp-row-dup')), findsNothing,
+        reason: '被拒绝的配置不许出现在列表里');
+  });
+
+  testWidgets('★★ MCP：连接测试结果如实显示，不假报连上', (tester) async {
+    final svc = _FakeMcpService()
+      ..servers = [
+        const McpServerConfig(
+            name: 'srv', transport: 'http', url: 'https://example.com/mcp')
+      ];
+    svc.testError = '连接超时（5 秒）';
+    await tester.pumpWidget(_wrap(McpScreen(service: svc)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('mcp-test-srv')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('mcp-test-result-srv')), findsOneWidget);
+    expect(find.textContaining('连接超时'), findsOneWidget);
+    expect(find.textContaining('已连接'), findsNothing,
+        reason: '连接失败时绝不许显示"已连接"');
   });
 
   testWidgets('★★ 自动化：保存后重新读回再渲染（不乐观假成功）', (tester) async {
@@ -175,6 +296,10 @@ void main() {
     await tester.enterText(find.byKey(const Key('automation-title')), '喝水');
     await tester.enterText(find.byKey(const Key('automation-prompt')), '提醒喝水');
     await tester.enterText(find.byKey(const Key('automation-interval')), '30');
+    // ★ 2026-11-27：输入框改成「标题在上 + 48dp 定高」后表单更高了；
+    //   抽屉内部可滚动（新契约），所以点保存前必须先滚到可见。
+    await tester.ensureVisible(find.text('保存'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
 
@@ -199,10 +324,10 @@ void main() {
     expect(find.byKey(const Key('automation-cron-disabled')), findsOneWidget,
         reason: 'cron 入口不许静默消失 —— 要置灰并说明，而不是藏起来');
 
-    // ② 明说未实现（原话要能读出来）
-    expect(find.textContaining('当前版本只支持固定间隔；cron 未实现'), findsOneWidget,
-        reason: '必须写明"只支持固定间隔、cron 未实现"');
-    expect(find.textContaining('按 cron 表达式'), findsOneWidget);
+    // ② 明说未实现（一句就够；静默置灰会被当成"没配对"）
+    expect(find.byKey(const Key('automation-cron-note')), findsOneWidget,
+        reason: '必须写明 cron 未实现，不许静默忽略');
+    expect(find.text('按 cron 表达式'), findsOneWidget);
 
     // ③ 真的不可用：ElasticSwitch（§4.1 开关唯一形态，组件类型断言）
     //    onChanged == null（点不动）且恒为关
@@ -238,6 +363,8 @@ void main() {
     await tester.enterText(find.byKey(const Key('automation-title')), '失败任务');
     await tester.enterText(find.byKey(const Key('automation-prompt')), 'x');
     await tester.enterText(find.byKey(const Key('automation-interval')), '10');
+    await tester.ensureVisible(find.text('保存'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
 
@@ -365,14 +492,13 @@ testWidgets('★ 设置页不再有 技能/MCP/自动化 三行（入口移到�
     // 未配置态
     expect(find.textContaining('未配置'), findsWidgets);
 
-    // 保存成功 → 三态变“已配置：endpoint 原样”
+    // 保存成功 → 三态变“已配置 + endpoint 原样”
     await tester.enterText(find.byKey(const Key('search-endpoint')),
         'https://search.example.com/v1');
     await tester.tap(find.byKey(const Key('search-save')));
     await tester.pumpAndSettle();
     expect(find.text('已保存'), findsOneWidget);
-    expect(find.textContaining('已配置：https://search.example.com/v1'),
-        findsOneWidget);
+    expect(find.textContaining('https://search.example.com/v1'), findsWidgets);
 
     // 非法拒绝：save() 的人话原样上屏，不许假成功
     await tester.enterText(
@@ -396,11 +522,10 @@ testWidgets('★ 设置页不再有 技能/MCP/自动化 三行（入口移到�
     await tester.pumpAndSettle();
     expect(find.textContaining('未配置'), findsWidgets);
 
-    // Key 输入置灰写死（§13：仅免鉴权）
-    final keyField = tester
-        .widget<TextField>(find.byKey(const Key('search-key-note')));
-    expect(keyField.enabled, isFalse,
-        reason: '不建可用的 Key 输入 —— 当前版本仅免鉴权，写死说明');
+    // ★ 2026-11-27：假的禁用 API Key 输入框已删除（当前版本仅免鉴权，
+    //   放一个永远禁用的框等于画蛇添足）—— 钉住"它不再出现"。
+    expect(find.byKey(const Key('search-key-note')), findsNothing,
+        reason: '不建 Key 输入框（含假的禁用框）');
 
     // 清除弹了 toast（2200ms 自收）—— 测试末尾把计时器走完
     await tester.pump(const Duration(milliseconds: 2400));
@@ -415,27 +540,23 @@ testWidgets('★ 设置页不再有 技能/MCP/自动化 三行（入口移到�
     await tester.pumpWidget(_wrap(const RobotAccessScreen()));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('robot-onbot-degraded')), findsOneWidget,
-        reason: 'OneBot 卡必须降级说明 —— 通道没接通不许画可用表单');
-    expect(find.text('接口未接通'), findsOneWidget);
+    // ★ 2026-11-27：假表单（4 个永远禁用的输入框 + 永远不可用的按钮）
+    //   已按"没有不必要的说明"整块删掉 —— 现在只有三条通道 + 状态胶囊。
+    //   钉住：状态如实、三条通道都在、两条必需事实仍在、**没有假输入框**。
+    expect(find.byKey(const Key('robot-onbot-status')), findsOneWidget);
+    expect(find.text('QQ（OneBot）'), findsOneWidget);
     expect(find.text('飞书'), findsOneWidget);
     expect(find.text('微信官方'), findsOneWidget);
-    expect(find.textContaining('下一批（需云中继）'), findsWidgets);
 
-    // 两句必须明示的话（用户裁定，一字不改）
+    // 两条决策必需的事实（用户此前明示保留）
     expect(find.textContaining('手机离线时消息排队'), findsOneWidget);
     expect(find.textContaining('Bot 不能绕过审批'), findsOneWidget);
 
-    // OneBot 全禁用：启停开关 onChanged null；连接测试 onPressed null；token 掩码
-    final sw = tester.widget<ElasticSwitch>(find.byType(ElasticSwitch));
-    expect(sw.onChanged, isNull, reason: '通道未接通不许画可动开关');
-    expect(sw.value, isFalse);
-    final testBtn = tester
-        .widget<TextButton>(find.byKey(const Key('robot-onbot-test')));
-    expect(testBtn.onPressed, isNull, reason: '连接测试必须禁用 —— 不假测试');
-    final token = tester
-        .widget<TextField>(find.byKey(const Key('robot-onbot-token')));
-    expect(token.obscureText, isTrue, reason: 'accessToken 掩码显示');
+    // 不许画假表单：任何输入框 / 开关都是"看起来能用其实不能用"
+    expect(find.byType(TextField), findsNothing,
+        reason: '通道未接通 ⇒ 不许画假输入框');
+    expect(find.byType(ElasticSwitch), findsNothing,
+        reason: '通道未接通 ⇒ 不许画假开关');
   });
 }
 
@@ -514,3 +635,55 @@ class _MemSearchStore implements SearchCredStore {
       _m.remove(key);
     }
   }
+
+/// McpService 替身：内存里存 servers，保存/删除/测试都走真实方法语义。
+///
+/// 页面只依赖 `McpService` 的四个方法（list/save/delete/testConnection），
+/// 所以继承它并按需覆写即可 —— 不 mock 通道，避免"通道形状对不上"的假绿。
+class _FakeMcpService extends McpService {
+  _FakeMcpService() : super(backendProbe: false);
+
+  List<McpServerConfig> servers = <McpServerConfig>[];
+  String? rejectSave;
+  String? testError;
+
+  @override
+  Future<List<McpServerConfig>> listServers() async =>
+      List<McpServerConfig>.of(servers);
+
+  @override
+  Future<McpSaveResult> saveServer(McpServerConfig cfg) async {
+    final reject = rejectSave;
+    if (reject != null) return McpSaveResult.fail('E_TEST', reject);
+    servers = [
+      for (final s in servers)
+        if (s.name != cfg.name) s,
+      cfg,
+    ];
+    return const McpSaveResult.success();
+  }
+
+  @override
+  Future<McpDeleteResult> deleteServer(String name) async {
+    final before = servers.length;
+    servers = [for (final s in servers) if (s.name != name) s];
+    return McpDeleteResult(ok: true, deleted: servers.length != before);
+  }
+
+  @override
+  Future<McpTestResult> testConnection(String name) async {
+    final err = testError;
+    if (err != null) {
+      return McpTestResult(
+        status: ContractMcp.statusFailed,
+        error: err,
+        latencyMs: 120,
+      );
+    }
+    return const McpTestResult(
+      status: ContractMcp.statusConnected,
+      tools: 3,
+      latencyMs: 88,
+    );
+  }
+}

@@ -38,6 +38,8 @@ import 'git_capability.dart';
 export 'git_capability.dart';
 import 'sandbox_capability.dart';
 export 'sandbox_capability.dart';
+import 'phone_automation_capability.dart';
+export 'phone_automation_capability.dart';
 
 // 记忆作用域枚举（`MemoryScope`）—— 接口签名要用。
 // 对外导出统一走 `heracles_backend.dart`（一处入口，别在这里再开一个）。
@@ -66,12 +68,15 @@ final class CapabilitySuccess extends CapabilityResult {
 
 /// 失败。[reason] 是给模型的解释，必须是人话。
 final class CapabilityFailure extends CapabilityResult {
-  const CapabilityFailure(this.reason, {this.isRetryable = false});
+  const CapabilityFailure(this.reason, {this.isRetryable = false, this.code});
 
   final String reason;
 
   /// 模型能否换个方式重试。`false` 表示"这条路彻底不通，别试了"。
   final bool isRetryable;
+
+  /// 可选稳定错误码（设备通道需要让上层区分“可回落”和“必须停止”）。
+  final String? code;
 }
 
 /// 需要用户批准。[detail] 是给审批弹窗看的，要能让用户判断"这是不是我想要的"。
@@ -127,7 +132,11 @@ final class CapabilityNeedsActivation extends CapabilityResult {
 /// （POSIX 相对路径 vs SAF document id），后端不该知道。
 abstract class WorkspaceCapability {
   /// 列目录。`path` 为空 = 工作区根。
-  Future<CapabilityResult> list(String path, {bool recursive = false, int maxEntries = 200});
+  Future<CapabilityResult> list(
+    String path, {
+    bool recursive = false,
+    int maxEntries = 200,
+  });
 
   /// 读文件。`offset` / `limit` 是行号（1-based），`limit = 0` 表示读到末尾。
   Future<CapabilityResult> read(String path, {int offset = 1, int limit = 0});
@@ -154,7 +163,11 @@ abstract class WorkspaceCapability {
   Future<CapabilityResult> findFiles(String pattern, {int maxResults = 200});
 
   /// 按正则搜文件内容。
-  Future<CapabilityResult> grepFiles(String pattern, {String pathFilter = '', int maxResults = 200});
+  Future<CapabilityResult> grepFiles(
+    String pattern, {
+    String pathFilter = '',
+    int maxResults = 200,
+  });
 
   /// 移动 / 重命名。
   Future<CapabilityResult> move(String from, String to);
@@ -169,8 +182,10 @@ abstract class WorkspaceCapability {
   /// 默认实现 = **明确失败"宿主不支持二进制读取"**，老宿主不改也能编译
   /// （契约只增纪律）。实现方应返回 `CapabilitySuccess` 且 metadata 带
   /// `bytes`（`List<int>`）—— 见 `document_tools.dart`。
-  Future<CapabilityResult> readBytes(String path, {int maxBytes = 20 * 1024 * 1024}) async =>
-      const CapabilityFailure('宿主不支持二进制读取（readBytes 未实现）');
+  Future<CapabilityResult> readBytes(
+    String path, {
+    int maxBytes = 20 * 1024 * 1024,
+  }) async => const CapabilityFailure('宿主不支持二进制读取（readBytes 未实现）');
 
   /// **写二进制文件**（1.0 DOC-01，2026-11-17；**只增，带默认实现**）。
   ///
@@ -180,9 +195,11 @@ abstract class WorkspaceCapability {
   /// （契约只增纪律）。实现方成功时返回 CapabilitySuccess，正文给人看。
   /// ⚠️ 这与 write 一样属于**写操作**：审批由工具层负责（write_document
   /// 登记在 _workspaceMutating），本能力层不自己决定放行。
-  Future<CapabilityResult> writeBytes(String path, List<int> bytes,
-          {int maxBytes = 20 * 1024 * 1024}) async =>
-      const CapabilityFailure('宿主不支持二进制写入（writeBytes 未实现）');
+  Future<CapabilityResult> writeBytes(
+    String path,
+    List<int> bytes, {
+    int maxBytes = 20 * 1024 * 1024,
+  }) async => const CapabilityFailure('宿主不支持二进制写入（writeBytes 未实现）');
 }
 
 /// **进程执行能力**。
@@ -347,12 +364,11 @@ abstract class MemoryCapability {
   Future<CapabilityResult> proposeGlobal(
     String note, {
     String kind = 'other',
-  }) async =>
-      const CapabilityFailure(
-        '当前环境不支持全局记忆提议（该宿主的记忆能力未升级到三作用域）。'
-        '请改用 save_memory 写入本会话或本工作区。',
-        isRetryable: false,
-      );
+  }) async => const CapabilityFailure(
+    '当前环境不支持全局记忆提议（该宿主的记忆能力未升级到三作用域）。'
+    '请改用 save_memory 写入本会话或本工作区。',
+    isRetryable: false,
+  );
 }
 
 /// **全部能力的注入点**。
@@ -360,6 +376,47 @@ abstract class MemoryCapability {
 /// 后端只认这个聚合接口。宿主（Flutter app / CLI）决定每一项怎么实现，
 /// 也可以传 `null` 表示"这个环境下不支持"—— 那个工具就会被标记为不可用，
 /// 而不是跑起来才发现崩。
+/// **技能能力**（2026-11-30）。
+///
+/// ## 为什么需要这一层
+///
+/// 用户裁定「技能是全局的」：装一次，所有工作区共用。而 backend 是纯 Dart
+/// 包，拿不到宿主的 `filesDir`（全局技能目录在 App 私有目录里）。所以
+/// 「把技能写进全局目录」必须由宿主实现，backend 只描述意图：
+///
+/// ```
+/// agent 调 install_skill → caps.skills.installSkill(...) → 宿主写全局目录
+/// ```
+///
+/// `null` ⇒ 该部署没有这个能力：工具会**明确失败**并给原因（不静默改成写
+/// 工作区 —— 那会让用户"装上了"却换工作区就没了）。
+abstract class SkillsCapability {
+  /// 安装一个技能到**全局**技能目录（同名覆盖 = 更新）。
+  ///
+  /// [name] 必须是安全 slug（调用方已校验）；[body] 是 markdown 正文。
+  Future<CapabilityResult> installSkill({
+    required String name,
+    required String description,
+    required String body,
+  });
+}
+
+/// **全局 Agent 档案能力**（2026-12-05）。
+///
+/// 全局 `AGENTS.md` / `SOUL.md` 存放在 App 私有根目录（`context.filesDir`），
+/// 不在任何工作区内，`write_file` / `edit` 受工作区沙箱限制写不到。
+/// 宿主通过本能力向模型暴露受控的全局档案写入（只允许 `AGENTS.md` / `SOUL.md`）。
+abstract class AgentDocsCapability {
+  /// 写全局档案（[name] 仅限 `AGENTS.md` 或 `SOUL.md`）。
+  ///
+  /// [replace] 为 `false`（默认）时追加到现有内容末尾；为 `true` 时覆盖全文。
+  Future<CapabilityResult> writeGlobalDoc({
+    required String name,
+    required String content,
+    bool replace = false,
+  });
+}
+
 class Capabilities {
   const Capabilities({
     this.workspace,
@@ -371,6 +428,9 @@ class Capabilities {
     this.git,
     this.sandbox,
     this.notification,
+    this.phoneAutomation,
+    this.skills,
+    this.agentDocs,
   });
 
   final WorkspaceCapability? workspace;
@@ -382,6 +442,22 @@ class Capabilities {
 
   /// **本地通知**（V0.4 T1-4）：`null` ⇒ `notify_user` 工具一调用就失败并明说原因。
   final NotificationCapability? notification;
+
+  /// 通用手机界面自动化（无障碍优先）。`null` ⇒ phone_ui 回落 shell。
+  final PhoneAutomationCapability? phoneAutomation;
+
+  /// **技能安装**（2026-11-30）：写**全局**技能目录。
+  ///
+  /// `null` ⇒ `install_skill` 一调用就明确失败并说明当前环境装不了；
+  /// 绝不静默退化成"写到工作区"（换工作区就丢，且技能页会出现重名两条）。
+  final SkillsCapability? skills;
+
+  /// **全局 Agent 档案**（2026-12-05）：读写 App 根目录下的全局
+  /// `AGENTS.md` / `SOUL.md`（所有工作区共用）。
+  ///
+  /// `null` ⇒ `write_global_doc` 明确失败并说明当前环境不支持写入全局档案；
+  /// 绝不静默退化成写到工作区。
+  final AgentDocsCapability? agentDocs;
 
   /// **内置 git**（2026-10-27，Step 1）。
   ///

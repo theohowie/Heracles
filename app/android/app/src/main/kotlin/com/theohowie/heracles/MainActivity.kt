@@ -20,7 +20,14 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
+import com.theohowie.heracles.agent.AgentTaskStore
+import com.theohowie.heracles.agent.AgentWatchdog
+import com.theohowie.heracles.agent.AgentTaskEventBus
+import com.theohowie.heracles.bridge.HtmlPreviewFactory
 import com.theohowie.heracles.bridge.AgentChatService
+import com.theohowie.heracles.bridge.ApprovalNotifier
+import com.theohowie.heracles.bridge.BatteryExemption
+import com.theohowie.heracles.bridge.HeraclesAccessibilityService
 import com.theohowie.heracles.bridge.AutomationScheduler
 import com.theohowie.heracles.bridge.DeviceChannel
 import com.theohowie.heracles.bridge.DeviceFs
@@ -37,10 +44,12 @@ import com.theohowie.heracles.bridge.FolderPickerBridge
 import com.theohowie.heracles.bridge.MemoryStore
 import com.theohowie.heracles.bridge.McpConfigBridge
 import com.theohowie.heracles.bridge.SandboxBridge
+import com.theohowie.heracles.bridge.WirelessAdbBridge
 import com.theohowie.heracles.bridge.SkillsBridge
 import com.theohowie.heracles.bridge.WorkspaceRegistry
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterView
+import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
@@ -199,12 +208,22 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         appInForeground = true
+        HeraclesAccessibilityService.setAppInForeground(true)
     }
 
     override fun onPause() {
         appInForeground = false
+        HeraclesAccessibilityService.setAppInForeground(false)
         super.onPause()
     }
+
+    /**
+     * MIUI leaves the Flutter SurfaceView black after another app takes the
+     * foreground and the user returns. Texture rendering survives that
+     * surface handoff; the app is input driven, so the small GPU tradeoff is
+     * preferable to a blank chat screen.
+     */
+    override fun getRenderMode(): RenderMode = RenderMode.texture
 
     /**
      * ★ 首帧看门狗（2026-11-02 T0）：**返回前台 2.5 s 还没有 Flutter 首帧 ⇒ 重建一次**。
@@ -283,6 +302,10 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         scope.cancel()
+        // ★ 2026-12-02：Activity/引擎销毁后，事件总线里的 sink 全部失效。
+        //   EventChannel 的 onCancel 在引擎 detach 时**不保证**被调用，
+        //   不清会一直往死 sink 发消息（FlutterJNI detached 警告）。
+        AgentTaskEventBus.reset()
         super.onDestroy()
     }
 
@@ -290,6 +313,15 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "heracles/html_preview",
+            HtmlPreviewFactory(),
+        )
+
+        // ★ 2026-12-02：新引擎 ⇒ 旧引擎的 EventChannel sink 已失效
+        //   （onCancel 不会被调），先清掉，避免往 detached 引擎发事件。
+        AgentTaskEventBus.reset()
 
         val ctx = applicationContext
         registry = WorkspaceRegistry(ctx)
@@ -306,6 +338,7 @@ class MainActivity : FlutterActivity() {
         // ★ 设备能力通道（`heracles/device`）—— 协议见 [DeviceChannel]
         DeviceChannel(
             activity = this,
+            context = ctx,
             registry = registry,
             fs = deviceFs,
             shell = DeviceShell(),
@@ -332,6 +365,13 @@ class MainActivity : FlutterActivity() {
             scope = scope,
             mainHandler = mainHandler,
         ).also { it.register(flutterEngine) }
+
+        // ★ 无线 ADB（开发者选项 → 无线调试）直连通道（2026-12-04）
+        //   契约：[WirelessAdbBridge.CHANNEL]（`heracles/wireless_adb`）。
+        //   为什么单独一条通道：配对/连接/执行都要跑打包进来的静态 adb
+        //   （nativeLibraryDir/libadb.so），且状态要独立持久化 —— 塞进
+        //   `heracles/device` 只会让那条已经很长的协议更难维护。
+        WirelessAdbBridge(ctx).register(flutterEngine.dartExecutor.binaryMessenger)
 
         // ★ 命令通道（`heracles/command`）—— 工作区登记 + 权限引导 + 通知回跳
         MethodChannel(
@@ -361,6 +401,84 @@ class MainActivity : FlutterActivity() {
 
                 override fun onCancel(arguments: Any?) {
                     voiceRecorder.setEventSink(null)
+                }
+            },
+        )
+
+        // ★ 2026-12-02（双 Engine 架构）：后台任务的实时事件 → UI。
+        //
+        // 后台 Engine 的 Dart 只能把事件发到它自己的通道（Service 收），
+        // UI Engine 收不到 —— 所以由 Service 广播到进程内总线 `AgentTaskEventBus`，
+        // 这里把它**转成 MethodChannel 推送**（`agentBgEvent`）给 UI。
+        //
+        // ⚠️ 为什么不走 EventChannel（走过，实测不可靠）：真机日志显示 native
+        //    `events.success()` 调用成功，Dart 侧却收不到回调（订阅在页面重建时
+        //    被取消/重建，跨订阅交付不稳定）。MethodChannel 推送是**已验证**的路径
+        //    （通知点击回跳就是用它），且 UI 侧只需一个 setMethodCallHandler。
+        //    无订阅者/引擎未就绪时 `invokeMethod` 失败会被 runCatching 吞掉 ——
+        //    权威状态在 `AgentTaskStore`，UI 起来后可用 `agentBg.status` 拉快照。
+        // ★ 2026-12-03：App 启动时补一次"待恢复任务"检查 —— 崩溃/回收后
+        //   系统不一定会自己重启服务，没人触发就永远停在"执行中"的假象。
+        runCatching { AgentChatService.resumePendingIfAny(this) }
+        AgentTaskEventBus.addListener { payload ->
+            val ch = commandChannel
+            if (ch == null) {
+                android.util.Log.w("HERC-BGENGINE", "推送 UI 事件失败：commandChannel 为空")
+                return@addListener
+            }
+            ch.invokeMethod(
+                "agentBgEvent",
+                payload,
+                object : MethodChannel.Result {
+                    override fun success(result: Any?) {
+                        android.util.Log.i(
+                            "HERC-BGENGINE",
+                            "推送 UI 事件成功 kind=${payload["kind"]}",
+                        )
+                    }
+
+                    override fun error(code: String, msg: String?, details: Any?) {
+                        android.util.Log.w("HERC-BGENGINE", "推送 UI 事件失败：$code $msg")
+                    }
+
+                    override fun notImplemented() {
+                        android.util.Log.w("HERC-BGENGINE", "推送 UI 事件：Dart 未实现 agentBgEvent")
+                    }
+                },
+            )
+        }
+        //
+        // 后台 Engine 的 Dart 只能把事件发到它自己的通道（Service 收），
+        // UI Engine 收不到 —— 所以由 Service 广播到进程内总线
+        // `AgentTaskEventBus`，UI 通过这条 EventChannel 订阅。
+        // 无订阅者时事件丢弃是**正确**的：权威状态在 `AgentTaskStore`，
+        // UI 起来后可用 `agentBg.status` 拉一次快照。
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            AGENT_BG_EVENTS_CHANNEL,
+        ).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                private var listener: ((Map<String, Any?>) -> Unit)? = null
+
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    if (events == null) return
+                    val l: (Map<String, Any?>) -> Unit = { payload ->
+                        android.util.Log.i("HERC-BGENGINE", "投递 UI 事件 kind=${payload["kind"]}")
+                        runCatching { events.success(payload) }
+                            .onFailure { android.util.Log.w("HERC-BGENGINE", "投递失败：${it.message}") }
+                    }
+                    listener = l
+                    AgentTaskEventBus.addListener(l)
+                    android.util.Log.i(
+                        "HERC-BGENGINE",
+                        "UI 已订阅后台任务事件（listeners=${AgentTaskEventBus.listenerCount()}）",
+                    )
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    listener?.let { AgentTaskEventBus.removeListener(it) }
+                    listener = null
+                    android.util.Log.i("HERC-BGENGINE", "UI 取消订阅后台任务事件")
                 }
             },
         )
@@ -402,6 +520,11 @@ class MainActivity : FlutterActivity() {
                 pendingOpenSession = null
                 result.success(p)
             }
+            "consumePendingIslandAction" -> {
+                val p = pendingIslandAction
+                pendingIslandAction = null
+                result.success(p)
+            }
 
             // ---- ★ V0.4 T0-2 后台保活引导（2026-11-02；只引导/只读，不改系统设置）----
             //   电池优化：拉起系统"忽略电池优化"确认页（false = 系统不支持）
@@ -439,6 +562,98 @@ class MainActivity : FlutterActivity() {
             )
             "consumeProcessKilled" -> {
                 AgentChatService.consumeProcessKilled(this)
+                result.success(mapOf("ok" to true))
+            }
+            // ★ 2026-12-02（双 Engine 架构）：UI → 后台 Engine 的任务入口。
+            //   `status`  —— 服务/引擎是否就绪（排障 + UI 显示）
+            //   `startTask` —— 把任务交给后台 Engine 的真实执行器
+            //   `cancel`  —— 取消后台任务
+            "agentBg.status" -> {
+                result.success(
+                    mapOf(
+                        "serviceRunning" to AgentChatService.isRunning(),
+                        "engineReady" to AgentChatService.backgroundEngineReady(),
+                        // ★ Phase 4：任务存档（持久化状态，UI/诊断用）
+                        // 服务没跑也要能看历史：回退到存档直读（持久化才是权威）
+                        "tasks" to (AgentChatService.taskStoreSnapshot()
+                            ?: AgentTaskStore(this).snapshot()),
+                    ),
+                )
+            }
+            "agentBg.startTask" -> {
+                val taskJson = call.argument<Map<String, Any?>>("task")
+                if (taskJson == null) {
+                    result.success(mapOf("ok" to false, "error" to "缺少 task"))
+                } else {
+                    val sessionId = taskJson["sessionId"]?.toString().orEmpty().ifEmpty { "agent-bg" }
+                    // 后台执行必须有前台服务托底：服务没跑就先起（此时 App 在前台，合法）。
+                    if (!AgentChatService.isRunning()) {
+                        AgentChatService.start(this, sessionId)
+                    }
+                    // ★ 服务启动/引擎就绪都是**异步**的：等它们就绪再交任务（最多 5s）。
+                    //   不等就会像首测那样回 "服务未运行" —— 那是不真实的失败。
+                    processScope.launch {
+                        val deadline = SystemClock.elapsedRealtime() + 5_000
+                        while ((!AgentChatService.isRunning() ||
+                                !AgentChatService.backgroundEngineReady()) &&
+                            SystemClock.elapsedRealtime() < deadline
+                        ) {
+                            delay(50)
+                        }
+                        if (!AgentChatService.isRunning()) {
+                            result.success(mapOf("ok" to false, "error" to "服务启动超时"))
+                            return@launch
+                        }
+                        AgentChatService.startBackgroundTask(taskJson) { res ->
+                            result.success(res)
+                        }
+                    }
+                }
+            }
+            "agentBg.pause" -> {
+                AgentChatService.pauseBackgroundTask()
+                result.success(mapOf("ok" to true))
+            }
+            "agentBg.resume" -> {
+                AgentChatService.resumeBackgroundTask()
+                result.success(mapOf("ok" to true))
+            }
+            "agentBg.watchdogCheck" -> {
+                // ★ 2026-12-02（Phase 5 排障入口）：立即跑一次"恢复补偿检查"
+                //   （生产由 AlarmManager 15 分钟触发；这里用于验证/诊断）
+                result.success(mapOf("notified" to AgentWatchdog.check(this)))
+            }
+            "agentBg.resumeTask" -> {
+                // ★ 2026-12-03：用户在任务中心确认后「继续」某个 needs_review 任务。
+                //   服务可能没在跑（例如刚重启过 App）—— 这时**先起服务**再交，
+                //   否则会回一个"服务未运行"的假失败（真机第一次点「继续」就是这样）。
+                val id = call.argument<String>("id")?.trim().orEmpty()
+                if (id.isEmpty()) {
+                    result.success(mapOf("ok" to false, "error" to "缺少任务 id"))
+                } else {
+                    if (!AgentChatService.isRunning()) {
+                        AgentChatService.start(this, "agent-bg")
+                    }
+                    processScope.launch {
+                        val deadline = SystemClock.elapsedRealtime() + 5_000
+                        while ((!AgentChatService.isRunning() ||
+                                !AgentChatService.backgroundEngineReady()) &&
+                            SystemClock.elapsedRealtime() < deadline
+                        ) {
+                            delay(50)
+                        }
+                        if (!AgentChatService.isRunning()) {
+                            result.success(mapOf("ok" to false, "error" to "服务启动超时"))
+                            return@launch
+                        }
+                        result.success(
+                            mapOf("ok" to AgentChatService.resumeTaskById(id)),
+                        )
+                    }
+                }
+            }
+            "agentBg.cancel" -> {
+                AgentChatService.cancelBackgroundTask()
                 result.success(mapOf("ok" to true))
             }
             "chatRun.start" -> {
@@ -544,7 +759,28 @@ class MainActivity : FlutterActivity() {
             //   安装要下载/遍历目录 ⇒ 切 IO。
             "skillsList" -> {
                 val ws = call.argument<String>("workspace") ?: ""
-                scope.launch(Dispatchers.IO) { reply(result, skillsBridge.list(ws)) }
+                // ★ 2026-11-27 真机实测：**不要用 scope.launch(Dispatchers.IO)** ——
+                //   协程没执行时 `reply` 永远不调用，Dart 侧 await 永久挂起
+                //   （技能页一直转圈，日志里连异常都没有）。扫描一个技能目录是
+                //   毫秒级，直接在调用栈里同步做完并回复，保证不丢结果。
+                val r = try {
+                    skillsBridge.list(ws)
+                } catch (e: Throwable) {
+                    android.util.Log.e("HeraclesSkills", "skillsList scan failed", e)
+                    mapOf(
+                        "ok" to false,
+                        "error" to "扫描技能目录失败（${e.javaClass.simpleName}）",
+                        "code" to "E_SKILLS_SCAN_FAILED",
+                    )
+                }
+                reply(result, r)
+            }
+            // 全局技能目录（所有工作区共用）—— 2026-11-27 用户裁定。
+            // Dart 侧安装器直接往这里写文件，因此需要拿到绝对路径。
+            "skillsHome" -> {
+                val dir = skillsBridge.globalRoot()
+                if (!dir.exists()) dir.mkdirs()
+                reply(result, mapOf("ok" to true, "path" to dir.absolutePath))
             }
             "skillsSetEnabled" -> {
                 val name = call.argument<String>("name") ?: ""
@@ -554,13 +790,24 @@ class MainActivity : FlutterActivity() {
             "skillsInstall" -> {
                 val ws = call.argument<String>("workspace") ?: ""
                 val source = call.argument<String>("source") ?: ""
-                scope.launch(Dispatchers.IO) { reply(result, skillsBridge.install(ws, source)) }
+                // 同上：同步执行，保证一定回复（下载场景才需要 IO，这里只是本地文件）。
+                val r = try {
+                    skillsBridge.install(ws, source)
+                } catch (e: Throwable) {
+                    mapOf("ok" to false, "error" to "安装失败（${e.javaClass.simpleName}）")
+                }
+                reply(result, r)
             }
             "skillsRemove" -> {
                 val ws = call.argument<String>("workspace") ?: ""
                 val name = call.argument<String>("name") ?: ""
                 val path = call.argument<String>("path")
-                scope.launch(Dispatchers.IO) { reply(result, skillsBridge.remove(ws, name, path)) }
+                val r = try {
+                    skillsBridge.remove(ws, name, path)
+                } catch (e: Throwable) {
+                    mapOf("ok" to false, "error" to "卸载失败（${e.javaClass.simpleName}）")
+                }
+                reply(result, r)
             }
 
             // ---- ★ V0.4 F3（2026-11-02）：MCP 配置通道（契约 §N16.2）----
@@ -583,10 +830,16 @@ class MainActivity : FlutterActivity() {
 
     /** 回主线程送结果（Flutter 的 `Result` 是 `@UiThread`）。 */
     private fun reply(result: MethodChannel.Result, value: Any?) {
-        if (Thread.currentThread() === mainHandler.looper.thread) {
+        // ★ 2026-11-27：编码失败（例如返回值里混进 org.json 类型）以前被
+        //   runCatching 静默吞掉 ⇒ Dart 侧 await 永久挂起。现在记日志，别再吞。
+        fun send() {
             runCatching { result.success(value) }
+                .onFailure { android.util.Log.e("HeraclesReply", "reply failed", it) }
+        }
+        if (Thread.currentThread() === mainHandler.looper.thread) {
+            send()
         } else {
-            mainHandler.post { runCatching { result.success(value) } }
+            mainHandler.post { send() }
         }
     }
 
@@ -1074,10 +1327,22 @@ otify_user 工具的宿主实现，2026-11-02）。
                 )
                 "accessibility" -> {
                     action = "settings_opened"
-                    startActivity(
-                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
+                    val detail = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+                        .putExtra(
+                            Intent.EXTRA_COMPONENT_NAME,
+                            android.content.ComponentName(
+                                this,
+                                HeraclesAccessibilityService::class.java,
+                            ),
+                        )
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    val opened = runCatching { startActivity(detail) }.isSuccess
+                    if (!opened) {
+                        startActivity(
+                            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
                 }
                 "overlay" -> {
                     action = "settings_opened"
@@ -1087,6 +1352,15 @@ otify_user 工具的宿主实现，2026-11-02）。
                             Uri.parse("package:$packageName"),
                         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     )
+                }
+                // ★ 2026-11-26（用户裁定）：电池优化白名单。
+                //   ROM 不支持申请页时退回「电池优化总列表」，并把真实去向回给前端。
+                "battery" -> {
+                    val direct = BatteryExemption.requestIntent(ctx)
+                    action = if (direct == null) "settings_opened" else "battery_requested"
+                    runCatching {
+                        startActivity(direct ?: BatteryExemption.settingsIntent())
+                    }
                 }
                 else -> return reply(
                     result, mapOf("ok" to false, "error" to "未知权限项：$kind"))
@@ -1145,13 +1419,9 @@ otify_user 工具的宿主实现，2026-11-02）。
         }.getOrDefault("unknown")
 
         val accessibility = runCatching {
-            val enabled = Settings.Secure.getString(
-                ctx.contentResolver,
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-            ) ?: ""
-            // 我们自己的服务（如果将来声明）或任何辅助服务在跑都算 granted
-            // —— 权限页语义是"这一类能力当前可用"
-            if (enabled.isNotBlank()) "granted" else "denied"
+            // 只认 Heracles 自己的无障碍服务；别的 App 开了服务不能冒充
+            // 本 App 具备任意界面接管能力。
+            if (HeraclesAccessibilityService.isEnabled(ctx)) "granted" else "denied"
         }.getOrDefault("unknown")
 
         val overlay = runCatching {
@@ -1202,6 +1472,11 @@ otify_user 工具的宿主实现，2026-11-02）。
                 ctx.packageManager.canRequestPackageInstalls()) "granted" else "denied"
         }.getOrDefault("unknown")
 
+        // ★ 2026-11-26（用户裁定）：电池优化白名单 —— 后台长任务与本地审批通知的前提。
+        val battery = runCatching {
+            if (BatteryExemption.isExempt(ctx)) "granted" else "denied"
+        }.getOrDefault("unknown")
+
         reply(result, mapOf(
             "shizuku" to shizuku,
             "files" to files,
@@ -1217,6 +1492,7 @@ otify_user 工具的宿主实现，2026-11-02）。
             // 前端渲染为「接口预留」，不猜状态。
             "automation" to "unknown",
             "install" to install,
+            "battery" to battery,
         ))
     }
 
@@ -1299,10 +1575,33 @@ otify_user 工具的宿主实现，2026-11-02）。
      * ⚠️ 会话本身现在归 Dart，Kotlin 只负责把"桩"送过去 —— 它不知道会话内容。
      */
     private fun handleNotifyIntent(intent: Intent?) {
-        val sid = intent?.getStringExtra(EXTRA_NOTIFY_SESSION) ?: return
-        intent.removeExtra(EXTRA_NOTIFY_SESSION)
-        val ws = intent.getStringExtra(EXTRA_NOTIFY_WORKSPACE).orEmpty()
-        intent.removeExtra(EXTRA_NOTIFY_WORKSPACE)
+        val source = intent ?: return
+        val islandAction = source.getStringExtra(EXTRA_ISLAND_ACTION)?.trim().orEmpty()
+        if (islandAction.isNotEmpty()) {
+            source.removeExtra(EXTRA_ISLAND_ACTION)
+            val payload = mapOf(
+                "action" to islandAction,
+                "sessionId" to source.getStringExtra(EXTRA_NOTIFY_SESSION).orEmpty(),
+                "workspacePath" to source.getStringExtra(EXTRA_NOTIFY_WORKSPACE).orEmpty(),
+            )
+            source.removeExtra(EXTRA_NOTIFY_SESSION)
+            source.removeExtra(EXTRA_NOTIFY_WORKSPACE)
+            pendingIslandAction = payload
+            val ch = commandChannel
+            if (ch != null) {
+                try {
+                    ch.invokeMethod("islandAction", payload)
+                    pendingIslandAction = null
+                } catch (_: Exception) {
+                    // Dart 还没就绪，留给 consumePendingIslandAction。
+                }
+            }
+            return
+        }
+        val sid = source.getStringExtra(EXTRA_NOTIFY_SESSION) ?: return
+        source.removeExtra(EXTRA_NOTIFY_SESSION)
+        val ws = source.getStringExtra(EXTRA_NOTIFY_WORKSPACE).orEmpty()
+        source.removeExtra(EXTRA_NOTIFY_WORKSPACE)
         val payload = mapOf("sessionId" to sid, "workspacePath" to ws)
         pendingOpenSession = payload
         val ch = commandChannel
@@ -1355,6 +1654,9 @@ otify_user 工具的宿主实现，2026-11-02）。
     }
 
     companion object {
+        /** 后台任务事件通道（与 Dart AgentBackgroundClient 逐字一致）。 */
+        const val AGENT_BG_EVENTS_CHANNEL = "heracles/agent_bg_events"
+
         private const val TAG = "HeraclesAct"
 
         /**
@@ -1372,6 +1674,47 @@ otify_user 工具的宿主实现，2026-11-02）。
         /** 重建后**新引擎**上的 `heracles/command`（推送 `workspaceAdded` 用）。 */
         @Volatile
         private var liveCommandChannel: MethodChannel? = null
+
+        /** 小岛按钮在 Dart 尚未就绪时的待交付动作。 */
+        @Volatile
+        private var pendingIslandAction: Map<String, String>? = null
+
+        /**
+         * 无障碍小岛不属于 Flutter 视图树，按钮动作经这里回到 Dart。
+         * Dart/Flutter 引擎尚未就绪时保留到 `consumePendingIslandAction`。
+         */
+        fun dispatchIslandAction(payload: Map<String, String>) {
+            val deliver: () -> Unit = {
+                val channel = liveCommandChannel
+                if (channel == null) {
+                    pendingIslandAction = payload
+                } else {
+                    runCatching {
+                        channel.invokeMethod(
+                            "islandAction",
+                            payload,
+                            object : MethodChannel.Result {
+                                override fun success(result: Any?) = Unit
+                                override fun error(
+                                    errorCode: String,
+                                    errorMessage: String?,
+                                    errorDetails: Any?,
+                                ) = Unit
+                                override fun notImplemented() {
+                                    pendingIslandAction = payload
+                                }
+                            },
+                        )
+                    }.onFailure { pendingIslandAction = payload }
+                }
+                Unit
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                deliver()
+            } else {
+                Handler(Looper.getMainLooper()).post(deliver)
+            }
+        }
 
         /**
          * Native service timeout → Dart callback. The marker is written before this call;
@@ -1448,6 +1791,7 @@ otify_user 工具的宿主实现，2026-11-02）。
         /** 完成通知点击时要打开的会话（2026-10-19） */
         private const val EXTRA_NOTIFY_SESSION = "heracles_notify_session"
         private const val EXTRA_NOTIFY_WORKSPACE = "heracles_notify_workspace"
+        private const val EXTRA_ISLAND_ACTION = "heracles_island_action"
 
         /** 运行时通知权限的 requestCode（与权限名一一对应即可） */
         private const val REQ_POST_NOTIFICATIONS = 1001

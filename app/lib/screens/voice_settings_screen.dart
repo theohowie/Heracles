@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../services/voice_cloud_asr.dart';
 import '../services/voice_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../theme/pressable.dart';
 import '../widgets/bw_approval.dart';
+import '../widgets/h_text_field.dart';
 
 import 'package:heracles/i18n/l10n.dart';
 
@@ -60,10 +62,81 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
   /// 动作进行中：防止重复点（解压/删除都要几秒）。
   bool _busy = false;
 
+  VoiceAsrProviderConfig _asr = const VoiceAsrProviderConfig();
+  final _qwenKeyCtrl = TextEditingController();
+  final _qwenModelCtrl = TextEditingController();
+  final _qwenEpCtrl = TextEditingController();
+  final _doubaoAppIdCtrl = TextEditingController();
+  final _doubaoTokenCtrl = TextEditingController();
+  final _doubaoResCtrl = TextEditingController();
+  final _doubaoEpCtrl = TextEditingController();
+
   @override
   void initState() {
     super.initState();
     unawaited(_voice.load());
+    unawaited(_loadAsrProvider());
+  }
+
+  @override
+  void dispose() {
+    _qwenKeyCtrl.dispose();
+    _qwenModelCtrl.dispose();
+    _qwenEpCtrl.dispose();
+    _doubaoAppIdCtrl.dispose();
+    _doubaoTokenCtrl.dispose();
+    _doubaoResCtrl.dispose();
+    _doubaoEpCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadAsrProvider() async {
+    final cfg = await VoiceAsrProviderStore.load();
+    if (!mounted) return;
+    setState(() {
+      _asr = cfg;
+      _qwenKeyCtrl.text = cfg.qwenApiKey;
+      _qwenModelCtrl.text = cfg.qwenModel;
+      _qwenEpCtrl.text = cfg.qwenEndpoint;
+      _doubaoAppIdCtrl.text = cfg.doubaoAppId;
+      _doubaoTokenCtrl.text = cfg.doubaoAccessToken;
+      _doubaoResCtrl.text = cfg.doubaoResourceId;
+      _doubaoEpCtrl.text = cfg.doubaoEndpoint;
+    });
+  }
+
+  Future<void> _selectAsrKind(VoiceAsrProviderKind kind) async {
+    final next = _asr.copyWith(kind: kind);
+    await VoiceAsrProviderStore.save(next);
+    if (!mounted) return;
+    setState(() => _asr = next);
+  }
+
+  Future<void> _saveCloudAsr() async {
+    final next = _asr.copyWith(
+      qwenApiKey: _qwenKeyCtrl.text.trim(),
+      qwenModel: _qwenModelCtrl.text.trim().isEmpty
+          ? kDefaultQwenAsrModel
+          : _qwenModelCtrl.text.trim(),
+      qwenEndpoint: _qwenEpCtrl.text.trim().isEmpty
+          ? kDefaultQwenAsrEndpoint
+          : _qwenEpCtrl.text.trim(),
+      doubaoAppId: _doubaoAppIdCtrl.text.trim(),
+      doubaoAccessToken: _doubaoTokenCtrl.text.trim(),
+      doubaoResourceId: _doubaoResCtrl.text.trim().isEmpty
+          ? kDefaultDoubaoAsrResourceId
+          : _doubaoResCtrl.text.trim(),
+      doubaoEndpoint: _doubaoEpCtrl.text.trim().isEmpty
+          ? kDefaultDoubaoAsrEndpoint
+          : _doubaoEpCtrl.text.trim(),
+    );
+    await VoiceAsrProviderStore.save(next);
+    if (!mounted) return;
+    setState(() {
+      _asr = next;
+      _actionNote = '${next.kind.label}配置已保存';
+    });
+    showIosToast(context, '已保存');
   }
 
   /// 已卸载（用户主动卸载或语音总开关被关）—— 之后绝不自动解压。
@@ -113,24 +186,134 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                   child: Text(
                     _actionNote!,
                     key: const Key('voice-action-note'),
-                    style: HTxt.caption.copyWith(color: h.textDim, height: 1.5),
+                    style: TextStyle(
+                        fontSize: kBodySize, color: h.textDim, height: 1.5),
                   ),
                 ),
               ],
+              const SizedBox(height: HSpace.lg),
+              _groupLabel(h, tr('识别服务商')),
+              _providerSection(h),
               const SizedBox(height: HSpace.lg),
               _groupLabel(h, tr('语音模型')),
               _streamingCard(h),
               const SizedBox(height: HSpace.md),
               _senseVoiceCard(h),
-              const SizedBox(height: HSpace.md),
-              // ★ 2026-10-31（T0-1 f）：模型实际落盘目录 + 卸载即删说明。
-              //   用户要能核对"到底装在哪、卸载删的是什么"——只写"App 私有目录"
-              //   太虚；真实路径由 VoiceModelController 给出（profile.appFilesDir）。
-              _modelsDirRow(h),
             ],
           );
         },
       ),
+    );
+  }
+
+  Widget _providerSection(Hue h) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BwOptionCard(
+          key: const Key('asr-provider-local'),
+          h: h,
+          selected: _asr.kind == VoiceAsrProviderKind.local,
+          title: tr('本地离线'),
+          subtitle: tr('内置流式 + SenseVoice（音频不出设备）'),
+          onTap: () => unawaited(_selectAsrKind(VoiceAsrProviderKind.local)),
+        ),
+        const SizedBox(height: HSpace.sm),
+        BwOptionCard(
+          key: const Key('asr-provider-qwen'),
+          h: h,
+          selected: _asr.kind == VoiceAsrProviderKind.qwen,
+          title: tr('千问流式语音'),
+          subtitle: tr('阿里云 DashScope 实时识别'),
+          onTap: () => unawaited(_selectAsrKind(VoiceAsrProviderKind.qwen)),
+        ),
+        const SizedBox(height: HSpace.sm),
+        BwOptionCard(
+          key: const Key('asr-provider-doubao'),
+          h: h,
+          selected: _asr.kind == VoiceAsrProviderKind.doubao,
+          title: tr('豆包流式语音'),
+          subtitle: tr('火山引擎 BigModel 流式识别'),
+          onTap: () => unawaited(_selectAsrKind(VoiceAsrProviderKind.doubao)),
+        ),
+        if (_asr.kind == VoiceAsrProviderKind.qwen) ...[
+          const SizedBox(height: HSpace.md),
+          HTextField(
+            key: const Key('asr-qwen-key'),
+            controller: _qwenKeyCtrl,
+            label: 'DashScope API Key',
+            hint: 'sk-...',
+            obscureText: true,
+          ),
+          const SizedBox(height: HSpace.sm),
+          HTextField(
+            key: const Key('asr-qwen-model'),
+            controller: _qwenModelCtrl,
+            label: '模型',
+            hint: kDefaultQwenAsrModel,
+          ),
+          const SizedBox(height: HSpace.sm),
+          HTextField(
+            key: const Key('asr-qwen-endpoint'),
+            controller: _qwenEpCtrl,
+            label: 'WebSocket 地址',
+            hint: kDefaultQwenAsrEndpoint,
+          ),
+          const SizedBox(height: HSpace.md),
+          Align(
+            alignment: Alignment.centerRight,
+            child: _pillButton(
+              h,
+              key: const Key('asr-save'),
+              label: tr('保存配置'),
+              filled: true,
+              onTap: () => unawaited(_saveCloudAsr()),
+            ),
+          ),
+        ],
+        if (_asr.kind == VoiceAsrProviderKind.doubao) ...[
+          const SizedBox(height: HSpace.md),
+          HTextField(
+            key: const Key('asr-doubao-appid'),
+            controller: _doubaoAppIdCtrl,
+            label: 'App ID',
+            hint: '火山引擎 App ID',
+          ),
+          const SizedBox(height: HSpace.sm),
+          HTextField(
+            key: const Key('asr-doubao-token'),
+            controller: _doubaoTokenCtrl,
+            label: 'Access Token',
+            hint: 'Access Key / Token',
+            obscureText: true,
+          ),
+          const SizedBox(height: HSpace.sm),
+          HTextField(
+            key: const Key('asr-doubao-resource'),
+            controller: _doubaoResCtrl,
+            label: 'Resource ID',
+            hint: kDefaultDoubaoAsrResourceId,
+          ),
+          const SizedBox(height: HSpace.sm),
+          HTextField(
+            key: const Key('asr-doubao-endpoint'),
+            controller: _doubaoEpCtrl,
+            label: 'WebSocket 地址',
+            hint: kDefaultDoubaoAsrEndpoint,
+          ),
+          const SizedBox(height: HSpace.md),
+          Align(
+            alignment: Alignment.centerRight,
+            child: _pillButton(
+              h,
+              key: const Key('asr-save'),
+              label: tr('保存配置'),
+              filled: true,
+              onTap: () => unawaited(_saveCloudAsr()),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -143,6 +326,11 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
   /// **内置流式随包**这个事实必须写在脸上：SenseVoice 是可选高精度模型，
   /// 它没下载不能把整体说成"未下载/需重下"。
   String get _totalStatusText {
+    if (_asr.isCloud) {
+      return _asr.isConfigured
+          ? '语音输入可用（${_asr.kind.label}）'
+          : '语音输入需配置 · 请填写${_asr.kind.label}凭据';
+    }
     if (!_voice.loaded) return '检测中…';
     if (_uninstalled) return '语音输入不可用（已卸载）';
     if (_voice.bundledStreamingProgress != null) {
@@ -262,7 +450,8 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                       key: const Key('voice-streaming-status'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: HTxt.caption.copyWith(
+                      style: TextStyle(
+                        fontSize: kBodySize,
                         color: h.textFaint,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
@@ -302,8 +491,9 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
           Text(
             error,
             key: const Key('voice-streaming-error'),
-            style: HTxt.caption.copyWith(
-              color: const Color(0xFFDC2626),
+            style: const TextStyle(
+              fontSize: kBodySize,
+              color: Color(0xFFDC2626),
               height: 1.5,
             ),
           ),
@@ -369,7 +559,8 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       // ★ tabular figures：数字等宽 ⇒ 位数变化也不挤动文本
-                      style: HTxt.caption.copyWith(
+                      style: TextStyle(
+                        fontSize: kBodySize,
                         color: h.textFaint,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
@@ -391,7 +582,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
           key: const Key('voice-sensevoice-optional'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: HTxt.caption.copyWith(color: h.textFaint),
+          style: TextStyle(fontSize: kBodySize, color: h.textFaint),
         ),
         if (state.phase == VoiceModelPhase.downloading) ...[
           const SizedBox(height: HSpace.sm),
@@ -411,8 +602,9 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
           const SizedBox(height: HSpace.sm),
           Text(
             state.error!,
-            style: HTxt.caption.copyWith(
-              color: const Color(0xFFDC2626),
+            style: const TextStyle(
+              fontSize: kBodySize,
+              color: Color(0xFFDC2626),
               height: 1.5,
             ),
           ),
@@ -421,8 +613,9 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
           const SizedBox(height: HSpace.sm),
           Text(
             _voice.prepareError!,
-            style: HTxt.caption.copyWith(
-              color: const Color(0xFFDC2626),
+            style: const TextStyle(
+              fontSize: kBodySize,
+              color: Color(0xFFDC2626),
               height: 1.5,
             ),
           ),
@@ -565,6 +758,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
   /// 下滑 / 点遮罩）回原页。
   Future<void> _showHelpSheet() {
     return showModalBottomSheet<void>(
+      enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -636,7 +830,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
   }
 
   TextStyle _helpTextStyle(Hue h) =>
-      TextStyle(fontSize: 13.5, height: 1.6, color: h.textDim);
+      TextStyle(fontSize: kBodySize, height: 1.5, color: h.textDim);
 
   Widget _sheetPrimaryButton(
     Hue h, {
@@ -703,7 +897,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: kBodySize,
               fontWeight: FontWeight.w600,
               color: onTap == null ? h.textFaint : (filled ? h.bg : h.text),
             ),
@@ -713,62 +907,15 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     );
   }
 
-  /// **模型落盘目录**（T0-1 f，2026-10-31）。
-  ///
-  /// 用户要能核对"装在哪个目录、卸载会删什么"。`voice_models/` 是 App 私有
-  /// 目录：真机路径由控制器给出（`<appFilesDir>/voice_models`），拿不到
-  /// profile 时（测试/极早期）退化成相对说明 —— 不编一个假绝对路径。
-  Widget _modelsDirRow(Hue h) {
-    final root = _modelsRootDir;
-    return Container(
-      key: const Key('voice-models-dir'),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: h.surface,
-        borderRadius: BorderRadius.circular(HRadius.md),
-        border: Border.all(color: h.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(tr('模型目录'),
-              style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: h.textDim)),
-          const SizedBox(height: 4),
-          SelectableText(
-            root ?? tr('files/voice_models/（App 私有目录）'),
-            style: TextStyle(
-                fontSize: 11.5, height: 1.45, color: h.textFaint),
-          ),
-          const SizedBox(height: 4),
-          Text(tr('该目录下两套模型（内置流式 + SenseVoice）在「卸载语音输入」时一并删除；'
-            '卸载 App 也会一并删除。录音不上传。'),
-            style: TextStyle(fontSize: 11, height: 1.5, color: h.textFaint),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// `<appFilesDir>/voice_models` —— 优先用内置流式目录反推（它一定在
-  /// `voice_models/` 下），拿不到 profile 时返回 null。
-  String? get _modelsRootDir {
-    final dir = _voice.bundledStreamingModelDir ??
-        _voice.streamingModelDir ??
-        _voice.modelDir;
-    if (dir == null || dir.isEmpty) return null;
-    const marker = '/voice_models';
-    final i = dir.indexOf(marker);
-    if (i < 0) return dir;
-    return dir.substring(0, i + marker.length);
-  }
-
   Widget _groupLabel(Hue h, String text) {
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 8),
-      child: Text(text, style: HTxt.sectionTitle.copyWith(color: h.textDim)),
+      child: Text(text,
+          style: TextStyle(
+            fontSize: kBodySize,
+            fontWeight: FontWeight.w600,
+            color: h.textDim,
+          )),
     );
   }
 

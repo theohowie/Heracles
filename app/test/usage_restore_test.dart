@@ -305,6 +305,38 @@ void main() {
       expect(u!.hitRate, isNull);
       expect(u.outputTokens, 70);
     });
+
+    test('g) 拆分字段：命中率分母只含已上报轮次（未上报的 prompt 不稀释）', () {
+      // 真机实测形状：115 轮里 23 轮 provider 没上报缓存。
+      // 旧口径分母 = 全部 prompt（3,388,381）⇒ 44.1%；
+      // 新口径分母 = 已上报轮次 prompt（2,890,479）⇒ 51.7%（诚实值）。
+      final u = sessionUsageFromRows(<Map<String, dynamic>>[
+        <String, dynamic>{
+          'role': 'session_usage',
+          'runs': 25,
+          'turns': 115,
+          'reportedTurns': 85,
+          'unreportedTurns': 23,
+          'cached': 1493740,
+          'prompt': 3388381,
+          'reportedPrompt': 2890479,
+          'unreportedPrompt': 497902,
+          'out': 85006,
+          'ts': 2,
+        },
+      ]);
+      expect(u, isNotNull);
+      expect(u!.reportedTurns, 85);
+      expect(u.unreportedTurns, 23);
+      expect(u.reportedPromptTokens, 2890479,
+          reason: '分母只认已上报轮次 —— 不能把未上报的输入算进去');
+      expect(u.unreportedPromptTokens, 497902);
+      expect(u.totalInputTokens, 3388381,
+          reason: '「输入（含缓存）」的展示口径不变（两类之和）');
+      expect(u.hitRate, closeTo(1493740 / 2890479, 1e-9));
+      expect(u.hitRate! > 1493740 / 3388381, isTrue,
+          reason: '修复后命中率必须比"被未上报输入稀释"的旧口径高');
+    });
   });
 
   // ==========================================================================

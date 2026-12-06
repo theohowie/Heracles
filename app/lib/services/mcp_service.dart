@@ -50,6 +50,9 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'agent_bridge.dart';
+import 'device_capabilities.dart';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart'
@@ -238,6 +241,7 @@ class McpService {
     bool backendProbe = true,
     this.timeout = _defaultTimeout,
     this.probeTimeout = _defaultProbeTimeout,
+    this.mergeWorkspaceConfig = true,
     int Function()? nowMs,
   })  : _channel = channel ?? const MethodChannel(ContractMcp.channel),
         _injectedConnector = connector,
@@ -351,8 +355,61 @@ class McpService {
       }
       out.add(cfg);
     }
+    // ★ 2026-11-27（用户要求：让 agent 通过提示词自己连 MCP）：
+    //   backend 工具 `connect_mcp` 把配置写进 `<工作区>/.heracles/mcp.json`
+    //   （agent 碰不到宿主 prefs）。这里把它**合并**进来，用户在 MCP 页才能
+    //   看到 agent 连的服务器。工作区条目只读（删除/修改走宿主那份），
+    //   同名以宿主为准（宿主是权威来源）。
+    if (mergeWorkspaceConfig) {
+      final wsServers = await _readWorkspaceServers();
+      final existing = out.map((e) => e.name).toSet();
+      for (final s in wsServers) {
+        if (!existing.contains(s.name)) out.add(s);
+      }
+    }
     _log('list: ${out.length} 项${skipped > 0 ? '（跳过 $skipped 条坏数据）' : ''}');
     return out;
+  }
+
+  /// 是否把 `<工作区>/.heracles/mcp.json` 合并进列表（默认开）。
+  ///
+  /// 测试里关掉：那会让单测依赖真实文件系统与工作区解析。
+  final bool mergeWorkspaceConfig;
+
+  /// 读工作区约定的 MCP 配置（`.heracles/mcp.json`，形状
+  /// `{"servers": {"名字": {"transport":..., "url"/"command":...}}}`）。
+  ///
+  /// 任何异常都**不当成错误**：这只是"额外来源"，读不到就等于没有。
+  Future<List<McpServerConfig>> _readWorkspaceServers() async {
+    try {
+      final ws = await AgentBridge.resolveWorkspacePath()
+          .timeout(const Duration(seconds: 2));
+      if (ws.isEmpty) return const [];
+      final raw = await const DeviceChannelClient().call(
+        'fs.readText',
+        <String, Object?>{'path': '$ws/.heracles/mcp.json'},
+      ).timeout(const Duration(seconds: 3));
+      final text = (raw['text'] as String?) ?? '';
+      if (text.trim().isEmpty) return const [];
+      final decoded = jsonDecode(text);
+      if (decoded is! Map) return const [];
+      final servers = decoded['servers'];
+      if (servers is! Map) return const [];
+      final out = <McpServerConfig>[];
+      servers.forEach((k, v) {
+        if (v is! Map) return;
+        final name = '$k'.trim();
+        if (name.isEmpty) return;
+        final cfg = _serverFrom({
+          'name': name,
+          for (final e in v.entries) '${e.key}': e.value,
+        });
+        if (cfg != null) out.add(cfg);
+      });
+      return out;
+    } catch (_) {
+      return const [];
+    }
   }
 
   // --------------------------------------------------------------------------

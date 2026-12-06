@@ -92,7 +92,6 @@ class _DecisionPanelState extends State<DecisionPanel> {
     final picked = await showBwRadioSheet<JevSource>(
       context,
       title: '引擎来源',
-      subtitle: '点选即生效；接口地址、密钥与本地模型在「设置 · 模型」里编辑',
       options: JevSource.values,
       current: jev.config.source,
       labelOf: (s) => s.label,
@@ -149,7 +148,7 @@ class _DecisionPanelState extends State<DecisionPanel> {
                       children: [
                         Text(
                           '决策历史',
-                          style: HTxt.sectionTitle.copyWith(color: h.textDim),
+                          style: HTxt.body.copyWith(fontWeight: FontWeight.w600).copyWith(color: h.textDim),
                         ),
                         const Spacer(),
                         GestureDetector(
@@ -157,7 +156,7 @@ class _DecisionPanelState extends State<DecisionPanel> {
                           behavior: HitTestBehavior.opaque,
                           child: Text(
                             '清空',
-                            style: HTxt.caption.copyWith(color: h.textFaint),
+                            style: HTxt.body.copyWith(color: h.textFaint),
                           ),
                         ),
                       ],
@@ -217,7 +216,7 @@ class _DecisionPanelState extends State<DecisionPanel> {
           const SizedBox(height: HSpace.md),
           Text(
             '它只做判断：亮绿灯是推荐、红灯是不推荐，并给出置信度。',
-            style: HTxt.secondary.copyWith(color: h.textFaint, height: 1.5),
+            style: HTxt.body.copyWith(color: h.textFaint, height: 1.5),
           ),
           const SizedBox(height: HSpace.xl),
           for (final e in examples) ...[
@@ -376,7 +375,7 @@ class _DecisionPanelState extends State<DecisionPanel> {
                                         Text(
                                           jev.config.source.label,
                                           style: TextStyle(
-                                            fontSize: 14,
+                                            fontSize: kBodySize,
                                             color: h.text,
                                           ),
                                         ),
@@ -510,12 +509,12 @@ class _DecisionPanelState extends State<DecisionPanel> {
                           jev.config.source == JevSource.cloud
                               ? '经云端接口出决策'
                               : '本地模型在本机出决策 · 不联网',
-                          style: HTxt.caption.copyWith(color: h.textDim),
+                          style: HTxt.body.copyWith(color: h.textDim),
                         ),
                         const Spacer(),
                         Text(
                           '历史保存在本机',
-                          style: HTxt.caption.copyWith(color: h.textFaint),
+                          style: HTxt.body.copyWith(color: h.textFaint),
                         ),
                       ],
                     ),
@@ -566,7 +565,7 @@ class _DecisionCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             '${decision.engineLabel} · ${_elapsedText(decision.elapsedMs)} · ${_timeText(decision.createdAt)}',
-            style: HTxt.caption.copyWith(color: h.textFaint),
+            style: HTxt.body.copyWith(color: h.textFaint),
           ),
           const SizedBox(height: HSpace.lg),
           Row(
@@ -591,13 +590,13 @@ class _DecisionCard extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 '置信度（${yes ? '推荐' : '不推荐'}）',
-                style: HTxt.caption.copyWith(color: h.textDim),
+                style: HTxt.body.copyWith(color: h.textDim),
               ),
               if (decision.confidence < 0.55) ...[
                 const SizedBox(width: 8),
                 Text(
                   '把握不大，当个参考',
-                  style: HTxt.caption.copyWith(color: h.textFaint),
+                  style: HTxt.body.copyWith(color: h.textFaint),
                 ),
               ],
             ],
@@ -623,12 +622,12 @@ class _DecisionCard extends StatelessWidget {
             children: [
               Text(
                 '推荐 $yesPct%',
-                style: HTxt.caption.copyWith(color: h.textFaint),
+                style: HTxt.body.copyWith(color: h.textFaint),
               ),
               const Spacer(),
               Text(
                 '不推荐 ${100 - yesPct}%',
-                style: HTxt.caption.copyWith(color: h.textFaint),
+                style: HTxt.body.copyWith(color: h.textFaint),
               ),
             ],
           ),
@@ -639,7 +638,7 @@ class _DecisionCard extends StatelessWidget {
             Text(
               '理由',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: kBodySize,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.5,
                 color: h.text,
@@ -648,13 +647,13 @@ class _DecisionCard extends StatelessWidget {
             const SizedBox(height: 5),
             Text(
               decision.reason!,
-              style: TextStyle(fontSize: 13.5, height: 1.65, color: h.textDim),
+              style: TextStyle(fontSize: kBodySize, height: 1.65, color: h.textDim),
             ),
             if (decision.reasonSource.caption.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(
                 decision.reasonSource.caption,
-                style: HTxt.caption.copyWith(color: h.textFaint),
+                style: HTxt.body.copyWith(color: h.textFaint),
               ),
             ],
           ],
@@ -768,7 +767,7 @@ class _HistoryRow extends StatelessWidget {
                     Text(
                       decision.question,
                       style: const TextStyle(
-                        fontSize: 14,
+                        fontSize: kBodySize,
                         fontWeight: FontWeight.w500,
                         height: 1.45,
                       ),
@@ -778,7 +777,7 @@ class _HistoryRow extends StatelessWidget {
                       '${yes ? '推荐' : '不推荐'} · 置信度 '
                       '${(decision.confidence * 100).round()}% · '
                       '${decision.engineLabel} · ${_whenText(decision.createdAt)}',
-                      style: HTxt.caption.copyWith(color: h.textFaint),
+                      style: HTxt.body.copyWith(color: h.textFaint),
                     ),
                   ],
                 ),
@@ -836,7 +835,7 @@ class _ThinkingRow extends StatelessWidget {
       children: [
         CupertinoActivityIndicator(radius: 9, color: h.textDim),
         const SizedBox(width: 9),
-        Text('正在判断…', style: HTxt.secondary.copyWith(color: h.textDim)),
+        Text('正在判断…', style: HTxt.body.copyWith(color: h.textDim)),
       ],
     );
   }
@@ -871,7 +870,7 @@ class _ErrorCard extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: TextStyle(fontSize: 13.5, height: 1.55, color: h.text),
+              style: TextStyle(fontSize: kBodySize, height: 1.55, color: h.text),
             ),
           ),
           GestureDetector(
@@ -882,7 +881,7 @@ class _ErrorCard extends StatelessWidget {
               child: Text(
                 '去配置',
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: kBodySize,
                   fontWeight: FontWeight.w600,
                   color: h.text,
                 ),

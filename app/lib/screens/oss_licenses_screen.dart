@@ -37,10 +37,9 @@ class OssLicensesScreen extends StatelessWidget {
             HSpace.lg, HSpace.md, HSpace.lg, HSpace.xl),
         children: [
           Text(
-            'Heracles 本体以 GPL-3.0 开源；同时基于以下 $thirdParty 个开源项目构建，谨此致谢。'
-            '名单含直接依赖与它们的依赖（两层），以及平台、原生组件与图标资产；'
-            '点任意一项可查看其完整许可文本。',
-            style: TextStyle(fontSize: 12.5, height: 1.55, color: h.textFaint),
+            'Heracles 基于 GPL-3.0 开源，包含以下 $thirdParty 个开源项目。',
+            style: TextStyle(
+                fontSize: kBodySize, height: 1.5, color: h.textFaint),
           ),
           const SizedBox(height: HSpace.lg),
           if (self.isNotEmpty) ...[
@@ -64,7 +63,11 @@ class OssLicensesScreen extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 8),
           child: Text(title,
-              style: HTxt.sectionTitle.copyWith(color: h.textDim)),
+              style: TextStyle(
+                fontSize: kBodySize,
+                fontWeight: FontWeight.w600,
+                color: h.textDim,
+              )),
         ),
         Container(
           decoration: BoxDecoration(
@@ -116,12 +119,12 @@ class _OssRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(entry.name,
-                      style: TextStyle(fontSize: 15, color: h.text)),
+                      style: TextStyle(fontSize: kBodySize, color: h.text)),
                   const SizedBox(height: 2),
                   Text(meta,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: h.textFaint)),
+                      style: TextStyle(fontSize: kBodySize, color: h.textFaint)),
                 ],
               ),
             ),
@@ -162,7 +165,7 @@ class OssLicenseDetailScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(
             HSpace.lg, HSpace.md, HSpace.lg, HSpace.xl),
         children: [
-          Text(meta, style: TextStyle(fontSize: 12.5, color: h.textFaint)),
+          Text(meta, style: TextStyle(fontSize: kBodySize, color: h.textFaint)),
           const SizedBox(height: HSpace.md),
           Container(
             decoration: BoxDecoration(
@@ -173,8 +176,8 @@ class OssLicenseDetailScreen extends StatelessWidget {
             child: SelectableText(
               entry.licenseText,
               style: TextStyle(
-                fontSize: 12,
-                height: 1.6,
+                fontSize: kBodySize,
+                height: 1.55,
                 color: h.textDim,
                 fontFamily: 'monospace',
               ),

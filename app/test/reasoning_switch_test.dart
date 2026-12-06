@@ -896,6 +896,7 @@ class _NoNetworkExecutor extends LocalAgentExecutor {
     required String request,
     String? sessionId,
     List<HAttachment> attachments = const [],
+    String attachmentBlock = '',
   }) async {
     final controller = StreamController<AgentEvent>.broadcast();
     // 与生产同形：关流先于 result 完成（见 `local_agent.dart` 的收尾注释）

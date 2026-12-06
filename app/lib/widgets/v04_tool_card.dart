@@ -47,12 +47,12 @@ Widget _row(Hue h, String label, String value, {Key? key}) => Padding(
           SizedBox(
             width: 56,
             child: Text(label,
-                style: TextStyle(fontSize: 11.5, color: h.textDim)),
+                style: TextStyle(fontSize: kBodySize, color: h.textDim)),
           ),
           Expanded(
             child: Text(value,
                 style: TextStyle(
-                    fontSize: 11.5, height: 1.45, color: h.textFaint)),
+                    fontSize: kBodySize, height: 1.45, color: h.textFaint)),
           ),
         ],
       ),

@@ -44,6 +44,7 @@ import '../services/git_service.dart';
 import '../services/github_auth.dart';
 import '../services/github_config.dart';
 import '../theme/app_theme.dart';
+import 'h_text_field.dart';
 import '../theme/cupertino_kit.dart';
 import '../widgets/bw_approval.dart';
 
@@ -79,6 +80,7 @@ Future<GitHubRepoChoice?> showGitHubRepoSheet(
   required String workspacePath,
 }) async {
   return showModalBottomSheet<GitHubRepoChoice>(
+      enableDrag: false,
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
@@ -316,7 +318,7 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
                   Expanded(
                     child: Text(
                       _cloneError!,
-                      style: TextStyle(fontSize: 12, color: h.text, height: 1.4),
+                      style: TextStyle(fontSize: kBodySize, color: h.text, height: 1.4),
                     ),
                   ),
                 ]),
@@ -353,7 +355,7 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
                           const SizedBox(width: HSpace.sm),
                           Text('正在读取你的仓库…',
                               style:
-                                  TextStyle(fontSize: 13, color: h.textDim)),
+                                  TextStyle(fontSize: kBodySize, color: h.textDim)),
                         ],
                       ),
                     )
@@ -369,7 +371,7 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
                                   _error!,
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
-                                      fontSize: 13,
+                                      fontSize: kBodySize,
                                       color: h.textDim,
                                       height: 1.5),
                                 ),
@@ -379,7 +381,7 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
                                 onPressed: _load,
                                 child: Text('重试',
                                     style: TextStyle(
-                                        fontSize: 14, color: h.accent)),
+                                        fontSize: kBodySize, color: h.accent)),
                               ),
                             ],
                           ),
@@ -390,7 +392,7 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
                                 '没有匹配「$_query」的仓库',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                    fontSize: 13, color: h.textDim),
+                                    fontSize: kBodySize, color: h.textDim),
                               ),
                             )
                           : ListView.separated(
@@ -413,7 +415,7 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
                   : '共 ${_all.length} 个仓库'
                       '${_all.length >= 100 ? '（只列最近更新的 100 个）' : ''}',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11, color: h.textFaint),
+              style: TextStyle(fontSize: kBodySize, color: h.textFaint),
             ),
           ],
         ),
@@ -421,36 +423,20 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
     );
   }
 
-  Widget _searchBox(Hue h) => TextField(
+  Widget _searchBox(Hue h) => HTextField(
         controller: _searchCtrl,
         enabled: _cloning == null,
-        decoration: InputDecoration(
-          hintText: '搜索你的仓库…',
-          hintStyle: TextStyle(fontSize: 14, color: h.textFaint),
-          prefixIcon: Icon(CupertinoIcons.search,
-              size: 17, color: h.textFaint),
-          suffixIcon: _query.isEmpty
-              ? null
-              : GestureDetector(
-                  onTap: () => _searchCtrl.clear(),
-                  child: Icon(CupertinoIcons.clear_circled_solid,
-                      size: 17, color: h.textFaint),
-                ),
-          filled: true,
-          fillColor: h.surfaceAlt,
-          isDense: true,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(HRadius.pill),
-            borderSide: BorderSide(color: h.border),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(HRadius.pill),
-            borderSide: BorderSide(color: h.border),
-          ),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: HSpace.md, vertical: 10),
-        ),
-        style: TextStyle(fontSize: 14, color: h.text),
+        hint: '搜索你的仓库…',
+        radius: HRadius.pill,
+        prefixIcon: Icon(CupertinoIcons.search,
+            size: 17, color: h.textFaint),
+        suffix: _query.isEmpty
+            ? null
+            : GestureDetector(
+                onTap: () => _searchCtrl.clear(),
+                child: Icon(CupertinoIcons.clear_circled_solid,
+                    size: 17, color: h.textFaint),
+              ),
       );
 
   Widget _repoRow(Hue h, GitHubRepo r) {
@@ -486,7 +472,7 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: kBodySize,
                           fontWeight: FontWeight.w600,
                           color: h.text,
                         ),
@@ -495,11 +481,11 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
                     const SizedBox(width: HSpace.xs),
                     Text(r.sizeLabel,
                         style:
-                            TextStyle(fontSize: 11, color: h.textFaint)),
+                            TextStyle(fontSize: kBodySize, color: h.textFaint)),
                     if (isLocal) ...[
                       const SizedBox(width: HSpace.xs),
                       Text('本地已有',
-                          style: TextStyle(fontSize: 10.5, color: h.accent)),
+                          style: TextStyle(fontSize: kBodySize, color: h.accent)),
                     ],
                   ]),
                   // 描述（没有就显示分支名，别留空行）
@@ -512,7 +498,7 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
                             : '默认分支 ${r.defaultBranch}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: h.textDim),
+                        style: TextStyle(fontSize: kBodySize, color: h.textDim),
                       ),
                     ),
                 ],

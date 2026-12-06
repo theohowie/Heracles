@@ -34,19 +34,23 @@ class ArchivedSessionsScreen extends StatefulWidget {
     required this.onOpen,
     required this.onUnarchive,
     required this.onDelete,
+    this.starredMode = false,
   });
 
-  /// (工作区, 已归档会话) 快照，进页时由调用方算好。
+  /// (工作区, 会话) 快照，进页时由调用方算好。
   final List<(HWorkspace, HSession)> items;
 
   /// 打开会话（调用方负责退回聊天页并切换）。
   final void Function(String workspaceId, String sessionId) onOpen;
 
-  /// 取消归档（无确认，调用即生效）。
+  /// 取消归档 / 取消收藏（无确认，调用即生效）。
   final void Function(String workspaceId, String sessionId) onUnarchive;
 
   /// 删除（调用方弹确认）；返回 true = 真删了。
   final Future<bool> Function(String workspaceId, String sessionId) onDelete;
+
+  /// true = 收藏对话列表；false = 已归档对话列表。
+  final bool starredMode;
 
   @override
   State<ArchivedSessionsScreen> createState() =>
@@ -91,7 +95,7 @@ class _ArchivedSessionsScreenState extends State<ArchivedSessionsScreen> {
     return Scaffold(
       backgroundColor: h.bg,
       appBar: AppBar(
-        title: Text(tr('已归档对话')),
+        title: Text(tr(widget.starredMode ? '收藏对话' : '已归档对话')),
         leading: IconButton(
           icon: const Icon(AppIcons.back, size: 21),
           onPressed: () => Navigator.of(context).pop(),
@@ -104,18 +108,16 @@ class _ArchivedSessionsScreenState extends State<ArchivedSessionsScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(CupertinoIcons.archivebox,
-                        size: 40, color: h.textFaint),
+                    Icon(
+                        widget.starredMode
+                            ? AppIcons.star
+                            : CupertinoIcons.archivebox,
+                        size: 40,
+                        color: h.textFaint),
                     const SizedBox(height: HSpace.md),
-                    Text(tr('没有已归档的对话'),
-                        style: TextStyle(fontSize: 15, color: h.text)),
-                    const SizedBox(height: HSpace.sm),
                     Text(
-                      '在抽屉里长按会话可以归档，\n归档后到这里找回或清理。',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontSize: 12.5, height: 1.6, color: h.textFaint),
-                    ),
+                        tr(widget.starredMode ? '没有收藏的对话' : '没有已归档的对话'),
+                        style: TextStyle(fontSize: kBodySize, color: h.textDim)),
                   ],
                 ),
               ),
@@ -151,6 +153,7 @@ class _ArchivedSessionsScreenState extends State<ArchivedSessionsScreen> {
 
   void _menu(BuildContext context, Hue h, HWorkspace w, HSession s) {
     showModalBottomSheet<void>(
+      enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -168,7 +171,9 @@ class _ArchivedSessionsScreenState extends State<ArchivedSessionsScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                    fontSize: 13, fontWeight: FontWeight.w600, color: h.text),
+                    fontSize: kBodySize,
+                    fontWeight: FontWeight.w600,
+                    color: h.text),
               ),
             ),
             BwActionCard(
@@ -183,8 +188,10 @@ class _ArchivedSessionsScreenState extends State<ArchivedSessionsScreen> {
             const SizedBox(height: 8),
             BwActionCard(
               h: h,
-              icon: CupertinoIcons.archivebox,
-              label: tr('取消归档'),
+              icon: widget.starredMode
+                  ? AppIcons.star
+                  : CupertinoIcons.archivebox,
+              label: tr(widget.starredMode ? '取消收藏' : '取消归档'),
               onTap: () {
                 Navigator.of(ctx).pop();
                 _unarchive(w, s);
@@ -243,11 +250,13 @@ class _GroupHeader extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                    fontSize: 14.5, fontWeight: FontWeight.w600, color: h.text),
+                    fontSize: kBodySize,
+                    fontWeight: FontWeight.w600,
+                    color: h.text),
               ),
             ),
-            Text('$count 条',
-                style: TextStyle(fontSize: 11.5, color: h.textFaint)),
+            Text('$count',
+                style: TextStyle(fontSize: kBodySize, color: h.textFaint)),
           ],
         ),
       ),
@@ -296,14 +305,14 @@ class _ArchivedRow extends StatelessWidget {
                     session.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, color: h.text),
+                    style: TextStyle(fontSize: kBodySize, color: h.text),
                   ),
                 ),
                 if (session.relativeTime.isNotEmpty) ...[
                   const SizedBox(width: 8),
                   Text(session.relativeTime,
                       maxLines: 1,
-                      style: TextStyle(fontSize: 11.5, color: h.textFaint)),
+                      style: TextStyle(fontSize: kBodySize, color: h.textFaint)),
                 ],
                 const SizedBox(width: 10),
                 // 回档按钮：独立点击区，不触发整行打开
@@ -317,7 +326,7 @@ class _ArchivedRow extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 6),
                       child: Text(tr('回档'),
-                          style: TextStyle(fontSize: 12, color: h.text)),
+                          style: TextStyle(fontSize: kBodySize, color: h.text)),
                     ),
                   ),
                 ),

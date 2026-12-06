@@ -61,6 +61,8 @@ export 'src/agent/pptx_write.dart';
 export 'src/agent/ui_automation.dart';
 // ★ V0.4 T1-5：Skills 扫描 / MCP 配置 / Automation 存储（纯逻辑 + 校验）。
 export 'src/agent/v4_extensions.dart';
+// ★ 2026-11-27：跨平台 agent 技能包解析（SKILL.md / yaml+md / yaml 内嵌 / manifest）。
+export 'src/agent/skill_package.dart';
 // ★ V0.4 F3（2026-11-02）：MCP 探活 —— 真实 JSON-RPC 握手 + tools/list 发现（纯数据返回）。
 //   放 backend 是为了让 App 只依赖 backend 的公共面，不必直接 import dart_agent_core。
 export 'src/agent/mcp_probe.dart';

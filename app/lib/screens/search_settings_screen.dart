@@ -1,34 +1,31 @@
 // Copyright (C) 2026 The Heracles Authors
 // SPDX-License-Identifier: GPL-3.0
 //
-// **搜索服务设置页**（2026-11-03，对应 #6）。
+// **搜索服务设置页**（2026-11-27 整理）。
 //
-// 后端 `SearchConfigService` 已就绪（仅免鉴权）：endpoint 存安全存储，
-// `save()` 会做**合法校验**（非法 endpoint 整笔拒绝并回人话）。
-//
-// · 三态显示：未配置 / 已配置（endpoint 原样）/ 读取失败如实
-//   （`SearchConfigException` = 环境坏，message 已脱敏、永不含 Key）；
-// · **不建 Key 输入框**（§13：当前版本仅支持免鉴权搜索服务）——
-//   置灰写死「当前版本仅支持免鉴权搜索服务，无需 API Key」；
-//   硬传 Key 后端 save() 整笔拒绝并回人话（契约红线）；
-// · web_search 未配置文案为「尚未配置搜索服务：…」（§13.2），
-//   由 `device_capabilities` 在运行时给出，本页不重复、不改动。
-//
-// 行样式沿用权限页 / KeepaliveRow 规格（图标砖 + 标题 + 说明 + 右侧控件）。
+// · endpoint 存安全存储，`SearchConfigService.save()` 会做合法校验（非法整笔拒绝
+//   并回人话）；三态如实显示：读取中 / 读取失败 / 已配置 / 未配置。
+// · 输入框用统一的 [HTextField]（有边框 + 聚焦动效）。
+// · **不写任何说明性文案**（AGENTS.md 设计铁律）：删掉了旧的「web_search 未配置
+//   时会明确失败…」「当前版本仅支持免鉴权…」「错误信息已脱敏…」以及那个
+//   假的禁用 API Key 输入框 —— 状态用状态行表达，规则由保存时的返回给。
+// · 当前版本仅支持免鉴权服务，所以本页只有一个 endpoint 输入框。
 
+import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
 
 import '../services/search_config_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../widgets/background_keepalive_card.dart';
+import '../widgets/h_text_field.dart';
 
 import 'package:heracles/i18n/l10n.dart';
 
 class SearchSettingsScreen extends StatefulWidget {
   const SearchSettingsScreen({super.key, this.service});
 
-  /// 搜索配置通道（F4 已就绪）。测试可注入替身；默认走真通道。
+  /// 搜索配置通道（已就绪）。测试可注入替身；默认走真通道。
   final SearchConfigService? service;
 
   @override
@@ -41,8 +38,7 @@ class _SearchSettingsScreenState extends State<SearchSettingsScreen> {
 
   final _endpoint = TextEditingController();
 
-  /// 三态：null = 还在读；false = 读取失败（[_readError] 如实）；
-  /// true = 读到了（[_endpoint] 里是真实值，可能为空 = 未配置）。
+  /// 三态：null = 还在读；false = 读取失败；true = 读到了（值可能为空 = 未配置）。
   bool? _loaded;
   String? _readError;
   bool _saving = false;
@@ -82,7 +78,7 @@ class _SearchSettingsScreenState extends State<SearchSettingsScreen> {
       final r = await _service.save(_endpoint.text.trim());
       if (!mounted) return;
       setState(() {
-        _saveMessage = r.ok ? tr('已保存') : r.message; // 非法拒绝原样上屏（人话）
+        _saveMessage = r.ok ? tr('已保存') : r.message;
         _saving = false;
       });
       if (r.ok) await _reload();
@@ -106,7 +102,6 @@ class _SearchSettingsScreenState extends State<SearchSettingsScreen> {
       if (!mounted) return;
       setState(() => _saving = false);
       await _reload();
-      if (mounted) showIosToast(context, tr('已清除搜索服务配置'));
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -129,86 +124,72 @@ class _SearchSettingsScreenState extends State<SearchSettingsScreen> {
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
-      body: ListView(
-        padding:
-            const EdgeInsets.fromLTRB(HSpace.lg, HSpace.md, HSpace.lg, HSpace.xl),
-        children: [
-          // ---- 三态显示（权限页 / KeepaliveRow 规格） ----
-          KeepaliveRow(
-            icon: AppIcons.search,
-            title: tr('搜索 endpoint'),
-            subtitle: _loaded == null
-                ? tr('读取中…')
-                : (_loaded == false
-                    ? '读取失败：$_readError'
-                    : (configured
-                        ? '已配置：${_endpoint.text.trim()}'
-                        : '未配置。web_search 在未配置时会明确失败，不会编造结果。')),
-            subtitleKey: const Key('search-state'),
-          ),
-          const SizedBox(height: HSpace.md),
-          if (_loaded == false)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(tr('配置读取失败（环境问题），本页暂不能编辑。错误信息已脱敏。'),
-                key: const Key('search-read-error'),
-                style: TextStyle(fontSize: 12, height: 1.5, color: h.accent),
-              ),
-            )
-          else ...[
-            TextField(
-              key: const Key('search-endpoint'),
-              controller: _endpoint,
-              keyboardType: TextInputType.url,
-              decoration: InputDecoration(
-                  labelText: tr('endpoint（免鉴权搜索服务）')),
-            ),
-            // ★ §13：不建 Key 输入框 —— 置灰写死说明（硬传 Key 后端整笔拒绝）。
-            TextField(
-              key: const Key('search-key-note'),
-              enabled: false,
-              controller: TextEditingController(
-                  text: '当前版本仅支持免鉴权搜索服务，无需 API Key'),
-              style: TextStyle(fontSize: 12, color: h.textFaint),
-              decoration: InputDecoration(labelText: 'API Key'),
-            ),
-            const SizedBox(height: HSpace.md),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+      body: _loaded == null
+          ? Center(child: CupertinoActivityIndicator(color: h.accent))
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(
+                  HSpace.lg, HSpace.md, HSpace.lg, HSpace.xl),
               children: [
-                TextButton(
-                  key: const Key('search-clear'),
-                  onPressed: _saving ? null : _clear,
-                  child:
-                      Text(tr('清除'), style: TextStyle(fontSize: 13, color: h.accent)),
+                KeepaliveRow(
+                  icon: AppIcons.search,
+                  title: tr('搜索 endpoint'),
+                  subtitle: _loaded == false
+                      ? tr('读取失败')
+                      : (configured
+                          ? _endpoint.text.trim()
+                          : tr('未配置')),
+                  subtitleKey: const Key('search-state'),
                 ),
-                const SizedBox(width: HSpace.sm),
-                TextButton(
-                  key: const Key('search-save'),
-                  onPressed: _saving ? null : _save,
-                  child:
-                      Text(tr('保存'), style: TextStyle(fontSize: 13, color: h.accent)),
-                ),
+                if (_loaded == false) ...[
+                  const SizedBox(height: HSpace.sm),
+                  Text(
+                    _readError ?? '',
+                    key: const Key('search-read-error'),
+                    style: TextStyle(fontSize: kBodySize, color: h.accent),
+                  ),
+                ] else ...[
+                  const SizedBox(height: HSpace.md),
+                  HTextField(
+                    key: const Key('search-endpoint'),
+                    controller: _endpoint,
+                    label: tr('endpoint'),
+                    hint: 'https://',
+                    keyboardType: TextInputType.url,
+                  ),
+                  const SizedBox(height: HSpace.md),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        key: const Key('search-clear'),
+                        onPressed: _saving ? null : _clear,
+                        child: Text(tr('清除'),
+                            style: TextStyle(
+                                fontSize: kBodySize, color: h.accent)),
+                      ),
+                      const SizedBox(width: HSpace.sm),
+                      TextButton(
+                        key: const Key('search-save'),
+                        onPressed: _saving ? null : _save,
+                        child: Text(tr('保存'),
+                            style: TextStyle(
+                                fontSize: kBodySize, color: h.accent)),
+                      ),
+                    ],
+                  ),
+                  if (_saveMessage != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: HSpace.sm),
+                      child: Text(
+                        _saveMessage!,
+                        key: const Key('search-save-message'),
+                        style:
+                            TextStyle(fontSize: kBodySize, color: h.textDim),
+                      ),
+                    ),
+                ],
               ],
             ),
-            if (_saveMessage != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  _saveMessage!,
-                  key: const Key('search-save-message'),
-                  style: TextStyle(
-                      fontSize: 12, height: 1.5, color: h.textDim),
-                ),
-              ),
-            const SizedBox(height: HSpace.md),
-            Text(tr('web_search 未配置时的提示是「尚未配置搜索服务：请在设置里填写搜索 endpoint 后重试」——'
-              '配置好这里之后，该提示自然消失。'),
-              style: TextStyle(fontSize: 12, height: 1.6, color: h.textFaint),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }

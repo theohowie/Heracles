@@ -246,6 +246,7 @@ void main() {
     hold.complete();
     await settle(tester, times: 45);
   });
+
 }
 
 class _FakeExecutor extends LocalAgentExecutor {
@@ -268,6 +269,7 @@ class _FakeExecutor extends LocalAgentExecutor {
     required String request,
     String? sessionId,
     List<dynamic> attachments = const [],
+    String attachmentBlock = '',
   }) async {
     final controller = StreamController<AgentEvent>.broadcast();
     final done = Completer<AgentRunResult>();

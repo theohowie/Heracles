@@ -6,13 +6,28 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'i18n/l10n.dart';
 import 'models/settings.dart';
+import 'background/agent_background_entry.dart'
+    show runAgentBackgroundMain;
 import 'screens/chat_screen.dart';
+import 'screens/onboarding_wizard.dart';
+import 'screens/splash_screen.dart';
+import 'services/agent_docs_service.dart';
 import 'services/automation_wiring.dart';
 import 'services/sandbox_service.dart';
+import 'services/agent_bridge.dart';
 import 'services/settings_controller.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_reveal.dart';
 
+/// **后台 Engine 的 AOT 入口**（Kotlin `AgentBackgroundEngine` 用这个名字）。
+///
+/// 为什么薄壳必须放在**根库**（本文件）里：release AOT 解析自定义 entrypoint 时
+/// 只认根库里的 `vm:entry-point` 符号。定义在 `background/` 子库再 import 进来，
+/// 真机报 `Could not resolve main entrypoint function`（已复现并定位）。
+@pragma('vm:entry-point')
+void agentBackgroundMain() {
+  runAgentBackgroundMain();
+}
 /// Heracles —— 手机上的开发智能体。
 ///
 /// ## 架构分层（`16-Android兼容性验证.md` §4.1）
@@ -41,6 +56,15 @@ Future<void> main() async {
 
   // 设置必须在 runApp 之前加载 —— 否则首帧会用默认主题再闪一下
   final settings = await SettingsController.load();
+
+  // ★ 2026-12-04（用户要求「AGENTS.md / SOUL.md 自动生成在根目录」）：
+  //   首帧之后 best-effort 触发一次原生 `agent.root`（文件已存在则不动）。
+  //   失败静默：老原生 / 通道没起来时不影响主流程，下一轮 run 还会再试。
+  unawaited(const AgentDocsService().ensureQuietly());
+
+  // ★ 2026-12-02（双 Engine）：读"聊天运行是否交给后台 Engine"的开关。
+  //   默认关（不改行为）；打开后 `AgentBridge.run` 会把任务下发给第二 Engine。
+  unawaited(AgentBridge.loadBackgroundRunPref());
 
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
@@ -74,6 +98,17 @@ Future<void> main() async {
   // 放在 runApp 之后：它要读工作区/设置，可能触发一次真实 run ——
   // 让它排在首帧之后，用户先看到界面而不是白屏等任务跑完。
   // 幂等：`AutomationWiring` 自己防重复注册。
+  // ★ 2026-12-02（双 Engine 架构自检）：用 `--dart-define=BG_SELFTEST=true` 构建时，
+  //   把一个小任务交给**后台 Engine** 真跑一次（验证"后台执行面能落到真实执行器"）。
+  //   生产构建不带这个 define ⇒ 完全不存在这条路径。
+  // ★ 2026-12-02（Phase 5 补偿检查自检）：仅 --dart-define=BG_WATCHDOG_TEST=true 时存在。
+  //   用于真机验证"服务没起来 + 有未完成任务 ⇒ 提醒用户点按恢复"这条路径。
+  if (const bool.fromEnvironment('BG_WATCHDOG_TEST')) {
+    unawaited(runWatchdogSelfTest());
+  }
+  if (const bool.fromEnvironment('BG_SELFTEST')) {
+    unawaited(runBackgroundEngineSelfTest());
+  }
   AutomationWiring.start();
 }
 
@@ -143,10 +178,55 @@ class HeraclesApp extends StatelessWidget {
             ),
           ),
           ),
-          home: ChatScreen(settings: settings),
+          home: BootstrapGate(settings: settings),
         );
       },
     );
+  }
+}
+
+/// **启动流程门**（2026-11-26 用户要求：启动页 + 首次教程页）。
+///
+/// 顺序：启动页（首次在此申请通知权限）→ 首次则教程页 → 主界面。
+///
+/// 为什么单独一个门而不是在 `main()` 里 await：
+/// · 启动页本身就是 UI（要显示品牌画面），必须在树里；
+/// · 权限弹窗需要 Activity 在前台，放 `runApp` 之后才稳。
+class BootstrapGate extends StatefulWidget {
+  const BootstrapGate({super.key, required this.settings});
+
+  final SettingsController settings;
+
+  @override
+  State<BootstrapGate> createState() => _BootstrapGateState();
+}
+
+enum _BootPhase { splash, tutorial, chat }
+
+class _BootstrapGateState extends State<BootstrapGate> {
+  _BootPhase _phase = _BootPhase.splash;
+
+  @override
+  Widget build(BuildContext context) {
+    return switch (_phase) {
+      _BootPhase.splash => SplashScreen(
+          onDone: ({required bool firstRun}) {
+            if (!mounted) return;
+            setState(() {
+              _phase = firstRun ? _BootPhase.tutorial : _BootPhase.chat;
+            });
+          },
+        ),
+      _BootPhase.tutorial => OnboardingWizard(
+          // ★ 2026-11-26（用户口述 4 步）：沙箱（不可跳）→ 外观 → 权限 → 语音。
+          settings: widget.settings,
+          onDone: () {
+            if (!mounted) return;
+            setState(() => _phase = _BootPhase.chat);
+          },
+        ),
+      _BootPhase.chat => ChatScreen(settings: widget.settings),
+    };
   }
 }
 
@@ -345,3 +425,47 @@ Future<void> _sandboxT2ActivationTest() async {
   }
 }
 
+/// **后台 Engine 自检**（仅 `--dart-define=BG_SELFTEST=true` 构建存在）。
+///
+/// 目的：验证"第二 Engine → 后台 Dart → LocalAgentExecutor → 工具"这条链路
+/// 在**真机**上真的能落地，而不是只在单测里成立。
+/// 任务：在默认工作区写一个 `bg-selftest.txt` 再回读（走真实 write_file/read_file）。
+Future<void> runBackgroundEngineSelfTest() async {
+  const channel = MethodChannel('heracles/command');
+  try {
+    final ws = await channel.invokeMapMethod<String, dynamic>('ensureAppWorkspace');
+    final path = (ws?['path'] as String?)?.trim() ?? '';
+    if (path.isEmpty) return;
+    const taskId = 'selftest-1';
+    final res = await MethodChannel('heracles/command').invokeMethod<dynamic>(
+      'agentBg.startTask',
+      {
+        'task': <String, Object?>{
+          'id': taskId,
+          'instruction': '在工作区创建 bg-selftest.txt，内容为 hi（用 write_file），'
+              '然后回读确认。完成后回答完成。',
+          'workspacePath': path,
+          'sessionId': 'agent-bg-selftest',
+        },
+      },
+    ).timeout(const Duration(seconds: 240));
+    debugPrint('HERC-BGSELFTEST 结果：$res');
+    // Phase 4 验证：任务存档应当有这条任务且状态为 completed
+    final st = await channel.invokeMapMethod<String, dynamic>('agentBg.status');
+    debugPrint('HERC-BGSELFTEST 存档：${st?['tasks']}');
+  } catch (e) {
+    debugPrint('HERC-BGSELFTEST 失败：$e');
+  }
+}
+
+/// **补偿检查自检**（仅 `--dart-define=BG_WATCHDOG_TEST=true` 构建存在）。
+Future<void> runWatchdogSelfTest() async {
+  try {
+    final res = await const MethodChannel('heracles/command')
+        .invokeMapMethod<String, dynamic>('agentBg.watchdogCheck')
+        .timeout(const Duration(seconds: 20));
+    debugPrint('HERC-WATCHDOG-TEST 结果：$res');
+  } catch (e) {
+    debugPrint('HERC-WATCHDOG-TEST 失败：$e');
+  }
+}

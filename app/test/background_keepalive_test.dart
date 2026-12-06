@@ -11,7 +11,6 @@
 //   · autostartGuide 路径原样上屏 + 复制到剪贴板（toast），不自动跳转。
 
 import 'package:flutter/material.dart';
-import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,7 +20,8 @@ import 'package:heracles/theme/app_theme.dart';
 import 'package:heracles/widgets/background_keepalive_card.dart';
 
 const _cmdChannel = MethodChannel('heracles/command');
-const _xiaomiAutostart = '小米：设置→应用设置→应用管理→本应用→自启动';
+/// utostart.open 的调用次数（去开启 必须真的跳系统页）。
+int autostartOpenCalls = 0;
 
 void main() {
   Widget wrap(Widget child) => MaterialApp(
@@ -39,6 +39,7 @@ void main() {
     required List<int> batteryCalls,
     Object? processKilledResult,
   }) {
+    autostartOpenCalls = 0;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_cmdChannel, (call) async {
       switch (call.method) {
@@ -50,6 +51,10 @@ void main() {
           return true;
         // ★ 2026-11-02：autostartGuide 已改为 oemGuide('autostart') 的薄封装
         //   （契约 §N18.2，只增）—— mock 跟着通道走，断言本身不变
+        // ★ 2026-11-27：自启动按钮改成「去开启」⇒ 真调 autostart.open。
+        case 'autostart.open':
+          autostartOpenCalls++;
+          return <String, Object?>{'ok': true, 'opened': 'autostart'};
         case 'autostartGuide':
         case 'oemGuide':
           return {
@@ -60,39 +65,29 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => TestDefaultBinaryMessengerBinding
-        .instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(_cmdChannel, null));
+    // ★ 2026-11-27：自启动「去开启」走的是 heracles/device（DeviceChannelClient），
+    //   不是 heracles/command —— 只 mock 后者会得到 0 次调用（假绿/假红都踩过）。
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('heracles/device'), (call) async {
+      if (call.method == 'autostart.open') {
+        autostartOpenCalls++;
+        return <String, Object?>{'ok': true, 'opened': 'autostart'};
+      }
+      return <String, Object?>{'ok': true};
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_cmdChannel, null);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+              const MethodChannel('heracles/device'), null);
+    });
   }
 
   /// toast 用 `Future.delayed(2200ms)` 自收（cupertino_kit）——
   /// 测试末尾把计时器走完，否则 teardown 报 Timer is still pending。
   Future<void> drainToast(WidgetTester tester) async {
     await tester.pump(const Duration(milliseconds: 2400));
-  }
-
-  /// 剪贴板捕获：`Clipboard.getData` 在测试里没有默认 handler
-  /// ⇒ Future 永不完成（坑 36 同族）—— 所以在 `flutter/platform`
-  /// 通道层截住 `Clipboard.setData`，把文本记下来供断言。
-  /// ⚠️ 该通道是 `JSONMethodCodec`：arguments 是 JSON **字符串**，要先解码。
-  ValueNotifier<String?> installClipboardCapture() {
-    final captured = ValueNotifier<String?>(null);
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') {
-        final args = call.arguments;
-        if (args is Map) {
-          captured.value = args['text'] as String?;
-        } else if (args is String) {
-          captured.value = (jsonDecode(args) as Map)['text'] as String?;
-        }
-      }
-      return null;
-    });
-    addTearDown(() => TestDefaultBinaryMessengerBinding
-        .instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, null));
-    return captured;
   }
 
   testWidgets('★★ 四行各有出路：说明层 / 去授权 / 复制，行样式同权限页规格',
@@ -128,18 +123,15 @@ void main() {
     expect(batteryCalls, hasLength(1),
         reason: '点「去授权」必须调用 requestIgnoreBatteryOptimizations');
 
-    // ---- 出路 3：自启动「复制」→ 剪贴板 == 路径原样 + toast ----
-    final clipText = installClipboardCapture();
+    // ---- 出路 3：自启动「去开启」→ **真跳系统自启动页** ----
+    // ★ 2026-11-27（用户指正「自启动打开也不跳转系统设置自启动界面？」）：
+    //   按钮从「复制」改成「去开启」，点它必须调 `autostart.open`；
+    //   同时路径副标题已按「不要不必要说明」删掉。
     await tester.tap(find.byKey(const Key('keepalive-autostart-copy')));
     await tester.pumpAndSettle();
-    expect(clipText.value, _xiaomiAutostart,
-        reason: '复制进剪贴板的必须是 autostartGuide 的路径原样（用户要照着找开关）');
-    expect(find.textContaining('已复制自启动路径'), findsOneWidget,
-        reason: '复制后必须有 toast 确认 —— 静默复制等于没反馈');
+    expect(autostartOpenCalls, 1,
+        reason: '点自启动必须真的拉起系统自启动管理页（不许只复制路径）');
     await drainToast(tester);
-
-    // 路径原样上屏
-    expect(find.textContaining(_xiaomiAutostart), findsOneWidget);
     // 底线文案
     expect(find.textContaining('Android 不保证永不被杀'), findsOneWidget,
         reason: '文案必须讲清系统仍可能停止后台任务');
@@ -186,9 +178,23 @@ void main() {
       }
       return null;
     });
-    addTearDown(() => TestDefaultBinaryMessengerBinding
-        .instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(_cmdChannel, null));
+    // ★ 2026-11-27：自启动「去开启」走的是 heracles/device（DeviceChannelClient），
+    //   不是 heracles/command —— 只 mock 后者会得到 0 次调用（假绿/假红都踩过）。
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('heracles/device'), (call) async {
+      if (call.method == 'autostart.open') {
+        autostartOpenCalls++;
+        return <String, Object?>{'ok': true, 'opened': 'autostart'};
+      }
+      return <String, Object?>{'ok': true};
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_cmdChannel, null);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+              const MethodChannel('heracles/device'), null);
+    });
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await tester.pumpWidget(wrap(const BackgroundKeepaliveCard()));
     await tester.pumpAndSettle();

@@ -91,6 +91,131 @@ List<Skill> builtinSkills() => [
 出了问题你分不清是哪一步引入的。
 ''',
       ),
+      // ★ 2026-11-27（用户要求）：「内置 skill 再多加几个：xlsx、docx、pptx、
+      //   find-skill、skill-creator」。
+      //
+      // 这五条与上面三条的分工：上面三条是**流程纪律**；这五条是
+      // **能力入口** —— 告诉模型"手上有哪些家伙、按什么姿势用"，
+      // 避免它在 xlsx/docx/pptx 任务里自己拼 CSV 或用 markdown 冒充文档。
+      _BuiltinSkill(
+        name: 'xlsx',
+        description: 'Excel 表格：读/写/聚合 xlsx，用表格工具而不是拼 CSV',
+        systemPrompt: '''
+## 技能：xlsx（Excel 表格）
+
+**何时用**：任务涉及 `.xlsx` / `.xls` / 电子表格 / 数据透视 / 汇总统计。
+
+**可用的家伙**（后端已有，直接用，不要自己写解析器）：
+- `analyze_table` —— 读表结构（sheet、列名、样例值）再动手；
+- `write_table` —— 生成 xlsx（带表头、多 sheet）；
+- `describe` / `aggregate` / `group_by` / `pivot` / `join_tables` —— 统计与透视；
+- `read_document` —— 表格也能读（自动识别类型）。
+
+**工作流**：
+1. 先 `analyze_table` 看清 sheet 与列名（**别猜列名**）；
+2. 统计/透视优先用 `aggregate`/`pivot`，不要先导 CSV 再自己算；
+3. 写结果用 `write_table`（保留数值类型，别写成字符串）；
+4. 写完 `read_document` 读回核对行列数与关键数字。
+
+**红线**：不许用 `write_file` 手拼 CSV 冒充 xlsx。
+''',
+      ),
+      _BuiltinSkill(
+        name: 'docx',
+        description: 'Word 文档：读写 docx，保留标题层级与格式',
+        systemPrompt: '''
+## 技能：docx（Word 文档）
+
+**何时用**：任务涉及 `.docx` / 报告 / 公文 / 需要排版的交付文档。
+
+**可用的家伙**：
+- `read_document` —— 读 docx（段落 + 标题层级 + 表格）；
+- `write_document` —— 生成 docx（标题、段落、列表、表格）；
+- `write_data_report` —— 数据 + 结论直接成文档（表格型报告用它更快）。
+
+**工作流**：
+1. `read_document` 先读原文结构（用户要改，先保住既有层级与术语）；
+2. 结构 = 标题（一/二/三级）→ 段落 → 表格；**别用一堆空行代替标题**；
+3. `write_document` 写，路径用工作区相对路径；
+4. 读回核对：标题数量、表格行列、关键数字。
+
+**红线**：不许把 markdown 改个后缀当 docx 交付。
+''',
+      ),
+      _BuiltinSkill(
+        name: 'pptx',
+        description: 'PPT：生成 pptx 幻灯片，一页一个论点',
+        systemPrompt: '''
+## 技能：pptx（PPT 幻灯片）
+
+**何时用**：任务要求做汇报/方案/路演的 `.pptx`。
+
+**可用的家伙**：
+- `write_pptx` —— 生成 pptx（标题页 + 内容页 + 要点列表）；
+- `write_document` —— 需要"逐页讲稿"时另出一份 docx 配套。
+
+**工作流**：
+1. 先定**页数与每页论点**（一页一个论点，标题即结论）；
+2. 每页要点 ≤ 5 条、每条 ≤ 20 字（超了拆页，不要缩字号）；
+3. 需要数据页时先 `analyze_table`/`aggregate` 拿到数字再写；
+4. 生成后用 `read_document` 读回核对页数与标题顺序。
+
+**红线**：不许一页塞三屏文字；不许把长文直接复制进幻灯片。
+''',
+      ),
+      _BuiltinSkill(
+        name: 'find-skill',
+        description: '找技能：先查已有技能目录，找不到再去网上找可用的技能包',
+        systemPrompt: '''
+## 技能：find-skill（先查后找）
+
+**何时用**：用户说"有没有做 X 的技能 / 装个 X 的能力"，或你不确定该用哪条技能。
+
+**工作流**：
+1. **先查本地**：技能是**全局**的（装一次所有工作区共用），用
+   `install_skill` 装的技能在 App 的技能页里能看到；内置技能看系统提示里的技能目录。
+2. **判断够不够**：现成技能描述与任务对得上就直接用（`activate_skills` 加载全文）。
+3. **没有再找**：`web_search` 找该技能的标准做法（Claude Skills / Agent Skills 生态），
+   拿到可复用的流程要点。
+4. **落地**：把要点写成技能（见 `skill-creator` 技能），用 `install_skill` 安装。
+
+**红线**：不要因为"没找到技能"就拒绝任务 —— 技能是加速器，不是前置条件。
+''',
+      ),
+      _BuiltinSkill(
+        name: 'skill-creator',
+        description: '造技能：把一段可复用流程写成技能并全局安装',
+        systemPrompt: '''
+## 技能：skill-creator（把流程沉淀成技能）
+
+**何时用**：用户说"把这个流程存成技能 / 让它以后都会这么做"，
+或你发现某套步骤会被反复用到。
+
+**技能是全局的**（2026-11-27 用户裁定）：装一次、所有工作区共用。
+所以**用 `install_skill` 工具安装**（`name` / `description` / `body` 三个参数），
+不要自己拿 `write_file` 往工作区里拼路径 —— 那样用户换工作区就看不到。
+
+**正文写法（markdown）**：
+```
+## 技能：<名字>
+
+**何时用**：…
+**工作流**：1. … 2. …
+**红线**：…
+```
+
+**工作流**：
+1. **取名字**：小写 + 短横线（`weekly-report`），不要中文/空格；
+2. **写正文**：只写"何时用 / 怎么做 / 不许做什么"，不写背景故事；
+3. **安装**：调 `install_skill`（同名会覆盖 = 更新）；
+4. **验证**：安装结果里带路径就当成功；想再确认可以 `read_file` 读回。
+5. 告诉用户"已装上，下一轮任务生效"（技能在任务开始时加载）。
+
+**红线**：
+- 不许把密钥/密码写进技能；
+- 技能只影响"模型看到什么说明"，**不绕过工具审批**。
+''',
+      ),
     ];
 
 class _BuiltinSkill extends Skill {

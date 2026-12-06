@@ -94,6 +94,20 @@ import 'package:dart_agent_core/dart_agent_core.dart';
 /// `WindowRatioCompressor` 在窗口真吃紧时摘要（那是另一套机制）。
 const int kHistoryMaxMessages = 40;
 
+/// 回填历史里**最多保留几个工具批次**（2026-12-02）。
+///
+/// ## 为什么需要它（用户报「上一轮对话直接忘记」）
+///
+/// 一轮手机操作类任务常常是"调 10～30 次工具"：每个批次在历史里占 **2 条**
+/// （函数调用 + 结果）。只按"最近 40 条"裁剪时，**一轮**就能把 40 条吃光 ——
+/// 于是用户上一轮说过的话、助手做过什么，统统被裁掉，模型醒来等于失忆，
+/// 只能去翻记忆文件：「你说继续，它却先去查一遍记忆」。
+///
+/// 修法：**先按批次淘汰旧的工具痕迹**（保留最近 3 批），再按 40 条裁剪。
+/// 这样对话正文（用户/助手）总能活下来，而工具细节只留最近几轮 ——
+/// 前者是"记不记得在干什么"，后者是"还知不知道上次命令的输出"，权重不同。
+const int kHistoryMaxToolBatches = 3;
+
 /// 把会话文件的行翻译成框架消息。
 ///
 /// [rows] 是 `.jsonl` 逐行解出来的 Map（`SessionStore.loadMessages` 的产物）。
@@ -261,6 +275,12 @@ List<LLMMessage> sessionRowsToHistory(
     }
   }
 
+  // ---- 先淘汰**旧的工具批次**（见 [kHistoryMaxToolBatches]）----
+  //
+  // 必须在"按条数裁剪"之前：否则一轮工具密集的任务就能把 40 条全吃掉，
+  // 连"用户上一轮说了什么"都留不下（真机症状：说「继续」，模型却先去翻记忆）。
+  _pruneOldToolBatches(out, keep: kHistoryMaxToolBatches);
+
   // ---- 裁到最近 maxMessages 条 ----
   if (maxMessages > 0 && out.length > maxMessages) {
     out.removeRange(0, out.length - maxMessages);
@@ -285,6 +305,41 @@ List<LLMMessage> sessionRowsToHistory(
     out.add(UserMessage.text('[恢复会话] $lastPlanText'));
   }
   return out;
+}
+
+/// 只保留最近 [keep] 个工具批次（每批 = 函数调用消息 + 结果消息）。
+///
+/// 成对删除：任何一个"有调用无结果 / 有结果无调用"的残块都会让 provider 400，
+/// 所以按**成对**识别，识别不出配对的一律原样留下（交给后面的半批清理）。
+void _pruneOldToolBatches(List<LLMMessage> out, {required int keep}) {
+  final callIndexes = <int>[];
+  for (var i = 0; i < out.length; i++) {
+    final m = out[i];
+    if (m is ModelMessage && m.functionCalls.isNotEmpty) {
+      // 紧随其后的必须是结果消息（由 flushToolBatchIfComplete 保证）；
+      // 不是的话说明是"被裁断的残批"，留给后面的清理逻辑。
+      if (i + 1 < out.length && out[i + 1] is FunctionExecutionResultMessage) {
+        callIndexes.add(i);
+      }
+    }
+  }
+  final dropCount = callIndexes.length - keep;
+  if (dropCount <= 0) return;
+
+  final drop = <int>{};
+  for (var k = 0; k < dropCount; k++) {
+    final i = callIndexes[k];
+    drop
+      ..add(i)
+      ..add(i + 1);
+  }
+  final kept = <LLMMessage>[];
+  for (var i = 0; i < out.length; i++) {
+    if (!drop.contains(i)) kept.add(out[i]);
+  }
+  out
+    ..clear()
+    ..addAll(kept);
 }
 
 /// 取 `UserMessage` 的单段文本（回填出来的必然只有一段 `TextPart`）。

@@ -56,6 +56,15 @@ String humanizeRunFailure(String raw) {
   if (lower.contains('429') || lower.contains('rate limit')) {
     return '模型服务限流：请求太频繁，请稍后重试。';
   }
+  // ★ 2026-11-27（用户点名「比如报 402 错误」）：402 = 余额/额度不足。
+  if (lower.contains('402') ||
+      lower.contains('insufficient') ||
+      lower.contains('quota') ||
+      lower.contains('balance') ||
+      s.contains('余额') ||
+      s.contains('额度')) {
+    return '账户额度不足（HTTP 402）：请到服务商后台充值或换一个 Key。';
+  }
   // ★ 2026-11-10：超时分支必须排在「网络」之前，而且**必须吃下 Dio 的原文**。
   //
   // 踩过的坑（用户真机上报过、`前端对接清单 §16` 记着）：
@@ -89,10 +98,30 @@ String humanizeRunFailure(String raw) {
       s.contains('网络')) {
     return '网络连接失败：请检查网络后重试。';
   }
-  // 未匹配：保留原文（截断），不隐藏真正原因。
-  return s.length > 300 ? '${s.substring(0, 300)}…' : s;
+  // 未匹配：保留原文 —— **不截断**（用户 2026-11-27 要求「报错要输出完整」）。
+  return s;
 }
 
+/// **报错全文**：会话流里的失败消息用它 —— **超过 [maxLines] 行才截断**
+/// （2026-12-01 用户：「只有报错信息超过了 10 行才截断！」）。
+///
+/// 为什么不是"一律单行/300 字符"：402、requestId、服务商报文都在原文里，
+/// 截掉就没法排障；10 行足以覆盖绝大多数真实报错。
+String capFailureLines(String raw, {int maxLines = 10}) {
+  final text = raw.trimRight();
+  if (text.isEmpty) return text;
+  final lines = text.split('\n');
+  if (lines.length <= maxLines) return text;
+  return '${lines.take(maxLines).join('\n')}\n…（共 ${lines.length} 行，已截断）';
+}
+/// **错误原文（完整，不截断）** —— 会话流里要按原样展示。
+///
+/// 用户 2026-11-27：「模型报错在输出中要输出完整。比如报 402 错误，运行失败错误
+/// 都要输出完整」。而 [humanizeRunFailure] 是**一句话摘要**（给人快速看懂），
+/// 摘要不能替代原文（原文里有 requestId / 服务商报文，排障必需）。
+///
+/// ⇒ 会话流里展示 = 摘要 + 原文；气泡通知只显示摘要第一行（气泡是提示，不刷屏）。
+String failureRawDetail(String raw) => raw.trim();
 /// 一次 `run_stopped` 的结构化信息（字段可空 = 后端未上报）。
 class RunStopInfo {
   const RunStopInfo({
@@ -225,16 +254,23 @@ class RunStopBanner extends StatelessWidget {
     required this.info,
     required this.onContinue,
     required this.onDismiss,
+    this.onRetry,
   });
 
   final RunStopInfo info;
   final VoidCallback onContinue;
   final VoidCallback onDismiss;
 
+  /// 不支持续跑时（如网络中断）的**重试**入口：重发上次请求。
+  final VoidCallback? onRetry;
+
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
-    final tokens = (info.tokensSpent != null && info.tokensLimit != null)
+    // 2026-12-02：tokensLimit 上报 0 时**不要写「上限 0」**（真机见过
+    // 「已用 127969 / 上限 0」——上限没读到就是没读到，不编数）。
+    final hasLimit = info.tokensLimit != null && info.tokensLimit! > 0;
+    final tokens = (info.tokensSpent != null && hasLimit)
         ? '已用 ${info.tokensSpent} / 上限 ${info.tokensLimit}'
         : (info.tokensSpent != null ? '已用 ${info.tokensSpent} tokens' : null);
     final rounds = (info.round != null && info.maxRounds != null)
@@ -268,7 +304,7 @@ class RunStopBanner extends StatelessWidget {
                   child: Text(
                     '任务被中断：${info.reasonText}',
                     style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: kBodySize,
                         fontWeight: FontWeight.w600,
                         color: h.text),
                   ),
@@ -303,12 +339,34 @@ class RunStopBanner extends StatelessWidget {
                   child: Text(
                     '继续',
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: kBodySize,
                       fontWeight: FontWeight.w600,
                       color: info.continueEnabled ? h.bg : h.textFaint,
                     ),
                   ),
                 ),
+                // ★ 2026-12-02（真机实验：网络中断后只能干看着）：
+                //   后端说"不支持续跑"时，给一个**重试**入口 —— 重新发一次上次请求。
+                //   网络中断/超时属于"这次没跑成"，不是"任务失败"，用户应该能一键再试。
+                if (!info.continueEnabled && onRetry != null) ...[
+                  const SizedBox(width: 8),
+                  CupertinoButton(
+                    key: const Key('run-stop-retry'),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    color: h.text,
+                    borderRadius: BorderRadius.circular(HRadius.sm),
+                    onPressed: onRetry,
+                    child: Text(
+                      '重试',
+                      style: TextStyle(
+                        fontSize: kBodySize,
+                        fontWeight: FontWeight.w600,
+                        color: h.bg,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ],
@@ -321,7 +379,7 @@ class RunStopBanner extends StatelessWidget {
         padding: const EdgeInsets.only(top: 4),
         child: Text(
           text,
-          style: TextStyle(fontSize: 11.5, height: 1.45, color: h.textDim),
+          style: TextStyle(fontSize: kBodySize, height: 1.45, color: h.textDim),
         ),
       );
 }
@@ -353,18 +411,18 @@ Future<bool?> showAutoContinueConfirm(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('自动续跑已满 3 轮，任务仍未完成。',
-                style: TextStyle(fontSize: 13, color: h.textDim)),
+                style: TextStyle(fontSize: kBodySize, color: h.textDim)),
             if (tokens != null)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(tokens,
-                    style: TextStyle(fontSize: 12, color: h.textFaint)),
+                    style: TextStyle(fontSize: kBodySize, color: h.textFaint)),
               ),
             if (nextEstimate != null)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text('预计下一轮约 $nextEstimate tokens',
-                    style: TextStyle(fontSize: 12, color: h.textFaint)),
+                    style: TextStyle(fontSize: kBodySize, color: h.textFaint)),
               ),
           ],
         ),

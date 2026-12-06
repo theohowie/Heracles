@@ -1,7 +1,6 @@
 package com.theohowie.heracles.bridge
 
 import android.content.Context
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -49,6 +48,9 @@ class SkillsBridge(private val context: Context) {
         /** 技能目录（相对工作区根）—— 与 `ContractSkills.skillsDir` 同值。 */
         const val SKILLS_DIR = ".heracles/skills"
 
+        /** 全局技能目录名（App 私有 filesDir 下）：**所有工作区共用**。 */
+        const val GLOBAL_DIR = "skills"
+
         const val ERR_NO_WORKSPACE = "E_SKILLS_NO_WORKSPACE"
         const val ERR_SOURCE_INVALID = "E_SKILL_SOURCE_INVALID"
         const val ERR_SOURCE_UNREACHABLE = "E_SKILL_SOURCE_UNREACHABLE"
@@ -71,23 +73,55 @@ class SkillsBridge(private val context: Context) {
      * `errors` 只装**读不出来**的（超限、IO 失败）；**语法非法不在这里报**
      * （那是 Dart 的事，见类注释）。
      */
-    fun list(workspace: String): Map<String, Any?> {
-        val root = skillsRoot(workspace)
-            ?: return failure(ERR_NO_WORKSPACE, "没有可用的工作区路径：$workspace 不可写（技能目录需要 POSIX 可写目录）")
+    /**
+     * **全局技能目录**（2026-11-27 用户裁定：
+     * 「skill 不是全局的吗？任何一个工作区都可以使用。而不是选择工作区安装。」）。
+     *
+     * 位置：`<app filesDir>/skills` —— App 私有、无需存储权限、卸载即清。
+     * 所有工作区共用同一份技能。
+     */
+    fun globalRoot(): File = File(context.filesDir, GLOBAL_DIR)
 
-        val entries = JSONArray()
-        val errors = JSONArray()
-        if (!root.isDirectory) {
-            // 目录还没有 = 一个技能都没装（**不是错误**）
-            return mapOf("ok" to true, "entries" to entries, "enabled" to enabledMap(), "errors" to errors)
+    /**
+     * 列技能：**全局目录为主**，再并上旧版工作区目录（`.heracles/skills`）里
+     * 已有的技能 —— 老用户装过的不会凭空消失（兼容，不迁移）。
+     *
+     * `workspace` 可以为空（全局技能不需要工作区）。
+     */
+    fun list(workspace: String): Map<String, Any?> {
+        // ★ 2026-11-27 真机实测的坑：**返回里绝不能出现 JSONObject/JSONArray**。
+        //   `MethodChannel.Result.success()` 用 StandardMessageCodec 编码，遇到
+        //   org.json 类型会抛 IllegalArgumentException；而 MainActivity.reply()
+        //   用 runCatching 吞掉异常 ⇒ Dart 侧 await 永久挂起（技能页一直转圈）。
+        //   ⇒ 一律用 Kotlin 原生 List/Map/String/Boolean。
+        val entries = mutableListOf<Map<String, Any?>>()
+        val errors = mutableListOf<String>()
+
+        val global = globalRoot()
+        if (!global.exists()) global.mkdirs()
+        if (global.isDirectory) collect(global, 1, entries, errors)
+
+        // 旧位置（按工作区）：只读兼容，不再往这里装。
+        val legacy = legacyRoot(workspace)
+        if (legacy != null && legacy.isDirectory) {
+            collect(legacy, 1, entries, errors)
         }
-        collect(root, 1, entries, errors)
-        return mapOf("ok" to true, "entries" to entries, "enabled" to enabledMap(), "errors" to errors)
+        return mapOf(
+            "ok" to true,
+            "entries" to entries,
+            "enabled" to enabledMap(),
+            "errors" to errors,
+        )
     }
 
-    private fun collect(dir: File, depth: Int, out: JSONArray, errors: JSONArray) {
+    private fun collect(
+        dir: File,
+        depth: Int,
+        out: MutableList<Map<String, Any?>>,
+        errors: MutableList<String>,
+    ) {
         if (depth > MAX_DEPTH) {
-            errors.put("${dir.absolutePath}: 目录层级超过 $MAX_DEPTH 层，已跳过")
+            errors.add("${dir.absolutePath}: 目录层级超过 $MAX_DEPTH 层，已跳过")
             return
         }
         val children = dir.listFiles() ?: return
@@ -99,18 +133,14 @@ class SkillsBridge(private val context: Context) {
             }
             if (f.name != "SKILL.md") continue
             if (f.length() > MAX_FILE_BYTES) {
-                errors.put("${f.absolutePath}: 文件超过 ${MAX_FILE_BYTES / 1024} KB，已跳过")
+                errors.add("${f.absolutePath}: 文件超过 ${MAX_FILE_BYTES / 1024} KB，已跳过")
                 continue
             }
             val raw = runCatching { f.readText() }.getOrElse {
-                errors.put("${f.absolutePath}: 读取失败（${it.javaClass.simpleName}）")
+                errors.add("${f.absolutePath}: 读取失败（${it.javaClass.simpleName}）")
                 return@getOrElse null
             } ?: continue
-            out.put(
-                JSONObject()
-                    .put("path", f.absolutePath)
-                    .put("raw", raw),
-            )
+            out.add(mapOf("path" to f.absolutePath, "raw" to raw))
         }
     }
 
@@ -129,14 +159,23 @@ class SkillsBridge(private val context: Context) {
         return mapOf("ok" to true, "enabled" to enabledMap())
     }
 
-    /** 当前启停表（缺省由 Dart 补 `true` —— 这里**不预填内置技能**，宿主不认识它们）。 */
-    private fun enabledMap(): JSONObject =
-        runCatching {
+    /** 当前启停表（缺省由 Dart 补 `true` —— 这里**不预填内置技能**，宿主不认识它们）。
+     * 返回纯 `Map<String, Boolean>`（不能回 JSONObject，见 [list] 的注释）。 */
+    private fun enabledMap(): Map<String, Boolean> {
+        val json = runCatching {
             JSONObject(
                 context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .getString(KEY_ENABLED, "{}") ?: "{}",
             )
-        }.getOrElse { JSONObject() }
+        }.getOrDefault(JSONObject())
+        val out = mutableMapOf<String, Boolean>()
+        val keys = json.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            out[k] = json.optBoolean(k, true)
+        }
+        return out
+    }
 
     // ---------------------------------------------------------------- 安装
 
@@ -149,24 +188,28 @@ class SkillsBridge(private val context: Context) {
      * 一条坏的下不下来 / 读不出来，**不影响**其它条（逐条报错）。
      */
     fun install(workspace: String, source: String): Map<String, Any?> {
-        val root = skillsRoot(workspace)
+        // 2026-11-27：技能**装进全局目录**（所有工作区共用），workspace 参数保留兼容。
+        val root = writeRoot()
             ?: return failure(ERR_NO_WORKSPACE, "没有可用的工作区路径：$workspace 不可写")
         val src = source.trim()
         if (src.isEmpty()) return failure(ERR_SOURCE_INVALID, "安装来源不能为空")
 
-        val installed = JSONArray()
-        val errors = JSONArray()
+        // 纯 Kotlin 原生类型（不能回 org.json，见 [list] 的注释）。
+        val installed = mutableListOf<Map<String, Any?>>()
+        val errors = mutableListOf<String>()
 
         when {
             src.startsWith("https://") -> {
                 val r = download(src)
                 if (r.error != null) {
-                    errors.put("$src: ${r.error}")
+                    errors.add("$src: ${r.error}")
                 } else {
                     val path = writeSkill(root, slugFor(urlFileName(src), r.text!!), r.text)
-                    if (path == null) errors.put("$src: 写入技能目录失败") else installed.put(
-                        JSONObject().put("path", path).put("raw", r.text),
-                    )
+                    if (path == null) {
+                        errors.add("$src: 写入技能目录失败")
+                    } else {
+                        installed.add(mapOf("path" to path, "raw" to r.text))
+                    }
                 }
             }
 
@@ -182,26 +225,28 @@ class SkillsBridge(private val context: Context) {
                             return failure(ERR_SOURCE_UNREACHABLE, "读取失败：$src（${it.javaClass.simpleName}）")
                         }
                         val path = writeSkill(root, slugFor(f.parentFile?.name ?: "skill", text), text)
-                        if (path == null) errors.put("$src: 写入技能目录失败") else installed.put(
-                            JSONObject().put("path", path).put("raw", text),
-                        )
+                        if (path == null) {
+                            errors.add("$src: 写入技能目录失败")
+                        } else {
+                            installed.add(mapOf("path" to path, "raw" to text))
+                        }
                     }
                     // 目录：递归装里面所有 SKILL.md（逐条独立成败）
                     else -> {
-                        val found = JSONArray()
+                        val found = mutableListOf<Map<String, Any?>>()
                         collect(f, 1, found, errors)
-                        if (found.length() == 0 && errors.length() == 0) {
-                            errors.put("$src: 目录里没有找到 SKILL.md")
+                        if (found.isEmpty() && errors.isEmpty()) {
+                            errors.add("$src: 目录里没有找到 SKILL.md")
                         }
-                        for (i in 0 until found.length()) {
-                            val o = found.optJSONObject(i) ?: continue
-                            val text = o.optString("raw", "")
-                            val slug = slugFor(File(o.optString("path", "")).parentFile?.name ?: "skill", text)
+                        for (o in found) {
+                            val text = o["raw"] as? String ?: ""
+                            val srcPath = o["path"] as? String ?: ""
+                            val slug = slugFor(File(srcPath).parentFile?.name ?: "skill", text)
                             val path = writeSkill(root, slug, text)
                             if (path == null) {
-                                errors.put("${o.optString("path")}: 写入技能目录失败")
+                                errors.add("$srcPath: 写入技能目录失败")
                             } else {
-                                installed.put(JSONObject().put("path", path).put("raw", text))
+                                installed.add(mapOf("path" to path, "raw" to text))
                             }
                         }
                     }
@@ -216,7 +261,7 @@ class SkillsBridge(private val context: Context) {
         }
 
         return mapOf(
-            "ok" to (installed.length() > 0),
+            "ok" to installed.isNotEmpty(),
             "installed" to installed,
             "errors" to errors,
         )
@@ -231,12 +276,17 @@ class SkillsBridge(private val context: Context) {
      * 只删**技能目录下**的父目录 —— `path` 落在技能目录外一律拒绝（防越界删除）。
      */
     fun remove(workspace: String, name: String, path: String?): Map<String, Any?> {
-        val root = skillsRoot(workspace)
+        val root = writeRoot()
             ?: return failure(ERR_NO_WORKSPACE, "没有可用的工作区路径：$workspace 不可写")
 
         val target: File = if (!path.isNullOrBlank()) {
             val f = File(path)
-            if (!f.absolutePath.startsWith(root.absolutePath + File.separator)) {
+            // 允许删：全局目录下的（新装）+ 旧工作区目录下的（兼容）。
+            val inGlobal = f.absolutePath.startsWith(root.absolutePath + File.separator)
+            val legacy = legacyRoot(workspace)
+            val inLegacy = legacy != null &&
+                f.absolutePath.startsWith(legacy.absolutePath + File.separator)
+            if (!inGlobal && !inLegacy) {
                 return failure(ERR_SOURCE_INVALID, "拒绝删除技能目录之外的文件：$path")
             }
             f.parentFile ?: return failure(ERR_NOT_FOUND, "找不到技能目录：$path")
@@ -276,13 +326,19 @@ class SkillsBridge(private val context: Context) {
     // ---------------------------------------------------------------- 工具
 
     /** 工作区下的技能根目录；不可用（不存在且建不出来）⇒ null。 */
-    private fun skillsRoot(workspace: String): File? {
+    /** 旧版位置（工作区里的 `.heracles/skills`）：只读兼容用，null = 工作区不可用。 */
+    private fun legacyRoot(workspace: String): File? {
         if (workspace.isBlank()) return null
         val ws = File(workspace)
         if (!ws.isDirectory) return null
-        val root = File(ws, SKILLS_DIR)
+        return File(ws, SKILLS_DIR)
+    }
+
+    /** 安装/删除的写入根：**全局目录**（不需要工作区）。 */
+    private fun writeRoot(): File? {
+        val root = globalRoot()
         if (!root.exists() && !root.mkdirs()) return null
-        return root
+        return if (root.isDirectory) root else null
     }
 
     /**

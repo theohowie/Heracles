@@ -424,8 +424,10 @@ class SandboxService {
   /// · `isolationTier`：当前**只支持** `process`(L1)；`container`/`vm` 会明确返回
   ///   `E_TIER_UNIMPLEMENTED`（**不假实现**，见 ADR-041）；
   /// · `network`：白名单/自由出网/风险标记；强制力是**策略级**（不是硬隔离）；
-  /// · `envs`：按 rootfs 隔离的持久登记清单，只表示经本 App 配方验证并登记的环境；
-  ///   不实时扫描用户手工 `apk add/del` 后的包数据库。
+  /// · `envs`：**真实探测**到的已安装环境（沙箱里 `command -v` 逐个查）；
+  ///   探测不可用（命令跑不起来/输出不完整）才退回"按 rootfs 隔离的持久登记表"。
+  ///   ⇒ agent 在 shell 里自己 `apk add` 装的包也能被认出来（2026-12-03 修：
+  ///   旧实现只认登记表，真机上装好 node 仍显示「未安装」）。
   ///
   /// Android `SandboxBridge` 返回真实隔离/网络策略与按 rootfs 持久化的已安装环境清单；
   /// 通道不可用时仍抛 `SandboxChannelException`（明确失败，不返回假数据）。

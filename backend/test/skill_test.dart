@@ -53,10 +53,20 @@ void main() {
     expect(sys.content, isNot(contains('verify-loop')));
   });
 
-  test('★ 内置技能清单：3 条，名字与触发描述齐全（S1 的沉淀清单）', () {
+  test('★ 内置技能清单：8 条（3 流程纪律 + 5 能力入口），名字与描述齐全', () {
+    // ★ 2026-11-27（用户要求）：「内置 skill 再多加几个：xlsx、docx、pptx、
+    //   find-skill、skill-creator」⇒ 从 3 条扩到 8 条。
     final skills = builtinSkills();
-    expect(skills.map((s) => s.name).toList(),
-        ['verify-loop', 'root-cause-first', 'small-steps']);
+    expect(skills.map((s) => s.name).toList(), [
+      'verify-loop',
+      'root-cause-first',
+      'small-steps',
+      'xlsx',
+      'docx',
+      'pptx',
+      'find-skill',
+      'skill-creator',
+    ]);
     for (final s in skills) {
       expect(s.description, isNotEmpty);
       expect(s.systemPrompt.length, greaterThan(100),

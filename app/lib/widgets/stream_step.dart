@@ -127,9 +127,13 @@ class _StreamStepViewState extends State<StreamStepView> {
     // 另：正文与思考**完全同一段文字**时也不显示（第 1 条「同类文本不要
     // 重复出现两遍」）—— 只做"完全相等"这种最保守的去重，
     // 见 `_duplicatesReasoning`（按子串去重会误删正文，不做）。
+    // 2026-12-01（用户报「思考完成和下面的写入间距太大」）：
+    //   空白正文（只有空格/换行）曾被当成「有正文」⇒ 渲染空正文块 + 间距，
+    //   在纯标题行下面撑出一大截空白。trim 判定后消失。
+    final hasRealBody = step.text.trim().isNotEmpty;
     final showBody = step.finished &&
         !step.bodyCollapsed &&
-        step.text.isNotEmpty &&
+        hasRealBody &&
         !toolStreaming &&
         !finishedToolCall &&
         !_duplicatesReasoning(step);
@@ -173,7 +177,8 @@ class _StreamStepViewState extends State<StreamStepView> {
       // ★ 2026-10-23：连**水平内边距 / 箭头尺寸 / 图标间距**也统一到
       //   `tool_call_card.dart` 的 `kStepRow*` 常量 —— 用户报
       //   「分析请求没和其他工具调用对齐」，见 `_header`。
-      margin: const EdgeInsets.only(bottom: HSpace.xs),
+      // 2026-12-01：行距统一收紧（用户报「间距太大 / 不一致」）
+      margin: const EdgeInsets.only(bottom: 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -235,7 +240,7 @@ class _StreamStepViewState extends State<StreamStepView> {
             Text(
               step.isEmpty ? '本轮没有生成内容' : '本轮未返回内容',
               style:
-                  TextStyle(fontSize: 12.5, height: 1.5, color: h.textFaint),
+                  TextStyle(fontSize: kBodySize, height: 1.5, color: h.textFaint),
             ),
           ],
         ],
@@ -399,7 +404,7 @@ class _StreamStepViewState extends State<StreamStepView> {
     return ConstrainedBox(
       // 热区与工具行同高（≥ kMinTapTarget，`docs/25` §7）：
       // 一整行都可点，展开/收起不用瞄准小箭头。
-      constraints: const BoxConstraints(minHeight: kMinTapTarget),
+      constraints: const BoxConstraints(minHeight: kStepRowMinHeight),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: kStepRowVPad),
         child: Row(
@@ -439,7 +444,7 @@ class _StreamStepViewState extends State<StreamStepView> {
                 _label(step),
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: kBodySize,
                   fontWeight: FontWeight.w600,
                   color: h.textDim,
                 ),
@@ -455,7 +460,7 @@ class _StreamStepViewState extends State<StreamStepView> {
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.left,
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: kBodySize,
                     color: h.textFaint,
                   ),
                 ),
@@ -507,7 +512,7 @@ class _StreamStepViewState extends State<StreamStepView> {
                   Text(
                     '思考',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: kBodySize,
                       fontWeight: FontWeight.w500,
                       color: h.textDim,
                     ),
@@ -532,7 +537,7 @@ class _StreamStepViewState extends State<StreamStepView> {
                     widget.step.reasoning,
                     // **只做轻量装饰，不做 Markdown**：思考是过程，不是成品
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: kBodySize,
                       height: 1.55,
                       fontStyle: FontStyle.italic,
                       color: h.textDim,
@@ -660,7 +665,7 @@ class _ToolSubEntryState extends State<_ToolSubEntry> {
                       meta.label,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: kBodySize,
                           fontWeight: FontWeight.w500,
                           color: h.textDim),
                     ),
@@ -679,7 +684,7 @@ class _ToolSubEntryState extends State<_ToolSubEntry> {
                       style: TextStyle(
                         fontFamily: kMonoFontFamily,
                         fontFamilyFallback: kMonoFallback,
-                        fontSize: 11,
+                        fontSize: kBodySize,
                         fontWeight: FontWeight.w600,
                         color: HColors.successOn(h.dark),
                       ),
@@ -690,7 +695,7 @@ class _ToolSubEntryState extends State<_ToolSubEntry> {
                       style: TextStyle(
                         fontFamily: kMonoFontFamily,
                         fontFamilyFallback: kMonoFallback,
-                        fontSize: 11,
+                        fontSize: kBodySize,
                         fontWeight: FontWeight.w600,
                         color: HColors.errorOn(h.dark),
                       ),
@@ -704,7 +709,7 @@ class _ToolSubEntryState extends State<_ToolSubEntry> {
               Text(
                 meta.detail,
                 style: TextStyle(
-                    fontSize: 12, height: 1.5, fontFamily: kMonoFontFamily,
+                    fontSize: kBodySize, height: 1.5, fontFamily: kMonoFontFamily,
                     fontFamilyFallback: kMonoFallback,
                     color: h.textFaint),
               ),

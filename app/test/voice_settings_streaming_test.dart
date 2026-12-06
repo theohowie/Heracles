@@ -319,19 +319,20 @@ void main() {
     expect(textOf(tester, 'voice-streaming-status'), contains('已就绪'));
   });
 
-  testWidgets('⑦ 页面显示模型真实目录 + 卸载即删说明（用户要能核对）',
+  testWidgets('⑦ 页面**不再**展示模型落盘目录（开发者内部信息，属不必要说明）',
       (tester) async {
     await tester.runAsync(seedBundledReady);
     await pumpScreen(tester);
 
-    // 真实落盘目录 = profile.appFilesDir/voice_models（App 私有）
-    final expectedDir = '${tmp.path}/voice_models';
-    expect(find.byKey(const Key('voice-models-dir')), findsOneWidget,
-        reason: '语音设置页必须能核对模型装在哪个目录');
-    expect(find.textContaining(expectedDir), findsOneWidget,
-        reason: '目录必须是真实路径（不是编的）: $expectedDir');
-    expect(find.textContaining('卸载语音输入'), findsWidgets,
-        reason: '要写清卸载会删掉这个目录下的两套模型');
+    // ★ 2026-11-27 用户要求「每个界面都要保证没有不必要的说明」：
+    //   `/data/user/0/.../voice_models` 这种绝对路径 + "卸载会删什么"属于
+    //   开发者内部信息，界面上不该出现（原用例要求显示，现按新裁定反转）。
+    expect(find.byKey(const Key('voice-models-dir')), findsNothing,
+        reason: '模型落盘目录是内部实现，不占界面');
+    expect(find.textContaining('/voice_models'), findsNothing);
+    // 隐私事实仍在，但收在说明抽屉里（页面上不重复铺一遍）
+    expect(kVoiceHelpP3, contains('录音不上传'),
+        reason: '录音不上传是决策必需事实，必须留在说明里');
   });
 
   // ------------------------------------------------ T1-2：无需下载 / 说明抽屉

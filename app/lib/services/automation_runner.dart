@@ -405,6 +405,10 @@ class AutomationRunner {
       cron: _asString(map['cron']),
       enabled: map['enabled'] != false,
       runHistory: _historyFrom(map['runHistory']),
+      // ★ 2026-12-02（用户定的任务模型）：在哪跑 / 用哪个模型 / 每次是否开新会话。
+      workspacePath: _asString(map['workspacePath']),
+      providerId: _asString(map['providerId']),
+      newSessionPerRun: map['newSessionPerRun'] == true,
     );
   }
 

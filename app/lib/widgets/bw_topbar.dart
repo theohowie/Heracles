@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../i18n/l10n.dart';
 import '../theme/app_theme.dart';
+import '../theme/cupertino_kit.dart';
 
 
 /// 黑白界面的顶部组件：灵动岛、上下文圆环、纯文字工具行。
@@ -208,7 +209,7 @@ class _DynamicIslandState extends State<DynamicIsland>
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: kBodySize,
                           fontWeight: FontWeight.w600,
                           color: fg,
                         ),
@@ -217,7 +218,7 @@ class _DynamicIslandState extends State<DynamicIsland>
                     const SizedBox(width: 6),
                     Text(
                       '${widget.doneCount}/${widget.steps.length}',
-                      style: TextStyle(fontSize: 11, color: dim),
+                      style: TextStyle(fontSize: kBodySize, color: dim),
                     ),
                     const SizedBox(width: 4),
                     Icon(Icons.keyboard_arrow_up, size: 14, color: dim),
@@ -226,6 +227,31 @@ class _DynamicIslandState extends State<DynamicIsland>
               ),
               if (!widget.collapsed) ...[
                 const SizedBox(height: 8),
+                // ★ 2026-12-04（用户要求「任务分解成多步，几项进行中，
+                //   几项待处理，几项已完成」）：展开面板第一行给出三类计数。
+                //   数据来源：`plan_updated` 的 status 帧 —— chat_screen 把
+                //   done+cancelled 折成 doneCount、active 步折成 activeIndex；
+                //   这里把 cancelled 从"已完成"里剔除再算待处理，不虚报。
+                Builder(builder: (context) {
+                  final cancelled = widget.cancelledIndices.length;
+                  final done = (widget.doneCount - cancelled)
+                      .clamp(0, widget.steps.length);
+                  final active = widget.activeIndex >= 0 ? 1 : 0;
+                  final pending = (widget.steps.length - done - cancelled - active)
+                      .clamp(0, widget.steps.length);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Text(
+                      '进行中 $active · 待处理 $pending · 已完成 $done'
+                      '${cancelled > 0 ? ' · 已取消 $cancelled' : ''}',
+                      key: const Key('plan-counts'),
+                      style: TextStyle(
+                        fontSize: kBodySize,
+                        color: dim,
+                      ),
+                    ),
+                  );
+                }),
                 for (var i = 0; i < widget.steps.length; i++)
                   Padding(
                     padding: const EdgeInsets.only(top: 5),
@@ -248,7 +274,7 @@ class _DynamicIslandState extends State<DynamicIsland>
                           child: Text(
                             widget.steps[i],
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: kBodySize,
                               decoration: widget.cancelledIndices.contains(i)
                                   ? TextDecoration.lineThrough
                                   : null,
@@ -276,7 +302,7 @@ class _DynamicIslandState extends State<DynamicIsland>
                         const SizedBox(width: 5),
                         Text(
                           tr('调整计划'),
-                          style: TextStyle(fontSize: 12.5, color: dim),
+                          style: TextStyle(fontSize: kBodySize, color: dim),
                         ),
                       ],
                     ),
@@ -287,7 +313,7 @@ class _DynamicIslandState extends State<DynamicIsland>
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
                       widget.closedReason!,
-                      style: TextStyle(fontSize: 12, color: dim),
+                      style: TextStyle(fontSize: kBodySize, color: dim),
                     ),
                   ),
               ],
@@ -409,7 +435,7 @@ class ContextRing extends StatelessWidget {
             Text(
               pct,
               style: TextStyle(
-                fontSize: 9,
+                fontSize: kBodySize,
                 fontWeight: FontWeight.w800,
                 color: h.text,
               ),
@@ -528,7 +554,7 @@ class TopMetricLine extends StatelessWidget {
             softWrap: false,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: kBodySize,
               fontWeight: FontWeight.w600,
               color: color,
             ),
@@ -550,12 +576,17 @@ class PlainToolLine extends StatefulWidget {
     required this.summary,
     this.detailLines = const [],
     this.initialExpanded = false,
+    this.onOpen,
   });
 
   final IconData icon;
   final String summary;
   final List<String> detailLines;
   final bool initialExpanded;
+
+  /// **打开这个工具碰过的文件**（2026-12-04，用户要求输出流里点文件名看预览）。
+  /// null ⇒ 不画入口（非文件工具 / 失败 / 没有路径）。
+  final VoidCallback? onOpen;
 
   @override
   State<PlainToolLine> createState() => _PlainToolLineState();
@@ -593,12 +624,24 @@ class _PlainToolLineState extends State<PlainToolLine> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: kBodySize,
                     fontWeight: FontWeight.w600,
                     color: h.text,
                   ),
                 ),
               ),
+              // ★ 2026-12-04：文件类工具在行尾给一个查看入口（点开 App 内预览）。
+              //   仍是独立点击区（行为的 onTap 是展开/收起，两件事不能混）。
+              if (widget.onOpen != null)
+                GestureDetector(
+                  key: const Key('plain-tool-open'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onOpen,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Icon(AppIcons.eye, size: 15, color: h.textDim),
+                  ),
+                ),
               // （行尾展开箭头已退役 —— 2026-10-26 用户令）
             ],
               ),
@@ -617,7 +660,7 @@ class _PlainToolLineState extends State<PlainToolLine> {
                             (l) => Text(
                               l,
                               style: TextStyle(
-                                fontSize: 12.5,
+                                fontSize: kBodySize,
                                 height: 1.8,
                                 color: h.textDim,
                               ),
@@ -842,7 +885,7 @@ class _StepTrackState extends State<_StepTrack> {
         Text(
           '${widget.doneCount}/${widget.steps}',
           style: TextStyle(
-            fontSize: 11,
+            fontSize: kBodySize,
             fontWeight: FontWeight.w600,
             // 等宽数字：done/total 逐位跳变时整行不抖
             fontFeatures: const [FontFeature.tabularFigures()],

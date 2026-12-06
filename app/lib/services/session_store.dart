@@ -1414,6 +1414,14 @@ const Set<String> _intKeys = <String>{
   'runs',
   'reportedTurns',
   'unreportedTurns',
+  // ★ 2026-12-03：命中率分母拆分（只增）
+  //   · `reportedPrompt`  = 已上报缓存轮次的整段输入（命中率分母）
+  //   · `unreportedPrompt`= 未上报轮次的整段输入（只进展示总量）
+  'reportedPrompt',
+  'unreportedPrompt',
+  // ★ 2026-12-03：assistant 行的**模型往返用时**（毫秒，只增）
+  //   `ms` 仍是整场 run 墙钟；`modelMs` 只含模型往返（不含工具/审批/压缩）。
+  'modelMs',
 };
 
 /// 浮点键（T1-5）：`steadyHitRate` 是 double；宽松接受 num/数字字符串。

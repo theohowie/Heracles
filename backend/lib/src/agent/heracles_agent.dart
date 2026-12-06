@@ -67,6 +67,7 @@ import 'tools/document_tools.dart';
 import 'tools/data_tools.dart';
 import 'tools/research_tools.dart';
 import 'tools/file_ops_tools.dart';
+import 'tools/self_extension_tools.dart';
 import 'tools/session_export_tools.dart';
 import 'tools/phone_tools.dart';
 import 'tools/tool_aliases.dart';
@@ -958,7 +959,10 @@ class HeraclesAgent {
   @visibleForTesting
   List<Tool> toolsForTest({Future<String> Function()? verify}) =>
       _buildTools(verify: verify);
-  List<Tool> _buildTools({Future<String> Function()? verify}) {
+  List<Tool> _buildTools({
+    Future<String> Function()? verify,
+    bool outboundAuthorizedByCommand = false,
+  }) {
     final factory = ToolFactory(_caps);
     // ★ H3/K2（2026-10-25）：verifyCommand 配置后，写/编辑成功自动跑
     //   验证命令（经 shell 能力），输出附在工具结果里回给模型。
@@ -968,7 +972,13 @@ class HeraclesAgent {
     final tracker = EditReadTracker();
     final base = [
       ...buildFileTools(factory, _caps, tracker: tracker, verify: verify),        // 8 个：读/写/编辑/补丁/列/建目录/找/搜
-      ...buildShellTools(factory, _caps),       // 1 个：run_shell_command
+      // ★ 2026-11-23 GATE-SEC-02 补洞：shell 的 input 类命令与 phone_ui 同门禁
+      ...buildShellTools(
+        factory,
+        _caps,
+        isOutboundSendAuthorized:
+            outboundAuthorizedByCommand ? () => true : null,
+      ),       // 1 个：run_shell_command
       ...buildFileManageTools(factory, _caps, tracker: tracker),  // 3 个：删除/移动/复制（有破坏性）
       ...buildInfoTools(factory, _caps),        // 2 个：web_fetch / check_device_state
       ...buildApkTools(factory, _caps),         // 5 个：构建/反编译/重打包/签名/安装
@@ -988,8 +998,16 @@ class HeraclesAgent {
       ...buildFileOpsTools(factory, _caps),
       // ★ 1.0 SHARE-01（2026-11-17）：export_session_markdown（脱敏导出）
       ...buildSessionExportTools(factory, _caps),
+      // ★ 2026-11-27（用户要求）：自我扩展 —— 让用户"发一句提示词"就能
+      //   让 agent 自己装 skill / 连 MCP（写工作区 .heracles/ 约定目录）。
+      ...buildSelfExtensionTools(factory, _caps),  // 2 个：install_skill / connect_mcp
       // ★ 1.0 DEVICE-01（2026-11-17）：phone_ui（看/点/输入真实手机界面）
-      ...buildPhoneTools(factory, _caps),
+      //   ★ 2026-11-23「命令即授权」：本轮命令明确要求发送 ⇒ 放行点发送。
+      ...buildPhoneTools(
+        factory,
+        _caps,
+        isOutboundSendAuthorized: outboundAuthorizedByCommand ? () => true : null,
+      ),
     ];
     // ★ V0.4 T1-4 别名执行层（2026-11-02）：框架按 `Tool.name` 精确匹配，
     //   所以别名必须作为**独立 Tool 注册**（执行体转调正式工具），光有解析函数不够。
@@ -1603,6 +1621,19 @@ class HeraclesAgent {
       }
     }
     var usedFallbackIdx = -1;
+    // ★ 2026-11-23「命令即授权」：本轮用户指令明确要求向外发送 ⇒
+    //   outboundMessage 门禁放行"点发送"（详见 _outboundCommandIntent 注释）。
+    //
+    // ★ 2026-11-26（用户反馈「开了始终免确认，发评论还是问我确定发送」）：
+    //   **确认方式=始终免确认 / 本轮已点「本轮允许」** 同样视为发送授权 ——
+    //   用户已经明确表态"别再问我"，此时还把"是否发送"抛回去等于没生效。
+    //   判定仍然只在宿主 gate（唯一事实来源），这里只读一个布尔量。
+    final approvalsWaived = _askGate is ApprovalWaiver &&
+        (_askGate as ApprovalWaiver).approvalsWaived;
+    final outboundAuthorizedByCommand = outboundSendAuthorized(
+      userRequest: userRequest,
+      approvalsWaived: approvalsWaived,
+    );
     var agent = StatefulAgent(
       name: 'heracles',
       client: client,
@@ -1611,7 +1642,10 @@ class HeraclesAgent {
           : _options.fallbackModelNames[usedFallbackIdx]),
       state: _state!,
       systemPrompts: _buildSystemPrompts(),
-      tools: _buildTools(verify: verify),
+      tools: _buildTools(
+        verify: verify,
+        outboundAuthorizedByCommand: outboundAuthorizedByCommand,
+      ),
       controller: controller,
       compressor: compressor,
       planMode: _options.enablePlan ? PlanMode.auto : PlanMode.none,
@@ -1814,8 +1848,12 @@ class HeraclesAgent {
           modelConfig: _modelConfig(
               model: _options.fallbackModelNames[usedFallbackIdx]),
           state: _state!,
-          systemPrompts: _buildSystemPrompts(task: userRequest),
-          tools: _buildTools(verify: verify),
+          // 与首轮保持同口径（task 留空，避免按请求重排记忆破坏前缀缓存）
+          systemPrompts: _buildSystemPrompts(),
+          tools: _buildTools(
+            verify: verify,
+            outboundAuthorizedByCommand: outboundAuthorizedByCommand,
+          ),
           controller: controller,
           compressor: compressor,
           planMode: _options.enablePlan ? _options.planMode : PlanMode.none,
@@ -1882,8 +1920,12 @@ class HeraclesAgent {
           modelConfig: _modelConfig(
               model: _options.fallbackModelNames[usedFallbackIdx]),
           state: _state!,
-          systemPrompts: _buildSystemPrompts(task: userRequest),
-          tools: _buildTools(verify: verify),
+          // 与首轮保持同口径（task 留空，避免按请求重排记忆破坏前缀缓存）
+          systemPrompts: _buildSystemPrompts(),
+          tools: _buildTools(
+            verify: verify,
+            outboundAuthorizedByCommand: outboundAuthorizedByCommand,
+          ),
           controller: controller,
           compressor: compressor,
           planMode: _options.enablePlan ? _options.planMode : PlanMode.none,
@@ -2476,7 +2518,14 @@ class _SteerHook extends AgentHook {
     final raw = _take();
     final text = raw?.trim() ?? '';
     if (text.isEmpty) return const TurnCompletionHookResult.accept();
-    return TurnCompletionHookResult.continueWith([UserMessage.text(text)]);
+    return TurnCompletionHookResult.continueWith([
+      UserMessage.text(text),
+      UserMessage.text(
+        '[系统提醒：防串台] 如果用户刚发的这条是一个新的独立任务（而非对当前任务的补充或纠偏），'
+        '请只完成这个新任务并告诉用户结果；不要在完成后擅自继续做上一个未完成的任务，'
+        '而是在回答末尾提醒用户上一个任务还没做完、目前做到哪一步，并询问「需要继续做吗？」。',
+      ),
+    ]);
   }
 }
 
@@ -2593,6 +2642,36 @@ class _VerifyGateHook extends AgentHook {
   }
 }
 
+/// **「命令即授权」检测（2026-11-23 用户裁定）**。
+///
+/// 本轮用户指令明确要求向外发送（发送 / 发消息 / 发给 / send）⇒
+/// `phone_ui` 的 outboundMessage 门禁放行"点发送"动作 —— 用户的命令
+/// 本身就是授权，不再对最后一步反复要确认（真机实测：门禁把
+/// 「打开QQ给X发送消息：你好」这种任务卡死在最后一步）。
+///
+/// 局限（如实记录）：正则近似，不是语义理解；漏判时动作仍会被拦，
+/// 用户可自行接管完成。密码 / 支付 / 系统权限三类**不受此裁定影响**，
+/// 依旧永远要人（fail-closed 不变）。
+final RegExp _outboundCommandIntent = RegExp(
+  r'发送|发消息|发给|send',
+  caseSensitive: false,
+);
+
+/// **本轮是否允许"点发送"**（outboundMessage 门禁的授权来源）。
+///
+/// 两个来源，任一成立即授权：
+/// 1. 用户指令里明确要求向外发送（「命令即授权」，2026-11-23）；
+/// 2. 宿主报告已豁免询问（「确认方式 = 始终免确认」或本轮点过「本轮允许」，
+///    2026-11-26 用户反馈「开了始终不询问，发评论还问我确定发送」）。
+///
+/// 抽出成顶层函数是为了**可单测**：这条判定直接决定"要不要多问一次"，
+/// 而它依赖的 gate 状态在真机上很难复现（改一次设置 + 跑一次真实发送）。
+bool outboundSendAuthorized({
+  required String userRequest,
+  required bool approvalsWaived,
+}) =>
+    approvalsWaived || _outboundCommandIntent.hasMatch(userRequest);
+
 /// **审批门禁 hook**（2026-10-24 接线）—— 把 AGENTS.md 的
 /// 「工具白名单 + 参数门禁三态（Allow/NeedsApproval/Deny）」重新变成架构保证。
 ///
@@ -2648,6 +2727,11 @@ class _ApprovalHook extends AgentHook {
     // 1.0 FILE-01（2026-11-17）：批量改名/移动是"多条破坏性操作的组合"，
     // 不可逆（虽然实现了回滚，但回滚本身也可能失败）⇒ 与三件套同级。
     'apply_file_ops',
+    // 2026-11-30：自我扩展的 `connect_mcp` 写的是**工作区内**
+    // `.heracles/mcp.json`（合并 MCP 服务器）⇒ 属于工作区内写操作。
+    // （`install_skill` / `write_global_doc` 不在这里：它们写 App 自己的全局目录，
+    //  会话页显示"超出工作区范围"是正确的安全提示。）
+    'connect_mcp',
   };
 
   /// shell —— 能执行任意命令，是最大的权力面；硬禁令（kill 等）在工具层，
@@ -2744,6 +2828,16 @@ class _ApprovalHook extends AgentHook {
     }
 
     final g = gate;
+    // ★ 2026-11-25（对齐 dsh-go 的 ConfirmMode）：宿主已给出"本任务 / 始终免确认"
+    //   豁免 ⇒ 不再问。豁免判定**只在宿主**（点按钮的那一侧），后端只读一个布尔量，
+    //   避免双份档位状态漂移。硬红线（凭据/支付/系统权限）在工具层直接拒，
+    //   根本不走到这里，所以豁免不会把红线也一起放开。
+    //   用可选接口 [ApprovalWaiver]：不实现的宿主/测试替身 = 永不豁免（旧行为）。
+    final waiver = g is ApprovalWaiver ? g as ApprovalWaiver : null;
+    if (waiver != null && waiver.approvalsWaived) {
+      return ToolCallHookResult.proceed(context.call);
+    }
+
     // fail-closed：有审批要求但没有审批通道（无 UI 的环境）⇒ 拒绝，并明说原因。
     if (g == null) {
       return ToolCallHookResult.deny(content: [
@@ -2835,7 +2929,7 @@ class _ApprovalHook extends AgentHook {
       return '操作你手机的真实界面（点击/输入/滑动）—— 可能触发真实副作用（下单、发消息、付款）。';
     }
     if (_apk.contains(tool)) {
-      return '构建/逆向/安装 APK —— 写入沙箱外 staging、安装直接动设备。';
+      return '构建/签名/安装 APK —— 写入沙箱外 staging、安装直接动设备。';
     }
     // ---- git（Step 2）----
     if (tool == 'git_push') {
@@ -3132,16 +3226,34 @@ String describeFailureMessage(String raw) {
   }
 
   // ---- 5) HTTP 状态码（有码就先给码）----
+  //
+  // ★ 2026-12-01（用户）：报错要**全部输出**，只有**超过 10 行**才截断。
+  //   以前这里按 160 字符截 ⇒ 真机上是 `"type":"ne…` 这样的半截 JSON。
   final codeMatch = RegExp(r'\b(4\d{2}|5\d{2})\b').firstMatch(s);
   if (codeMatch != null && lower.contains('openai')) {
     return '模型服务返回 HTTP ${codeMatch.group(1)}：'
-        '${_clipForFailure(s, 160)}';
+        '${_clipForFailureLines(s)}';
   }
 
-  // ---- 6) 兜底：原样给（截断），绝不编造 ----
-  return _clipForFailure(s, 200);
+  // ---- 6) 兜底：按 10 行封顶，绝不编造 ----
+  return _clipForFailureLines(s);
+
 }
 
+/// **失败原文按行封顶**（用户定的口径：超过 10 行才截断）。
+///
+/// 与 [_clipForFailure] 的区别：
+/// · 不再按字符截（那是 `"type":"ne…` 半截 JSON 的来源）；
+/// · **保留换行**（多行报文原样可读）；
+/// · 10 行以内原样返回，超出保留前 10 行并标注总行数。
+String _clipForFailureLines(String s, {int maxLines = 10}) {
+  final text = s.trimRight();
+  if (text.isEmpty) return text;
+  final lines = text.split('\n');
+  if (lines.length <= maxLines) return text;
+  return '${lines.take(maxLines).join('\n')}\n'
+      '…（共 ${lines.length} 行，已截断）';
+}
 /// 失败文案里的原文截断（不引入省略号歧义：有截断才加 `…`）。
 String _clipForFailure(String s, int max) {
   final one = s.replaceAll(RegExp(r'\s+'), ' ').trim();

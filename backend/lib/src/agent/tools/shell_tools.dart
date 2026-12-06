@@ -15,6 +15,8 @@ import 'package:dart_agent_core/dart_agent_core.dart';
 import '../../capability/capabilities.dart';
 import '../../contract/contract.dart';
 import '../../tools/tool_factory.dart';
+import '../ui_automation.dart';
+import 'phone_tools.dart';
 
 /// 明确禁止的命令模式。
 ///
@@ -56,7 +58,11 @@ String? checkCommandSafety(String command) {
 ///
 /// 规则表在 [decideSurface]（`sandbox_capability.dart`），
 /// 工具**不暴露** `surface` 参数 —— 让模型自己选就等于让它自由发挥。
-List<Tool> buildShellTools(ToolFactory f, Capabilities caps) {
+List<Tool> buildShellTools(
+  ToolFactory f,
+  Capabilities caps, {
+  bool Function()? isOutboundSendAuthorized,
+}) {
   final shell = caps.shell;
   final ws = caps.workspace;
   final sandbox = caps.sandbox;
@@ -122,6 +128,19 @@ List<Tool> buildShellTools(ToolFactory f, Capabilities caps) {
         final violation = checkCommandSafety(command);
         if (violation != null) {
           return CapabilityFailure(violation, isRetryable: false);
+        }
+
+        // ★ GATE-SEC-02 补洞（2026-11-23）：`input tap/keyevent`、`sendevent`
+        //   能从 shell 直接注入界面动作，绕过 phone_ui 门禁 —— 真机实证：
+        //   agent 被门禁拦住后用 `input tap 940 1406`（发送按钮坐标）完成了发送。
+        //   这类命令按 phone_ui **同一套**高风险语义把关（命令即授权同口径）。
+        final inputViolation = await gatePhoneInputCommand(
+          command,
+          caps,
+          isOutboundSendAuthorized: isOutboundSendAuthorized,
+        );
+        if (inputViolation != null) {
+          return CapabilityFailure(inputViolation, isRetryable: false);
         }
 
         final timeoutSec = optionalInt(args, 'timeout_seconds') ?? 300;
@@ -235,4 +254,120 @@ Future<bool> _safeIsReady(SandboxCapability sandbox) async {
   } catch (_) {
     return false;
   }
+}
+
+/// shell 命令里能注入界面动作的片段（2026-11-23 GATE-SEC-02 补洞）。
+enum _InputSegmentKind { tapLike, key, rawInject, benign }
+
+class _InputSegment {
+  const _InputSegment(this.kind, {this.x, this.y, this.key});
+  final _InputSegmentKind kind;
+  final int? x;
+  final int? y;
+  final String? key;
+}
+
+final RegExp _segSplitter = RegExp(r'&&|\|\||;|\||\n');
+final RegExp _tapSeg = RegExp(r'^input\s+tap\s+(-?\d+)\s+(-?\d+)');
+final RegExp _motionSeg = RegExp(r'^input\s+motionevent\b');
+final RegExp _motionTail = RegExp(r'(-?\d+)\s+(-?\d+)\s*$');
+final RegExp _keySeg = RegExp(r'^input\s+keyevent\s+(\S+)');
+final RegExp _benignInputSeg = RegExp(
+  r'^input\s+(text|swipe|draganddrop|roll|scroll)\b',
+);
+final RegExp _rawInjectSeg = RegExp(r'^sendevent\b');
+
+/// 把复合命令拆段，找出所有"能注入界面动作"的片段。
+List<_InputSegment> _parseInputSegments(String command) {
+  final out = <_InputSegment>[];
+  for (final raw in command.split(_segSplitter)) {
+    final s = raw.trim();
+    if (s.isEmpty) continue;
+    final tap = _tapSeg.firstMatch(s);
+    if (tap != null) {
+      out.add(
+        _InputSegment(
+          _InputSegmentKind.tapLike,
+          x: int.tryParse(tap.group(1)!),
+          y: int.tryParse(tap.group(2)!),
+        ),
+      );
+      continue;
+    }
+    if (_motionSeg.hasMatch(s)) {
+      // motionevent DOWN/UP x y —— 坐标在尾部；解析不出就当裸注入（保守）。
+      final tail = _motionTail.firstMatch(s);
+      out.add(
+        _InputSegment(
+          _InputSegmentKind.tapLike,
+          x: tail == null ? null : int.tryParse(tail.group(1)!),
+          y: tail == null ? null : int.tryParse(tail.group(2)!),
+        ),
+      );
+      continue;
+    }
+    final key = _keySeg.firstMatch(s);
+    if (key != null) {
+      out.add(_InputSegment(_InputSegmentKind.key, key: key.group(1)));
+      continue;
+    }
+    if (_benignInputSeg.hasMatch(s)) {
+      // 输入文本/滑动/滚动不是提交动作 —— 与 phone_ui 的 type/swipe 同口径放行。
+      out.add(const _InputSegment(_InputSegmentKind.benign));
+      continue;
+    }
+    if (_rawInjectSeg.hasMatch(s)) {
+      // sendevent 写原始事件流，坐标无法可靠解析 ⇒ 保守按提交处理。
+      out.add(const _InputSegment(_InputSegmentKind.rawInject));
+    }
+  }
+  return out;
+}
+
+/// **shell `input` 命令的高风险门禁**（GATE-SEC-02 补洞，2026-11-23）。
+///
+/// 返回 null = 放行；返回字符串 = 拒绝理由。语义与 phone_ui 完全同口径：
+/// · 命令里没有界面注入片段 ⇒ 不观察、直接放行（零开销）；
+/// · 观察失败 ⇒ fail-closed 拒绝（不能盲注）；
+/// · credentials / payment / systemPermission 可见 ⇒ 硬暂停；
+/// · outboundMessage 可见 ⇒ 只有"点在发送入口 / 非导航键 / sendevent"算提交，
+///   提交且本轮命令已授权发送 ⇒ 放行，否则拒绝。
+Future<String?> gatePhoneInputCommand(
+  String command,
+  Capabilities caps, {
+  bool Function()? isOutboundSendAuthorized,
+}) async {
+  final segments = _parseInputSegments(command);
+  if (segments.isEmpty) return null;
+
+  final UiDump dump;
+  try {
+    dump = (await observePhoneUi(caps)).dump;
+  } on UiAutomationError catch (e) {
+    return '无法读取当前手机界面，不能盲目注入输入（${e.message}）。'
+        '请改用 phone_ui（action=observe）先看界面，或让用户手动操作。';
+  }
+
+  final risk = detectHighRiskUi(dump);
+  if (risk == null) return null;
+  if (risk.kind != UiRiskKind.outboundMessage) {
+    return highRiskPauseMessage(risk);
+  }
+
+  for (final seg in segments) {
+    final isSubmit = switch (seg.kind) {
+      _InputSegmentKind.tapLike => targetsRiskNode(
+        risk,
+        tapX: seg.x,
+        tapY: seg.y,
+      ),
+      _InputSegmentKind.key => !isNavigationKey(seg.key ?? ''),
+      _InputSegmentKind.rawInject => true,
+      _InputSegmentKind.benign => false,
+    };
+    if (isSubmit && !(isOutboundSendAuthorized?.call() ?? false)) {
+      return highRiskPauseMessage(risk);
+    }
+  }
+  return null;
 }

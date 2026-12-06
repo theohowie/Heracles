@@ -57,17 +57,6 @@ class JevLocalSettingsScreen extends StatelessWidget {
                   ],
                   _modelRow(h, kJevModelSpecs[i]),
                 ],
-                const SizedBox(height: HSpace.md),
-                Text(tr('本地推理引擎尚未接入：模型可以先下载备好，引擎由'
-                  '后端接入后即可离线决策；现在想体验，先用云端。'
-                  '权重为 StartLux-Decision（CC BY-NC 4.0，非商业使用），'
-                  '经 Hugging Face 下载（镜像优先）；另含引擎所需的'
-                  'tokenizer 与决策配置文件。'),
-                  style: HTxt.caption.copyWith(
-                    color: h.textFaint,
-                    height: 1.55,
-                  ),
-                ),
               ]),
             ],
           );
@@ -82,15 +71,17 @@ class JevLocalSettingsScreen extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(tr('检测不可用（宿主未返回本机信息）。云端决策不受影响。'),
-            style: HTxt.secondary.copyWith(color: h.textDim, height: 1.55),
+          Text(tr('本机检测不可用'),
+            style: TextStyle(
+                fontSize: kBodySize, color: h.textDim, height: 1.5),
           ),
           const SizedBox(height: HSpace.sm),
           GestureDetector(
             onTap: () => unawaited(jev.reloadProfile()),
             behavior: HitTestBehavior.opaque,
             child: Text(tr('重新检测'),
-              style: HTxt.secondary.copyWith(
+              style: TextStyle(
+                fontSize: kBodySize,
                 color: h.text,
                 fontWeight: FontWeight.w600,
               ),
@@ -133,7 +124,7 @@ class JevLocalSettingsScreen extends StatelessWidget {
                 TextSpan(text: rec.detail),
               ],
             ),
-            style: TextStyle(fontSize: 13.5, height: 1.55, color: h.text),
+            style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.text),
           ),
         ),
         if (rec.source != null && rec.source != jev.config.source) ...[
@@ -145,7 +136,8 @@ class JevLocalSettingsScreen extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             child: Text(
               '按推荐切换到「${rec.source!.label}」',
-              style: HTxt.secondary.copyWith(
+              style: TextStyle(
+                fontSize: kBodySize,
                 color: h.text,
                 fontWeight: FontWeight.w600,
               ),
@@ -189,7 +181,7 @@ class JevLocalSettingsScreen extends StatelessWidget {
                   const SizedBox(height: 1),
                   Text(
                     '${spec.quantLabel} · ${spec.sizeLabel} · ${_modelStatusText(spec, state)}',
-                    style: HTxt.caption.copyWith(color: h.textFaint),
+                    style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                   ),
                 ],
               ),
@@ -213,15 +205,16 @@ class JevLocalSettingsScreen extends StatelessWidget {
           Text(
             '${state.note ?? tr('正在下载')} · ${jevFormatBytes(state.received)}'
             '${state.total > 0 ? ' / ${jevFormatBytes(state.total)}' : ''}',
-            style: HTxt.caption.copyWith(color: h.textFaint),
+            style: TextStyle(fontSize: kBodySize, color: h.textFaint),
           ),
         ],
         if (state.phase == JevDownloadPhase.error && state.error != null) ...[
           const SizedBox(height: HSpace.sm),
           Text(
             state.error!,
-            style: HTxt.caption.copyWith(
-              color: const Color(0xFFDC2626),
+            style: const TextStyle(
+              fontSize: kBodySize,
+              color: Color(0xFFDC2626),
               height: 1.5,
             ),
           ),
@@ -286,7 +279,7 @@ class JevLocalSettingsScreen extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: kBodySize,
               fontWeight: FontWeight.w600,
               color: onTap == null ? h.textFaint : (filled ? h.bg : h.text),
             ),
@@ -309,7 +302,12 @@ class JevLocalSettingsScreen extends StatelessWidget {
   Widget _groupLabel(Hue h, String text) {
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 8),
-      child: Text(text, style: HTxt.sectionTitle.copyWith(color: h.textDim)),
+      child: Text(text,
+          style: TextStyle(
+            fontSize: kBodySize,
+            fontWeight: FontWeight.w600,
+            color: h.textDim,
+          )),
     );
   }
 

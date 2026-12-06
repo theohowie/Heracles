@@ -9,9 +9,12 @@ import '../models/attachment.dart';
 import '../models/message.dart';
 import '../models/settings.dart';
 import '../theme/app_theme.dart';
+import '../services/goal_service.dart';
 import '../theme/cupertino_kit.dart';
+import 'input_mention_menu.dart';
 import 'brand_icons.dart';
 import 'bw_approval.dart';
+import 'file_preview.dart';
 import 'image_viewer.dart';
 import 'stream_step.dart';
 import 'bw_topbar.dart';
@@ -67,8 +70,8 @@ class MessageRow extends StatelessWidget {
       HUserMessage(:final text, :final attachments) =>
         _user(h, text, attachments, message.id, context),
       HAssistantMessage(:final text, :final changes, :final bare) =>
-          _assistant(h, text, changes, bare: bare),
-      HToolCall() => _toolLine(message as HToolCall, stepDetail),
+          _assistant(context, h, text, changes, bare: bare),
+      HToolCall() => _toolLine(context, message as HToolCall, stepDetail),
       HProgress(:final label) => _progress(h, label),
       HStepStream() => StreamStepView(
           step: message as HStepStream,
@@ -79,7 +82,7 @@ class MessageRow extends StatelessWidget {
       HBlocked() => _blocked(h, message as HBlocked),
       HRawOutput() => _rawOutput(h, message as HRawOutput),
       // 旧数据兼容：独立一条的变更报告（新数据已挂进助手消息内部）
-      HChanges(:final files) => _changesCard(h, files),
+      HChanges(:final files) => _changesCard(context, h, files),
     };
   }
 
@@ -96,7 +99,7 @@ class MessageRow extends StatelessWidget {
   ///
   /// 非命令工具：摘要复用 `toolCallLabel`（动词表是唯一真相源）；明细按
   /// StepDetail 档位：精简档不显示参数，非完整档截断结果，完全展开档另附原始输出。
-  Widget _toolLine(HToolCall call, StepDetail detail) {
+  Widget _toolLine(BuildContext context, HToolCall call, StepDetail detail) {
     if (commandSurfaceOf(call) != null) {
       return ToolCallCard(call: call, stepDetail: detail);
     }
@@ -118,6 +121,11 @@ class MessageRow extends StatelessWidget {
     if (detail.showRawOutput && raw != null && raw.isNotEmpty) {
       lines.add(raw);
     }
+    // ★ 2026-12-04（用户要求「输出流里点生成的文件名打开预览」）：
+    //   文件类工具行尾给一个「查看」入口；路径缺失/失败不画（不制造假入口）。
+    final previewPath = call.status == ToolStatus.failure
+        ? null
+        : _toolFilePath(call);
     return PlainToolLine(
       icon: call.tool == 'run_shell_command'
           ? AppIcons.terminal
@@ -126,7 +134,24 @@ class MessageRow extends StatelessWidget {
           running: running, failed: failed),
       detailLines: lines,
       initialExpanded: detail == StepDetail.fullyExpanded,
+      onOpen: previewPath == null
+          ? null
+          : () => showFilePreview(context, previewPath, name: previewPath),
     );
+  }
+
+  /// 文件类工具的 `path`（没有就 null；只认会产出/读取真实文件的工具）。
+  String? _toolFilePath(HToolCall call) {
+    const fileTools = <String>{
+      'read_file',
+      'write_file',
+      'edit',
+      'read_document',
+      'view_image',
+    };
+    if (!fileTools.contains(call.tool)) return null;
+    final p = (call.args['path'] ?? call.args['file'] ?? '').trim();
+    return p.isEmpty ? null : p;
   }
 
   /// **变更报告卡片**（2026-10-22，用户点名要参考界面那个"已编辑 N 个文件"）。
@@ -145,7 +170,7 @@ class MessageRow extends StatelessWidget {
   ///
   /// 来自**工具结果里的 diff**（`diffStatOf`），不是模型自报 ——
   /// 模型说"我改了 3 个文件"可能撒谎，diff 不会。所以这里可以直接当事实展示。
-  Widget _changesCard(Hue h, List<HChangeFile> files) {
+  Widget _changesCard(BuildContext context, Hue h, List<HChangeFile> files) {
     final totalAdded = files.fold<int>(0, (s, f) => s + f.added);
     final totalRemoved = files.fold<int>(0, (s, f) => s + f.removed);
     final green = HColors.successOn(h.dark);
@@ -181,7 +206,7 @@ class MessageRow extends StatelessWidget {
                     Text(
                       '已编辑 ${files.length} 个文件',
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: kBodySize,
                         fontWeight: FontWeight.w700,
                         color: h.text,
                       ),
@@ -191,13 +216,13 @@ class MessageRow extends StatelessWidget {
                       children: [
                         Text('+$totalAdded',
                             style: TextStyle(
-                                fontSize: 12,
+                                fontSize: kBodySize,
                                 fontWeight: FontWeight.w600,
                                 color: green)),
                         const SizedBox(width: 6),
                         Text('−$totalRemoved',
                             style: TextStyle(
-                                fontSize: 12,
+                                fontSize: kBodySize,
                                 fontWeight: FontWeight.w600,
                                 color: red)),
                       ],
@@ -208,35 +233,42 @@ class MessageRow extends StatelessWidget {
             ),
           ),
           Divider(height: 1, color: h.border),
+          // ★ 2026-12-04（用户要求「输出流里点生成的文件名直接打开预览」）：
+          //   这一行就是**本轮生成/修改的文件名**，整行可点开 App 内预览。
+          //   路径仍是普通 `Text`（测试与复制都靠它），只是外面包一层点击。
           for (final f in files)
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: HSpace.md, vertical: 5),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      f.path,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: kMonoFontFamily,
-                        fontFamilyFallback: kMonoFallback,
-                        fontSize: 12,
-                        color: h.textDim,
+            InkWell(
+              key: Key('changed-file-${f.path}'),
+              onTap: () => showFilePreview(context, f.path, name: f.path),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: HSpace.md, vertical: 5),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        f.path,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: kMonoFontFamily,
+                          fontFamilyFallback: kMonoFallback,
+                          fontSize: kBodySize,
+                          color: h.textDim,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: HSpace.sm),
-                  Text('+${f.added}',
-                      style: TextStyle(
-                          fontSize: 12, fontWeight: FontWeight.w600,
-                          color: green)),
-                  const SizedBox(width: 6),
-                  Text('−${f.removed}',
-                      style: TextStyle(
-                          fontSize: 12, fontWeight: FontWeight.w600,
-                          color: red)),
-                ],
+                    const SizedBox(width: HSpace.sm),
+                    Text('+${f.added}',
+                        style: TextStyle(
+                            fontSize: kBodySize, fontWeight: FontWeight.w600,
+                            color: green)),
+                    const SizedBox(width: 6),
+                    Text('−${f.removed}',
+                        style: TextStyle(
+                            fontSize: kBodySize, fontWeight: FontWeight.w600,
+                            color: red)),
+                  ],
+                ),
               ),
             ),
         ],
@@ -263,57 +295,102 @@ class MessageRow extends StatelessWidget {
     String id,
     BuildContext context,
   ) {
+    // ★ 2026-12-01（用户纠正）：「不是改气泡样式，是让 /goal 这几个指令**着色显示**」。
+    //
+    // 所以：气泡保持普通样式（白底细灰边，与其它用户消息一致），
+    // **只有开头那个命令词**（`/goal` `/plan` `/技能名` …）用强调色 + 等宽 + 加粗，
+    // 后面的参数仍是正常文字。这样一眼能看出"这条是命令"，又不把整条消息变成色块。
+    // 历史脏数据：落盘的是**带注入块的 wire 文本**（目标 / 技能 / plan）。
+    // ★ 2026-12-01（用户报「目标完成后用户气泡没了」）：**先还原成用户原话**再渲染；
+    //   还原不出才隐藏（老脏数据），绝不把整条用户消息丢掉。
+    final recovered = recoverUserText(text);
+    // ★ 2026-12-04（用户要求「发送出去的图片、文件可以点击打开预览」）：
+    //   纯附件消息（没有文字）也要渲染 —— 以前 `recovered == null` 就把整条
+    //   用户消息丢掉，图片/文件根本没上屏，更谈不上点开预览。
+    if (recovered == null && attachments.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final shownText = recovered ?? '';
+    final isCommand = isSlashCommandText(shownText);
+    final trimmedLeft = shownText.trimLeft();
+    String commandToken = '';
+    String commandRest = '';
+    if (isCommand) {
+      final firstBreak = trimmedLeft.indexOf(RegExp(r'\s'));
+      if (firstBreak < 0) {
+        commandToken = trimmedLeft;
+      } else {
+        commandToken = trimmedLeft.substring(0, firstBreak);
+        commandRest = trimmedLeft.substring(firstBreak);
+      }
+    }
     return GestureDetector(
-      onLongPress: () => _showMessageMenu(context, h, text, id),
+      onLongPress: () => _showMessageMenu(context, h, shownText, id),
       child: Container(
         margin: const EdgeInsets.only(bottom: HSpace.lg),
-        // 竖条在右 ⇒ 内边距也在右（否则文字会贴到竖条上）
-        padding: const EdgeInsets.only(right: HSpace.md),
-        decoration: BoxDecoration(
-          border: Border(
-            right: BorderSide(color: h.accent, width: 2.5),
-          ),
-        ),
-        // ★ `Align` 而不是裸 Column：`Container` 在消息列表里拿到的是
-        //   **满宽**约束，裸 Column 会缩到最宽子件的宽度并贴在左边 ——
-        //   右对齐就失效了。`Align` 在有界宽度下撑满、在无界约束下
-        //   自动收缩（不会像 `stretch` 那样在有界/无界交界处抛异常）。
         child: Align(
           alignment: Alignment.centerRight,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '你',
-                textAlign: TextAlign.right,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: h.accent,
-                  letterSpacing: 0.6,
-                ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.82,
+            ),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(
+                  HSpace.md, HSpace.sm, HSpace.md, HSpace.sm + 2),
+              decoration: BoxDecoration(
+                color: h.surface,
+                borderRadius: BorderRadius.circular(HRadius.md + 6),
+                border: Border.all(color: h.border, width: 1),
               ),
-              const SizedBox(height: HSpace.xs),
-              if (text.trim().isNotEmpty)
-                Text(
-                  text,
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontSize: 15,
-                    height: 1.55,
-                    color: h.text,
-                  ),
-                ),
-              // ★ 附件（2026-10-29）：图片渲染成图（点开看大图），
-              //   不再是「📎 文件名」一行字；文件给一行名片。
-              //   排在文字下方，与发送时图3 的版式一致。
-              if (attachments.isNotEmpty) ...[
-                const SizedBox(height: HSpace.sm),
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (shownText.trim().isNotEmpty)
+                    isCommand
+                        ? Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: commandToken,
+                                  style: TextStyle(
+                                    // 用户要「着色」：主题强调色在浅色下是黑、与正文分不清
+                                    color: HColors.infoOn(h.dark),
+                                    fontWeight: FontWeight.w700,
+                                    fontFamily: kMonoFontFamily,
+                                    fontFamilyFallback: kMonoFallback,
+                                  ),
+                                ),
+                                TextSpan(text: commandRest),
+                              ],
+                            ),
+                            key: const Key('user-command-text'),
+                            textAlign: TextAlign.left,
+                            style: TextStyle(
+                              fontSize: 15,
+                              height: 1.55,
+                              color: h.text,
+                            ),
+                          )
+                        : Text(
+                            shownText,
+                            textAlign: TextAlign.left,
+                            style: TextStyle(
+                              fontSize: 15,
+                              height: 1.55,
+                              color: h.text,
+                            ),
+                          ),
+
+                  // ★ 附件（2026-10-29）：图片渲染成图（点开看大图），
+                  //   不再是「📎 文件名」一行字；文件给一行名片。
+                  //   排在文字下方，与发送时图3 的版式一致。
+                  if (attachments.isNotEmpty) ...[
+                    const SizedBox(height: HSpace.sm),
+                    Wrap(
+                      alignment: WrapAlignment.start,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
                     for (final a in attachments)
                       if (a.isImage)
                         GestureDetector(
@@ -331,13 +408,15 @@ class MessageRow extends StatelessWidget {
                           ),
                         )
                       else
-                        _sentFileChip(h, a),
+                        _sentFileChip(context, h, a),
                   ],
                 ),
               ],
             ],
           ),
         ),
+      ),
+      ),
       ),
     );
   }
@@ -359,7 +438,7 @@ class MessageRow extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11, color: h.textDim),
+            style: TextStyle(fontSize: kBodySize, color: h.textDim),
           ),
         ],
       ),
@@ -367,28 +446,36 @@ class MessageRow extends StatelessWidget {
   }
 
   /// 已发送的非图片附件：一行名片（图标 + 名）。
-  Widget _sentFileChip(Hue h, HAttachment a) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: h.surfaceAlt,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(AppIcons.file, size: 15, color: h.textDim),
-          const SizedBox(width: 6),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 200),
-            child: Text(
-              a.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12.5, color: h.text),
+  ///
+  /// ★ 2026-12-04（用户要求「发送出去的文件可以点击打开预览」）：
+  ///   整张名片可点，打开 App 内文件预览（文本看内容、二进制看大小）。
+  Widget _sentFileChip(BuildContext context, Hue h, HAttachment a) {
+    return InkWell(
+      key: Key('sent-file-${a.id}'),
+      onTap: () => showFilePreview(context, a.path, name: a.name),
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: h.surfaceAlt,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(AppIcons.file, size: 15, color: h.textDim),
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 200),
+              child: Text(
+                a.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: kBodySize, color: h.text),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -403,6 +490,7 @@ class MessageRow extends StatelessWidget {
   Future<void> _showMessageMenu(
       BuildContext context, Hue h, String text, String id) async {
     final action = await showModalBottomSheet<String>(
+      enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -428,7 +516,6 @@ class MessageRow extends StatelessWidget {
                     h: h,
                     icon: AppIcons.edit,
                     label: '编辑重发',
-                    subtitle: '把这条消息放回输入框修改后重新发送',
                     onTap: () => Navigator.of(sheetCtx).pop('edit'),
                   ),
                 ],
@@ -455,11 +542,16 @@ class MessageRow extends StatelessWidget {
 
 /// 助手消息：无边框，靠间距与字体区分
   Widget _assistant(
+    BuildContext context,
     Hue h,
-    String text,
+    String rawText,
     List<HChangeFile>? changes, {
     bool bare = false,
   }) {
+    // ★ 2026-12-01：目标模式的 GOAL_* 是给状态机读的控制行，**渲染时统一剥掉**
+    //   （历史消息落盘的是原始文本，只在实时路径剥会漏 —— 真机上就看到过
+    //   气泡里残留 GOAL_CRITERIA: …）。
+    final text = stripGoalDirective(rawText);
     return Padding(
       padding: const EdgeInsets.only(bottom: HSpace.lg),
       child: Column(
@@ -472,7 +564,7 @@ class MessageRow extends StatelessWidget {
               Text(
                 'Heracles',
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: kBodySize,
                   fontWeight: FontWeight.w600,
                   color: h.textFaint,
                   letterSpacing: 0.6,
@@ -483,7 +575,7 @@ class MessageRow extends StatelessWidget {
               //     右上角的命中缓存率是针对这个会话的平均命中缓存率」
               //   单轮数字是噪音；会话平均看右上角指示器即可。
               //   （`metrics` 仍保留 —— 答案末尾的「本次对话用量统计」
-              //     要展示这一轮的 token/耗时明细。）
+              //     要展示**整次运行**的 token/耗时/命中率明细。）
             ],
           ),
           const SizedBox(height: HSpace.sm),
@@ -508,7 +600,7 @@ class MessageRow extends StatelessWidget {
           //   总结正文**下面**、复制/点赞操作行**上面**。
           if (changes != null && changes.isNotEmpty) ...[
             const SizedBox(height: HSpace.sm),
-            _changesCard(h, changes),
+            _changesCard(context, h, changes),
           ],
           // ★ 回答末尾的操作行（2026-10-13 用户要求）：
           //   复制 · 点赞 · 点踩 · 新会话分支 · 用量统计 · 时间
@@ -557,7 +649,7 @@ class MessageRow extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: kBodySize,
                 height: 1.5,
                 color: h.textDim,
               ),
@@ -609,7 +701,7 @@ class MessageRow extends StatelessWidget {
                 //   被安全机制挡了（语义错误，不是措辞问题）。
                 b.tool == null ? '输出无法解析' : '已拦截，未执行',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: kBodySize,
                   fontWeight: FontWeight.w600,
                   color: color,
                   letterSpacing: 0.3,
@@ -619,7 +711,7 @@ class MessageRow extends StatelessWidget {
                 const Spacer(),
                 Text(
                   '第 ${b.index} 轮',
-                  style: TextStyle(fontSize: 10.5, color: h.textFaint),
+                  style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                 ),
               ],
             ],
@@ -633,7 +725,7 @@ class MessageRow extends StatelessWidget {
               //   写「修改文件代码」而不是 schema 名 `write_file`
               friendlyToolName(b.tool!),
               style: TextStyle(
-                fontSize: 12,
+                fontSize: kBodySize,
                 fontWeight: FontWeight.w600,
                 color: h.text,
               ),
@@ -650,13 +742,13 @@ class MessageRow extends StatelessWidget {
                 ? '模型这一步输出的格式不对，系统没有执行任何操作，'
                     '已让它按格式重试。'
                 : b.reason,
-            style: TextStyle(fontSize: 12, height: 1.5, color: h.textDim),
+            style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.textDim),
           ),
           if (b.tool == null) ...[
             const SizedBox(height: HSpace.xs),
             Text(
               b.reason,
-              style: TextStyle(fontSize: 10.5, height: 1.4, color: h.textFaint),
+              style: TextStyle(fontSize: kBodySize, height: 1.4, color: h.textFaint),
             ),
           ],
         ],
@@ -693,7 +785,7 @@ class MessageRow extends StatelessWidget {
                 Text(
                   '模型原始输出',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: kBodySize,
                     color: h.textFaint,
                     letterSpacing: 0.4,
                   ),
@@ -702,7 +794,7 @@ class MessageRow extends StatelessWidget {
                 Text(
                   '第 ${o.index} 轮'
                   '${o.wallMs != null && o.wallMs! > 0 ? ' · ${o.wallMs}ms' : ''}',
-                  style: TextStyle(fontSize: 10.5, color: h.textFaint),
+                  style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                 ),
               ],
             ),
@@ -715,7 +807,7 @@ class MessageRow extends StatelessWidget {
               style: TextStyle(
                 fontFamily: kMonoFontFamily,
                 fontFamilyFallback: kMonoFallback,
-                fontSize: 12,
+                fontSize: kBodySize,
                 height: 1.5,
                 color: h.textDim,
               ),
@@ -779,9 +871,29 @@ class _AnswerActions extends StatefulWidget {
 class _AnswerActionsState extends State<_AnswerActions> {
   bool _showUsage = false;
 
+  /// 复制成功的就地回执：按钮图标临时变成勾（1.6s 后复原）。
+  bool _copied = false;
+  Timer? _copiedTimer;
+
+  @override
+  void dispose() {
+    _copiedTimer?.cancel();
+    super.dispose();
+  }
+
   Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: widget.text));
-    if (!mounted) return;
+    // ★ 2026-12-02（用户要求）：点过复制后，**复制按钮本身变成一个勾**
+    //   （1.6 秒后复原）—— 气泡 toast 会飘走，勾是"就在按钮上"的回执。
+    //
+    //   先出回执、再写剪贴板：`Clipboard.setData` 在个别机型/测试环境里
+    //   可能迟迟不返回（老注释踩过同款坑），等它会把回执一起吞掉。
+    //   剪贴板是本地操作，发后不管即可。
+    setState(() => _copied = true);
+    _copiedTimer?.cancel();
+    _copiedTimer = Timer(const Duration(milliseconds: 1600), () {
+      if (mounted) setState(() => _copied = false);
+    });
+    unawaited(Clipboard.setData(ClipboardData(text: widget.text)));
     showIosToast(context, '已复制');
   }
 
@@ -800,8 +912,13 @@ class _AnswerActionsState extends State<_AnswerActions> {
       children: [
         Row(
           children: [
-            _act(Icon(AppIcons.copy, size: 16, color: h.textFaint), '复制',
-                _copy, h),
+            _act(
+                Icon(_copied ? AppIcons.check : AppIcons.copy,
+                    size: 16,
+                    color: _copied ? HColors.successOn(h.dark) : h.textFaint),
+                _copied ? '已复制' : '复制',
+                _copy,
+                h),
             _feedbackBtn(AppIcons.thumbUpOutline,
                 AppIcons.thumbUp, '有帮助', AnswerFeedback.up, h),
             _feedbackBtn(AppIcons.thumbDownOutline,
@@ -819,7 +936,7 @@ class _AnswerActionsState extends State<_AnswerActions> {
             if (_time().isNotEmpty)
               Text(
                 _time(),
-                style: TextStyle(fontSize: 10.5, color: h.textFaint),
+                style: TextStyle(fontSize: kBodySize, color: h.textFaint),
               ),
           ],
         ),
@@ -880,28 +997,36 @@ class _AnswerActionsState extends State<_AnswerActions> {
     );
   }
 
-  /// 本轮用量明细 —— 数据来自 [TurnMetrics]（与右上角会话平均不同：
-  /// 这里是**这一轮**的数字）。
+  /// 本轮用量明细 —— 数据来自 [TurnMetrics]（**整次运行**的合计；与右上角
+  /// 会话累计不同口径）。
   ///
-  /// ## 两处口径必须写在标签里（2026-10-21，BUG-5）
+  /// ## 三处口径必须写在标签里（2026-10-21 BUG-5 / 2026-12-03 用户再报）
   ///
   /// 1. **耗时 = 模型用时**，不是"这一轮花了多久"。`TurnMetrics.wallMs` 只包住
   ///    模型往返（`provider.generate` / 流式收流），**不含工具执行、审批等待、压缩**。
   ///    用户曾拿这里的数当任务耗时质疑「才 5172ms 怎么可能」—— 那是口径被隐藏的错。
   ///    现在标签写「模型」并**改成秒**（毫秒对任务级耗时既不准读也没意义）。
-  /// 2. **本轮用量 = 这一轮的总 token**（prompt + output）。
-  ///    缓存命中率曾在这里与顶栏累计口径打架（94% vs 96%），
-  ///    2026-10-27 用户拍板：**这里不再显示命中率**，改显示本轮
-  ///    用量（[formatTokenCount] 的 K/M 格式）；命中率只看顶栏累计。
+  /// 2. **本次用量 = 整次运行的总 token**（`Σprompt + Σoutput`，真实计费口径）。
+  /// 3. **命中率 = 整次运行的 Σcached / Σprompt**（只统计已上报轮次）。
+  ///    它**不是**右上角的会话累计命中率 —— 所以标签写「运行合计」，
+  ///    与顶栏的「累计」明确区分（2026-10-27 曾因两个口径同名被用户质疑）。
   Widget _usagePanel(Hue h, TurnMetrics m) {
     final total = m.promptTokens + m.outputTokens;
+    final rate = m.hitRate;
     String row(String k, String v) => '$k：$v';
     final lines = <String>[
-      if (total > 0) row('本轮用量', '${formatTokenCount(total)} tokens'),
+      // 2026-12-02：这是**整次运行**的合计（旧版只显示最后一轮 ⇒ 数字偏小）
+      if (total > 0) row('本次用量', '${formatTokenCount(total)} tokens'),
       // ⚠️ 未上报时**不写 0** —— 没数就是没数，不编造（契约 §3.4 同纪律）
-      if (total == 0) '本轮用量：本次未上报',
-      // ★ 秒级（用户要求）+ 标注「模型」+ 写明不含工具
-      row('模型耗时（不含工具）', '${(m.wallMs / 1000).toStringAsFixed(1)} 秒'),
+      if (total == 0) '本次用量：本次未上报',
+      // 2026-12-03：命中率按**本次运行**标注口径；未上报时不写 0%
+      if (rate != null)
+        row('本次命中（运行合计）', '${(rate * 100).round()}%'),
+      // ★ 秒级（用户要求）+ 标注「模型」+ 写明不含工具。
+      //   `wallMs == 0` = 旧历史行没有这个数（`ms` 是含工具的墙钟，不能冒充）。
+      if (m.wallMs > 0)
+        row('模型耗时（不含工具）',
+            '${(m.wallMs / 1000).toStringAsFixed(1)} 秒'),
       if (m.outputTokens > 0) row('输出', '${m.outputTokens} tokens'),
     ];
     return Container(
@@ -914,7 +1039,7 @@ class _AnswerActionsState extends State<_AnswerActions> {
       ),
       child: Text(
         lines.join('   ·   '),
-        style: TextStyle(fontSize: 11, height: 1.4, color: h.textDim),
+        style: TextStyle(fontSize: kBodySize, height: 1.4, color: h.textDim),
       ),
     );
   }

@@ -306,6 +306,10 @@ class AutomationTask {
     this.cron = '',
     this.enabled = true,
     this.runHistory = const <AutomationRun>[],
+    // 2026-12-02（用户定的任务模型）：在哪跑 / 用哪个模型 / 每次是否开新会话。
+    this.workspacePath = '',
+    this.providerId = '',
+    this.newSessionPerRun = false,
   });
 
   final String id;
@@ -314,12 +318,25 @@ class AutomationTask {
   /// 到点要跑的任务描述（作为一次 run 的请求）。
   final String prompt;
 
-  /// `interval` | `cron`。
+  /// `interval` | `cron` | `daily` | `weekly` | `monthly`。
+  ///
+  /// 2026-12-02 用户定的任务模型：执行时间可选「每天 / 每周 / 每月 / 按间隔」。
+  /// 具体时刻由 App 侧 `automation_schedule_math.dart` 算成 `nextRunAtsMs`
+  /// （Kotlin 只按时间戳注册闹钟，不解析日历规则）。
   final String schedule;
   final int intervalMinutes;
   final String cron;
   final bool enabled;
   final List<AutomationRun> runHistory;
+
+  /// 在哪个工作区跑（空 = 用宿主第一个已登记工作区）。
+  final String workspacePath;
+
+  /// 用哪个模型（provider id，空 = 用当前生效的）。
+  final String providerId;
+
+  /// 每次运行是否**开一个新会话**（false = 复用同一个会话，形成连续上下文）。
+  final bool newSessionPerRun;
 
   Map<String, Object?> toJson() => {
         'id': id,
@@ -330,6 +347,9 @@ class AutomationTask {
         'cron': cron,
         'enabled': enabled,
         'runHistory': [for (final r in runHistory) r.toJson()],
+        if (workspacePath.isNotEmpty) 'workspacePath': workspacePath,
+        if (providerId.isNotEmpty) 'providerId': providerId,
+        'newSessionPerRun': newSessionPerRun,
       };
 
   AutomationTask copyWith({bool? enabled, List<AutomationRun>? runHistory}) =>
@@ -342,6 +362,9 @@ class AutomationTask {
         cron: cron,
         enabled: enabled ?? this.enabled,
         runHistory: runHistory ?? this.runHistory,
+        workspacePath: workspacePath,
+        providerId: providerId,
+        newSessionPerRun: newSessionPerRun,
       );
 }
 
@@ -370,8 +393,10 @@ class AutomationRun {
 String? validateAutomationTask(AutomationTask t) {
   if (t.id.trim().isEmpty) return 'id 不能为空';
   if (t.prompt.trim().isEmpty) return 'prompt 不能为空（到点要跑什么）';
-  if (t.schedule != 'interval' && t.schedule != 'cron') {
-    return 'schedule 只能是 interval 或 cron';
+  // 2026-12-02：执行时间支持「每天 / 每周 / 每月 / 按间隔」+ 旧 cron。
+  const allowed = {'interval', 'cron', 'daily', 'weekly', 'monthly'};
+  if (!allowed.contains(t.schedule)) {
+    return 'schedule 只能是 ${allowed.join('/')}';
   }
   if (t.schedule == 'interval' && t.intervalMinutes <= 0) {
     return 'interval 模式 intervalMinutes 必须 > 0';

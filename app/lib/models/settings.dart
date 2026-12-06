@@ -461,6 +461,86 @@ class ModelProviderConfig {
     return 0;
   }
 
+  /// **指定模型**的上下文窗口（逐模型优先，回落到 provider 级）。
+  ///
+  /// 2026-11-27 用户要求：「模型设置里的模型的上下文设置是**每一个模型**都可以
+  /// 单独设置上下文和输出长度」。逐模型值存 [modelCapabilities]（已有字段，
+  /// 与服务端上报的能力同一张表），provider 级只是兜底。
+  int effectiveContextWindowOf(String modelId) {
+    final cap = modelCapabilities[modelId]?.contextWindow ?? 0;
+    if (cap > 0) return cap;
+    return contextLength;
+  }
+
+  /// **当前模型**的单轮输出上限（逐模型优先）。
+  ///
+  /// 与服务端上报的 `maxOut` 共用一个字段；`0`/null = 未设置 ⇒ 回落到
+  /// provider 级 [maxOutputTokens]（再回落到契约默认）。
+  int get effectiveMaxOutputTokens {
+    final cap = modelCapabilities[model]?.maxOutputTokens ?? 0;
+    if (cap > 0) return cap;
+    return maxOutputTokens;
+  }
+
+  /// **指定模型**的单轮输出上限（逐模型优先，回落到 provider 级）。
+  int effectiveMaxOutputTokensOf(String modelId) {
+    final cap = modelCapabilities[modelId]?.maxOutputTokens ?? 0;
+    if (cap > 0) return cap;
+    return maxOutputTokens;
+  }
+
+  /// **把逐模型限额实打实写进能力表**（2026-11-27，用户实测 bug 的修法）。
+  ///
+  /// ## 为什么要"物化"而不是继续靠回落
+  ///
+  /// 用户实测：给 `deepseek-v4.1-flash-1017` 设了窗口/输出，保存后
+  /// `deepseek-v4.1-flash` 与 `glm-5.3-flash` **都变成了 1017 的值**。
+  ///
+  /// 根因：旧实现把 provider 级 `contextLength/maxOutputTokens` 写成
+  /// **当前模型**的值；而"没单独设过"的模型会**回落到 provider 级** ⇒
+  /// 它们全部继承了当前模型的值，看起来像共享配置。
+  ///
+  /// ⇒ 现在保存时给**目录里每个模型都写一条自己的**：
+  /// · [limits] 里给了就用给的值；
+  /// · 没给（该模型没展开/留空）就写它**原本生效的值**（能力值，其次 provider 级）；
+  /// · provider 级**不再被当前模型覆盖**，只作为"目录外模型"的默认。
+  ModelProviderConfig withModelLimits(
+    Map<String, ({int context, int maxOutput})> limits, {
+    Map<String, ModelCapability>? base,
+    int? legacyContext,
+    int? legacyMaxOutput,
+  }) {
+    final merged = <String, ModelCapability>{...(base ?? modelCapabilities)};
+    final ids = <String>{
+      ...modelCatalog,
+      ...limits.keys,
+      if (model.isNotEmpty) model,
+    };
+    for (final id in ids) {
+      final old = merged[id];
+      final given = limits[id];
+      // 该模型"原本生效的值"：逐模型能力 → provider 级
+      final fallbackCtx = (old?.contextWindow ?? 0) > 0
+          ? old!.contextWindow
+          : (legacyContext ?? contextLength);
+      final fallbackOut = (old?.maxOutputTokens ?? 0) > 0
+          ? old!.maxOutputTokens!
+          : (legacyMaxOutput ?? maxOutputTokens);
+      final ctx = given != null && given.context > 0 ? given.context : fallbackCtx;
+      final out =
+          given != null && given.maxOutput > 0 ? given.maxOutput : fallbackOut;
+      merged[id] = ModelCapability(
+        contextWindow: ctx > 0 ? ctx : 0,
+        maxOutputTokens: out > 0 ? out : null,
+        supportsTools: old?.supportsTools,
+        supportsReasoning: old?.supportsReasoning,
+        reasoningLevelsEffective: old?.reasoningLevelsEffective ??
+            protocol.reasoningLevelsEffective,
+      );
+    }
+    return copyWith(modelCapabilities: merged);
+  }
+
   ModelProviderConfig copyWith({
     String? name,
     String? baseUrl,
@@ -564,10 +644,48 @@ const kAccentPresets = <AccentPreset>[
   AccentPreset('黄', 0xFFEAB308),
 ];
 
+/// **确认方式**（2026-11-25，对齐 dsh-go 的 `ConfirmMode`）。
+///
+/// 与 [PermissionMode] 的区别（**这是两件事，别混**）：
+/// · [PermissionMode] 管**授权范围**（生效需要 Shizuku 的完全访问等）；
+/// · 本枚举管**多久问一次**，不改变能做什么。
+///
+/// **行为落点**：`LocalAskGate.approvalsWaived` → backend `_ApprovalHook`
+/// 在弹审批之前读它。硬红线（凭据/支付/系统权限）不参与豁免。
+enum ConfirmMode {
+  /// 每次都询问（默认）—— 该批的照批
+  ask('每次都询问', '进新 App、发送、删除、付款前先问你'),
+
+  /// 本任务免确认 —— 本轮第一次确认点「本轮允许」后不再问
+  task('本任务免确认', '本轮只问一次，之后不再打扰'),
+
+  /// 始终免确认 —— 从不询问
+  always('始终免确认', '从不询问，直接操作');
+
+  const ConfirmMode(this.label, this.description);
+
+  final String label;
+  final String description;
+
+  /// 持久化用的稳定字符串。
+  String get wire => switch (this) {
+        ConfirmMode.ask => 'ask',
+        ConfirmMode.task => 'task',
+        ConfirmMode.always => 'always',
+      };
+
+  static ConfirmMode fromWire(String? value) => switch (value) {
+        'task' => ConfirmMode.task,
+        'always' => ConfirmMode.always,
+        _ => ConfirmMode.ask,
+      };
+}
+
 /// 全部设置。
 class AppSettings {
   const AppSettings({
     this.permission = PermissionMode.workspaceAuto,
+    this.confirmMode = ConfirmMode.ask,
     this.language = AppLanguage.zh,
     this.appearance = AppAppearance.system,
     this.themeStyle = AppThemeStyle.bw,
@@ -585,6 +703,9 @@ class AppSettings {
   });
 
   final PermissionMode permission;
+
+  /// 确认方式（多久问一次；不影响能做什么）
+  final ConfirmMode confirmMode;
   final AppLanguage language;
   final AppAppearance appearance;
 
@@ -792,9 +913,11 @@ class AppSettings {
     bool? memoryPooling,
     List<ModelProviderConfig>? providers,
     String? activeProviderId,
+    ConfirmMode? confirmMode,
   }) =>
       AppSettings(
         permission: permission ?? this.permission,
+        confirmMode: confirmMode ?? this.confirmMode,
         language: language ?? this.language,
         appearance: appearance ?? this.appearance,
         themeStyle: themeStyle ?? this.themeStyle,

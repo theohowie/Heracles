@@ -22,6 +22,7 @@ import 'package:heracles_backend/heracles_backend.dart'
     show ContractMcp, McpServerConfig;
 
 import 'package:heracles/services/mcp_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// 临时允许**真实** HTTP。
 ///
@@ -78,6 +79,93 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
+  // ==========================================================================
+  // ⓪ 工作区配置合并（2026-11-27：让 agent 通过提示词连的 MCP 能看到）
+  //
+  // backend 工具 `connect_mcp` 把配置写进 `<工作区>/.heracles/mcp.json`
+  // （agent 碰不到宿主 prefs）；App 侧必须把它合并进列表，否则用户"让 agent
+  // 连了 MCP"却在这个页面看不到它。
+  // ==========================================================================
+
+  test('⓪ 工作区 .heracles/mcp.json 会被合并进列表（宿主同名优先）', () async {
+    // 工作区路径来自 prefs（resolveWorkspacePath 的真实路径）
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'last_session_v1': '{"workspace":"/w","sessionId":"s1"}',
+    });
+    mockHost((call) => <String, Object?>{
+          'ok': true,
+          'servers': <Object?>[
+            <String, Object?>{
+              'name': 'host-one',
+              'transport': 'http',
+              'url': 'https://host.example/mcp',
+              'command': '',
+              'args': <String>[],
+              'env': <String, String>{},
+              'enabled': true,
+            },
+            <String, Object?>{
+              // 同名：宿主是权威来源，工作区那份不许覆盖它
+              'name': 'both',
+              'transport': 'http',
+              'url': 'https://host-wins.example/mcp',
+              'command': '',
+              'args': <String>[],
+              'env': <String, String>{},
+              'enabled': true,
+            },
+          ],
+        });
+
+    // 设备通道：fs.readText 返回工作区 mcp.json
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('heracles/device'),
+      (call) async {
+        if (call.method == 'fs.readText') {
+          final path = (call.arguments as Map)['path'] as String;
+          expect(path, '/w/.heracles/mcp.json',
+              reason: '读的必须是工作区约定路径');
+          return <String, Object?>{
+            'ok': true,
+            'text': '{"servers":{'
+                '"agent-added":{"transport":"http",'
+                '"url":"https://agent.example/mcp"},'
+                '"both":{"transport":"http",'
+                '"url":"https://workspace-loses.example/mcp"}}}',
+            'truncated': false,
+          };
+        }
+        return <String, Object?>{'ok': true};
+      },
+    );
+    addTearDown(() => TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('heracles/device'), null));
+
+    final list = await McpService().listServers();
+    final names = list.map((e) => e.name).toList();
+    expect(names, containsAll(<String>['host-one', 'agent-added']));
+    // 同名以宿主为准
+    expect(list.firstWhere((e) => e.name == 'both').url,
+        'https://host-wins.example/mcp');
+    // 工作区新条目真的进来了
+    expect(list.firstWhere((e) => e.name == 'agent-added').url,
+        'https://agent.example/mcp');
+  });
+
+  test('⓪b 关掉合并开关 ⇒ 只返回宿主那份（测试可控）', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'last_session_v1': '{"workspace":"/w","sessionId":"s1"}',
+    });
+    mockHost((call) => <String, Object?>{
+          'ok': true,
+          'servers': <Object?>[],
+        });
+    final list = await McpService(mergeWorkspaceConfig: false).listServers();
+    expect(list, isEmpty);
+  });
   // ==========================================================================
   // ① CRUD：走通道，形状正确
   // ==========================================================================

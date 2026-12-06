@@ -266,6 +266,8 @@ void main() {
     expect(calls, contains('ensureAppWorkspace'),
         reason: '点「默认工作区」必须真的去调 ensureAppWorkspace 通道 —— '
             '否则按钮只是个装饰（接线断了）');
+    // 错误气泡有 5s 自动消失计时器：收尾把它走完（否则 teardown 报 pending timer）
+    await settle(tester, times: 120);
   });
 
   // ==================================================================
@@ -307,6 +309,8 @@ void main() {
     // 界面还活着
     expect(tester.takeException(), isNull);
     expect(find.byType(ChatScreen), findsOneWidget);
+    // 错误气泡有 5s 自动消失计时器：收尾把它走完（否则 teardown 报 pending timer）
+    await settle(tester, times: 120);
   });
 
   /// 同样的守卫，但走"map 里 path 是空串"这一支 ——
@@ -332,6 +336,8 @@ void main() {
         reason: 'path 为空 = 建不出目录，绝不能建会话');
     expect(find.textContaining('无法创建默认工作区'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    // 错误气泡有 5s 自动消失计时器：收尾把它走完（否则 teardown 报 pending timer）
+    await settle(tester, times: 120);
   });
 
   // ==================================================================
@@ -416,5 +422,7 @@ void main() {
 
     // 错误对用户可见（内容因桥接封装可能不同，只断言"有个错误提示"）
     expect(find.byType(ChatScreen), findsOneWidget);
+    // 错误气泡有 5s 自动消失计时器：收尾把它走完（否则 teardown 报 pending timer）
+    await settle(tester, times: 120);
   });
 }

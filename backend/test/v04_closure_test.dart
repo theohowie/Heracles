@@ -29,7 +29,17 @@ void main() {
     test('★★ 名字集合精确（多一条/少一条都红）', () {
       expect(
         builtinSkillEntries().map((e) => e.name).toSet(),
-        {'verify-loop', 'root-cause-first', 'small-steps'},
+        {
+          'verify-loop',
+          'root-cause-first',
+          'small-steps',
+          // 2026-11-27 新增的五条能力入口技能
+          'xlsx',
+          'docx',
+          'pptx',
+          'find-skill',
+          'skill-creator',
+        },
       );
     });
 

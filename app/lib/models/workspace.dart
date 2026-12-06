@@ -111,6 +111,13 @@ class HWorkspace {
   /// 是否展开显示会话列表
   final bool expanded;
 
+  /// 是不是**内置「默认工作区」**（App 自带目录 `app-workspace`）。
+  ///
+  /// 2026-12-02（用户报「默认工作区不是在最上面」）：列表顺序原本完全由
+  /// 宿主登记表的顺序决定，默认工作区可能被新登记的外部目录挤到中间甚至底部。
+  /// 识别口径放在这里（单一真相），排序见 [sortWorkspacesForDisplay]。
+  bool get isDefault =>
+      path.endsWith('/app-workspace') || name == '默认工作区';
   /// **POSIX 级可写**（2026-10-10 新增）。
   ///
   /// 分区存储下，SAF 授权给的是 `content://` 权限 ——
@@ -178,4 +185,22 @@ class HDrawerEntry {
   final String id;
   final String label;
   final int icon;
+}
+
+/// **工作区展示顺序**（2026-12-02，用户报「默认工作区不是在最上面」）。
+///
+/// 规则：
+/// 1. 内置「默认工作区」**永远第一** —— 它是 App 自带目录，新用户的第一落点，
+///    也是"选择器失败"时的退路，藏在列表中间等于让人找不到；
+/// 2. 其余按名称排序（稳定、可预期；登记顺序会随创建/删除漂移）；
+/// 3. 失效工作区不去动它（仍按 name 排），但不会挤占第一。
+List<HWorkspace> sortWorkspacesForDisplay(List<HWorkspace> input) {
+  final out = List<HWorkspace>.of(input);
+  out.sort((a, b) {
+    if (a.isDefault != b.isDefault) return a.isDefault ? -1 : 1;
+    final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    if (byName != 0) return byName;
+    return a.path.compareTo(b.path);
+  });
+  return out;
 }

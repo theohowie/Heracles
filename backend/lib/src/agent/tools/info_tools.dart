@@ -96,7 +96,7 @@ List<Tool> buildInfoTools(ToolFactory f, Capabilities caps) {
 
         // 把熔断阈值如实告诉模型，它就能自己判断该不该开始长任务
         if (battery != null && battery < 20) {
-          buf.writeln('\n⚠️ 电量低于 20%：长任务（构建/逆向）可能会被暂停。建议先充电。');
+          buf.writeln('\n⚠️ 电量低于 20%：长任务（构建）可能会被暂停。建议先充电。');
         }
         if (temp != null && temp > 43) {
           buf.writeln('\n⚠️ 温度高于 43°C：长任务会被熔断暂停。建议等设备降温。');

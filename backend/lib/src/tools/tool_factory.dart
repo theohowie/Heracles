@@ -145,7 +145,9 @@ class ToolFactory {
       final type = spec['type'];
       final mismatch = switch (type) {
         'string' => value is! String,
-        'integer' => value is! int && !(value is double && value == value.truncateToDouble()),
+        'integer' =>
+          value is! int &&
+              !(value is double && value == value.truncateToDouble()),
         'number' => value is! num,
         'boolean' => value is! bool,
         'array' => value is! List,
@@ -198,8 +200,11 @@ class ToolFactory {
 
   /// 取出 [AgentToolResult] 里给模型看的那段文本（测试与判定共用）。
   static String _textOf(AgentToolResult r) {
-    final parts = r.contents ??
-        (r.content == null ? const <UserContentPart>[] : <UserContentPart>[r.content!]);
+    final parts =
+        r.contents ??
+        (r.content == null
+            ? const <UserContentPart>[]
+            : <UserContentPart>[r.content!]);
     return parts.map((p) => p is TextPart ? p.text : p.toString()).join('\n');
   }
 
@@ -218,20 +223,28 @@ class ToolFactory {
   dynamic _translate(CapabilityResult r) {
     return switch (r) {
       CapabilitySuccess(:final data, :final metadata) => AgentToolResult(
-          content: TextPart(data),
-          metadata: metadata,
-        ),
-      CapabilityFailure(:final reason, :final isRetryable) => AgentToolResult(
+        content: TextPart(data),
+        metadata: metadata,
+      ),
+      CapabilityFailure(:final reason, :final isRetryable, :final code) =>
+        AgentToolResult(
           content: TextPart(
-              isRetryable ? '失败（可换个方式重试）：$reason' : '失败（这条路不通，不要重试）：$reason'),
+            isRetryable ? '失败（可换个方式重试）：$reason' : '失败（这条路不通，不要重试）：$reason',
+          ),
+          metadata: code == null ? null : <String, dynamic>{'code': code},
         ),
       CapabilityNeedsApproval(:final detail) => AgentToolResult(
-          content: TextPart('需要用户批准才能执行：$detail'),
-        ),
+        content: TextPart('需要用户批准才能执行：$detail'),
+      ),
       // ★ 2026-10-29：需要「激活」能力（T2 编译环境）——
       //   不是普通失败：用户点一下就能继续，所以单独成一类。
       //   metadata 里的标记让宿主发 `activation_required` 事件、弹引导卡。
-      CapabilityNeedsActivation(:final capability, :final downloadBytes, :final summary, :final benefit) =>
+      CapabilityNeedsActivation(
+        :final capability,
+        :final downloadBytes,
+        :final summary,
+        :final benefit,
+      ) =>
         AgentToolResult(
           content: TextPart(
             '需要先激活「$summary」（约 ${_humanSize(downloadBytes)}）。\n'

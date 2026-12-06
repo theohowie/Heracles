@@ -1,7 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- The INTERNET permission is required for development. Specifically,
-         the Flutter tool needs it to communicate with the running application
-         to allow setting breakpoints, to provide hot reload, etc.
+    <!--
+      2026-11-26 用户要求：「这个自动化测试的软件给我删了，只留一个！！」
+
+      这里曾经声明一个 debug-only 的 `AutopilotProbeActivity`（桌面标签
+      「Heracles 自动化测试」），用于真机无障碍 E2E 探针。它在桌面上看起来是
+      **第二个 App**，用户明确不要。
+
+      ⇒ 整个探针 Activity（连同 `src/debug/kotlin/.../AutopilotProbeActivity.kt`）
+        已删除：**任何构建都只有一个桌面图标**。
+      ⇒ 需要真机无障碍 E2E 时，用别的 App（计算器/设置等）当靶子即可 —— 那些
+        界面本来就是"无用户数据"的，不需要自带探针。
+
+      本文件保留为空壳，方便将来真要放 debug-only 组件时有落点。
     -->
-    <uses-permission android:name="android.permission.INTERNET"/>
 </manifest>

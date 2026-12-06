@@ -80,6 +80,31 @@ class _Steps implements LLMClient {
   }
 }
 
+/// 模型侧必败（等价 HTTP 402/网络错误）。
+class _FailingClient implements LLMClient {
+  @override
+  Future<ModelMessage> generate(
+    List<LLMMessage> messages, {
+    List<Tool>? tools,
+    ToolChoice? toolChoice,
+    required ModelConfig modelConfig,
+    bool? jsonOutput,
+    dynamic cancelToken,
+  }) async =>
+      throw Exception('账户余额不足：模型服务拒绝了这次请求（HTTP 402）');
+
+  @override
+  Future<Stream<StreamingMessage>> stream(
+    List<LLMMessage> messages, {
+    List<Tool>? tools,
+    ToolChoice? toolChoice,
+    required ModelConfig modelConfig,
+    bool? jsonOutput,
+    dynamic cancelToken,
+  }) async =>
+      throw Exception('账户余额不足：模型服务拒绝了这次请求（HTTP 402）');
+}
+
 class _Ws extends WorkspaceCapability {
   String? wrotePath;
   String? wroteText;
@@ -361,6 +386,25 @@ void main() {
     expect(ws.moves, ['a.txt→a2.txt', 'b.txt→b2.txt']);
     expect(ws.existing, containsAll(<String>['a2.txt', 'b2.txt']));
     expect(ws.existing, isNot(contains('a.txt')));
+  });
+
+  test('⑥ 失败 run 必须带 failureReason（后台据此报错，不许静默完成）', () async {
+    final store = _Store();
+    final executor = LocalAgentExecutor(
+      workspacePath: '/ws/fake',
+      settings: _settings(),
+      sessionStore: store,
+      clientForTest: _FailingClient(),
+      capabilitiesForTest: Capabilities(workspace: _Ws()),
+    );
+
+    final result =
+        await executor.run(request: '随便发点什么', sessionId: _sid).then((h) => h.result);
+
+    expect(result.stopReason, '运行失败');
+    expect(result.failureReason, isNotNull,
+        reason: '后台 Engine 的 _runTaskOnce 只认 failureReason；为空会把失败当成功');
+    expect(result.failureReason, contains('402'));
   });
 
   test('⑤ App 执行器：phone_ui 走手机 shell（observe 真解析 dump）', () async {

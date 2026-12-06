@@ -90,7 +90,7 @@ class _ImageViewerPage extends StatelessWidget {
                   ? '图片文件已不存在'
                   : '图片文件已不存在\n$name',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white70, fontSize: 13),
+              style: const TextStyle(color: Colors.white70, fontSize: 15),
             ),
           ),
         ],

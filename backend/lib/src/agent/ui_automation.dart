@@ -41,6 +41,9 @@ class UiNode {
     required this.scrollable,
     required this.checkable,
     required this.checked,
+    this.editable = false,
+    this.password = false,
+    this.focused = false,
     required this.left,
     required this.top,
     required this.right,
@@ -59,6 +62,9 @@ class UiNode {
   final bool scrollable;
   final bool checkable;
   final bool checked;
+  final bool editable;
+  final bool password;
+  final bool focused;
   final int left;
   final int top;
   final int right;
@@ -79,6 +85,27 @@ class UiNode {
   }
 }
 
+/// 需要用户确认的高风险界面类别。
+enum UiRiskKind { credentials, payment, systemPermission, outboundMessage }
+
+/// 高风险界面的结构化发现。
+///
+/// [detail] 只描述类别，不复述屏幕文字或输入正文，避免把验证码、密码、
+/// 聊天内容带进工具结果与日志。
+///
+/// [node] 是命中的那个界面节点（如「发送」按钮本身），供门禁判断
+/// "这次点击是不是正好点在风险入口上"——2026-11-23 起 outboundMessage
+/// 门禁从"整屏连坐"收窄为"只拦提交动作"，没有 bounds 就判不了。
+class UiRiskFinding {
+  const UiRiskFinding(this.kind, this.detail, {this.node});
+
+  final UiRiskKind kind;
+  final String detail;
+
+  /// 命中的节点；识别自"整屏拼接文本"的类别（如验证码文案）可能为 null。
+  final UiNode? node;
+}
+
 /// 一次 dump 的结果。
 class UiDump {
   const UiDump({required this.nodes, required this.rotation});
@@ -88,11 +115,126 @@ class UiDump {
   final int rotation;
 
   /// 可点的节点（模型最关心的那批）。
-  List<UiNode> get clickable =>
-      [for (final n in nodes) if (n.clickable && n.enabled && n.visible) n];
+  List<UiNode> get clickable => [
+    for (final n in nodes)
+      if (n.clickable && n.enabled && n.visible) n,
+  ];
 
-  List<UiNode> get withText =>
-      [for (final n in nodes) if (n.label.isNotEmpty) n];
+  List<UiNode> get withText => [
+    for (final n in nodes)
+      if (n.label.isNotEmpty) n,
+  ];
+}
+
+const Set<String> _highRiskSystemPackages = {
+  'com.android.permissioncontroller',
+  'com.google.android.permissioncontroller',
+  'com.android.packageinstaller',
+  'com.google.android.packageinstaller',
+  'com.android.settings',
+};
+
+final RegExp _credentialRisk = RegExp(
+  r'验证码|动态码|短信验证|支付密码|登录密码|密码|口令|'
+  r'verification\s*code|one[- ]?time\s*(?:password|code)|passcode|\botp\b|password',
+  caseSensitive: false,
+);
+final RegExp _paymentRisk = RegExp(
+  r'确认支付|立即支付|马上支付|去支付|收银台|付款|免密支付|银行卡|'
+  r'pay\s*now|confirm\s*payment|checkout',
+  caseSensitive: false,
+);
+final RegExp _systemPermissionRisk = RegExp(
+  r'系统权限|权限请求|允许.*(?:访问|使用|读取|修改)|permission',
+  caseSensitive: false,
+);
+final RegExp _outboundMessageRisk = RegExp(
+  r'^(?:发送|发送消息|发送给.*|发表|发布|评论)$',
+  caseSensitive: false,
+);
+
+/// 在动作前识别必须暂停的高风险界面。
+///
+/// 这是 fail-closed 的最后一道闸：即使 Run 选了 fullAccess，也不能自动
+/// 输入密码/验证码，不能自动支付或改系统权限，不能替用户向外发送消息。
+/// 只返回类别摘要，不返回命中的原文。
+UiRiskFinding? detectHighRiskUi(UiDump dump) {
+  if (dump.nodes.any((n) => n.visible && n.password)) {
+    return const UiRiskFinding(UiRiskKind.credentials, '检测到密码输入框');
+  }
+
+  final visible = dump.nodes.where((n) => n.visible).toList(growable: false);
+  final packageHit = visible.any((n) {
+    final pkg = n.pkg.toLowerCase();
+    return _highRiskSystemPackages.any(
+      (blocked) => pkg == blocked || pkg.startsWith('$blocked.'),
+    );
+  });
+  if (packageHit) {
+    return const UiRiskFinding(UiRiskKind.systemPermission, '检测到系统权限或系统设置界面');
+  }
+
+  final labels = visible
+      .map((n) => '${n.text} ${n.desc} ${n.id} ${n.cls}')
+      .join('\n');
+  if (_credentialRisk.hasMatch(labels)) {
+    return const UiRiskFinding(UiRiskKind.credentials, '检测到验证码、密码或账号验证界面');
+  }
+  if (_paymentRisk.hasMatch(labels)) {
+    return const UiRiskFinding(UiRiskKind.payment, '检测到支付或付款界面');
+  }
+  if (_systemPermissionRisk.hasMatch(labels)) {
+    return const UiRiskFinding(UiRiskKind.systemPermission, '检测到系统权限请求界面');
+  }
+  if (visible.any((n) => _outboundMessageRisk.hasMatch(n.label.trim()))) {
+    final node = visible
+        .firstWhere((n) => _outboundMessageRisk.hasMatch(n.label.trim()));
+    return UiRiskFinding(
+      UiRiskKind.outboundMessage,
+      '检测到向他人发送消息或公开发布内容的入口',
+      node: node,
+    );
+  }
+  return null;
+}
+
+/// **高风险暂停文案**（phone_ui 与 shell `input` 命令门禁共用；2026-11-23）。
+String highRiskPauseMessage(UiRiskFinding finding) =>
+    '高风险界面已暂停：${finding.detail}。本次动作没有执行。'
+    '请立即用 ask_user 向用户说明当前页面，并等待用户明确确认接管或继续；'
+    '在收到回答前不要再调用任何点击、输入或提交动作。';
+
+/// 这次点击/按键是否正好作用在 outboundMessage 风险入口（如「发送」按钮）上。
+///
+/// · 选择器命中：与风险节点比 bounds（同一棵 dump 树，bounds 相同即同节点）；
+/// · 坐标命中：点落在风险节点矩形内（含边缘）；
+/// · 风险类别不是 outboundMessage 或没有节点信息 ⇒ false（走类别自己的整屏拦截）。
+bool targetsRiskNode(
+  UiRiskFinding? risk, {
+  int? tapX,
+  int? tapY,
+  UiNode? target,
+}) {
+  final node = risk?.node;
+  if (risk == null || node == null) return false;
+  if (risk.kind != UiRiskKind.outboundMessage) return false;
+  if (target != null) {
+    return target.left == node.left &&
+        target.top == node.top &&
+        target.width == node.width &&
+        target.height == node.height;
+  }
+  if (tapX == null || tapY == null) return false;
+  return tapX >= node.left &&
+      tapX <= node.right &&
+      tapY >= node.top &&
+      tapY <= node.bottom;
+}
+
+/// 导航键（返回/桌面/最近任务）不算提交动作 —— 与 phone_ui 的 key 分支同口径。
+bool isNavigationKey(String key) {
+  final k = key.trim().toLowerCase().replaceFirst('keycode_', '');
+  return const {'back', 'home', 'recents', '3', '4', '187'}.contains(k);
 }
 
 final RegExp _nodeTag = RegExp(r'<node\b([^>]*?)/?>', dotAll: true);
@@ -114,23 +256,28 @@ UiDump parseUiDump(String xml) {
     final bounds = _parseBounds(attrs['bounds'] ?? '');
     if (bounds == null) continue;
     final idx = int.tryParse(attrs['index'] ?? '');
-    nodes.add(UiNode(
-      index: idx ?? nodes.length,
-      cls: attrs['class'] ?? '',
-      text: attrs['text'] ?? '',
-      desc: attrs['content-desc'] ?? '',
-      id: attrs['resource-id'] ?? '',
-      pkg: attrs['package'] ?? '',
-      clickable: attrs['clickable'] == 'true',
-      enabled: attrs['enabled'] != 'false',
-      scrollable: attrs['scrollable'] == 'true',
-      checkable: attrs['checkable'] == 'true',
-      checked: attrs['checked'] == 'true',
-      left: bounds[0],
-      top: bounds[1],
-      right: bounds[2],
-      bottom: bounds[3],
-    ));
+    nodes.add(
+      UiNode(
+        index: idx ?? nodes.length,
+        cls: attrs['class'] ?? '',
+        text: attrs['text'] ?? '',
+        desc: attrs['content-desc'] ?? '',
+        id: attrs['resource-id'] ?? '',
+        pkg: attrs['package'] ?? '',
+        clickable: attrs['clickable'] == 'true',
+        enabled: attrs['enabled'] != 'false',
+        scrollable: attrs['scrollable'] == 'true',
+        checkable: attrs['checkable'] == 'true',
+        checked: attrs['checked'] == 'true',
+        editable: attrs['editable'] == 'true',
+        password: attrs['password'] == 'true',
+        focused: attrs['focused'] == 'true',
+        left: bounds[0],
+        top: bounds[1],
+        right: bounds[2],
+        bottom: bounds[3],
+      ),
+    );
   }
   if (nodes.isEmpty) {
     throw const UiAutomationError(
@@ -144,9 +291,7 @@ UiDump parseUiDump(String xml) {
 List<int>? _parseBounds(String raw) {
   final m = RegExp(r'\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]').firstMatch(raw);
   if (m == null) return null;
-  return [
-    for (var i = 1; i <= 4; i++) int.tryParse(m.group(i) ?? '') ?? 0,
-  ];
+  return [for (var i = 1; i <= 4; i++) int.tryParse(m.group(i) ?? '') ?? 0];
 }
 
 String _unescape(String s) => s
@@ -198,7 +343,10 @@ UiNode resolveUiTarget(UiDump dump, UiSelector sel) {
     return true;
   }
 
-  final hits = [for (final n in dump.nodes) if (match(n)) n];
+  final hits = [
+    for (final n in dump.nodes)
+      if (match(n)) n,
+  ];
   if (hits.isEmpty) {
     final cands = dump.withText.take(12).map((n) => '「${n.label}」').join(' ');
     throw UiAutomationError(
@@ -208,7 +356,10 @@ UiNode resolveUiTarget(UiDump dump, UiSelector sel) {
     );
   }
 
-  final clickable = [for (final n in hits) if (n.clickable && n.enabled && n.visible) n];
+  final clickable = [
+    for (final n in hits)
+      if (n.clickable && n.enabled && n.visible) n,
+  ];
   if (clickable.isEmpty) {
     final n = hits.first;
     throw UiAutomationError(
@@ -219,10 +370,16 @@ UiNode resolveUiTarget(UiDump dump, UiSelector sel) {
   }
   if (clickable.length > 1) {
     // 多个可点命中：取**面积最小**的那个（最内层、最贴近文字的那个），并把候选写进错误里
-    clickable.sort((a, b) => (a.width * a.height).compareTo(b.width * b.height));
+    clickable.sort(
+      (a, b) => (a.width * a.height).compareTo(b.width * b.height),
+    );
     final best = clickable.first;
-    if (clickable.length > 1 && best.width * best.height == clickable[1].width * clickable[1].height) {
-      final cands = clickable.take(8).map((n) => '「${n.label}」@(${n.centerX},${n.centerY})').join(' ');
+    if (clickable.length > 1 &&
+        best.width * best.height == clickable[1].width * clickable[1].height) {
+      final cands = clickable
+          .take(8)
+          .map((n) => '「${n.label}」@(${n.centerX},${n.centerY})')
+          .join(' ');
       throw UiAutomationError(
         '匹配到多个同尺寸可点目标（${_describeSelector(sel)}）：$cands。'
         '请加上 id 或 index 精确指定。',

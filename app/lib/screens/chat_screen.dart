@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:convert';
 
 import 'package:flutter/cupertino.dart';
@@ -18,6 +19,9 @@ import '../models/settings.dart';
 import '../models/view_options.dart';
 import '../models/workspace.dart';
 import '../services/agent_bridge.dart';
+import '../services/goal_service.dart';
+import '../services/usage_math.dart';
+import '../services/skills_service.dart';
 import '../services/device_capabilities.dart';
 import '../services/jev_service.dart';
 import '../services/model_context_table.dart';
@@ -34,6 +38,7 @@ import 'archived_sessions_screen.dart';
 import 'jev_settings_screen.dart';
 import '../widgets/bw_topbar.dart';
 import '../widgets/decision_panel.dart';
+import '../widgets/background_tasks_sheet.dart';
 import '../widgets/bw_usage_sheet.dart';
 import '../widgets/github_connect_sheet.dart';
 import '../widgets/git_panel.dart';
@@ -46,6 +51,9 @@ import '../widgets/bw_approval.dart';
 import '../widgets/run_stop_banner.dart';
 import '../widgets/themed_background.dart';
 import '../widgets/input_bar.dart';
+import '../widgets/h_bubble_notice.dart';
+import '../widgets/h_text_field.dart';
+import '../widgets/input_mention_menu.dart';
 import '../widgets/message_row.dart';
 import '../widgets/tool_call_card.dart'
     show
@@ -54,6 +62,7 @@ import '../widgets/tool_call_card.dart'
         commandExitCodeOf,
         friendlyToolName,
         kStepRowHPad;
+import '../widgets/workspace_files_sheet.dart';
 import '../widgets/workspace_drawer.dart';
 
 import 'package:heracles/i18n/l10n.dart';
@@ -663,6 +672,19 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _loading = true;
   String? _error;
 
+  /// **目标模式状态**（2026-12-01）：null = 没设目标。持久化在 GoalStore（按会话）。
+  SessionGoal? _goal;
+
+  /// 目标完成后的状态条是否已退场。
+  ///
+  /// 2026-12-01 用户反馈两次相反意见：「完成后不自己消失」→ 我改成立即隐藏后
+  /// 又说「任务完成了，气泡没了」。折中：**完成后保留 4 秒**（看得到「已完成」），
+  /// 再自动淡出；新目标 / 编辑 / 恢复时重置。
+  bool _goalDoneHidden = false;
+
+  /// 已经用气泡提示过的错误（避免同一错误每帧重复弹）。
+  String? _lastBubbledError;
+
   // ---- ★ 逐字渲染：buffer + 16ms flush（2026-10-12，`docs/25` §5.3）----
   //
   // ## 为什么必须缓冲，而不是每来一个字就 setState
@@ -894,7 +916,24 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// 当前会话的累计用量（没有则零元）。
-  SessionUsage get _usage => _usageBySession[_activeSessionId ?? ''] ?? SessionUsage.empty;
+  /// **本次运行已到但尚未落账的轮**（2026-12-02 实时命中率）。
+  ///
+  /// 用户报「命中缓存率不实时同步」：旧实现只在**整轮 run 结束**时才把
+  /// `result.turns` 并进 `_usageBySession` ⇒ 跑动中的顶栏一直停在上一轮的数字。
+  /// 现在 `model_output` 事件（每轮都带 `cache`）一到就记进这里，
+  /// 由 [_usage] 与历史累计**叠加**展示；run 结束时清空（
+  /// `_accrueRunUsage` 会把整批 turns 正式入账，不清空就会双算）。
+  final List<EventCacheStats> _liveTurnCache = <EventCacheStats>[];
+
+  SessionUsage get _usage {
+    final base = _usageBySession[_activeSessionId ?? ''] ?? SessionUsage.empty;
+    if (_liveTurnCache.isEmpty) return base;
+    // 只有"正在看的就是发起运行的那个会话"才叠加，避免把 A 的进行中数据
+    // 显示到 B 头上。
+    final liveSid = _liveOrigin?.sessionId;
+    if (liveSid != null && liveSid != _activeSessionId) return base;
+    return mergeLiveTurnCache(base, _liveTurnCache);
+  }
 
   /// 顶栏右列双指标（2026-10-25 晚用户定的两层 topbar）：
   /// 上行上下文占用率、下行缓存命中率，各带一个同色小圆环；
@@ -1118,6 +1157,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void initState() {
+    // 2026-12-01：技能清单**懒加载** —— 第一次打开 / 菜单时才拉（见 InputBar.onSlashMenuOpened）。
+    // 不在 initState 预热：那会起一个通道超时计时器，纯 widget 测试会 pending timer 失败。
     // 2026-11-08：冷启动读回「独立发送按钮」开关（默认开）
     unawaited(AgentBridge.loadSeparateSendButton());
     super.initState();
@@ -1138,6 +1179,14 @@ class _ChatScreenState extends State<ChatScreen> {
     unawaited(_restoreSelectedRepo());
     unawaited(_refreshGitBranch());
     _restoreView();
+    // ★ 2026-12-02（双 Engine）：订阅后台任务事件 —— 进度实时显示，
+    //   终态刷新消息（权威内容在会话 JSONL，事件只用于及时性）。
+    // ignore: avoid_print
+    // ★ 2026-12-02（用户报「退出前台就中断」）：冷启动时把**上次被系统回收**这件事
+    //   如实说出来 —— 否则用户只会看到"任务莫名其妙停了"。
+    //   真机日志已确认前台服务是启动成功的（`HERC-FGS 前台服务已启动`），
+    //   所以中断=系统回收进程（MIUI 省电策略），不是我们没做保活。
+    unawaited(_reportKilledOnColdStart());
     unawaited(_jev.load());
     // ★ 2026-11-02（T0）：冷启动（含"进程被系统杀掉后重开"）要回到**上次那个
     //   工作区的那个会话**，而不是第一个工作区的空态。顺序很重要：
@@ -1317,6 +1366,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// IPC，抽屉每次打开都跑一遍。现在命中 [_sessionCache] 就直接用，
   /// 只有首次/失效后才读。缓存失效点见 [_invalidateSessionCache] 的调用处。
   Future<void> _reload({bool silent = false}) async {
+    // ignore: avoid_print
     if (mounted && !silent) setState(() => _loading = true);
     // 本轮开始时记下缓存代次：遍历途中若有失效（用户删/建会话），
     // 本次读到的东西就不要再写进缓存了（见 [_sessionCacheEpoch]）。
@@ -1368,9 +1418,19 @@ class _ChatScreenState extends State<ChatScreen> {
           sessions: _markActive(sessions),
         ));
       }
+      // 排序后再决定"默认展开哪一个"：重排后第一个（默认工作区）应当展开
+      var ordered = sortWorkspacesForDisplay(list);
+      if (prevExpanded.isEmpty && ordered.isNotEmpty) {
+        ordered = [
+          ordered.first.copyWith(expanded: true),
+          ...ordered.skip(1).map((w) => w.copyWith(expanded: false)),
+        ];
+      }
       if (!mounted) return;
       setState(() {
-        _workspaces = list;
+        // ★ 2026-12-02（用户报「默认工作区不是在最上面」）：
+        //   宿主登记表的顺序不可控，这里按展示规则重排 —— 内置默认工作区置顶。
+        _workspaces = ordered;
         _loading = false;
       });
       // 列表刷新后顺手记下"当前停在哪个会话"—— 进程被杀后冷启动靠它恢复
@@ -1597,6 +1657,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     final action = await showModalBottomSheet<String>(
+      enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -1646,7 +1707,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         error.isEmpty ? tr('这个位置不能用作工作区。') : error,
                         textAlign: TextAlign.left,
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: kBodySize,
                           height: 1.5,
                           color: h.textDim,
                         ),
@@ -1679,7 +1740,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                   suggestions[i].title,
                                   textAlign: TextAlign.left,
                                   style: TextStyle(
-                                    fontSize: 14.5,
+                                    fontSize: kBodySize,
                                     fontWeight: FontWeight.w600,
                                     color: h.accent,
                                   ),
@@ -1690,7 +1751,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                     suggestions[i].detail,
                                     textAlign: TextAlign.left,
                                     style: TextStyle(
-                                      fontSize: 11.5,
+                                      fontSize: kBodySize,
                                       height: 1.35,
                                       color: h.textFaint,
                                     ),
@@ -1794,6 +1855,8 @@ class _ChatScreenState extends State<ChatScreen> {
       setState(() {
         _activeSessionId = id;
         _messages.clear();
+        // 目标是**会话级且持久**的：切会话时换成该会话自己的目标
+        unawaited(_loadSessionGoal());
         _metrics.clear();
         // ★ T1-4：新建会话 = 新账本（见 _newSession）。
         _usageBySession.remove(id);
@@ -1829,13 +1892,48 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// **在系统文件管理里打开工作区文件夹**（抽屉工作区菜单点路径）。
   /// 打不开（系统限制/无文件管理器）时 toast 如实提示，不假装成功。
-  Future<void> _openWorkspaceFolder(String workspaceId) async {
-    HWorkspace? ws;
+  HWorkspace? _workspaceById(String id) {
     for (final w in _workspaces) {
-      if (w.id == workspaceId) ws = w;
+      if (w.id == id) return w;
     }
+    return null;
+  }
+
+  /// **浏览文件**（App 内）：任何位置都能看内容（含 `Android/data` 下的默认工作区）。
+  Future<void> _browseWorkspaceFiles(String workspaceId) async {
+    final ws = _workspaceById(workspaceId);
     if (ws == null) return;
-    final err = await const FolderOpener().open(ws.path);
+    await showWorkspaceFilesSheet(
+      context,
+      workspaceName: ws.name,
+      rootPath: ws.path,
+    );
+  }
+
+  /// **用手机文件管理打开**（2026-12-03 用户要求）。
+  ///
+  /// MIUI/HyperOS 的文件管理不认目录 URI（实测 ACTION_VIEW 无法 resolve、
+  /// 路径 extras 被忽略），只能被显式拉起并停在内部存储根；
+  /// 能「直接停在某个文件夹」的是 `_openWorkspaceInFiles`。
+  Future<void> _openWorkspaceWithFileManager(String workspaceId) async {
+    final ws = _workspaceById(workspaceId);
+    if (ws == null) return;
+    final err = await const FolderOpener()
+        .open(ws.path, treeUri: ws.treeUri, mode: 'fileManager');
+    if (err != null && mounted) {
+      showIosToast(context, err);
+    }
+  }
+  /// **在资源管理器中打开**（外部）：交给系统文件管理器，像电脑那样浏览。
+  ///
+  /// ⚠️ 平台限制（如实说明，不假装成功）：内置「默认工作区」位于
+  /// `/storage/emulated/0/Android/data/<pkg>/files/app-workspace` ——
+  /// Android 11+ **禁止**任何第三方（含系统文件管理器）浏览 `Android/data`，
+  /// 这一条打不开是系统行为。用户自己选的工作区（共享存储）可以正常打开。
+  Future<void> _openWorkspaceInFiles(String workspaceId) async {
+    final ws = _workspaceById(workspaceId);
+    if (ws == null) return;
+    final err = await const FolderOpener().open(ws.path, treeUri: ws.treeUri);
     if (err != null && mounted) {
       showIosToast(context, err);
     }
@@ -1879,6 +1977,8 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() {
       _activeSessionId = id;
       _messages.clear();
+        // 目标是**会话级且持久**的：切会话时换成该会话自己的目标
+        unawaited(_loadSessionGoal());
       _metrics.clear();
       // ★ T1-4（2026-10-31）：新建会话 = 新的一本用量账 —— 防御性清掉同 id
       //   的旧累计（正常不会有），保证显示的一定是这个会话自己的数。
@@ -1928,6 +2028,8 @@ class _ChatScreenState extends State<ChatScreen> {
           .toList();
       // 先清空显示，随后用磁盘内容填满（避免看到上一个会话的残留）
       _messages.clear();
+        // 目标是**会话级且持久**的：切会话时换成该会话自己的目标
+        unawaited(_loadSessionGoal());
       _metrics.clear();
       _error = null;
       _loadingHistory = true;
@@ -1955,10 +2057,14 @@ class _ChatScreenState extends State<ChatScreen> {
       // 叠加；旧会话没有汇总行才用 assistant/usage 行降级累计；无数据 ⇒ 清掉
       // 旧 key，UI 显示「—」，不编 0%）。
       final restoredUsage = sessionUsageFromRows(raw);
+      // 历史里的内部驱动行要还原成 `/goal <目标>` —— 先把该会话的目标读出来。
+      final goalForHistory = await _goalStore.load(sessionId);
+      if (!mounted) return;
       setState(() {
         _messages
           ..clear()
-          ..addAll(_toMessages(raw));
+          ..addAll(_toMessages(raw,
+              goalObjective: goalForHistory?.objective));
         // ★ T0-2：记下这次读了多少**文件行** —— 翻页 offset 从这里起算。
         _historyLinesLoaded = _sessionLinesOf(raw);
         _historyLoadingEarlier = false;
@@ -2016,7 +2122,30 @@ class _ChatScreenState extends State<ChatScreen> {
   /// {"role":"tool","tool":"write_file","args":{...},"result":"...","ok":true}
   /// {"role":"assistant","text":"...","cached":1024,"prompt":1200,"out":50,"ms":6530}
   /// ```
-  List<HMessage> _toMessages(List<Map<String, dynamic>> raw) {
+  /// 内部驱动轮的请求文本（不是用户说的话）。
+  ///
+  /// 宿主会把**每次 run 的请求**落盘，所以"目标自动开工/自动续轮"这几轮也会
+  /// 在会话记录里留下一条 `role:user` 行。这些不是用户发的消息：
+  /// 读回时不能显示成用户气泡，而要**还原成 `/goal <目标>`**
+  /// （2026-12-01 用户报「目标完成后用户气泡没了」的根因就在这）。
+  static const Set<String> _internalRunTexts = {
+    '开始执行目标。',
+    '继续执行目标。',
+    '继续执行目标（自动续轮）。',
+  };
+
+  /// 读回历史时把内部驱动行还原成命令气泡（返回 null = 跳过该行）。
+  String? _restoreUserText(String raw, {String? goalObjective}) {
+    final recovered = recoverUserText(raw);
+    if (recovered == null) return null;
+    if (!_internalRunTexts.contains(recovered.trim())) return recovered;
+    if (goalObjective == null || goalObjective.isEmpty) return null;
+    return '/goal $goalObjective';
+  }
+
+
+  List<HMessage> _toMessages(List<Map<String, dynamic>> raw,
+      {String? goalObjective}) {
     // ★ T0-2（2026-10-31）：分页状态由本批行决定 —— 每次重放先复位
     //   （合成分页行只在"还有更早"时出现，见下面的 case 'system'）。
     _historyHasEarlier = false;
@@ -2056,16 +2185,20 @@ class _ChatScreenState extends State<ChatScreen> {
 
       switch (role) {
         case 'user':
-          // ★ 结构化附件（2026-10-29）：新记录带 attachments
-          //   [{path,name,kind}]，气泡渲染成图；老记录只有
-          //   attach 名字串（路径已不可考、不编造），仍旧文案。
+          // ★ 2026-12-01（用户报「目标完成后，用户发的气泡没了」）：
+          //   会话落盘的是**发给模型的 wire 文本**（含目标/技能/plan 注入块），
+          //   读回时必须**还原成用户原话**；还原不出（老脏数据）就跳过这条，
+          //   而不是显示一整段注入模板、也不是整条藏掉。
+          final recovered =
+              _restoreUserText(text, goalObjective: goalObjective);
+          if (recovered == null) break;
           final atts = attachmentsFromRow(m['attachments'], id);
           final attach = m['attach'] as String?;
           out.add(HUserMessage(
             id: id,
             text: atts.isNotEmpty || attach == null || attach.isEmpty
-                ? text
-                : '$text\n\n📎 $attach',
+                ? recovered
+                : '$recovered\n\n📎 $attach',
             attachments: atts,
           ));
         case 'tool':
@@ -2138,11 +2271,17 @@ class _ChatScreenState extends State<ChatScreen> {
           if (tsMs != null && tsMs > 0) {
             _answerTs[id] = DateTime.fromMillisecondsSinceEpoch(tsMs);
           }
+          // ★ 2026-12-03（用户报「会话结束下方 Token 用量不对」）：
+          //   新落盘行是**整次运行**的合计（`prompt`/`out`/`cached`）+ 模型用时
+          //   `modelMs`。旧行（这次修复之前写的）只有最后一轮 + 整场墙钟 `ms`：
+          //   token 只能按旧值显示（不追溯改写历史）；`ms` 是含工具的墙钟，
+          //   **不能**再冒充「模型耗时」⇒ 旧行 `wallMs=0`，面板隐藏该行。
+          final modelMs = (m['modelMs'] as num?)?.toInt();
           _metrics[id] = TurnMetrics(
             cachedTokens: (m['cached'] as num?)?.toInt(),
             promptTokens: (m['prompt'] as num?)?.toInt() ?? 0,
             outputTokens: (m['out'] as num?)?.toInt() ?? 0,
-            wallMs: (m['ms'] as num?)?.toInt() ?? 0,
+            wallMs: modelMs ?? 0,
           );
         case 'system':
           // ★ T0-2（2026-10-31）：SessionStore 的**合成分页提示行**
@@ -2276,6 +2415,8 @@ class _ChatScreenState extends State<ChatScreen> {
       setState(() {
         _activeSessionId = null;
         _messages.clear();
+        // 目标是**会话级且持久**的：切会话时换成该会话自己的目标
+        unawaited(_loadSessionGoal());
         _metrics.clear();
       });
     }
@@ -2369,6 +2510,8 @@ class _ChatScreenState extends State<ChatScreen> {
       setState(() {
         _activeSessionId = null;
         _messages.clear();
+        // 目标是**会话级且持久**的：切会话时换成该会话自己的目标
+        unawaited(_loadSessionGoal());
         _metrics.clear();
       });
       // 当前会话被删 ⇒ 上次会话的记录也要一起清，否则下次冷启动会去恢复一个
@@ -2491,6 +2634,11 @@ class _ChatScreenState extends State<ChatScreen> {
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => SettingsScreen(
         controller: widget.settings,
+        starredCountLoader: () => _workspaces
+            .expand((w) => w.sessions)
+            .where((s) => s.starred && !s.archived)
+            .length,
+        onOpenStarred: _openStarredPage,
         archivedCountLoader: () => _workspaces
             .expand((w) => w.sessions)
             .where((s) => s.archived)
@@ -2512,6 +2660,29 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 二级页全屏盖住抽屉，返回时抽屉原样还在（"返回回到抽屉打开状态"）。
   void _openFromDrawer(Widget page) {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  }
+
+  /// **收藏对话页**（从设置「工作区」组打开）。
+  Future<void> _openStarredPage() async {
+    final items = <(HWorkspace, HSession)>[
+      for (final w in _workspaces)
+        for (final s in w.sessions)
+          if (s.starred && !s.archived) (w, s),
+    ];
+    await Navigator.of(context).push(
+      CupertinoPageRoute(
+        builder: (_) => ArchivedSessionsScreen(
+          starredMode: true,
+          items: items,
+          onOpen: (wid, sid) {
+            Navigator.of(context).popUntil((r) => r.isFirst);
+            _selectSession(wid, sid, popFirst: false);
+          },
+          onUnarchive: _toggleStar,
+          onDelete: _deleteSession,
+        ),
+      ),
+    );
   }
 
   /// **已归档对话页**（从设置打开）：快照取当前工作区列表里的
@@ -2549,6 +2720,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _pickAttachment() async {
     final h = Hue.of(context);
     final source = await showModalBottomSheet<String>(
+      enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -2569,21 +2741,18 @@ class _ChatScreenState extends State<ChatScreen> {
                   h,
                   icon: AppIcons.camera,
                   label: tr('相机'),
-                  subtitle: tr('拍照'),
                   onTap: () => Navigator.of(ctx).pop('camera'),
                 ),
                 _sheetPickRow(
                   h,
                   icon: AppIcons.image,
                   label: tr('照片'),
-                  subtitle: tr('截图、图片'),
                   onTap: () => Navigator.of(ctx).pop('image'),
                 ),
                 _sheetPickRow(
                   h,
                   icon: AppIcons.folder,
                   label: tr('文件'),
-                  subtitle: tr('代码、文本、文档'),
                   onTap: () => Navigator.of(ctx).pop('file'),
                 ),
               ],
@@ -2662,7 +2831,12 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 让显示依赖一条可能断掉的实时通道，会把"看不到过程"变成"看不到结果"。
   void _startLive(_RunOrigin origin) {
     // 先取消旧的：连发两条消息时不能有两条订阅同时改 _messages
+    // ★ 2026-12-02（实时命中率）：新一轮开始 ⇒ 清掉上一轮「进行中」缓存
+    //   （它们已随上一轮 run 结束正式入账，不清会双算）
+    _liveTurnCache.clear();
     _eventSub?.cancel();
+    // ★ 2026-12-02：后台任务事件订阅也要停（否则事件打到已卸载的 State）
+    // ignore: avoid_print
     _progressId = null;
     _liveToolIds.clear();
     _pendingRaw.clear();
@@ -2768,7 +2942,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// `step_started` 是**增强**：万一它丢了（事件流在建立订阅前就开始吐字），
   /// 只要收到 `delta` 就补建一条 —— 否则用户看到的是"字全丢了"。
   /// 标题退化成「正在生成…」，不影响可读性。
-  String _ensureStep(String stepId, {String? title, int? index}) {
+  String _ensureStep(String stepId, {String? title}) {
     final existing = _streamStepIds[stepId];
     if (existing != null) {
       final i = _stepIndexOf(existing);
@@ -2784,7 +2958,10 @@ class _ChatScreenState extends State<ChatScreen> {
     _messages.add(HStepStream(
       id: id,
       stepId: stepId,
-      title: title ?? (index != null ? '正在生成…（第 $index 轮）' : '正在生成…'),
+      // 2026-12-03（用户要求）：**不要把轮次数字画给用户**
+      // （「不要这个什么第几轮的」）。缺标题时给中性词，真实标题由
+      // `step_started.title` 提供（分析需求 / 本轮输出）。
+      title: title ?? '执行中',
     ));
     return id;
   }
@@ -3129,16 +3306,24 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     switch (e.type) {
-      // ---- 一轮开始：显示「正在生成…」占位 ----
+      // ---- 宿主/执行器给用户的运行提示（2026-12-02）----
+      //   例：后台保护（前台服务）没起来 ⇒ 如实提醒「切后台可能被暂停」。
+      case AgentEvent.kAgentNotice:
+        final notice = (e.message ?? '').trim();
+        if (notice.isNotEmpty) {
+          showIosToast(context, notice);
+        }
+
+      // ---- 一轮开始 ----
       //
-      // 这是本次修复的**核心可见成果**：本地模型一轮 5–20 秒，
-      // 这行字让用户知道 agent 在干活，而不是卡死了。
+      // ★ 2026-12-03（用户要求）：「我不想要这个正在生成（第xx轮）……
+      //   我要的是工具调用信息、思考信息……要把每一轮做的事全部展示出来」。
+      //   所以这里**不再画**「正在生成…（第 N 轮）」占位：
+      //   真正的内容来自 `step_started`（策略/输出标题）、`reasoning_delta`（思考）、
+      //   `step_delta`（正文逐字）与 `tool_started/finished`（工具卡片）。
+      //   后台 Engine 那几条事件现在也已透传（见 `encodeUiAgentEvent`）。
       case AgentEvent.kTurnStarted:
-        setState(() {
-          final id = _progressId ?? _nextId();
-          _progressId = id;
-          _upsertProgress(id, '正在生成…（第 ${e.index ?? '?'} 轮）');
-        });
+        break;
 
       // ---- 模型原始输出 ----
       //
@@ -3151,6 +3336,13 @@ class _ChatScreenState extends State<ChatScreen> {
       //   · 没有 → 在轮末补一条独立的 HRawOutput（见 _flushPendingRaw）
       // 这样原始输出在界面上**只出现一次**，不重复。
       case AgentEvent.kModelOutput:
+        // ★ 2026-12-02（用户报「命中缓存率不实时同步」）：
+        //   每轮 `model_output` 都带 `cache`，到了就记进"进行中"列表 ——
+        //   顶栏的命中率随轮次立刻变化，而不是等整轮 run 结束。
+        final liveCache = e.cache;
+        if (liveCache != null) {
+          setState(() => _liveTurnCache.add(liveCache));
+        }
         if (_showRaw) {
           final raw = e.raw ?? '';
           if (raw.trim().isNotEmpty) {
@@ -3455,6 +3647,21 @@ class _ChatScreenState extends State<ChatScreen> {
           workspaceInside: e.workspaceInside ?? true,
         ));
 
+      // ★ 2026-11-26（用户反馈「岛上答完，回 App 面板还在」）：
+      //   审批已在浮动小岛上答复 ⇒ 关掉 App 侧正在等待的抽屉。
+      //   只关 `callId` 对得上的那一个（别的新弹窗不会被误关）。
+      case AgentEvent.kApprovalClosed:
+        if (shouldCloseApprovalSheet(
+          openCallId: _openApprovalCallId,
+          eventCallId: e.callId,
+        )) {
+          // 标记"这次是被岛上答复关掉的"：await 返回 null 会走"按拒绝处理"的
+          // 老路径，那会在岛上已允许之后又补一条 deny —— 必须跳过。
+          _approvalClosedByIsland = e.callId;
+          final nav = Navigator.of(context, rootNavigator: true);
+          if (nav.canPop()) nav.pop();
+        }
+
       // ---- 收尾：撤掉占位 ----
       //
       // Finished / Failed 都只负责"把转圈的占位撤掉" + 把还没归属的
@@ -3538,7 +3745,7 @@ class _ChatScreenState extends State<ChatScreen> {
         final stepId = e.stepId;
         if (stepId == null || stepId.isEmpty) return;
         setState(() {
-          _ensureStep(stepId, title: e.title, index: e.index);
+          _ensureStep(stepId, title: e.title);
           // 逐字开始了 —— 「正在生成…」占位让位给真正的步骤卡片
           final pid = _progressId;
           if (pid != null) {
@@ -3554,7 +3761,7 @@ class _ChatScreenState extends State<ChatScreen> {
         if (e.stepId != null && e.stepId!.isNotEmpty) {
           final missing = _streamStepIds[e.stepId!] == null;
           if (missing) {
-            setState(() => _ensureStep(e.stepId!, index: e.index));
+            setState(() => _ensureStep(e.stepId!));
           }
         }
         _bufferDelta(e);
@@ -3661,8 +3868,127 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() => _messages.removeWhere((m) => m.id == id));
   }
 
-  /// 把一次运行的结果**并入**当前会话的累计用量（2026-10-11，t13）。
+  /// 未忽略电池优化时，**每个 App 会话提醒一次**（2026-12-02）。
   ///
+  /// 为什么必须提示：前台服务能防住普通系统冻结，但 MIUI 的省电策略仍会在
+  /// 后台回收进程（真机已复现）。用户不知道要去开「无限制」，
+  /// 就会一直以为「任务自己断了」。
+  bool _batteryNoticeShown = false;
+
+  Future<void> _warnBatteryOnceIfNeeded() async {
+    if (_batteryNoticeShown) return;
+    _batteryNoticeShown = true;
+    try {
+      final exempt =
+          await const DevicePhoneAutomationCapability().batteryExempt();
+      if (!mounted || exempt == true) return;
+      showIosToast(
+        context,
+        '未忽略电池优化：切到后台的长任务可能被系统暂停（设置 › 设备权限 › 后台运行）',
+        icon: AppIcons.warning,
+      );
+    } catch (_) {
+      // 通道缺失：不提示（不编状态）
+    }
+  }
+
+  /// 冷启动时如实报告「上次任务被系统回收」（2026-12-02）。
+  ///
+  /// 用户报「退出前台就中断」。真机日志证明前台服务起来了
+  /// （`Background started FGS: Allowed` + `HERC-FGS 前台服务已启动`），
+  /// 所以中断来自系统回收进程（MIUI 省电策略）—— 这不是 App 能单方面消除的，
+  /// 能做的是**别让它看起来像"任务自己断了"**：
+  /// · 冷启动读到 `processKilled` 标记 ⇒ 在会话流里留一条 bare 系统说明；
+  /// · 读完清标记（避免每次打开都提示）。
+  Future<void> _reportKilledOnColdStart() async {
+    try {
+      final st = await AgentBridge().processKilled();
+      if (!mounted || !st.killed) return;
+      await AgentBridge().consumeProcessKilled();
+      if (!mounted) return;
+      setState(() {
+        _messages.add(HAssistantMessage(
+          id: _nextId(),
+          bare: true,
+          text: '上次任务被系统停止了（后台进程被回收）。'
+              '继续的话再发一次；想减少这种情况：设置 › 设备权限 › 后台运行。',
+        ));
+      });
+      _followBottomIfNeeded();
+    } catch (_) {
+      // 通道缺失/旧宿主：什么也不做（不影响主链路）
+    }
+  }
+  /// **后台 Engine 跑完后从落盘行补回「本次用量」**（2026-12-03）。
+  ///
+  /// ## 为什么要这一手
+  ///
+  /// 后台 Engine 只回 `finalText`（`backgroundOutcomeToRunResult` 的
+  /// `totalPrompt/Output/CachedTokens` 全是 0，`turns` 为空 —— 这是刻意的
+  /// 不编数）。但**真正的合计已经落在同一次收尾的 assistant 行**里
+  /// （`prompt/out/cached/modelMs`），`session_usage` 汇总行也在。
+  /// 以前 UI 跑完不读它 ⇒ 用户点开操作行看到「本次未上报」，只有重开/切会话
+  /// 才恢复 —— 那正是用户报的「会话结束下方 Token 用量不对」。
+  ///
+  /// ## 为什么重试
+  ///
+  /// 结果事件与落盘是两条路径（后台 Engine 写文件 → 事件回推 UI），可能差
+  /// 几十毫秒。这里最多等 ~600ms；读不到就保持「本次未上报」（不编数）。
+  Future<void> _hydrateRunUsageFromDisk(
+    String? answerId,
+    String? sessionId,
+  ) async {
+    final wsId = _currentWorkspaceId;
+    if (answerId == null) return;
+    if (wsId == null || wsId.isEmpty) return;
+    if (sessionId == null || sessionId.isEmpty) return;
+    List<Map<String, dynamic>> rows = const <Map<String, dynamic>>[];
+    for (var attempt = 0; attempt < 4; attempt++) {
+      try {
+        rows = await _bridge.loadMessages(
+          wsId,
+          sessionId,
+          treeUri: _treeUriOf(wsId),
+        );
+      } catch (_) {
+        rows = const <Map<String, dynamic>>[];
+      }
+      final hasUsage = rows.any((r) =>
+          r['role'] == 'assistant' &&
+          (((r['prompt'] as num?)?.toInt() ?? 0) > 0 ||
+              ((r['out'] as num?)?.toInt() ?? 0) > 0));
+      if (hasUsage) break;
+      if (!mounted) return;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    if (!mounted || rows.isEmpty) return;
+    // 最后一条 assistant 行 = 刚结束的这次 run 的回答。
+    Map<String, dynamic>? last;
+    for (var i = rows.length - 1; i >= 0; i--) {
+      if (rows[i]['role'] == 'assistant') {
+        last = rows[i];
+        break;
+      }
+    }
+    if (last == null) return;
+    final prompt = (last['prompt'] as num?)?.toInt() ?? 0;
+    final out = (last['out'] as num?)?.toInt() ?? 0;
+    if (prompt <= 0 && out <= 0) return;
+    final metrics = TurnMetrics(
+      cachedTokens: (last['cached'] as num?)?.toInt(),
+      promptTokens: prompt,
+      outputTokens: out,
+      wallMs: (last['modelMs'] as num?)?.toInt() ?? 0,
+    );
+    final restored = sessionUsageFromRows(rows);
+    if (!mounted) return;
+    setState(() {
+      _metrics[answerId] = metrics;
+      if (restored != null) _usageBySession[sessionId] = restored;
+    });
+  }
+
+  /// 把一次运行的结果**并入**当前会话的累计用量（2026-10-11，t13）。  ///
   /// ## 三条规则（全部来自 `docs/24` §4 的真实教训）
   ///
   /// 1. **`cachedTokens == null` 不参与累计** —— 由 [SessionUsage.ofTurn] 保证：
@@ -4194,6 +4520,8 @@ class _ChatScreenState extends State<ChatScreen> {
       ));
       _attachments.clear();
     });
+    // 排队条长高会压缩上方消息列表视口；保持贴底避免最新消息被挡住。
+    _followBottomIfNeeded();
     // ★ 2026-10-29：用户报「不能排队」很可能就是**没反馈** ——
     //   排队条在输入框上方，视线还在输入框时容易以为没发出去。
     showIosToast(context, tr('已排队，当前任务结束后自动发送'));
@@ -4301,6 +4629,7 @@ class _ChatScreenState extends State<ChatScreen> {
     String? edited;
     try {
       edited = await showModalBottomSheet<String>(
+      enableDrag: false,
         context: context,
         backgroundColor: Colors.transparent,
         isScrollControlled: true,
@@ -4329,14 +4658,6 @@ class _ChatScreenState extends State<ChatScreen> {
                       color: h.text,
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Text(tr('保存后替换这条排队内容；附件与队列位置不变。'),
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.5,
-                      color: h.textFaint,
-                    ),
-                  ),
                   const SizedBox(height: HSpace.md),
                   ConstrainedBox(
                     constraints: BoxConstraints(
@@ -4351,7 +4672,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       placeholder: original,
                       padding: const EdgeInsets.all(HSpace.sm + 2),
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: kBodySize,
                         height: 1.45,
                         color: h.text,
                       ),
@@ -4411,147 +4732,6 @@ class _ChatScreenState extends State<ChatScreen> {
         attachments: _queue[index].attachments,
       );
     });
-  }
-
-  /// **排队消息管理面板**（2026-10-23）。
-  ///
-  /// ## 为什么是"另一个入口"而不是直接改排队条
-  ///
-  /// 排队条由 `InputBar`（`app/lib/widgets/input_bar.dart` 的 `_QueuedRow`）
-  /// 渲染，它只暴露「置顶 / 删除 / 立即发送」三个回调，**没有编辑入口**；
-  /// 而本屏只允许改 `chat_screen.dart`。所以这里给排队消息一个**本屏自有**
-  /// 的管理面板：列表左下角「排队 N」胶囊 → 逐条编辑 / 置顶 / 删除 / 立即发送。
-  ///
-  /// ⚠️ 后续如果给 `_QueuedRow` 加了「编辑」按钮（`onQueuedEdit`），
-  ///    这个面板可以退化成可选入口，[_editQueued] 的逻辑可原样复用。
-  Future<void> _openQueueManager() async {
-    if (_queue.isEmpty) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(),
-      builder: (sheetCtx) {
-        final h = Hue.of(sheetCtx);
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            // 面板与主屏要**一起**刷新：队列是主屏 State 的字段，
-            // 只 setSheetState 会让背后的输入条排队行留在旧状态。
-            void sync() {
-              if (mounted) setState(() {});
-              if (ctx.mounted) setSheetState(() {});
-            }
-
-            // 每一行在**构建时**抓住自己那条排队对象，动作执行时按对象
-            // 重新定位下标 —— 面板是活的（运行结束会自动出队、用户也可能
-            // 在别处删过），拿构建时的旧下标会改到/删掉别的条。
-            // `_QueuedMsg` 没有重载 `==`，indexOf 走的就是对象身份。
-            Widget rowFor(int i) {
-              final item = _queue[i];
-              int indexOfItem() => _queue.indexOf(item);
-              return _QueueManageRow(
-                h: h,
-                text: item.text,
-                canPin: i > 0,
-                onTap: () async {
-                  final k = indexOfItem();
-                  if (k >= 0) await _editQueued(k);
-                  sync();
-                },
-                onPin: () {
-                  final k = indexOfItem();
-                  if (k > 0) _pinQueued(k);
-                  sync();
-                },
-                onRemove: () {
-                  final k = indexOfItem();
-                  if (k >= 0) _removeQueued(k);
-                  // 删光了就没有面板可看 —— 直接收起
-                  if (_queue.isEmpty && ctx.mounted) {
-                    Navigator.of(ctx).pop();
-                  }
-                  sync();
-                },
-                onSendNow: () {
-                  final k = indexOfItem();
-                  // 立即发送会起新一轮运行/插话 —— 先收面板，
-                  // 别让它挡着用户看结果。
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                  if (k >= 0) _sendQueuedNow(k);
-                },
-              );
-            }
-
-            return BwSheetShell(
-              onDismissRequest: () => Navigator.of(sheetCtx).pop(),
-              child: SafeArea(
-                top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                          HSpace.lg, HSpace.md, HSpace.xs, HSpace.xs),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '排队待发（${_queue.length}）',
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: h.text,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(tr('点一条可编辑；跑完当前任务会自动发出'),
-                                  style: TextStyle(
-                                      fontSize: 11.5, color: h.textFaint),
-                                ),
-                              ],
-                            ),
-                          ),
-                          CupertinoButton(
-                            padding: const EdgeInsets.all(HSpace.sm),
-                            onPressed: () => Navigator.of(ctx).pop(),
-                            child: Icon(AppIcons.close,
-                                size: 20, color: h.textDim),
-                          ),
-                        ],
-                      ),
-                    ),
-                    // 队列可能很长 —— **限高 + 内部滚动**（抓手/标题不被挤掉）。
-                    // 用 ConstrainedBox 而不是 Flexible：即使弹层给的约束是
-                    // 无界的，也不会触发"非零 flex + 无界高度"的断言。
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: MediaQuery.sizeOf(ctx).height * 0.5,
-                      ),
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(
-                            HSpace.md, 0, HSpace.md, HSpace.md),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (var i = 0; i < _queue.length; i++) ...[
-                              if (i > 0) const SizedBox(height: HSpace.sm),
-                              rowFor(i),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
   }
 
   /// ★ **用户点了停止**（2026-10-13）。
@@ -4817,7 +4997,546 @@ class _ChatScreenState extends State<ChatScreen> {
   ///
   /// **没有会话时 Kotlin 会自动新建** —— 这就是
   /// "在工作区里直接发消息"的行为，与桌面版一致。
+  /// `/skill` 的列表来源：内置（backend 契约导出）+ 用户技能（全局目录）。
+  ///
+  /// 失败一律软处理 —— 列不出技能不该让聊天页报错（这里只是给用户看一眼）。
+  // ---- 技能清单 → 斜杠命令（2026-12-01）----
+  //
+  // 用户要求：「/调用 skill 不是 /skill，而是 /skill名称」。
+  // 所以菜单里直接列出每个**启用中**的技能，选中即插入 `/技能名 `；
+  // 发送时由 [_dispatchSlashCommand] 识别并调用 [_invokeSkill]。
+  List<InputSlashCommand> _skillSlashCommands = const [];
+
+  /// 加载技能清单（页面初始化 / 技能页改动后调用一次即可）。
+  Future<void> _loadSkillSlashCommands() async {
+    try {
+      final snap = await SkillsService().listSkills();
+      final out = <InputSlashCommand>[];
+      for (final s in [...snap.builtin, ...snap.user]) {
+        if (!s.enabled) continue;
+        out.add(InputSlashCommand(
+          id: s.name,
+          label: s.name,
+          insert: '/${s.name} ',
+          detail: s.description,
+        ));
+      }
+      if (!mounted) return;
+      setState(() => _skillSlashCommands = out);
+    } catch (_) {
+      // 列不出技能不该影响聊天；菜单里少几个命令即可
+    }
+  }
+
+  /// 按名字找技能（含路径，用于读全文）。
+  Future<SkillView?> _findSkill(String name) async {
+    try {
+      final snap = await SkillsService().listSkills();
+      for (final s in [...snap.builtin, ...snap.user]) {
+        if (s.name.toLowerCase() == name.toLowerCase()) return s;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// **调用一个技能**（`/技能名 <要求>`）：
+  /// 读出该技能全文并注入本轮请求 —— 等价于"这一轮强制激活它"。
+  Future<bool> _invokeSkill(String name, String rest) async {
+    final skill = await _findSkill(name);
+    if (skill == null) return false;
+    var body = '';
+    try {
+      if (skill.path.isNotEmpty) {
+        final f = File(skill.path);
+        if (await f.exists()) body = await f.readAsString();
+      }
+    } catch (_) {
+      // 读不到全文 ⇒ 至少把名字+描述给模型
+    }
+    if (!mounted) return false;
+    final ask = rest.trim().isEmpty
+        ? '按这个技能执行（先把它的流程用 write_todos 落成步骤，再逐步做）。'
+        : rest.trim();
+    final prompt = StringBuffer()
+      ..writeln('## 本轮使用技能：${skill.name}')
+      ..writeln(skill.description.isNotEmpty ? '（${skill.description}）' : '')
+      ..writeln();
+    if (body.isNotEmpty) {
+      prompt
+        ..writeln(body)
+        ..writeln();
+    }
+    prompt
+      ..writeln('---')
+      ..writeln()
+      ..writeln(ask);
+    // 气泡只显示用户打的命令；技能全文只进 wire（displayText）。
+    await _runAgentInner(prompt.toString(), displayText: '/${skill.name} $ask');
+    return true;
+  }
+
+
+  /// 追加一条**命令气泡**（`/compact` 等）。
+  ///
+  /// 2026-12-01 用户：「压缩会话的用户气泡呢？」—— 旧实现里 `/compact` 被刻意
+  /// 排除在会话流外，但 `/goal` `/plan` 都有气泡，只有压缩没有 ⇒ 像没执行。
+  /// 现在统一：**命令一律留一条气泡**（渲染层按 `/xxx` 形态显示成命令样式）。
+  void _echoCommand(String command) {
+    final text = command.trim();
+    if (text.isEmpty) return;
+    setState(() {
+      // 同一条命令不重复插（连点两次 /compact 只留一条）
+      final dup = _messages.reversed
+          .take(2)
+          .whereType<HUserMessage>()
+          .any((m) => m.text.trim() == text);
+      if (!dup) _messages.add(HUserMessage(id: _nextId(), text: text));
+    });
+    _followBottomIfNeeded();
+  }
+
+  /// **一条消息里可以有多条命令**（2026-11-30 用户反馈：「只有一个 / 会生效，
+  /// 第二个至后面的就不生效了」）。
+  ///
+  /// 按行解析（[parseCommandLines]，纯函数有单测），顺序执行：
+  /// · `/plan …` 先收集（参数与剩余正文合并成同一轮请求）；
+  /// · 其余命令依次立即执行（内部分派见 [_dispatchSlashCommand]）；
+  /// · 不以命令开头的行 = 用户请求，命令处理完后作为一次 run 发出；
+  /// · **气泡只显示用户原话/原命令**（`displayText`），内部包装提示词只进 wire。
   Future<void> _runAgent(String request) async {
+    final parsed = parseCommandLines(request);
+    for (final command in parsed.commands) {
+      final handled = await _dispatchSlashCommand(command);
+      if (!handled) {
+        // 不认识的命令当普通文本处理（用户可能真想发这段）
+        await _runAgentInner(
+          [command, if (parsed.freeText.isNotEmpty) parsed.freeText].join('\n'),
+        );
+        return;
+      }
+    }
+    if (parsed.sawPlan) {
+      final req = [
+        if (parsed.planArg.isNotEmpty) parsed.planArg,
+        if (parsed.freeText.isNotEmpty) parsed.freeText,
+      ].join('\n');
+      // 气泡显示用户原命令，不显示内部包装提示词
+      await _runAgentInner(
+        _planAsk(req),
+        displayText: req.isEmpty ? '/plan' : '/plan $req',
+      );
+      return;
+    }
+    // ★ 2026-12-04（用户报「没有文字就发不出去」）：只发附件（图片/文件）
+    //   也必须能开跑。旧实现看 `freeText` 为空就 return —— 输入条那边
+    //   允许「只有附件」，到了这里却被吞掉，用户看到的就是"点了发送没反应"。
+    //   模型的用户内容由 `composeModelRequest` 用附件块拼出来，空文本合法。
+    if (parsed.freeText.isEmpty && _attachments.isEmpty) return;
+    await _runAgentInner(parsed.freeText);
+  }
+
+
+  /// 执行**一条**命令；返回 false = 不认识（调用方当普通文本处理）。
+  /// `/plan` 的请求包装（计划先行）。
+  String _planAsk(String body) {
+    final rest = body.trim();
+    return rest.isEmpty
+        ? '请先给出完成这件事的计划（用 write_todos 记录），再开始执行。'
+        : '请先给出完成这件事的计划（用 write_todos 记录），再开始执行。要求：$rest';
+  }
+
+  // ---- 目标模式命令（2026-12-01，用户七问对应的操作面）----
+  //
+  // `/goal <目标>`      新建目标（active，重置步骤与轮次）并**立即开跑**
+  // `/goal`             显示当前状态（状态/轮次/判据/步骤/卡点）
+  // `/goal status`      同上
+  // `/goal pause`       暂停（不再注入、不再自动续轮）
+  // `/goal resume`      恢复（active，沿用既有轮次）并立即跑一轮
+  // `/goal edit <新>`   修改目标（保留轮次上限，重置步骤/轮次/证据）
+  // `/goal clear`       删除目标（含持久化）
+  Future<void> _handleGoalCommand(String arg) async {
+    final a = arg.trim();
+    final lower = a.toLowerCase();
+    final cur = _goal;
+
+    void echo(String command, String status) {
+      setState(() {
+        _messages.add(HUserMessage(id: _nextId(), text: command));
+        _messages.add(HAssistantMessage(
+          id: _nextId(),
+          bare: true,
+          text: status,
+        ));
+      });
+      _followBottomIfNeeded();
+    }
+
+    if (a.isEmpty || lower == 'status') {
+      setState(() {
+        _messages.add(HAssistantMessage(
+          id: _nextId(),
+          text: cur == null ? '目标：无。用法 /goal <一句话目标>' : _goalSummary(cur),
+        ));
+      });
+      _followBottomIfNeeded();
+      return;
+    }
+    if (lower == 'clear' || lower == 'delete' || lower == 'remove') {
+      _setGoal(null);
+      echo('/goal $a', '目标已删除');
+      return;
+    }
+    if (lower == 'pause') {
+      if (cur == null) {
+        echo('/goal pause', '还没有目标（先 /goal <目标>）');
+        return;
+      }
+      _setGoal(cur.copyWith(status: GoalStatus.paused));
+      echo('/goal pause', '目标已暂停（不再自动续跑；/goal resume 恢复）');
+      return;
+    }
+    if (lower == 'resume') {
+      if (cur == null) {
+        echo('/goal resume', '还没有目标（先 /goal <目标>）');
+        return;
+      }
+      _setGoal(cur.copyWith(status: GoalStatus.active, blockedReason: ''));
+      echo('/goal resume', '目标已恢复（第 ${cur.roundsUsed + 1} 轮）');
+      unawaited(_runAgentInner('继续执行目标。', showUserBubble: false));
+      return;
+    }
+    if (lower.startsWith('edit ')) {
+      final next = a.substring('edit '.length).trim();
+      if (next.isEmpty) {
+        echo('/goal edit', '用法：/goal edit <新目标>');
+        return;
+      }
+      if (cur == null) {
+        _setGoal(SessionGoal(objective: next));
+      } else {
+        _setGoal(cur.withObjective(next));
+      }
+      echo('/goal edit $next', '目标已改为：$next（步骤与轮次已重置）');
+      return;
+    }
+    // 其余情况一律按「新目标」处理（用户最常用的写法）
+    _setGoal(SessionGoal(objective: a));
+    echo('/goal $a',
+        '目标进行中：$a（第 1 轮，最多 ${SessionGoal.defaultMaxRounds} 轮自动续跑）');
+    // ★ 2026-12-01（用户实测「就只有一个目标，也不会自己干活」）：
+    //   设目标**立即开跑一轮** —— 目标模式的核心是自主激活。
+    unawaited(_runAgentInner('开始执行目标。', showUserBubble: false));
+  }
+
+  /// 目标状态摘要（`/goal` 无参时的输出）。
+  String _goalSummary(SessionGoal g) {
+    final b = StringBuffer()
+      ..writeln('目标：${g.objective}')
+      ..writeln('状态：${_goalStatusLabel(g.status)}'
+          '（轮次 ${g.roundsUsed}/${g.maxRounds}）');
+    if (g.criteria.isNotEmpty) {
+      b.writeln('完成判据：');
+      for (final c in g.criteria) {
+        b.writeln('- $c');
+      }
+    }
+    if (g.hasSteps) {
+      // ★ 2026-12-04（用户要求「几项进行中 / 几项待处理 / 几项已完成」）：
+      //   计数与目标条、操作面板**同一个口径**（[goalStepProgressLabel]）。
+      final progress = goalStepProgressLabel(g);
+      if (progress.isNotEmpty) b.writeln(progress);
+      final active = g.activeStepIndex;
+      b.writeln('步骤：');
+      for (var i = 0; i < g.steps.length; i++) {
+        final s = g.steps[i];
+        final mark = s.done ? '[x]' : (i == active ? '[→]' : '[ ]');
+        b.writeln('- $mark ${s.text}');
+      }
+    }
+    if (g.blockedReason.isNotEmpty) b.writeln('卡点：${g.blockedReason}');
+    if (g.lastEvidence.isNotEmpty) b.writeln('最近证据：${g.lastEvidence}');
+    return b.toString().trimRight();
+  }
+
+  String _goalStatusLabel(GoalStatus s) => switch (s) {
+        GoalStatus.active => '进行中',
+        GoalStatus.paused => '已暂停',
+        GoalStatus.done => '已完成',
+        GoalStatus.cancelled => '已取消',
+      };
+
+  /// **目标状态推进 + 自动续轮**（2026-12-01）。
+  ///
+  /// 一轮跑完后调用：解析 `GOAL_STATUS` → 状态机 → 落盘并告知用户 →
+  /// 仍需继续且模型明确 CONTINUE 且有预算 ⇒ 自动开下一轮。
+  Future<void> _evaluateGoal(String text) async {
+    final g = _goal;
+    if (g == null || !g.isActive) return; // 暂停/完成态不再推进
+    final directive = parseGoalDirective(text);
+    final next = applyGoalDirective(g, directive);
+    if (!mounted) return;
+    _setGoal(next);
+
+    if (next.isDone) {
+      setState(() {
+        _messages.add(HAssistantMessage(
+          id: _nextId(),
+          bare: true,
+          text: next.lastEvidence.isEmpty
+              ? '目标已完成'
+              : '目标已完成：${next.lastEvidence}',
+        ));
+      });
+      _followBottomIfNeeded();
+      // ★ 2026-12-01：完成态**保留 4 秒**再让状态条退场 ——
+      //   用户先抱怨"完成了不消失"，随后又抱怨"完成了气泡没了"，
+      //   折中是"看得到已完成，但不常驻"。
+      _goalDoneHidden = false;
+      Timer(const Duration(seconds: 4), () {
+        if (mounted) setState(() => _goalDoneHidden = true);
+      });
+      return;
+    }
+    if (!next.isActive) {
+      setState(() {
+        _messages.add(HAssistantMessage(
+          id: _nextId(),
+          bare: true,
+          text: next.blockedReason.isEmpty
+              ? '目标已暂停'
+              : '目标已暂停：${next.blockedReason}',
+        ));
+      });
+      _followBottomIfNeeded();
+      return;
+    }
+
+    // 仍 active：有预算就自动续轮（目标模式「自主激活」的落点）。
+    // ⚠️ 只有模型**明确**给 CONTINUE 才续 —— 没给 GOAL_STATUS 时不续，
+    //   否则一轮没遵守契约就会白白连跑 8 轮（烧 token 还没产出）。
+    if (directive == null || directive.status != GoalStatus.active) return;
+    if (!next.canAutoContinue) return;
+    final round = next.roundsUsed + 1;
+    setState(() {
+      _messages.add(HAssistantMessage(
+        id: _nextId(),
+        bare: true,
+        text: '目标继续（第 $round/${next.maxRounds} 轮）',
+      ));
+    });
+    _followBottomIfNeeded();
+    Future<void>.delayed(const Duration(milliseconds: 800), () {
+      if (!mounted) return;
+      final cur = _goal;
+      if (cur == null || !cur.isActive || !cur.canAutoContinue) return;
+      unawaited(_runAgentInner('继续执行目标（自动续轮）。', showUserBubble: false));
+    });
+  }
+
+  /// 目标操作面板（点目标条打开）：暂停/恢复、修改、删除。
+  Future<void> _openGoalActions() async {
+    final g = _goal;
+    if (g == null) return;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      enableDrag: false,
+      shape: const RoundedRectangleBorder(),
+      builder: (ctx) => BwSheetShell(
+        onDismissRequest: () => Navigator.of(ctx).pop(),
+        child: Padding(
+          padding:
+              const EdgeInsets.fromLTRB(HSpace.lg, HSpace.sm, HSpace.lg, HSpace.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                g.objective,
+                key: const Key('goal-actions-title'),
+                style: TextStyle(
+                    fontSize: kTitleSize,
+                    fontWeight: FontWeight.w600,
+                    color: Hue.of(ctx).text),
+              ),
+              const SizedBox(height: HSpace.sm),
+              // ★ 2026-12-04（用户要求）：目标分步后，这里直接给出
+              //   「进行中 X · 待处理 Y · 已完成 Z」和每一步的状态；
+              //   与目标条同一口径（goalStepProgressLabel / activeStepIndex）。
+              if (g.hasSteps) ...[
+                Text(
+                  goalStepProgressLabel(g),
+                  key: const Key('goal-actions-counts'),
+                  style: TextStyle(fontSize: kBodySize, color: Hue.of(ctx).textDim),
+                ),
+                const SizedBox(height: HSpace.sm),
+                for (var i = 0; i < g.steps.length; i++)
+                  _goalStepRow(ctx, g, i),
+                const SizedBox(height: HSpace.xs),
+              ],
+              if (g.isActive)
+                _goalAction(ctx, 'goal-action-pause', tr('暂停目标'),
+                    () => Navigator.of(ctx).pop('pause'))
+              else
+                _goalAction(ctx, 'goal-action-resume', tr('恢复目标'),
+                    () => Navigator.of(ctx).pop('resume')),
+              _goalAction(ctx, 'goal-action-edit', tr('修改目标'),
+                  () => Navigator.of(ctx).pop('edit')),
+              _goalAction(ctx, 'goal-action-delete', tr('删除目标'),
+                  () => Navigator.of(ctx).pop('delete'), danger: true),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || picked == null) return;
+    final cur = _goal;
+    if (cur == null) return;
+    switch (picked) {
+      case 'pause':
+        _setGoal(cur.copyWith(status: GoalStatus.paused));
+      case 'resume':
+        _setGoal(cur.copyWith(status: GoalStatus.active, blockedReason: ''));
+        unawaited(_runAgentInner('继续执行目标。', showUserBubble: false));
+      case 'edit':
+        await _editGoalInline(cur);
+      case 'delete':
+        _setGoal(null);
+    }
+  }
+
+  /// **目标里的一步**（2026-12-04）：✓ 已完成 / ◐ 进行中 / ○ 待处理。
+  ///
+  /// 状态是**派生**的：`GoalStep` 只存 done，wire 上模型只回报完成与否；
+  /// 「进行中」= active 状态下第一个未完成的步骤（见 `SessionGoal.activeStepIndex`）。
+  Widget _goalStepRow(BuildContext ctx, SessionGoal g, int i) {
+    final h = Hue.of(ctx);
+    final step = g.steps[i];
+    final active = i == g.activeStepIndex;
+    final (icon, color, label) = step.done
+        ? (AppIcons.check, HColors.successOn(h.dark), '已完成')
+        : (active
+            ? CupertinoIcons.smallcircle_circle
+            : CupertinoIcons.circle, active ? h.accent : h.textFaint,
+            active ? '进行中' : '待处理');
+    return Padding(
+      key: Key('goal-step-$i'),
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(icon, size: 15, color: color),
+          ),
+          const SizedBox(width: HSpace.sm),
+          Expanded(
+            child: Text(step.text,
+                style: TextStyle(fontSize: kBodySize, color: h.text)),
+          ),
+          const SizedBox(width: HSpace.sm),
+          Text(label, style: TextStyle(fontSize: kBodySize, color: color)),
+        ],
+      ),
+    );
+  }
+
+  /// 一个操作行（边框动作卡，与全 App 的抽屉行一致）。
+  Widget _goalAction(
+    BuildContext ctx,
+    String key,
+    String label,
+    VoidCallback onTap, {
+    bool danger = false,
+  }) {
+    final h = Hue.of(ctx);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: IosTap(
+        onTap: onTap,
+        child: Container(
+          key: Key(key),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+              horizontal: HSpace.md, vertical: HSpace.md),
+          decoration: BoxDecoration(
+            border: Border.all(color: h.border),
+            borderRadius: BorderRadius.circular(HRadius.md),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: kBodySize,
+              color: danger ? HColors.errorOn(h.dark) : h.text,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 修改目标：弹输入框（复用 HTextField 的统一样式）。
+  Future<void> _editGoalInline(SessionGoal cur) async {
+    final ctrl = TextEditingController(text: cur.objective);
+    final next = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      enableDrag: false,
+      shape: const RoundedRectangleBorder(),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        child: BwSheetShell(
+          onDismissRequest: () => Navigator.of(ctx).pop(),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+                HSpace.lg, HSpace.sm, HSpace.lg, HSpace.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                HTextField(
+                  key: const Key('goal-edit-field'),
+                  controller: ctrl,
+                  label: tr('目标'),
+                  hint: tr('一句话说清要达成什么'),
+                  autofocus: true,
+                  maxLines: 3,
+                ),
+                const SizedBox(height: HSpace.md),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    CupertinoButton(
+                      key: const Key('goal-edit-cancel'),
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      child: Text(tr('取消'), style: TextStyle(fontSize: kBodySize)),
+                    ),
+                    CupertinoButton(
+                      key: const Key('goal-edit-save'),
+                      onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+                      child: Text(
+                        tr('保存'),
+                        style: TextStyle(
+                            fontSize: kBodySize, color: Hue.of(ctx).accent),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    ctrl.dispose();
+    if (!mounted || next == null || next.isEmpty) return;
+    _setGoal(cur.withObjective(next));
+  }
+
+
+  Future<bool> _dispatchSlashCommand(String request) async {
     // ★ /compact 手动压缩（2026-10-24，C2 的 P2 欠账）：拦截在**落用户气泡
     //   之前** —— /compact 是命令不是对话内容，不该出现在会话流里。
     // ★ 2026-11-06 命令层扩展（用户要求）：
@@ -4827,16 +5546,34 @@ class _ChatScreenState extends State<ChatScreen> {
     final cmd = request.trim();
     final lowerCmd = cmd.toLowerCase();
     if (lowerCmd == '/compact') {
+      // ★ 2026-12-01（用户：「压缩会话的用户气泡呢？」）：
+      //   旧实现在注释里规定「/compact 是命令，不该出现在会话流」——
+      //   但 `/goal` `/plan` 都已经有命令气泡了，只有压缩没有 ⇒ 看起来像没执行。
+      //   现在统一：命令一律留一条**命令气泡**（`/compact` 蓝色等宽样式）。
+      _echoCommand('/compact');
       await _doCompact();
-      return;
+      return true;
     }
     if (lowerCmd.startsWith('/compact focus on ')) {
       final focus = cmd.substring('/compact focus on '.length).trim();
+      _echoCommand('/compact focus on $focus');
       await _doCompact(focus: focus.isEmpty ? null : focus);
-      return;
+      return true;
+    }
+    // ★ 2026-11-27（用户要求：输入框输入 `/` 可以调用工具：计划 / 目标 / 压缩 / skill）
+    //
+    // `/goal`：设定本次任务目标；没有目标时给用法。目标存页面字段，
+    //   之后每轮请求前置一句「本次任务目标：…」（只影响本会话）。
+    // `/skill`：列出可用技能（内置 + 用户），不调用模型。
+    // `/plan`：由 [_runAgent] 统一处理（要与剩余正文合并成同一轮请求）。
+    if (lowerCmd == '/goal' || lowerCmd.startsWith('/goal ')) {
+      await _handleGoalCommand(cmd.substring('/goal'.length).trim());
+      return true;
     }
     if (lowerCmd.startsWith('/autocompact')) {
       final arg = cmd.substring('/autocompact'.length).trim();
+      // 同 /compact：命令一律留气泡（不再静默执行）
+      _echoCommand(cmd);
       final v = double.tryParse(arg);
       final cur = AgentBridge.autoCompactOverride;
       if (v == null || v <= 0.05 || v >= 0.95) {
@@ -4848,11 +5585,11 @@ class _ChatScreenState extends State<ChatScreen> {
           ));
         });
         _followBottomIfNeeded();
-        return;
+        return true;
       }
       final ok = await AgentBridge.writeAutoCompactThreshold(v);
       await AgentBridge.refreshAutoCompactOverride();
-      if (!mounted) return;
+      if (!mounted) return true;
       setState(() {
         _messages.add(HAssistantMessage(
           id: _nextId(),
@@ -4863,8 +5600,73 @@ class _ChatScreenState extends State<ChatScreen> {
         ));
       });
       _followBottomIfNeeded();
+      return true;
+    }
+    // ★ 2026-12-01（用户要求）：`/技能名` 直接调用技能（不是 /skill 列表）。
+    //   放在最后：内置命令优先，其次才是技能名。
+    if (cmd.startsWith('/')) {
+      final name = cmd.substring(1).split(RegExp(r'\s+')).first;
+      final rest = cmd.substring(1 + name.length).trim();
+      if (name.isNotEmpty && await _invokeSkill(name, rest)) return true;
+    }
+    // 不是 `/` 命令 ⇒ 走真正的运行（下面全部逻辑）
+    // 不认识 ⇒ 调用方当普通文本处理
+    return false;
+  }
+
+  /// 真正的 agent 运行主体（`/` 命令在这之前已经拦掉）。
+  // ---- 目标模式：持久化（2026-12-01 状态机版）----
+  static const GoalStore _goalStore = GoalStore();
+
+  /// 载入当前会话的目标（切会话 / 重开 App 都恢复）。
+  Future<void> _loadSessionGoal() async {
+    final sid = _activeSessionId;
+    if (sid == null || sid.isEmpty) {
+      if (mounted) setState(() => _goal = null);
       return;
     }
+    final g = await _goalStore.load(sid);
+    if (!mounted || _activeSessionId != sid) return;
+    // ★ 2026-12-01：启动/切会话时，**已完成**的目标不再显示状态条
+    //   （只有"刚完成的那 4 秒"显示；重开 App 不该再挂一条已完成）。
+    _goalDoneHidden = g?.isDone ?? false;
+    setState(() => _goal = g);
+  }
+
+  /// 保存当前会话的目标（null = 删除）。
+  Future<void> _persistGoal(SessionGoal? goal) async {
+    final sid = _activeSessionId;
+    if (sid == null || sid.isEmpty) return;
+    await _goalStore.save(sid, goal);
+  }
+
+  /// 目标变化统一入口：更新内存 + 落盘（避免两处不一致）。
+  void _setGoal(SessionGoal? goal) {
+    // 新目标 / 编辑 / 恢复时重新显示状态条
+    _goalDoneHidden = false;
+    setState(() => _goal = goal);
+    unawaited(_persistGoal(goal));
+  }
+  /// 真正的 agent 运行主体（`/` 命令在这之前已经拦掉）。
+  ///
+  /// **目标模式**（2026-12-01）：`_goal.isActive` 时把目标上下文（判据/步骤/
+  /// 轮次 + 输出契约）注入到发给模型的那份请求里；用户气泡仍只显示原话。
+  Future<void> _runAgentInner(String rawRequest, {
+    String? displayText,
+    bool showUserBubble = true,
+  }) async {
+    // ★ 2026-11-27 / 2026-12-01：目标是**状态机**，不是一句话前缀。
+    //   注入内容由 [buildGoalPrompt] 生成（判据 + 步骤 + 轮次 + 输出契约）；
+    //   完成判定在 run 结束后由 [parseGoalDirective] + [applyGoalDirective] 做。
+    final activeGoal = _goal;
+    final modelRequest = (activeGoal != null && activeGoal.isActive)
+        ? '${buildGoalPrompt(activeGoal)}\n\n---\n\n$rawRequest'
+        : rawRequest;
+    // ★ 2026-12-02（用户报「退出前台就中断」）：后台保护与电池白名单
+    //   都到位才可能真正跑完后台任务。这里**每个 App 会话只提醒一次**：
+    //   未忽略电池优化时明确说一句，并指向设置入口（真机日志已证明
+    //   前台服务本身启动成功，剩下的就是系统省电策略）。
+    unawaited(_warnBatteryOnceIfNeeded());
     // ★ V0.4（#1）：新一轮开始 ⇒ 上一轮的中断卡作废（别让旧"被中断"常驻）
     if (_runStop != null) setState(() => _runStop = null);
     _lastFailureMessage = null;
@@ -4875,11 +5677,17 @@ class _ChatScreenState extends State<ChatScreen> {
       // ★ 附件结构化挂在消息上（2026-10-29）：不再把文件名
       //   拍扁成「📎 名字」拼进文本 —— 气泡按附件渲染
       //   （图片成图、点开看大图），落盘也存结构化字段。
-      _messages.add(HUserMessage(
-        id: _nextId(),
-        text: request,
-        attachments: List<HAttachment>.of(_attachments),
-      ));
+      // ★ 2026-12-01：**内部驱动**（goal 自动开工 / 自动续轮）不生成用户气泡 ——
+      //   否则会话流里会出现用户根本没打的「开始执行目标。」，像是自己发的。
+      if (showUserBubble) {
+        _messages.add(HUserMessage(
+          id: _nextId(),
+          // 气泡只记用户原话 / 命令（目标、技能全文只进 wire）
+          text: displayText ?? rawRequest,
+          attachments: List<HAttachment>.of(_attachments),
+        ));
+      }
+
       _error = null;
       // ★ 用户刚按下发送 = 明确想看最新内容：恢复跟随（2026-10-23）。
       //   用户可能是先上滑翻记录、再直接在输入框里发的 —— 发送本身就是
@@ -4955,7 +5763,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (sid0 != null) {
       final cur = _sessionTitleOf(ws, sid0);
       if (cur == null || cur.isEmpty || cur == '新会话') {
-        final newTitle = _deriveTitle(request, snapshot);
+        final newTitle = _deriveTitle(rawRequest, snapshot);
         if (newTitle.isNotEmpty && newTitle != '新会话') {
           unawaited(_bridge
               .renameSession(ws.id, sid0, newTitle, treeUri: ws.treeUri)
@@ -4990,9 +5798,11 @@ class _ChatScreenState extends State<ChatScreen> {
     _invalidateSessionCache();
 
     try {
+    // ignore: avoid_print
       final result = await _bridge.run(
         workspacePath: ws.path,
-        request: request,
+        // ★ wire 文本 = 用户原话 + `/goal` 目标前缀（气泡里不含这段）
+        request: modelRequest,
         settings: widget.settings.value,
         sessionId: _activeSessionId,
         treeUri: ws.treeUri,
@@ -5000,6 +5810,7 @@ class _ChatScreenState extends State<ChatScreen> {
       );
       if (!mounted) return;
 
+      // ignore: avoid_print
       // ★★ 结果该不该渲染（2026-10-11 修复 t11 的 B1-a）★★
       //
       // 判"**用户是不是正看着这次运行所属的会话**"，而不是
@@ -5012,6 +5823,9 @@ class _ChatScreenState extends State<ChatScreen> {
       // ★ 被用户取消的那一轮：结果字段全是空的，**不能当正常回答渲染**
       //   （否则会往列表里塞一个空 turns + 空 finalText 的"回答"）。
       final wasCancelled = result.cancelled;
+      // ignore: avoid_print
+
+
       if (wasCancelled) {
         // ★★ 「已停止」在这里补到最末尾（2026-10-27 图二修复，见 _stopRun）★★
         //
@@ -5075,6 +5889,10 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       }
       if (stillHere && !wasCancelled) {
+        // ★ 2026-12-03：后台 Engine 跑完时 `result.total*` 恒 0（它只回结论，
+        //   不回 token 明细）⇒ 这一轮先按"未上报"画。真正的合计已经落在
+        //   会话 JSONL 的 assistant 行里（同一次收尾），所以下面读回来补上。
+        String? answerIdNeedingHydration;
         setState(() {
           // ---- 兜底补齐 ----
           //
@@ -5153,18 +5971,37 @@ class _ChatScreenState extends State<ChatScreen> {
                 .toList();
             _messages.add(HAssistantMessage(
               id: id,
-              text: result.finalText,
+              // 目标模式的 GOAL_* 行是给状态机读的，不进气泡
+              text: stripGoalDirective(result.finalText),
               changes: changes.isEmpty ? null : changes,
             ));
+            // ★ 2026-12-01：run 结束 ⇒ 用 GOAL_STATUS 推进目标状态机
+            unawaited(_evaluateGoal(result.finalText));
+            // ★ 2026-12-01：run 结束 ⇒ 用 GOAL_STATUS 推进目标状态机
+            //   （finalText 为空也要推进：否则目标会停在原地不续轮）
+            unawaited(_evaluateGoal(result.finalText));
             // 记这条回答的时间（操作行右侧显示，2026-10-13）
             _answerTs[id] = DateTime.now();
-            final last = result.turns.isNotEmpty ? result.turns.last : null;
-            _metrics[id] = last?.metrics ??
-                const TurnMetrics(
-                    cachedTokens: null,
-                    promptTokens: 0,
-                    outputTokens: 0,
-                    wallMs: 0);
+            // ★ 2026-12-02（用户报「每次任务结束下面的用量统计是错的」）：
+            //   旧实现取 `result.turns.last` —— 但一条回答往往跑了很多轮
+            //   （工具密集任务 10~30 轮），显示的就只是**最后一轮**的用量，
+            //   数字系统性偏小。
+            // ★ 2026-12-03（用户再报「Token 用量和命中缓存率不对」）：
+            //   改成用**运行级合计**（`result.total*`），与落盘行同源 ——
+            //   只累加 `turns` 仍会漏掉没落成 AgentTurn 的调用（实测 258K→140K）。
+            _metrics[id] = runMetricsFromTotals(
+              totalPromptTokens: result.totalPromptTokens,
+              totalOutputTokens: result.totalOutputTokens,
+              totalCachedTokens: result.totalCachedTokens,
+              turns: result.turns,
+            );
+            // 后台 Engine 的结果没有 token 合计 ⇒ 标记一下，出 setState 后
+            // 从落盘行读回真实合计（见 [_hydrateRunUsageFromDisk]）。
+            if (result.totalPromptTokens == 0 &&
+                result.totalOutputTokens == 0 &&
+                result.turns.isEmpty) {
+              answerIdNeedingHydration = id;
+            }
           }
           // 撤掉可能残留的「正在生成…」占位
           final pid = _progressId;
@@ -5181,7 +6018,15 @@ class _ChatScreenState extends State<ChatScreen> {
         // 一轮跑完：可能新建了会话 / 改了标题 / 追加了消息 ⇒ 列表缓存作废
         _invalidateSessionCache();
         await _reload();
-      } else {
+        // ★ 2026-12-03：后台 Engine 的执行结果不含 token 明细 ⇒ 从落盘行补回
+        //   「本次用量 / 本次命中 / 模型耗时」，否则跑完立刻点开操作行会显示
+        //   「本次未上报」（重开/切会话才会好 —— 用户报的就是这个"不对"）。
+        if (answerIdNeedingHydration != null) {
+          await _hydrateRunUsageFromDisk(
+            answerIdNeedingHydration,
+            result.sessionId ?? _activeSessionId,
+          );
+        }      } else {
         // 用户看着**别的会话** —— 结果**不渲染**（t7 的成果，必须保持）。
         //
         // 数据在 Kotlin 侧**已经落盘**（`persistTurns` 在 `result.success`
@@ -5202,6 +6047,18 @@ class _ChatScreenState extends State<ChatScreen> {
       // 而不是丢掉 —— 否则 A 的用量会随"切走时机"随机少算。
       _accrueRunUsage(origin, result);
 
+      // 正式入账后清掉「进行中」缓存 —— 否则顶栏会把它和历史累计双算
+
+      _liveTurnCache.clear();
+
+      final failureText = result.failureReason ?? _lastFailureMessage;
+      if (!wasCancelled &&
+          _runStop == null &&
+          failureText != null &&
+          failureText.trim().isNotEmpty) {
+        _reportRunFailure(failureText, origin);
+      }
+
       // ★ V0.4 T0（2026-11-02）：**非用户主动中断必须把失败原因写进会话流**。
       //
       // 旧实现只在 `catch` 里报错；但 `AgentBridge.run()` 在 backend 发
@@ -5209,19 +6066,12 @@ class _ChatScreenState extends State<ChatScreen> {
       // 于是 UI 只收尾、不显示原因，用户只看到任务“停了”。这里用
       // `failureReason`（或事件流 kFailed.message）兜底；有 run_stop 卡时
       // 由卡片展示原因，不重复画失败消息。
-      final failureText = result.failureReason ?? _lastFailureMessage;
-      if (!wasCancelled &&
-          _runStop == null &&
-          failureText != null &&
-          failureText.trim().isNotEmpty) {
-        _reportRunFailure(humanizeRunFailure(failureText), origin);
-      }
     } on AgentBridgeException catch (e) {
       if (!mounted) return;
-      _reportRunFailure(humanizeRunFailure(e.message), origin);
+      _reportRunFailure(e.message, origin);
     } catch (e) {
       if (!mounted) return;
-      _reportRunFailure(humanizeRunFailure('$e'), origin);
+      _reportRunFailure('$e', origin);
     } finally {
       // ★★ 收尾必须**无条件**执行 ★★
       //
@@ -5314,10 +6164,19 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 所以失败用 **SnackBar**（瞬时、悬浮）提示：
   /// 它**不往 `_messages` 里插任何东西**，因此不会污染当前会话，
   /// 同时又让用户知道"刚才那次是失败的"。
-  void _reportRunFailure(String message, _RunOrigin origin) {
-    // ★ V0.4 T0（2026-11-02）：所有非用户主动中断统一人话化 —— 原始 400
-    //   JSON / provider 长错误不能直接糊到会话流；但**原因本身绝不吞掉**。
-    final human = humanizeRunFailure(message);
+  void _reportRunFailure(String rawMessage, _RunOrigin origin) {
+    // ignore: avoid_print
+    // ★ 2026-11-27（用户要求「报错要输出完整」）：
+    //   `humanize` 只是**一句话摘要**；会话流里必须同时给出**完整原文**
+    //   （402/额度、requestId、服务商报文都是排障必需，不能截断）。
+    final human = humanizeRunFailure(rawMessage);
+    // ★ 2026-12-01（用户）：「报错要全部输出，只有超过 10 行才截断」
+    //   ⇒ 原文按 10 行封顶（超过才截断并标注总行数）。
+    final detail = capFailureLines(failureRawDetail(rawMessage));
+    // 摘要与原文不同才拼接（相同就只显示一次，避免重复整段）
+    final full = (detail.isEmpty || detail == human)
+        ? human
+        : '$human\n\n原始报错：\n$detail';
     // ★ 与结果渲染用**同一套**判据（2026-10-11）
     //
     // 必须是 `_isViewingRun` 而不是"上下文代号变没变" ——
@@ -5326,17 +6185,23 @@ class _ChatScreenState extends State<ChatScreen> {
     // 而 A 的列表里永远只有自己那条消息、没有任何解释。
     final stillHere = _isViewingRun(origin);
     if (stillHere) {
-      // 没切走 —— 照旧内联显示（这是用户最需要看到失败的地方）
+      // 没切走 —— 会话流里给出**完整**原因（摘要 + 原文，不截断）
       setState(() {
         _error = human;
-        _messages
-            .add(HAssistantMessage(id: _nextId(), text: '运行失败：$human'));
+        _messages.add(HAssistantMessage(id: _nextId(), text: '运行失败：$full'));
       });
       return;
     }
 
-    // 已切走 —— 用 SnackBar，**不碰** _messages / _error
-    showIosToast(context, '上一个会话的运行失败：$human');
+    // 已切走 —— 只弹气泡（不碰 _messages / _error）
+    showHBubbleNotice(
+      context,
+      '上一个会话的运行失败：$human',
+      kind: HBubbleNoticeKind.error,
+      // 与麦克风 toast 同一位置（输入条上方）
+      placement: HBubblePlacement.bottom,
+      duration: const Duration(milliseconds: 4200),
+    );
     _logDroppedRun(origin);
   }
 
@@ -5403,8 +6268,46 @@ class _ChatScreenState extends State<ChatScreen> {
 
   // ------------------------------------------------------------ build
 
+  /// **错误统一走红色气泡通知**（2026-11-27 用户要求：
+  /// 「上方的红色的报错信息就不要这个样式了。改成红色的气泡通知」）。
+  ///
+  /// 为什么用"build 里检测变化"而不是在每个 `_error = …` 处调用：
+  /// 全页有十几处 setState 写 `_error`（读工作区失败 / 拍照 / 建分支 / 压缩…），
+  /// 逐处加调用迟早漏一个 —— 漏的那个就退回"红条消失但也没有任何提示"。
+  /// 这里统一在 build 里比对「上一次已经弹过的错误」，保证**任何**新错误都会弹一次。
+  void _bubbleErrorIfNeeded() {
+    final err = _error;
+    if (err == null) {
+      _lastBubbledError = null;
+      return;
+    }
+    if (err == _lastBubbledError) return;
+    _lastBubbledError = err;
+    // build 期间不能插 Overlay ⇒ 排到本帧之后。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // 气泡只显示摘要第一行（多行原文留给会话流，避免气泡糊满屏幕）
+      final firstLine = err.split('\n').first.trim();
+      showHBubbleNotice(
+        context,
+        firstLine,
+        kind: HBubbleNoticeKind.error,
+        // ★ 2026-12-01（用户）：错误 toast 的位置与麦克风 toast 一致 —— 都在
+        //   输入条上方（底部），不再跑到屏幕顶部去。
+        placement: HBubblePlacement.bottom,
+        actionLabel: tr('重试'),
+        onAction: () {
+          setState(() => _error = null);
+          _retryLastRun();
+        },
+        duration: const Duration(milliseconds: 5000),
+      );
+    });
+  }
   @override
   Widget build(BuildContext context) {
+    // ★ 2026-11-27：任何新错误都用**红色气泡通知**提示（顶部红条已移除）。
+    _bubbleErrorIfNeeded();
     final h = Hue.of(context);
     // `provider` 仍用于切会话时的后端变更判定（ADR-015）。
     // ⚠️ 原先这里还算过一个 `isCloud`（`!isLocalConfig(provider)`）喂给
@@ -5413,8 +6316,17 @@ class _ChatScreenState extends State<ChatScreen> {
 
     // ★ 主题背景（2026-10-24）：光晕画在 Scaffold 底下，整屏透出
     //   （黑白/柔雾无光晕时 ThemedBackground 就是一层纯色底，视觉不变）。
-    return ThemedBackground(
-      child: Scaffold(
+    //
+    // ★ 2026-12-02（用户报「决策页按返回直接退出 App」）：决策模式是同一主界面
+    //   的另一种形态，不是新路由 —— 系统返回键/手势在这里**应该回到工作模式**。
+    return PopScope(
+      canPop: !_decisionMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_decisionMode) setState(() => _decisionMode = false);
+      },
+      child: ThemedBackground(
+        child: Scaffold(
       key: _scaffoldKey,
       // 有光晕的主题：Scaffold 底透明，让光斑透出来
       backgroundColor: h.glowColors.isEmpty ? null : Colors.transparent,
@@ -5469,6 +6381,11 @@ class _ChatScreenState extends State<ChatScreen> {
         onOpenSettings: _openSettings,
         // ★ 技能 / MCP / 自动化入口（2026-11-02 用户裁定：放抽屉，不放设置页）
         onOpenAutomation: _openAutomation,
+        // ★ 2026-12-03：后台任务中心（任务在后台 Engine 里跑，用户在抽屉里能看/能停）
+        onOpenBackgroundTasks: () {
+          _scaffoldKey.currentState?.closeDrawer();
+          showBackgroundTasksSheet(context);
+        },
         onOpenSkills: _openSkills,
         onOpenMcp: _openMcp,
         onAddWorkspace: _pickWorkspace,
@@ -5476,7 +6393,9 @@ class _ChatScreenState extends State<ChatScreen> {
         //   两个入口互不兜底：一个选用户自己的项目，一个进能构建的内置目录。
         onAddAppWorkspace: _addAppWorkspace,
         onRemoveWorkspace: _removeWorkspace,
-        onOpenWorkspaceFolder: _openWorkspaceFolder,
+        onOpenWorkspaceFolder: _browseWorkspaceFiles,
+        onOpenWorkspaceInFiles: _openWorkspaceInFiles,
+        onOpenWithFileManager: _openWorkspaceWithFileManager,
         onRenameSession: _renameSession,
         onDeleteSession: _deleteSession,
         onToggleStar: _toggleStar,
@@ -5577,17 +6496,25 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
       body: Column(
         children: [
+          // ★ 2026-12-01（目标模式）：目标条常驻，显示**状态 + 轮次**。
+          //   点它打开操作面板（暂停/恢复、改目标、删除、看判据）；✕ = 删除。
+          // ★ 2026-12-01（用户要求）：目标**完成后状态条自动消失** ——
+          //   完成态不用一直盯着，留着占一行还挡视线。
+          //   （paused 仍显示：那是在等用户决定，必须看得见。）
+          if (!_decisionMode && _goal != null && !(_goal!.isDone && _goalDoneHidden))
+            _GoalStrip(
+              h: h,
+              goal: _goal!,
+              onTap: _openGoalActions,
+              onClear: () => _setGoal(null),
+            ),
           // ★ 首启引导（2026-10-19）：没配 Key 时**主动**告诉用户下一步做什么，
           //   而不是等发送失败后给一句"还没有可用的模型提供商"。
           if (!_decisionMode && !_modelReady)
             _SetupBanner(h: h, onOpenSettings: _openSettings),
-          if (!_decisionMode && _error != null)
-            _ErrorBanner(
-              message: _error!,
-              h: h,
-              onRetry: _retryLastRun,
-              onDismiss: () => setState(() => _error = null),
-            ),
+          // ★ 2026-11-27（用户要求）：顶部红条已删除 —— 错误改走**红色气泡通知**
+          //   （见 [_bubbleErrorIfNeeded]）。会话流里另有一条完整的失败消息。
+
           // ★ 在途运行说明（2026-10-11，t11 的 B1-b / B2）
           //
           // 有运行在途、但**当前列表里看不到它的实时进度**时，必须说明
@@ -5662,21 +6589,6 @@ class _ChatScreenState extends State<ChatScreen> {
                     ],
                   ),
                 ),
-                // ---- 排队管理入口（2026-10-23 用户报「排队不能编辑」）----
-                //   排队条由 `InputBar` 渲染（本屏不能改那个文件），
-                //   它只有「置顶 / 删除 / 立即发送」，**没有编辑** ⇒ 这里给
-                //   一个本屏自有的入口：列表左下角「排队 N」胶囊 → 面板里
-                //   逐条编辑 / 置顶 / 删除 / 立即发送。只在有排队消息时出现。
-                if (_queue.isNotEmpty)
-                  Positioned(
-                    left: HSpace.lg,
-                    bottom: HSpace.md,
-                    child: _QueueChip(
-                      count: _queue.length,
-                      h: h,
-                      onTap: () => unawaited(_openQueueManager()),
-                    ),
-                  ),
                 // ---- 悬浮的「有新内容」小圆圈 ----
                 //   用户原话：「应该变成一个小圆圈按钮在右侧」。
                 //   叠在列表**右下角**（避开输入框），不占任何布局高度。
@@ -5759,6 +6671,11 @@ class _ChatScreenState extends State<ChatScreen> {
               info: _runStop!,
               onContinue: () => unawaited(_continueRun()),
               onDismiss: () => setState(() => _runStop = null),
+              // 2026-12-02：网络中断等"不支持续跑"的情况给重试入口
+              onRetry: () {
+                setState(() => _runStop = null);
+                _retryLastRun();
+              },
             ),
           InputBar(
             // ★ 输入可用性按【当前会话】判，不是全局 `_busy`（2026-10-11 修 t14）
@@ -5814,6 +6731,14 @@ class _ChatScreenState extends State<ChatScreen> {
             //
             // 第一格恒为**工作区**（本机目录，与 GitHub 仓库是两回事）
             workspaceLabel: _activeWorkspace?.name,
+            // ★ 2026-11-27：@ 文件菜单要读工作区文件
+            workspacePath: _activeWorkspace?.path,
+            // 2026-12-01：/技能名 直接调用（用户要求：不是 /skill 列表）
+            extraSlashCommands: _skillSlashCommands,
+            // 懒加载：第一次打开 / 菜单才拉技能清单（避免 init 起计时器）
+            onSlashMenuOpened: () {
+              unawaited(_loadSkillSlashCommands());
+            },
             // 第二格（GitHub）：连上后显示 @账号，**选了仓库后显示仓库名**
             githubRepoName: _githubRepoName,
             gitBranch: _gitBranch,
@@ -5875,6 +6800,7 @@ class _ChatScreenState extends State<ChatScreen> {
         ],
       ),
     ),
+    ),
     );
   }
 
@@ -5925,6 +6851,17 @@ class _ChatScreenState extends State<ChatScreen> {
   List<_DisplayRow> get _displayRows {
     final out = <_DisplayRow>[];
 
+    // ★ 2026-11-26（用户反馈「间距很大」+ 截图里同一段话出现两次）：
+    //   真机重复的是「**步骤正文汇报**」与「**最终回答**」这一对 ——
+    //   前者由 `HStepStream`（stream_step）渲染，后者是 `HAssistantMessage`。
+    //   列表层按"助手消息相邻同文"去重盖不到它（类型不同）。
+    //   这里先把所有助手消息的正文收成集合，随后跳过"正文与某条回答逐字相同"的步骤行。
+    //   判定保守：只比去空白后的全文相等，且要求长度 ≥ 12，避免把短句/常用语误吞。
+    final answerTexts = <String>{
+      for (final m in _messages)
+        if (m is HAssistantMessage && m.text.trim().length >= 12) m.text.trim(),
+    };
+
     // ★ 2026-10-23：压缩提示插在"事件到达时"的对话位置（不能堆到最后）。
     //   `anchor` = 事件到达时 `_messages.length` ⇒ 提示出现在消息 `anchor-1` 之后。
     //   事件可能在 run 中间到达（框架每轮循环开头检查），所以必须按到达位置插。
@@ -5956,6 +6893,29 @@ class _ChatScreenState extends State<ChatScreen> {
         }
         i = j;
       } else {
+        // ★ 2026-11-26：**步骤正文汇报**与最终回答同文 ⇒ 只保留回答（步骤行不画）。
+        //   这是用户截图里"同一段总结出现两遍 + 中间一大片空白"的根因。
+        if (m is HStepStream) {
+          final body = (m.text).trim();
+          // ★ 2026-11-26：**空步骤行不占位**。真机上连续工具调用之间那一大片空白，
+          //   就是这些"既没有思考也没有正文"的步骤行：它们各占一行高度（32dp）
+          //   却画不出任何内容，视觉上全是空隙。
+          //   注意：`finished == false` 的**进行中**步骤要保留（那是"正在分析"的进度条）。
+          if (body.isEmpty &&
+              m.reasoning.trim().isEmpty &&
+              m.finished) {
+            i++;
+            continue;
+          }
+          if (body.length >= 12 && answerTexts.contains(body)) {
+            i++;
+            continue;
+          }
+        }
+        if (_isDuplicateAssistant(out, m)) {
+          i++;
+          continue;
+        }
         out.add(_SingleRow(m));
         i++;
       }
@@ -5967,6 +6927,23 @@ class _ChatScreenState extends State<ChatScreen> {
       note++;
     }
     return out;
+  }
+
+  /// 相邻的**同文助手消息**是否该被丢弃（2026-11-26）。
+  ///
+  /// 判定极其保守：只有"上一条已输出的行恰好也是助手消息、且去掉首尾空白后
+  /// 文本逐字相同"才算重复。中间隔了工具行/用户消息/压缩提示都不算 ——
+  /// 那种情况多半是模型真的说了两次，不能替用户吞掉内容。
+  bool _isDuplicateAssistant(List<_DisplayRow> out, HMessage m) {
+    if (m is! HAssistantMessage) return false;
+    if (out.isEmpty) return false;
+    final last = out.last;
+    if (last is! _SingleRow) return false;
+    final prev = last.message;
+    if (prev is! HAssistantMessage) return false;
+    final a = prev.text.trim();
+    final b = m.text.trim();
+    return a.isNotEmpty && a == b;
   }
 
   Widget _buildDisplayRow(_DisplayRow row, Hue h) {
@@ -6116,14 +7093,14 @@ class _ChatScreenState extends State<ChatScreen> {
                     children: [
                       Text(tr('压缩上下文'),
                           style: TextStyle(
-                              fontSize: 13.5,
+                              fontSize: kBodySize,
                               fontWeight: FontWeight.w600,
                               color: h.text)),
                       const Spacer(),
                       if (countText.isNotEmpty)
                         Text(countText,
                             style: TextStyle(
-                                fontSize: 12, color: h.textFaint)),
+                                fontSize: kBodySize, color: h.textFaint)),
                     ],
                   ),
                   const SizedBox(height: 3),
@@ -6132,7 +7109,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       if (tokenText.isNotEmpty) tokenText,
                       '老内容已收进摘要，任务继续',
                     ].join(' · '),
-                    style: TextStyle(fontSize: 12, color: h.textDim),
+                    style: TextStyle(fontSize: kBodySize, color: h.textDim),
                   ),
                 ],
               ),
@@ -6363,6 +7340,17 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  /// 当前**正在等待用户决定**的审批 `callId`（2026-11-26）。
+  ///
+  /// 只用于一件事：用户在浮动小岛上答复后，把 App 侧那个模态抽屉关掉
+  /// （事件 `approval_closed` 带同一个 callId 才动作）。为 null = 没有在等的审批。
+  String? _openApprovalCallId;
+
+  /// 哪一条审批是**被岛上答复关掉**的（2026-11-26）。
+  ///
+  /// 用来避免"关层后 await 返回 null ⇒ 又按拒绝回一次"，把用户在岛上点的允许覆盖掉。
+  String? _approvalClosedByIsland;
+
   Future<void> _showApprovalDialog(
     BuildContext context, {
     required String callId,
@@ -6443,6 +7431,9 @@ class _ChatScreenState extends State<ChatScreen> {
     //   · 参数给**全文**（shownDetail 不截断，抽屉内可滚动）；
     //   · 「停止任务」= 先 deny 让挂起的审批立刻返回、再停整个 run；
     //   · 关抽屉/无决定（null）⇒ 按**拒绝**处理（安全默认，绝不放行）。
+    // ★ 2026-11-26：记住"当前在等哪一条审批"。用户可能在**浮动小岛**上作答，
+    //   那之后 App 这个抽屉收不到任何结果 ⇒ 由 `approval_closed` 事件来关它。
+    _openApprovalCallId = callId;
     final decision = await showApprovalRequestSheet(
       context,
       tool: friendlyToolName(tool ?? ''),
@@ -6454,6 +7445,15 @@ class _ChatScreenState extends State<ChatScreen> {
       workspaceInside: workspaceInside,
       allowStop: true,
     );
+    // 抽屉已收起（正常点选或被事件关掉）⇒ 清标记，别让迟到的事件误关后续弹窗。
+    if (_openApprovalCallId == callId) _openApprovalCallId = null;
+    // ★ 2026-11-26：如果是**岛上已答复**导致这里关层，直接返回 ——
+    //   此时 decision 必为 null，继续往下会按"拒绝"再回一次，
+    //   等于把用户在岛上点的"允许"覆盖成"拒绝"。
+    if (_approvalClosedByIsland == callId) {
+      _approvalClosedByIsland = null;
+      return;
+    }
     if (decision == ApprovalDecision.stop) {
       await _bridge.replyApproval(callId: callId, decision: 'deny');
       unawaited(_stopRun());
@@ -6462,6 +7462,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final wire = switch (decision) {
       ApprovalDecision.once => 'once',
       ApprovalDecision.always => 'always',
+      // ★ 2026-11-25：整轮豁免（对齐 dsh-go ALLOW_APP_FOR_TASK）。
+      ApprovalDecision.task => 'task',
       _ => 'deny',
     };
     await _bridge.replyApproval(callId: callId, decision: wire);
@@ -6485,6 +7487,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
     final h = Hue.of(context);
     final picked = await showModalBottomSheet<String>(
+      enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -6506,8 +7509,8 @@ class _ChatScreenState extends State<ChatScreen> {
                             fontWeight: FontWeight.w600,
                             color: h.text)),
                     const Spacer(),
-                    Text('${p.modelCatalog.length} 个',
-                        style: TextStyle(fontSize: 12, color: h.textFaint)),
+                    Text('${p.modelCatalog.length}',
+                        style: TextStyle(fontSize: kBodySize, color: h.textFaint)),
                   ],
                 ),
               ),
@@ -6541,7 +7544,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             Expanded(
                               child: Text(id,
                                   style: TextStyle(
-                                      fontSize: 14, color: h.text)),
+                                      fontSize: kBodySize, color: h.text)),
                             ),
                             if (isCurrent)
                               Icon(AppIcons.check,
@@ -6597,12 +7600,12 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                     const SizedBox(width: 8),
                     Text(tr('正在加载更早消息…'),
-                      style: TextStyle(fontSize: 12, color: h.textDim),
+                      style: TextStyle(fontSize: kBodySize, color: h.textDim),
                     ),
                   ],
                 )
               : Text(tr('加载更早消息'),
-                  style: TextStyle(fontSize: 12, color: h.textDim),
+                  style: TextStyle(fontSize: kBodySize, color: h.textDim),
                 ),
         ),
       ),
@@ -6626,9 +7629,7 @@ class _ChatScreenState extends State<ChatScreen> {
         h: h,
         icon: CupertinoIcons.folder_fill,
         title: tr('先选一个工作区'),
-        body: '工作区 = 你要让智能体操作的\n那个项目文件夹。\n\n'
-            '点左上角菜单 → ⊕ 选择工作区。\n'
-            '要构建 APK 就用「默认工作区」。',
+        body: tr('选择一个项目文件夹开始'),
         actionLabel: tr('选择文件夹'),
         onAction: _pickWorkspace,
       );
@@ -6713,74 +7714,6 @@ class _NewContentButton extends StatelessWidget {
   }
 }
 
-/// **排队管理入口胶囊**（2026-10-23，用户报「排队的对话不能编辑」）。
-///
-/// 显示在消息列表**左下角**（与右下角的「回到底部」圆钮对称），
-/// 只在有排队消息时出现；点开 [_ChatScreenState._openQueueManager]。
-///
-/// 不占布局高度（由调用方放在 `Stack` 里）—— 与「回到底部」按钮同一原则：
-/// 悬浮覆盖层不该把列表可视区挤矮。
-class _QueueChip extends StatelessWidget {
-  const _QueueChip({
-    required this.count,
-    required this.onTap,
-    required this.h,
-  });
-
-  final int count;
-  final VoidCallback onTap;
-  final Hue h;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: '排队 $count 条，点击管理',
-      button: true,
-      child: IosTap(
-        onTap: onTap,
-        child: Container(
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: HSpace.md),
-          decoration: BoxDecoration(
-            color: h.surface,
-            borderRadius: BorderRadius.circular(HRadius.pill),
-            border: Border.all(color: h.border),
-            boxShadow: [
-              // 与输入容器同款投影 —— 看起来是输入区的一部分
-              BoxShadow(
-                color: Colors.black.withValues(alpha: h.dark ? 0.30 : 0.08),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(AppIcons.clock, size: 15, color: h.accent),
-              const SizedBox(width: 6),
-              Text(
-                '排队 $count · 管理',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: h.text,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// **排队管理面板里的一行**（2026-10-23）。
-///
-/// 整行可点 = 编辑；右侧四个动作：置顶 / 编辑 / 删除 / 立即发送。
-/// 动作语义与 `InputBar` 的排队条**保持一致**（见 `_QueuedRow` 的说明）：
-/// · 置顶 ⇒ 下一个发，不打断当前运行
-/// · 立即发送 ⇒ 插话（当前在跑就 `interruptRun`），不是排队
 /// 抽屉里的动作行（附件来源等短菜单用）= 边框动作卡
 /// （BwActionCard，2026-10-29 用户定版：灰边框、无单选圆圈，
 /// 按下时边框变主文本色）。卡片自带 8 的下间距。
@@ -6801,128 +7734,6 @@ Widget _sheetPickRow(
       onTap: onTap,
     ),
   );
-}
-
-class _QueueManageRow extends StatelessWidget {
-  const _QueueManageRow({
-    required this.h,
-    required this.text,
-    required this.canPin,
-    required this.onTap,
-    required this.onPin,
-    required this.onRemove,
-    required this.onSendNow,
-  });
-
-  final Hue h;
-  final String text;
-
-  /// 已在队首时「置顶」没有意义 —— 不画那个按钮
-  final bool canPin;
-
-  final VoidCallback onTap;
-  final VoidCallback onPin;
-  final VoidCallback onRemove;
-  final VoidCallback onSendNow;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: h.surface,
-        borderRadius: BorderRadius.circular(HRadius.lg),
-        border: Border.all(color: h.border),
-      ),
-      child: IosTap(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-              HSpace.md, HSpace.sm, HSpace.xs, HSpace.sm),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      text,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        height: 1.35,
-                        color: h.text,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(tr('点这一行编辑'),
-                      style: TextStyle(fontSize: 10.5, color: h.textFaint),
-                    ),
-                  ],
-                ),
-              ),
-              if (canPin)
-                _QueueIconButton(
-                  icon: CupertinoIcons.arrow_up_to_line,
-                  label: tr('置顶（下一个发）'),
-                  color: h.textDim,
-                  onTap: onPin,
-                ),
-              _QueueIconButton(
-                icon: AppIcons.edit,
-                label: tr('编辑'),
-                color: h.accent,
-                onTap: onTap,
-              ),
-              _QueueIconButton(
-                icon: AppIcons.trash,
-                label: tr('删除'),
-                color: h.textDim,
-                onTap: onRemove,
-              ),
-              _QueueIconButton(
-                icon: AppIcons.send,
-                label: tr('立即发送（插话）'),
-                color: h.accent,
-                onTap: onSendNow,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 排队管理面板里的图标按钮 —— 44×44 热区 + 无障碍标签（2026-10-23）。
-class _QueueIconButton extends StatelessWidget {
-  const _QueueIconButton({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: label,
-      button: true,
-      child: IosTap(
-        onTap: onTap,
-        child: SizedBox(
-          width: kMinTapTarget,
-          height: kMinTapTarget,
-          child: Icon(icon, size: 18, color: color),
-        ),
-      ),
-    );
-  }
 }
 
 /// 一条**排队待发**的消息（2026-10-13）。
@@ -6972,7 +7783,7 @@ class _AskPendingBubble extends StatelessWidget {
                     children: [
                       Text(tr('等待您的回答'),
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: kBodySize,
                           fontWeight: FontWeight.w600,
                           color: h.text,
                         ),
@@ -6982,27 +7793,18 @@ class _AskPendingBubble extends StatelessWidget {
                         summary,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11.5, color: h.textFaint),
+                        style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(tr('回答'),
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: h.accent,
-                      ),
-                    ),
-                    Text(tr('5 分钟内有效'),
-                      style: TextStyle(fontSize: 9.5, color: h.textFaint),
-                    ),
-                  ],
+                Text(tr('回答'),
+                  style: TextStyle(
+                    fontSize: kBodySize,
+                    fontWeight: FontWeight.w600,
+                    color: h.accent,
+                  ),
                 ),
               ],
             ),
@@ -7219,8 +8021,11 @@ bool shouldRestorePlanIsland({
 ///
 /// · 汇总行的 `cached` **缺省/非数值 = 从没上报过缓存**（不是 0）⇒ 记 0 个
 ///   "已上报轮次"，输入放进未上报桶 ⇒ `hitRate == null`（UI「—」）；
-/// · 有 `cached` ⇒ `cachedTokens = cached`、`reportedPromptTokens = prompt`：
-///   汇总行的 `prompt` 是"有 usage 帧的轮次"的整段输入，正好是加权命中率分母；
+/// · **`reportedPrompt`（2026-12-03 只增字段）**：命中率分母 = **只统计已上报轮次**
+///   的整段输入；`unreportedPrompt` 只进「输入（含缓存）」展示总量。
+///   旧行没有拆分字段 ⇒ 沿用旧口径（有 cached 键就视为全部轮次已上报）。
+///   这是用户报「命中缓存率不对」的根因：旧实现把未上报轮次的 prompt
+///   也当分母，命中率被稀释（实测 115 轮里 23 轮没上报）。
 /// · `steadyHitRate` 原样透传（缺省 = null，不编）；
 /// · 汇总行没有 `steps` / 模型用时 / 任务总耗时 ⇒ 保持 0（UI 显示「—」）——
 ///   这些数在汇总行里不存在，**不拿别的字段顶替**。
@@ -7236,14 +8041,23 @@ SessionUsage? sessionUsageFromRows(List<Map<String, dynamic>> rows) {
     final turns = asInt(row['turns']);
     final prompt = asInt(row['prompt']);
     final steady = row['steadyHitRate'];
+    // ★ 2026-12-03（用户报「命中缓存率不对」）：
+    //   新行把分母拆开了 —— `reportedPrompt` 只含**真的上报了缓存**的轮次；
+    //   `unreportedPrompt` 只进展示总量。旧行没有拆分字段 ⇒ 按旧口径
+    //   （有 cached 键就视为全部轮次已上报；没有 ⇒ 全算未上报）。
+    final hasSplit = row.containsKey('reportedPrompt') ||
+        row.containsKey('unreportedPrompt');
+    final reportedPrompt = hasSplit ? asInt(row['reportedPrompt']) : prompt;
+    final unreportedPrompt = hasSplit ? asInt(row['unreportedPrompt']) : 0;
     return SessionUsage(
       runs: asInt(row['runs']),
       turns: turns,
       reportedTurns: cachedReported ? asInt(row['reportedTurns']) : 0,
       unreportedTurns: cachedReported ? asInt(row['unreportedTurns']) : turns,
       cachedTokens: cachedReported ? asInt(row['cached']) : 0,
-      reportedPromptTokens: cachedReported ? prompt : 0,
-      unreportedPromptTokens: cachedReported ? 0 : prompt,
+      reportedPromptTokens: cachedReported ? reportedPrompt : 0,
+      unreportedPromptTokens:
+          cachedReported ? unreportedPrompt : prompt,
       outputTokens: asInt(row['out']),
       steadyHitRate:
           steady is num && steady.isFinite ? steady.toDouble() : null,
@@ -7371,7 +8185,7 @@ class _Hint extends StatelessWidget {  const _Hint({
                 body,
                 textAlign: TextAlign.center,
                 style:
-                    TextStyle(fontSize: 12.5, height: 1.7, color: h.textFaint),
+                    TextStyle(fontSize: kBodySize, height: 1.6, color: h.textFaint),
               ),
             ],
             if (actionLabel != null) ...[
@@ -7510,6 +8324,115 @@ class _SuggestChip extends StatelessWidget {
 /// 之前的体验：用户发第一句话 → 运行失败 → 错误条写"还没有可用的模型提供商"。
 /// 用户只知道"不能用"，不知道"下一步点哪"。现在在发之前就说清楚，
 /// 并且给一个**可点的入口**（而不是让用户自己在设置里翻）。
+/// **当前任务目标条**（2026-11-30，用户要求「目标要看得见」）。
+///
+/// 常驻在会话列表**上方一行**：目标不是一次性提示，而是一个持续生效的约束 ——
+/// 用户随时要能看到"现在 agent 是按什么目标在干活"，也要能一键撤掉。
+///
+/// 设计：单行、无说明文字（AGENTS 铁律：状态用布局/图标表达）。
+/// 左侧一个小旗帜图标，中间目标正文（超长省略），右侧 ✕ 清除。
+class _GoalStrip extends StatelessWidget {
+  const _GoalStrip({
+    required this.h,
+    required this.goal,
+    required this.onTap,
+    required this.onClear,
+  });
+
+  final Hue h;
+  final SessionGoal goal;
+  final VoidCallback onTap;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    // ★ 2026-11-30（用户纠正）：「目标不是其他颜色的怎么注意的到？不知道的还以为
+    //   是用户敲错的符号」。⇒ 实心深色胶囊（h.text 底 + h.bg 字）。
+    // ★ 2026-12-01（用户要求）：**去掉轮次数字** —— `0/8` 看着像假读数。
+    //   胶囊只留状态词（已完成 / 已暂停）；进行中不写状态（图标 + 深色胶囊
+    //   已经表示"在生效"）。轮次仍在 `/goal status` 与操作面板里可查。
+    final paused = goal.status == GoalStatus.paused;
+    final done = goal.status == GoalStatus.done;
+    final bg = paused ? h.textDim : h.text;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(HSpace.lg, HSpace.xs, HSpace.lg, HSpace.xs),
+      child: IosTap(
+        onTap: onTap,
+        child: Container(
+          key: const Key('goal-strip'),
+          padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(HRadius.pill),
+          ),
+          // ★ 2026-12-04（用户要求「目标任务分解成多步，几项进行中，
+          //   几项待处理，几项已完成」）：有步骤时胶囊**第二行**给计数。
+          //   不用小字（设计铁律只允许 kBodySize），所以用与正文同字号、
+          //   同底色但略降不透明度的数据行。
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(done ? AppIcons.check : AppIcons.goal,
+                      size: 14, color: h.bg),
+                  const SizedBox(width: HSpace.sm),
+                  Expanded(
+                    child: Text(
+                      goal.objective,
+                      key: const Key('goal-strip-text'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: kBodySize,
+                        fontWeight: FontWeight.w500,
+                        color: h.bg,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: HSpace.sm),
+                  const SizedBox(width: HSpace.sm),
+                  // ★ 2026-12-01（用户要求）：**去掉轮次数字**（`0/8` 看着像假读数，
+                  //   也没人真去数它）。胶囊里只保留**状态词**：已完成 / 已暂停；
+                  //   进行中不写状态（旗子图标 + 深色胶囊本身已经表示"在生效"）。
+                  if (done || paused)
+                    Text(
+                      done ? '已完成' : '已暂停',
+                      key: const Key('goal-strip-state'),
+                      style: TextStyle(fontSize: kBodySize, color: h.bg),
+                    ),
+
+                  CupertinoButton(
+                    key: const Key('goal-strip-clear'),
+                    padding: const EdgeInsets.all(4),
+                    minimumSize: const Size(30, 30),
+                    onPressed: onClear,
+                    child: Icon(AppIcons.close, size: 14, color: h.bg),
+                  ),
+                ],
+              ),
+              if (goal.hasSteps)
+                Padding(
+                  padding: const EdgeInsets.only(left: 22, right: 8, bottom: 2),
+                  child: Text(
+                    goalStepProgressLabel(goal),
+                    key: const Key('goal-strip-counts'),
+                    style: TextStyle(
+                      fontSize: kBodySize,
+                      height: 1.25,
+                      color: h.bg.withValues(alpha: 0.74),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SetupBanner extends StatelessWidget {
   const _SetupBanner({required this.h, required this.onOpenSettings});
 
@@ -7527,76 +8450,17 @@ class _SetupBanner extends StatelessWidget {
           Icon(CupertinoIcons.lock, size: 16, color: h.accent),
           const SizedBox(width: HSpace.sm),
           Expanded(
-            child: Text(tr('还没有配置模型 API Key —— 填好才能开始对话'),
-              style: TextStyle(fontSize: 12, height: 1.4, color: h.text),
+            child: Text(tr('未配置模型 API Key'),
+              style: TextStyle(fontSize: kBodySize, height: 1.4, color: h.text),
             ),
           ),
           CupertinoButton(
             onPressed: onOpenSettings,
             minimumSize: const Size(0, 32),
             padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
-            child: Text(tr('去设置'), style: TextStyle(fontSize: 12, color: h.accent)),
+            child: Text(tr('去设置'),
+                style: TextStyle(fontSize: kBodySize, color: h.accent)),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ErrorBanner extends StatelessWidget {
-  const _ErrorBanner({
-    required this.message,
-    required this.h,
-    this.onRetry,
-    this.onDismiss,
-  });
-
-  final String message;
-  final Hue h;
-  final VoidCallback? onRetry;
-  final VoidCallback? onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      color: HColors.errorOn(h.dark).withValues(alpha: 0.12),
-      padding: const EdgeInsets.symmetric(
-          horizontal: HSpace.lg, vertical: HSpace.sm + 2),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(AppIcons.error,
-              size: 16, color: HColors.errorOn(h.dark)),
-          const SizedBox(width: HSpace.sm),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(
-                  fontSize: 12, height: 1.4, color: HColors.errorOn(h.dark)),
-            ),
-          ),
-          // ★ 2026-10-19：错误必须**可恢复**（此前只能干看着，切走就只剩一句
-          //   SnackBar，用户没有任何重试入口）。
-          if (onRetry != null)
-            CupertinoButton(
-              onPressed: onRetry,
-              minimumSize: const Size(0, 32),
-              padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
-              child: Text(tr('重试'),
-                  style: TextStyle(fontSize: 12, color: HColors.errorOn(h.dark))),
-            ),
-          if (onDismiss != null)
-            Tooltip(
-              message: tr('关闭'),
-              child: CupertinoButton(
-                onPressed: onDismiss,
-                minimumSize: const Size(32, 32),
-                padding: EdgeInsets.zero,
-                child: Icon(AppIcons.close,
-                    size: 16, color: HColors.errorOn(h.dark)),
-              ),
-            ),
         ],
       ),
     );

@@ -470,17 +470,14 @@ void main() {
       // ★ 2026-10-21（BUG-5）：耗时改成**秒级**并标注「模型 / 不含工具」。
       //   1500 ms → "1.5 秒"。毫秒对任务级耗时没有意义，且用户明确要求改秒。
       expect(find.textContaining('模型耗时（不含工具）：1.5 秒'), findsOneWidget,
-          reason: '用量面板要显示本轮**模型**耗时（秒级，不含工具）');
-      // ★ 2026-10-27（frontend dc55842 产品变更）：用量面板**不再显示命中率**
-      //   （用户拍板：命中率只看顶栏累计，避免"单轮 94% vs 累计 96%"打架），
-      //   改为显示**本轮总用量**（prompt + output，K/M 格式）。
-      //   ⇒ 断言随口径搬移，但强度不减：仍然钉住"这一轮的 token 数真的是
-      //     1000 + 12 = 1012 并渲染出来"，而不是只看有没有那行字。
-      expect(find.textContaining('本轮用量：1K tokens'), findsOneWidget,
-          reason: '本轮用量 = prompt 1000 + output 12 = 1012 → 1K（K/M 格式）');
-      // 反向断言：命中率行**必须已经不存在**（防止将来又被加回来打架）
-      expect(find.textContaining('本轮缓存命中'), findsNothing,
-          reason: '命中率只归顶栏累计，面板里不许再出现单轮命中率');
+          reason: '用量面板要显示本次运行的**模型**耗时（秒级，不含工具）');
+      // ★ 2026-12-03（用户报「会话结束下方 Token 用量和命中缓存率不对」）：
+      //   面板口径改为**整次运行**：用量 = Σprompt + Σoutput；
+      //   命中率 = Σcached/Σprompt，并明确标注「运行合计」（与顶栏「累计」区分）。
+      expect(find.textContaining('本次用量：1K tokens'), findsOneWidget,
+          reason: '本次用量 = prompt 1000 + output 12 = 1012 → 1K（K/M 格式）');
+      expect(find.textContaining('本次命中（运行合计）：90%'), findsOneWidget,
+          reason: '命中率 = 900/1000 = 90%，必须按运行合计口径显示');
     });
 
     // ★ 2026-10-27 改写（frontend dc55842 把命中率行从面板移除了）。
@@ -513,10 +510,10 @@ void main() {
       await tester.tap(find.byIcon(AppIcons.usage));
       await tester.pump();
 
-      expect(find.textContaining('本轮用量：本次未上报'), findsOneWidget,
+      expect(find.textContaining('本次用量：本次未上报'), findsOneWidget,
           reason: '总 token 为 0 时要如实说"未上报"');
       // ⚠️ 这条守住原意：不许编造一个 "0 tokens" 冒充有数据
-      expect(find.textContaining('本轮用量：0 tokens'), findsNothing,
+      expect(find.textContaining('本次用量：0 tokens'), findsNothing,
           reason: '没数就是没数 —— 写 0 tokens 是编造');
       expect(find.textContaining('0%'), findsNothing,
           reason: 'null 不是 0 —— 写 0% 会让用户以为缓存坏了');
@@ -909,6 +906,7 @@ class _FakeExecutor extends LocalAgentExecutor {
     required String request,
     String? sessionId,
     List<HAttachment> attachments = const [],
+    String attachmentBlock = '',
   }) async {
     final controller = StreamController<AgentEvent>.broadcast(
       onCancel: onEventsCancelled == null ? null : () => onEventsCancelled!(),

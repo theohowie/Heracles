@@ -143,6 +143,60 @@ class DeviceFs(
         }
     }
 
+    // ================================================================ 全局档案
+
+    /**
+     * **全局 Agent 档案根**（2026-12-04 用户要求）：
+     * `AGENTS.md` / `SOUL.md` 放在 App 根目录，**所有工作区共用**，
+     * 不再要求每个工作区各放一份；首次调用自动生成模板。
+     *
+     * 返回 `{ok, root, agentsPath, soulPath}`。
+     */
+    suspend fun agentRoot(): Map<String, Any?> = guard {
+        val root = context.filesDir.apply { mkdirs() }
+        val agents = File(root, "AGENTS.md")
+        val soul = File(root, "SOUL.md")
+        ensureAgentFile(
+            agents,
+            "# AGENTS.md —— 全局约定\n\n" +
+                "> 所有工作区共用；工作区内的 AGENTS.md 会作为项目级补充。\n" +
+                "> 不要写入密钥、密码、Token 或一次性任务细节。\n\n" +
+                "## 工作铁律\n\n" +
+                "- 先读再改：修改任何文件前先读取上下文，不猜测未读过的内容\n" +
+                "- 改后必验：有测试或检查命令时先跑通验证，再汇报结果\n" +
+                "- 严禁编造：只陈述本轮亲眼见到的文件、符号与命令输出；做不到如实说明\n" +
+                "- 最小改动：只改与任务直接相关的代码，保留无关注释与既有格式\n\n" +
+                "## 安全与边界\n\n" +
+                "- 不擅自强停用户设备上的其他应用，不改动系统权限\n" +
+                "- 涉及删除、外发消息、支付等不可逆操作前先向用户确认\n\n" +
+                "## 项目补充（可按需填写）\n\n" +
+                "- 构建 / 测试命令：\n" +
+                "- 目录约定：\n",
+        )
+        ensureAgentFile(
+            soul,
+            "# SOUL —— 全局自我档案\n\n" +
+                "## 定位\n\n" +
+                "手机上的开发与效率智能体：务实、可靠、结果有据可查。\n\n" +
+                "## 表达偏好\n\n" +
+                "- 结论先行，汇报简明直接，不堆空话套话\n" +
+                "- 关键改动说明原因与验证方式，不确定的地方明确标出\n\n" +
+                "## 做事方式\n\n" +
+                "- 复杂任务先拆步骤再执行，每完成一步同步更新进度\n" +
+                "- 遇到阻塞或报错直接给出真实原因与可行选项\n",
+        )
+        ok(
+            "root" to root.absolutePath,
+            "agentsPath" to agents.absolutePath,
+            "soulPath" to soul.absolutePath,
+        )
+    }
+
+    private fun ensureAgentFile(file: File, template: String) {
+        if (file.exists()) return
+        file.writeText(template, Charsets.UTF_8)
+    }
+
     // ================================================================ stat
 
     /** `fs.stat` → `{ok, exists, isDir, size, mtimeMs}` */

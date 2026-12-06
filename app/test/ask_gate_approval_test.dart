@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:heracles_backend/heracles_backend.dart';
 import 'package:heracles/services/local_agent.dart';
 import 'package:heracles/services/agent_bridge.dart';
+import 'package:heracles/models/settings.dart' show ConfirmMode;
 
 /// **审批门禁（App 侧）单测**（2026-10-24 接线）。
 ///
@@ -24,6 +25,69 @@ void main() {
     events.clear();
     gate = LocalAskGate();
     gate.attach(events.add);
+  });
+
+  group('确认方式三档（2026-11-25，复刻 dsh-go ConfirmMode）', () {
+    Future<bool> ask(String tool) => gate.requestApproval(
+          callId: 'c-$tool',
+          toolName: tool,
+          args: const {'command': 'ls'},
+          risk: '风险说明',
+          detail: '模型请求执行 $tool。',
+          workspaceInside: false,
+        );
+
+    int approvalEvents() =>
+        events.where((e) => e.type == AgentEvent.kApprovalRequired).length;
+
+    test('always（始终免确认）⇒ 不弹窗，直接放行', () async {
+      gate.confirmMode = ConfirmMode.always;
+
+      expect(gate.approvalsWaived, isTrue);
+      expect(await ask('run_shell_command'), isTrue);
+      expect(approvalEvents(), 0, reason: '始终免确认还弹窗 ⇒ 这一档等于没做');
+    });
+
+    test('task（本任务免确认）：第一次照问，点了「本轮允许」之后整轮不再问', () async {
+      gate.confirmMode = ConfirmMode.task;
+      expect(gate.approvalsWaived, isFalse, reason: '还没点过「本轮允许」时仍要问');
+
+      final first = ask('run_shell_command');
+      await Future<void>.delayed(Duration.zero);
+      expect(approvalEvents(), 1, reason: '本轮第一次必须问一次');
+      await gate.replyApproval(callId: 'c-run_shell_command', decision: 'task');
+      expect(await first, isTrue);
+      expect(gate.taskWaived, isTrue);
+      expect(gate.approvalsWaived, isTrue);
+
+      // 第二个不同工具：本轮不再问（这正是与「允许一次」的区别）
+      expect(await ask('write_file'), isTrue);
+      expect(approvalEvents(), 1, reason: '本轮允许之后不该再弹第二次');
+    });
+
+    test('ask（每次都询问）⇒ 每次都要问，且「本轮允许」不改变档位', () async {
+      gate.confirmMode = ConfirmMode.ask;
+
+      final a = ask('run_shell_command');
+      await Future<void>.delayed(Duration.zero);
+      await gate.replyApproval(callId: 'c-run_shell_command', decision: 'task');
+      expect(await a, isTrue);
+      expect(gate.taskWaived, isTrue, reason: '决定本身仍然生效（本轮记一次）');
+      expect(gate.approvalsWaived, isFalse,
+          reason: 'ask 档下「本轮允许」不得变成"整轮不问"—— 否则档位就没意义了');
+
+      final b = ask('write_file');
+      await Future<void>.delayed(Duration.zero);
+      expect(approvalEvents(), 2, reason: 'ask 档每次都要问');
+      await gate.replyApproval(callId: 'c-write_file', decision: 'deny');
+      expect(await b, isFalse);
+    });
+
+    test('always 档下白名单之外的写操作也不会被后端问（approvalsWaived 生效）', () async {
+      gate.confirmMode = ConfirmMode.always;
+      expect(await ask('install_apk'), isTrue);
+      expect(approvalEvents(), 0);
+    });
   });
 
   group('白名单与 fail-closed', () {

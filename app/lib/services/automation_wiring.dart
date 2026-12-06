@@ -34,6 +34,7 @@ import 'package:heracles_backend/heracles_backend.dart';
 import '../models/settings.dart';
 import 'agent_bridge.dart';
 import 'automation_runner.dart';
+import 'foreground_ticker.dart';
 import 'local_agent.dart';
 import 'session_store.dart';
 import 'settings_controller.dart';
@@ -47,27 +48,61 @@ class AutomationWiring {
 
   static bool _started = false;
   static AppLifecycleListener? _lifecycle;
+  static ForegroundTicker? _ticker;
   static Future<void>? _inFlight;
   static void Function(String message)? logSink;
 
+  /// 前台轮询周期。
+  ///
+  /// ★ 2026-12-02（用户报「自动化任务逻辑错误」）：原来只在**启动/回前台**消费
+  /// pending —— 用户一直停留在 App 里时，闹钟到点写了 pending，却没人消费，
+  /// 表现为"到点不执行"。这里加一个前台定时消费，让"到点"在 App 打开时也成立。
+  ///
+  /// 60 秒足够（AlarmManager 的最小粒度本来就是分钟级）；一次消费只是读一次
+  /// SharedPreferences，开销可忽略。`consumeAndRun` 自身合并并发 + 幂等三闸，
+  /// 重复触发不会重复执行。
+  static const Duration kForegroundTick = Duration(seconds: 60);
+
+  /// 当前前台节拍器（测试用）。
+  @visibleForTesting
+  static ForegroundTicker? get foregroundTicker => _ticker;
+
   /// 启动后台消费（**幂等**：重复调用只注册一次）。
   ///
-  /// 为什么要 `AppLifecycleListener` 而不是在 `main()` 里循环轮询：
-  /// 消费的时机就是"用户回来了" —— 用户回来时才可能提供审批/看到结果；
-  /// 定时轮询既费电，又会在用户看不见的时候跑任务。
+  /// 为什么还要 `AppLifecycleListener`：进后台时停掉前台轮询（省电），
+  /// 回前台立刻补一次消费并恢复轮询 —— 后台期间到点的任务不会漏。
   static void start() {
     if (_started) return;
     _started = true;
     unawaited(consumeAndRun());
+    _startForegroundTick();
     _lifecycle = AppLifecycleListener(
-      onResume: () => unawaited(consumeAndRun()),
+      onResume: () {
+        unawaited(consumeAndRun());
+        _startForegroundTick();
+      },
+      onPause: _stopForegroundTick,
     );
+  }
+
+  static void _startForegroundTick() {
+    _ticker?.stop();
+    _ticker = ForegroundTicker(
+      period: kForegroundTick,
+      onTick: () => unawaited(consumeAndRun()),
+    )..start();
+  }
+
+  static void _stopForegroundTick() {
+    _ticker?.stop();
+    _ticker = null;
   }
 
   /// 停掉监听（测试/热重载用；生产不调）。
   static void stop() {
     _lifecycle?.dispose();
     _lifecycle = null;
+    _stopForegroundTick();
     _started = false;
   }
 
@@ -115,7 +150,13 @@ class AutomationWiring {
   }) async {
     final started = DateTime.now().millisecondsSinceEpoch;
 
-    final provider = settings.effectiveProvider;
+    // ★ 2026-12-02（用户定的任务模型）：任务可以指定**用哪个模型**。
+    //   指定了就临时把 settings 的 activeProviderId 指向它（不动用户当前选择 ——
+    //   这是本次执行的一份快照）。
+    final effectiveSettings = task.providerId.isEmpty
+        ? settings
+        : settings.copyWith(activeProviderId: task.providerId);
+    final provider = effectiveSettings.effectiveProvider;
     if (provider == null) {
       return const AutomationExecOutcome(
         ok: false,
@@ -123,7 +164,10 @@ class AutomationWiring {
       );
     }
 
-    final ws = await _resolveWorkspace(bridge ?? AgentBridge());
+    // ★ 任务指定了工作区就用它；没指定才回落到"第一个已登记工作区"。
+    final ws = task.workspacePath.isNotEmpty
+        ? task.workspacePath
+        : await _resolveWorkspace(bridge ?? AgentBridge());
     if (ws == null) {
       return const AutomationExecOutcome(
         ok: false,
@@ -133,14 +177,21 @@ class AutomationWiring {
 
     final executor = LocalAgentExecutor(
       workspacePath: ws,
-      settings: settings,
+      settings: effectiveSettings,
       sessionStore: SessionStore(workspaceRoot: ws),
       // 后台没有界面 ⇒ 不能弹审批（见文件头说明）
       askGate: null,
     );
 
     try {
-      final handle = await executor.run(request: task.prompt);
+      // ★ 2026-12-02：会话策略
+      //   · 每次开新会话 ⇒ sessionId 传 null（后端新建）
+      //   · 否则复用**本任务专属**的会话：用 `auto-<taskId>` 作为固定 id，
+      //     这样跨进程重启也能续上（不需要额外持久化 lastSessionId）。
+      final sessionId =
+          task.newSessionPerRun ? null : 'auto-${task.id}';
+      final handle =
+          await executor.run(request: task.prompt, sessionId: sessionId);
       // 事件**必须消费掉**：广播流无人听时，后端仍会往里推（没有监听者时
       // 会被丢弃，但显式 drain 更稳，也避免"没人订阅"被当成异常路径）。
       final drain = handle.events.listen((_) {});

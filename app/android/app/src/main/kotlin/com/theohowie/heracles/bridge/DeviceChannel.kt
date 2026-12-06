@@ -1,8 +1,12 @@
 package com.theohowie.heracles.bridge
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Handler
+import android.util.Log
+import android.os.Looper
 import android.provider.DocumentsContract
 import android.webkit.MimeTypeMap
 import io.flutter.embedding.engine.FlutterEngine
@@ -10,7 +14,9 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -48,22 +54,57 @@ import java.io.File
  *   （它在 `onActivityResult` 里被调，时机不由我们决定）。
  */
 class DeviceChannel(
-    private val activity: Activity,
+    /**
+     * 宿主 Activity —— **后台 Engine 里为 null**（2026-12-02 双 Engine 架构）。
+     *
+     * 后台执行面没有界面：凡是"必须拉起系统页/系统选择器"的方法，
+     * 在 null 时如实返回失败（`后台执行不支持需要界面的操作`），
+     * 绝不假装成功 —— 否则界面会一直等一个永远不会来的系统页。
+     */
+    private val activity: Activity?,
+    private val context: Context,
     private val registry: WorkspaceRegistry,
     private val fs: DeviceFs,
     private val shell: DeviceShell,
     private val health: DeviceHealth,
     private val build: BuildTaskProgress,
     private val memory: MemoryStore,
-    private val filePicker: FilePickerBridge,
-    private val folderPicker: FolderPickerBridge,
+    private val filePicker: FilePickerBridge?,
+    private val folderPicker: FolderPickerBridge?,
     private val scope: CoroutineScope,
-    private val mainHandler: Handler = Handler(activity.mainLooper),
+    private val mainHandler: Handler = Handler(Looper.getMainLooper()),
 ) {
+
+    /** 需要界面的分支统一走这里：null ⇒ 明确失败（不挂起调用方）。 */
+    private fun requireActivity(result: MethodChannel.Result, what: String): Activity? {
+        val a = activity
+        if (a == null) {
+            reply(result, failure("后台执行不支持需要界面的操作：$what"))
+        }
+        return a
+    }
+
+    /** 打开系统页：有 Activity 就直接开，没有则用 NEW_TASK（服务里唯一合法方式）。 */
+    private fun openSystemPage(intent: Intent): Boolean = runCatching {
+        val a = activity
+        if (a != null) {
+            a.startActivity(intent)
+        } else {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        Log.i(TAG, "openSystemPage ok: ${intent.data} / ${intent.type}")
+        true
+    }.getOrElse { e ->
+        // ★ 2026-12-03：如实记下**为什么**没打开（ActivityNotFound / Security）
+        Log.w(TAG, "openSystemPage 失败 ${intent.data} / ${intent.type}：${e.javaClass.simpleName} ${e.message}")
+        false
+    }
 
     companion object {
         /** 通道名 —— **必须与 Dart 侧逐字一致**。 */
         const val CHANNEL = "heracles/device"
+
+        private const val TAG = "HERC-DEVICE"
     }
 
     /** 在主线程回结果（Flutter 的 `Result` 是 `@UiThread`）。 */
@@ -79,6 +120,12 @@ class DeviceChannel(
     private fun failure(reason: String): Map<String, Any?> =
         mapOf("ok" to false, "error" to reason)
 
+    /** Flutter MethodCall 参数 → 类型明确的 Map，交给无障碍动作层。 */
+    private fun MethodCall.argumentsMap(): Map<String, Any?> {
+        val raw = arguments as? Map<*, *> ?: return emptyMap()
+        return raw.entries.associate { it.key.toString() to it.value }
+    }
+
     /**
      * **带错误码**的失败形状（2026-10-29 起，`memory.*` 与未知方法用它）。
      *
@@ -88,6 +135,19 @@ class DeviceChannel(
      */
     private fun codedFailure(code: String, reason: String): Map<String, Any?> =
         mapOf("ok" to false, "code" to code, "error" to reason)
+
+    private suspend fun awaitAutomationControl(): Map<String, Any?>? {
+        val allowed = withContext(Dispatchers.IO) {
+            HeraclesAccessibilityService.awaitAutomationResume()
+        }
+        if (allowed) return null
+        val exited = HeraclesAccessibilityService.hasAutomationExited()
+        return if (exited) {
+            codedFailure("E_PHONE_AUTOMATION_EXITED", "用户已退出自动操控，当前动作没有执行。")
+        } else {
+            codedFailure("E_PHONE_ACTION_FAILED", "等待用户归还控制权超时，当前动作没有执行。")
+        }
+    }
 
     /** 挂到 Flutter 引擎上。 */
     fun register(engine: FlutterEngine) {
@@ -124,6 +184,12 @@ class DeviceChannel(
                 val maxEntries = call.argument<Int>("maxEntries")
                     ?: DeviceFs.DEFAULT_MAX_ENTRIES
                 scope.launch { reply(result, fs.list(path, recursive, maxEntries)) }
+            }
+
+            // ★ 2026-12-04：全局 Agent 档案（AGENTS.md / SOUL.md）。
+            //   放在 App 根目录，所有工作区共用；首次调用自动生成。
+            "agent.root" -> {
+                scope.launch { reply(result, fs.agentRoot()) }
             }
 
             "fs.readText" -> {
@@ -220,7 +286,7 @@ class DeviceChannel(
             "fs.openFolder" -> {
                 val path = call.stringArg("path")
                     ?: return reply(result, failure("fs.openFolder 缺少参数 path"))
-                reply(result, openFolderInFiles(path))
+                reply(result, openFolderInFiles(path, call.stringArg("treeUri"), call.stringArg("mode")))
             }
 
             // ---------------------------------------------------------- 命令
@@ -257,6 +323,236 @@ class DeviceChannel(
                 }
                 result.success(
                     mapOf("ok" to true, "cancelled" to shell.cancelExecution(executionId)),
+                )
+            }
+
+            // ★ 2026-12-04（用户：「连上了 shizuku 或者 staller 有什么用呢？」）
+            //   `shell.route` 只报**真实路由**（Stellar / Shizuku / 无线 ADB / 无），
+            //   `shell.selfTest` 用当前路由**真跑一条只读命令** —— 让"有什么用"
+            //   变成可验证的输出，而不是一句说明文案。
+            "shell.route" -> reply(result, DeviceShellManager.routeSnapshot())
+
+            "shell.selfTest" -> {
+                val executionId = "selftest-${System.nanoTime()}"
+                // ⚠️ 必须像 exec.run 一样先注册：DeviceShell.run 的 attach()
+                //   对"未注册的 id"会立刻判定为已取消并 destroy 进程 ——
+                //   不注册会得到 exit=143（被 SIGTERM 杀掉）和空输出。
+                if (!shell.registerExecution(executionId)) {
+                    return reply(result, failure("shell.selfTest 执行 id 冲突"))
+                }
+                scope.launch {
+                    val raw = try {
+                        shell.run(
+                            "id; getprop ro.product.model",
+                            "/",
+                            15_000,
+                            executionId,
+                        )
+                    } finally {
+                        shell.finishExecution(executionId)
+                    }
+                    val route = DeviceShellManager.routeSnapshot()
+                    reply(
+                        result,
+                        raw + mapOf(
+                            "routeLabel" to route["label"],
+                            "available" to route["available"],
+                        ),
+                    )
+                }
+            }
+
+            // ---------------------------------------------------------- 通用手机接管
+            "phone.status" -> reply(result, HeraclesAccessibilityService.status(context))
+            "phone.observe" -> scope.launch {
+                awaitAutomationControl()?.let {
+                    reply(result, it)
+                    return@launch
+                }
+                reply(result, HeraclesAccessibilityService.observe())
+            }
+            "phone.act" -> {
+                val action = call.stringArg("action")?.trim().orEmpty()
+                if (action.isEmpty()) {
+                    return reply(result, failure("phone.act 缺少参数 action"))
+                }
+                val args = call.argumentsMap()
+                scope.launch {
+                    awaitAutomationControl()?.let {
+                        reply(result, it)
+                        return@launch
+                    }
+                    reply(result, HeraclesAccessibilityService.act(action, args))
+                }
+            }
+            "phone.launchApp" -> {
+                val target = call.stringArg("target")?.trim().orEmpty()
+                if (target.isEmpty()) {
+                    return reply(result, failure("phone.launchApp 缺少参数 target"))
+                }
+                scope.launch {
+                    awaitAutomationControl()?.let {
+                        reply(result, it)
+                        return@launch
+                    }
+                    reply(result, HeraclesAccessibilityService.launchApp(context, target))
+                }
+            }
+            "phone.island.show" -> {
+                val sid = call.stringArg("sessionId")?.trim().orEmpty()
+                if (sid.isEmpty()) {
+                    return reply(result, failure("phone.island.show 缺少参数 sessionId"))
+                }
+                val workspace = call.stringArg("workspacePath")?.trim().orEmpty()
+                val text = call.stringArg("text")?.trim().orEmpty()
+                // ★ 2026-11-25：走路由 —— 无障碍在就用无障碍，没开就退回悬浮窗，
+                //   否则无障碍未启用时这里会静默返回 false（岛上什么都不出现）。
+                reply(
+                    result,
+                    mapOf(
+                        "ok" to true,
+                        "visible" to PhoneIsland.show(context, sid, workspace, text),
+                        "surface" to if (HeraclesAccessibilityService.isConnected()) {
+                            "accessibility"
+                        } else {
+                            "overlay"
+                        },
+                        "canDrawOverlay" to IslandOverlay.canDraw(context),
+                    ),
+                )
+            }
+            // ★ 2026-11-25：引导开「显示在其他应用上层」（悬浮窗小岛的前提）。
+            //   只打开系统设置页，**不代替用户点同意**。
+            "phone.island.permission" -> reply(
+                result,
+                mapOf(
+                    "ok" to true,
+                    "canDrawOverlay" to IslandOverlay.canDraw(context),
+                    "opened" to IslandOverlay.requestPermission(context),
+                ),
+            )
+            "phone.island.update" -> {
+                val text = call.stringArg("text")?.trim().orEmpty()
+                reply(
+                    result,
+                    mapOf(
+                        "ok" to true,
+                        "visible" to PhoneIsland.update(context, text),
+                    ),
+                )
+            }
+            "phone.island.hide" -> reply(
+                result,
+                mapOf("ok" to true, "visible" to !PhoneIsland.hide(context)),
+            )
+
+            // ★ 2026-11-23（用户裁定）：确认/提问在**小岛上直接完成**，不回 App。
+            //    Dart 把待决策卡（审批/提问）推上来，用户点选后经 `islandAction`
+            //    {action:"gateDecision"} 原样回传 value，由 Dart 路由到 replyApproval/
+            //    replyAsk。风险/问题文案**不复述敏感原文**（与岛屿状态文案同纪律）。
+            "phone.island.gate" -> {
+                val gateId = call.stringArg("gateId")?.trim().orEmpty()
+                if (gateId.isEmpty()) {
+                    return reply(result, failure("phone.island.gate 缺少参数 gateId"))
+                }
+                val kind = call.stringArg("kind")?.trim().orEmpty()
+                val title = call.stringArg("title")?.trim().orEmpty()
+                @Suppress("UNCHECKED_CAST")
+                val options =
+                    (call.argument<List<Any?>>("options") ?: emptyList<Any?>())
+                        .mapNotNull { item ->
+                            (item as? Map<*, *>)?.let { m ->
+                                mapOf(
+                                    "value" to (m["value"]?.toString() ?: ""),
+                                    "label" to (m["label"]?.toString() ?: ""),
+                                )
+                            }
+                        }
+                reply(
+                    result,
+                    mapOf(
+                        "ok" to true,
+                        "shown" to PhoneIsland.showGate(
+                            context = context,
+                            gateId = gateId,
+                            kind = kind,
+                            title = title,
+                            options = options,
+                        ),
+                    ),
+                ).also {
+                    // 排障（2026-11-26）：小岛是否真的收到决策卡。
+                    android.util.Log.i(
+                        "HeraclesIsland",
+                        "gate.channel gateId=$gateId kind=$kind options=${options.size} " +
+                            "a11y=${HeraclesAccessibilityService.isConnected()} " +
+                            "canDraw=${IslandOverlay.canDraw(context)}",
+                    )
+                }
+            }
+            "phone.island.gate.clear" -> reply(
+                result,
+                mapOf("ok" to true, "cleared" to PhoneIsland.clearGate(context)),
+            )
+
+            // ★ 2026-11-26（用户裁定）：**非手机任务的审批用通知提醒**。
+            //   小岛现在只在操控手机时出现，否则用户切到别的 App 就不知道有东西等他，
+            //   任务会干等到 5 分钟超时。文案纪律同小岛：不复述敏感原文。
+            "notify.approval" -> {
+                val callId = call.stringArg("callId")?.trim().orEmpty()
+                val title = call.stringArg("title")?.trim().orEmpty()
+                val body = call.stringArg("body")?.trim().orEmpty()
+                reply(
+                    result,
+                    mapOf(
+                        "ok" to true,
+                        "notified" to ApprovalNotifier.notifyNeeded(
+                            context,
+                            callId = callId.ifEmpty { "approval" },
+                            title = title.ifEmpty { "需要你的审批" },
+                            body = body.ifEmpty { "模型在等你确认一个操作，点这里回到 Heracles。" },
+                        ),
+                        "notificationsAvailable" to notificationsAvailableForChannel(context),
+                    ),
+                )
+            }
+            "notify.approval.clear" -> {
+                ApprovalNotifier.clear(context)
+                reply(result, mapOf("ok" to true))
+            }
+
+            // ★ 2026-11-26：电池优化白名单（本地通知/后台保活的前提）。
+            //   `action` 告知前端到底拉起了哪个页（申请页 or 总列表），**不假装成功**。
+            "battery.status" -> reply(
+                result,
+                mapOf("ok" to true, "exempt" to BatteryExemption.isExempt(context)),
+            )
+            "battery.request" -> {
+                val intent = BatteryExemption.requestIntent(context)
+                val usedFallback = intent == null
+                openSystemPage(intent ?: BatteryExemption.settingsIntent())
+                reply(
+                    result,
+                    mapOf(
+                        "ok" to true,
+                        "opened" to if (usedFallback) "settings" else "request",
+                        "exempt" to BatteryExemption.isExempt(context),
+                    ),
+                )
+            }
+
+            // ★ 2026-11-27（用户指正）：「自启动打开也不跳转系统设置自启动界面？」
+            //   自启动没有统一 API，但各品牌都有**设置页 Activity** —— 直接拉起；
+            //   拉不起来再退到本应用详情页（用户能自己找到自启动开关）。
+            "autostart.open" -> {
+                val opened = AutostartSettings.open(context)
+                reply(
+                    result,
+                    mapOf(
+                        "ok" to true,
+                        "opened" to opened,
+                        "brand" to AutostartSettings.brandLabel(),
+                    ),
                 )
             }
 
@@ -405,10 +701,30 @@ class DeviceChannel(
      * 下）。两段都失败时回 `ok:false` 让 UI 如实提示，
      * **不许**静默吞掉装作打开了。
      */
-    private fun openFolderInFiles(path: String): Map<String, Any?> {
+    private fun openFolderInFiles(
+        path: String,
+        treeUri: String? = null,
+        mode: String? = null,
+    ): Map<String, Any?> {
         val file = File(path)
         if (!file.isDirectory) {
             return failure("文件夹不存在：$path")
+        }
+
+        // ★ 2026-12-03（用户要求「打开文件管理而不是文件」）：
+        //   MIUI/HyperOS 的文件管理（com.android.fileexplorer）**不认**目录 URI
+        //   （实测：ACTION_VIEW 无法 resolve，start_path/file_path 等 extras 也被忽略），
+        //   只能被显式拉起、停在内部存储根。所以给一条独立的「用文件管理打开」；
+        //   「在资源管理器中打开」仍走目录 URI（能**直接停在这个文件夹**）。
+        if (mode == "fileManager") {
+            val i = Intent(Intent.ACTION_MAIN).apply {
+                setClassName(
+                    "com.android.fileexplorer",
+                    "com.android.fileexplorer.activity.FileActivity",
+                )
+            }
+            if (openSystemPage(i)) return mapOf("ok" to true)
+            // 没有 MIUI 文件管理（其它机型）⇒ 落回目录 URI
         }
         // 路径 → (卷 id, 相对路径)：内置存储是 primary，外置卡是其 UUID
         var volume: String? = null
@@ -435,33 +751,60 @@ class DeviceChannel(
         val docId = if (rel.isNullOrEmpty()) v else "$v:$rel"
 
         // 1) DocumentsUI 直达
+        // 1) DocumentsUI 直达
+        //
+        // ★ 2026-12-03（用户报「像电脑那样在资源管理器打开」打不开）：
+        //   旧实现**加了 `FLAG_GRANT_READ_URI_PERMISSION`**，而 grant 是"转授
+        //   我们已有的权限"——我们自己没有该 document URI 的权限时，
+        //   ActivityManager 直接抛：
+        //   `SecurityException: UID … does not have permission to content://…`
+        //   真机日志实证（HERC-DEVICE）。修法两条：
+        //   · **不加** grant 标志（DocumentsUI 自己是 provider 宿主，能读）；
+        //   · 有 SAF `treeUri` 时用它构造 `buildDocumentUriUsingTree`
+        //     —— 那条 URI 我们**确实**被授权过，语义也最正确。
         try {
-            val uri = DocumentsContract.buildDocumentUri(
-                "com.android.externalstorage.documents", docId,
-            )
+            val uri = if (!treeUri.isNullOrBlank()) {
+                val tree = Uri.parse(treeUri)
+                val treeDocId = runCatching {
+                    DocumentsContract.getTreeDocumentId(tree)
+                }.getOrNull()
+                if (treeDocId.isNullOrBlank()) {
+                    DocumentsContract.buildDocumentUri(
+                        "com.android.externalstorage.documents", docId,
+                    )
+                } else {
+                    DocumentsContract.buildDocumentUriUsingTree(tree, treeDocId)
+                }
+            } else {
+                DocumentsContract.buildDocumentUri(
+                    "com.android.externalstorage.documents", docId,
+                )
+            }
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            activity.startActivity(intent)
-            return mapOf("ok" to true)
+            if (openSystemPage(intent)) {
+                return mapOf("ok" to true)
+            }
+            // 没有应用能处理 ⇒ 落到文档树选择器
         } catch (e: Throwable) {
-            // 落到兜底（无处理器 / 系统拒绝都算）
+            Log.w(TAG, "DocumentsUI 直达失败：${e.javaClass.simpleName} ${e.message}")
         }
 
         // 2) 文档树选择器兜底（带初始位置）
         return try {
-            val treeUri = DocumentsContract.buildTreeDocumentUri(
+            val initial = DocumentsContract.buildTreeDocumentUri(
                 "com.android.externalstorage.documents", docId,
             )
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                putExtra(DocumentsContract.EXTRA_INITIAL_URI, treeUri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putExtra(DocumentsContract.EXTRA_INITIAL_URI, initial)
             }
-            activity.startActivity(intent)
+            if (!openSystemPage(intent)) {
+                return failure("这个位置系统文件管理器打不开：$path")
+            }
             mapOf("ok" to true)
         } catch (e: Throwable) {
-            failure("没有能打开这个文件夹的文件管理器：${e.message ?: e.javaClass.simpleName}")
+            failure("这个位置系统文件管理器打不开：${e.message ?: e.javaClass.simpleName}")
         }
     }
 
@@ -483,9 +826,11 @@ class DeviceChannel(
      * 会永久挂起，界面看起来像"点了没反应"。
      */
     private fun launchFolderPicker(result: MethodChannel.Result) {
-        activity.runOnUiThread {
+        val host = requireActivity(result, "选择文件夹") ?: return
+        val picker = folderPicker ?: return reply(result, failure("后台执行不支持选择器"))
+        host.runOnUiThread {
             try {
-                folderPicker.launch { ws ->
+                picker.launch { ws ->
                     if (ws == null) {
                         reply(result, failure("用户取消，或所选位置没有本地路径（例如网盘）"))
                         return@launch
@@ -544,9 +889,11 @@ class DeviceChannel(
      * `application/octet-stream` 而不是猜一个具体类型。
      */
     private fun launchFilePicker(multiple: Boolean, result: MethodChannel.Result) {
-        activity.runOnUiThread {
+        val host = requireActivity(result, "选择文件") ?: return
+        val picker = filePicker ?: return reply(result, failure("后台执行不支持选择器"))
+        host.runOnUiThread {
             try {
-                filePicker.launch(
+                picker.launch(
                     imagesOnly = false,
                     multiple = multiple,
                     onResult = { list ->
@@ -625,4 +972,15 @@ class DeviceChannel(
             (item as? String)?.trim()?.takeIf { s -> s.isNotEmpty() }
         }
     }
+
+    /**
+     * 通知是否真的能发出来（2026-11-26）。
+     *
+     * 审批通知的价值建立在"真的会弹"上：权限没给 / 用户关了通知 ⇒ 发了等于没发，
+     * 必须如实回传给前端，让它能提示用户去开，而不是静默失败。
+     */
+    private fun notificationsAvailableForChannel(ctx: android.content.Context): Boolean =
+        runCatching {
+            androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+        }.getOrDefault(false)
 }

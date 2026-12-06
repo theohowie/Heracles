@@ -13,8 +13,11 @@ import '../models/message.dart';
 import '../models/model_capabilities.dart';
 import '../models/settings.dart';
 import '../models/workspace.dart';
+import '../background/agent_runtime.dart';
+import 'agent_background_client.dart';
 import 'local_agent.dart';
 import 'automation_schedule_math.dart';
+import 'device_capabilities.dart';
 import 'global_memory.dart';
 import 'memory_service.dart';
 import 'session_store.dart';
@@ -80,6 +83,462 @@ class PermissionLaunchResult {
       'granted: $granted${error == null ? '' : ', error: $error'})';
 }
 
+/// **把审批/提问镜像到小岛待决策卡**（2026-11-23 用户裁定：确认在岛上直接完成）。
+///
+/// · `approval_required` ⇒ 岛上给「允许一次 / 始终允许 / 拒绝」；
+/// · `ask_user` ⇒ **单题且有选项**时给选项按钮直答（多题/需要自由文本的仍回
+///   App —— 小岛没有键盘）；
+/// · 决策回传 `islandAction{gateDecision}`（见 run 内 handleIslandAction）；
+/// · 提问关闭 / 工具事件到达 ⇒ 清卡（决策已生效或已过期）。
+///
+/// 文案纪律与 [phoneIslandTextForEvent] 相同：不复述敏感原文。
+Future<void> mirrorGateToIsland(
+  AgentEvent event,
+  DevicePhoneAutomationCapability island, {
+  /// 当前是否**仍有挂起的提问/审批**（由调用方从 gate 读）。
+  /// 有 ⇒ 工具事件不应把决策卡清掉（审批挂起时框架仍会发 tool_started）。
+  bool Function()? hasPendingGate,
+}) async {
+  try {
+    switch (event.type) {
+      case AgentEvent.kApprovalRequired:
+        final callId = (event.callId ?? '').trim();
+        // 排障（2026-11-26）：审批事件有没有走到"上岛"这一步、callId 是否为空。
+        // ignore: avoid_print
+        print('[heracles][island] 收到审批事件 callId=$callId tool=${event.tool}');
+        if (callId.isEmpty) return;
+        await island.showIslandGate(
+          kind: 'approval',
+          gateId: callId,
+          title: (event.reason ?? '').trim().isEmpty
+              ? '需要你确认'
+              : (event.reason ?? '').trim(),
+          options: const <Map<String, String>>[
+            // ★ 2026-11-25：与 dsh-go 同序 —— 先是「本轮允许」（整轮豁免），
+            //   再是只放一次，最后才拒绝。持久化的「始终允许」仍按工具名记，
+            //   口径与旧版一致（避免一次误触拿到永久授权）。
+            {'value': 'task', 'label': '本轮允许'},
+            {'value': 'once', 'label': '允许一次'},
+            {'value': 'always', 'label': '始终允许'},
+            {'value': 'deny', 'label': '拒绝'},
+          ],
+        );
+      case AgentEvent.kAskUser:
+        final questions = event.questions ?? const <Map<String, dynamic>>[];
+        if (questions.length != 1) return;
+        final q = questions.first;
+        final qid = (q['id'] ?? '').toString().trim();
+        final rawOptions = q['options'];
+        if (qid.isEmpty || rawOptions is! List || rawOptions.isEmpty) return;
+        final options = <Map<String, String>>[
+          for (final o in rawOptions)
+            if (o is Map)
+              {
+                'value': (o['label'] ?? '').toString(),
+                'label': (o['label'] ?? '').toString(),
+              },
+        ];
+        if (options.isEmpty) return;
+        await island.showIslandGate(
+          kind: 'ask',
+          gateId: qid,
+          title: (q['question'] ?? '').toString(),
+          options: options,
+        );
+      case AgentEvent.kAskClosed:
+      case AgentEvent.kBlocked:
+      case AgentEvent.kFinished:
+      case AgentEvent.kFailed:
+      case AgentEvent.kRunStopped:
+        await island.clearIslandGate();
+
+      case AgentEvent.kToolStarted:
+      case AgentEvent.kToolFinished:
+        // ★ 2026-11-26 真机实测修（关键）：**不能无条件清卡**。
+        //   框架在审批询问**之前**就会发一条 `tool_started`（工具还没真正执行），
+        //   旧实现把它当"决策已结束"信号 ⇒ 卡片刚 push 上去（日志
+        //   `gate.channel ... options=4`）就在同一毫秒被自己收掉，用户永远看不到。
+        //   现在只在"确实没有挂起的提问/审批"时才清（那是上一张卡已经答复完）。
+        if (hasPendingGate?.call() ?? false) return;
+        await island.clearIslandGate();
+    }
+  } catch (_) {
+    // 小岛镜像永远不影响主流程（通道不可用/载荷异常都静默放弃）。
+  }
+}
+
+/// **该不该因为"岛上答复了"而关掉 App 侧的审批抽屉**（2026-11-26）。
+///
+/// 抽成顶层纯函数是为了可单测：真机上要验它必须先把权限档切到会弹审批的档位，
+/// 而档位是用户的设置。判定本身很简单，但方向错了代价很大 ——
+/// 关错抽屉 = 用户以为没做决定，实际已经放行；不关 = 抽屉永远挡在那里。
+///
+/// 只有 `callId` **非空且完全相等**才关：别的审批、迟到的事件、空 id 一律不动。
+bool shouldCloseApprovalSheet({
+  required String? openCallId,
+  required String? eventCallId,
+}) {
+  if (openCallId == null || openCallId.isEmpty) return false;
+  if (eventCallId == null || eventCallId.isEmpty) return false;
+  return openCallId == eventCallId;
+}
+
+/// **这个事件是否意味着"本轮在操控手机"**（决定要不要把小岛拉起来）。
+///
+/// 2026-11-26 用户反馈：「我不是操控手机的任务，这个小岛也会出现。这个出现干嘛呢？」
+/// ⇒ 小岛不再"每次 run 无条件显示"，而是**懒激活**：只有真正触到手机才出现。
+///
+/// 判定口径（宁可少亮，不要乱亮）：
+/// · `phone_ui` 的**任何**动作（observe/tap/type/swipe/launch_app…）都算 ——
+///   observe 也意味着它在读你的屏幕，用户需要看到"它正在看"；
+/// · 其它工具（read_file / run_shell_command / write_file …）**不算** ——
+///   写代码、跑测试这类任务不该在桌面上挂个岛。
+bool islandWorthShowing(AgentEvent event) {
+  if (event.type != AgentEvent.kToolStarted) return false;
+  return event.tool == 'phone_ui';
+}
+
+/// **非手机任务的审批要不要发通知提醒**（2026-11-26 用户裁定）。
+///
+/// 用户原话：「非操作手机任务的时候要审批需要发送通知来提醒用户审批」。
+///
+/// 判定：**需要用户做决定的等待**（审批 / 提问）且**小岛没在小屏上跟随**
+/// （`islandActive == false`，即非手机任务）⇒ 发本地通知。
+/// 操控手机的任务已经有小岛了，再发通知是重复打扰。
+bool shouldNotifyApproval({
+  required AgentEvent event,
+  required bool islandActive,
+}) {
+  if (islandActive) return false;
+  return event.type == AgentEvent.kApprovalRequired ||
+      event.type == AgentEvent.kApprovalRequest ||
+      event.type == AgentEvent.kAskUser;
+}
+
+/// 通知里的标题/正文（**不复述敏感原文**，与小岛同一纪律）。
+String approvalNotificationTitle(AgentEvent event) =>
+    event.type == AgentEvent.kAskUser ? '模型在等你回答' : '模型在等你审批';
+
+String approvalNotificationBody(AgentEvent event) {
+  if (event.type == AgentEvent.kAskUser) {
+    final qs = event.questions ?? const <Map<String, dynamic>>[];
+    if (qs.isNotEmpty) {
+      final q = (qs.first['question'] ?? '').toString().trim();
+      if (q.isNotEmpty) {
+        // 问题本身是模型写给你看的（不是密码/正文），但照样限长。
+        final clipped = q.length <= 60 ? q : '${q.substring(0, 59)}…';
+        return '$clipped\n点这里回到 Heracles 回答。';
+      }
+    }
+    return '模型有个问题需要你回答，点这里回到 Heracles。';
+  }
+  final reason = (event.reason ?? event.message ?? '').trim();
+  if (reason.isNotEmpty) {
+    final clipped = reason.length <= 60 ? reason : '${reason.substring(0, 59)}…';
+    return '$clipped\n点这里回到 Heracles 批准或拒绝。';
+  }
+  return '模型在等你确认一个操作，点这里回到 Heracles。';
+}
+
+/// **小岛上的进度叙述**（2026-11-25，用户要求「信息要完整」）。
+///
+/// 用户原话：「小岛的信息要完整，比如发送QQ消息，小岛上会显示已完成什么什么，
+/// 接下来要干什么什么，要点击哪里等等。」
+///
+/// 输出**三行**（第一行同时用作收起态胶囊）：
+///
+/// ```
+/// 现在：正在点击「发送」
+/// 已完成：打开「QQ」 → 点击「搜索」
+/// 下一步：点击「发送」
+/// ```
+///
+/// ## 文案纪律（沿用 [phoneIslandTextForEvent] 的红线）
+///
+/// · **不回显输入正文**（`type` 的 `text` 是用户隐私，只写"填写内容"）；
+/// · 可以写**目标控件文字**（如「发送」「搜索」）—— 那是界面标签，不是用户数据，
+///   而且用户明确要求"要点击哪里"。
+class IslandNarrator {
+  IslandNarrator({this.maxDoneItems = 3});
+
+  final int maxDoneItems;
+  final List<String> _done = <String>[];
+  String _doing = '';
+  String _next = '';
+  bool _waiting = false;
+  bool _terminal = false;
+
+  /// 上一步**失败了**（用户要求：失败红色，且必须给出调整方向，不许直接停）。
+  bool _failed = false;
+
+  /// 任务被**更新**（模型重新规划 / 改计划）—— 用户要求这一状态也上岛。
+  bool _updated = false;
+
+  /// 最近一个动作的描述，用于失败行/结束行（`_doing` 会被清空）。
+  String _lastAction = '';
+
+  /// 上一次看到的计划标题，用来判断"计划真的变了"才报「更新任务」。
+  String _lastPlanTitle = '';
+
+  /// 喂一个事件，返回要显示的多行文案；`null` = 这次不改文案。
+  String? feed(AgentEvent event) {
+    switch (event.type) {
+      case AgentEvent.kToolStarted:
+        _waiting = false;
+        _failed = false;
+        _updated = false;
+        _doing = _describe(event);
+        _lastAction = _doing;
+        // 手机点击：把"要点哪里"同时写进下一步（用户要求看到"要点击哪里"）
+        if (event.tool == 'phone_ui') {
+          final action = (event.args?['action'] ?? '').toString().toLowerCase();
+          if (action == 'tap') _next = _doing;
+        }
+        return render();
+      case AgentEvent.kToolFinished:
+        if (event.ok == false) {
+          // ★ 2026-11-26：失败要**保留具体动作**（"执行失败：点击「发送」"），
+          //   并强制给一个调整方向 —— 用户明确要求"不可以直接停下来"。
+          _failed = true;
+          if (_lastAction.isEmpty) _lastAction = _doing;
+          _doing = '';
+          if (_next.isEmpty) _next = '换一种做法再试';
+          return render();
+        }
+        _failed = false;
+        final finished = _doing;
+        if (finished.isNotEmpty) {
+          // ★ 2026-11-26：观察/等待不是"已完成的事"，不该占历史条数
+          //   （真机日志里出现过「已完成：查看当前界面 → 点击 btn_equal_s →
+          //   查看当前界面」，读起来像没干活）。
+          final meaningful = !finished.startsWith('查看当前界面') &&
+              !finished.startsWith('等界面变化');
+          if (meaningful) {
+            _done.add(finished);
+            if (_done.length > maxDoneItems) _done.removeAt(0);
+          }
+          // 这一动作已经做完 ⇒ 对应的"下一步"不再有效，等模型重新给。
+          if (_next == finished) _next = '';
+        }
+        _doing = '';
+        return render();
+      case AgentEvent.kStepStarted:
+        final title = (event.title ?? '').trim();
+        // ★ 2026-11-25：过滤内部步骤名（「本轮输出」这种是模型的轮次标题，
+        //   当成"下一步"读起来莫名其妙 —— 真机截图里就出现过）。
+        if (title.isNotEmpty && !_isInternalStepTitle(title)) {
+          _next = _clip(title, 24);
+          if (_doing.isEmpty) _doing = _clip(title, 24);
+        }
+        return render();
+      case AgentEvent.kPlanUpdated:
+        final active = event.planStepsDetailed
+            ?.where((s) => s['status'] == 'active')
+            .toList(growable: false);
+        final title = active == null || active.isEmpty
+            ? ''
+            : (active.first['title'] ?? '').trim();
+        if (title.isNotEmpty) {
+          _next = _clip(title, 24);
+          // 计划真的换了 ⇒ 报一次「更新任务」（同一标题不重复刷）。
+          if (title != _lastPlanTitle) {
+            _lastPlanTitle = title;
+            _updated = true;
+            _failed = false;
+            _doing = _clip(title, 24);
+          }
+        }
+        return render();
+      case AgentEvent.kAskUser:
+      case AgentEvent.kApprovalRequest:
+      case AgentEvent.kApprovalRequired:
+        _waiting = true;
+        _doing = '等你确认';
+        return render();
+      case AgentEvent.kFinished:
+        _terminal = true;
+        _waiting = false;
+        _doing = '';
+        _next = '';
+        return render();
+      case AgentEvent.kFailed:
+        _terminal = true;
+        _waiting = false;
+        _doing = '任务失败';
+        return render();
+      case AgentEvent.kRunStopped:
+        _terminal = true;
+        _waiting = false;
+        _doing = '任务已暂停';
+        return render();
+      default:
+        return null;
+    }
+  }
+
+  /// 拼三行。
+  ///
+  /// ★ 2026-11-26（用户口述）：状态词固定为
+  /// **正在执行 / 已完成 / 更新任务 / 执行失败**（前三个彩色、失败红色，着色在原生侧），
+  /// 后面必须跟**具体任务**；失败时不许只报失败，还要给出"接下来怎么调"。
+  ///
+  /// **第一行永远是"现在在干什么"**（收起态胶囊只看这一行，颜色判定也靠它）。
+  String render() {
+    final now = _terminal
+        ? (_doing.isEmpty
+            ? '已完成：任务结束'
+            : '已完成：${_lastAction.isEmpty ? '任务结束' : _lastAction}')
+        : _waiting
+        ? '等待中：${_doing.isEmpty ? '需要你确认' : _doing}'
+        : _failed
+        ? '执行失败：${_lastAction.isEmpty ? '这一步没成功' : _lastAction}'
+        : _updated
+        ? '更新任务：${_doing.isEmpty ? '调整计划' : _doing}'
+        : (_doing.isEmpty
+            ? '正在执行：等待模型决定下一步'
+            : '正在执行：$_doing');
+    final doneLine = _done.isEmpty ? '已完成：任务刚启动' : '已完成：${_done.join(' → ')}';
+    // 失败时"下一步"必须是调整方向（更新任务 / 再试一次），不允许留空。
+    final nextLine = _failed
+        ? '下一步：${_next.isEmpty ? '调整做法（换个元素或重试）' : '调整 → $_next'}'
+        : (_next.isEmpty ? '下一步：等模型决定' : '下一步：$_next');
+    // ★ 2026-11-26（用户第一条反馈「收缩状态下显示的信息很不行」）：
+    //   首行是**收起态胶囊唯一显示的内容**，所以放宽到 34 字（配合胶囊加宽到 268dp），
+    //   让「正在执行：点击 profile_avatar」这类具体目标完整可读，不再被截成
+    //   「点击 profi…」。
+    return '${_clip(now, 34)}\n${_clip(doneLine, 44)}\n${_clip(nextLine, 44)}';
+  }
+
+  String _describe(AgentEvent event) {
+    final args = event.args ?? const <String, dynamic>{};
+    final action = (args['action'] ?? '').toString().trim().toLowerCase();
+    if (event.tool != 'phone_ui') return '执行 ${event.tool ?? '工具'}';
+    switch (action) {
+      case 'launch_app':
+        final target = (args['target'] ?? '').toString().trim();
+        return target.isEmpty ? '打开 App' : '打开「${_clip(target, 14)}」';
+      case 'observe':
+        return '查看当前界面';
+      case 'tap':
+        // ★ 2026-11-26：模型实际最常用的是 **`id`（resource-id）** 定位
+        //   （真机账本实证：`{"action":"tap","id":"btn_equal_s"}`），
+        //   其次是 text / contains / index。旧实现只认 text，于是岛上只能
+        //   显示"点击目标"——用户要的"要点击哪里"就落空了。
+        final label = (args['text'] ?? '').toString().trim();
+        if (label.isNotEmpty) return '点击「${_clip(label, 14)}」';
+        final contains = (args['contains'] ?? '').toString().trim();
+        if (contains.isNotEmpty) return '点击含「${_clip(contains, 12)}」';
+        final id = (args['id'] ?? '').toString().trim();
+        if (id.isNotEmpty) return '点击 ${_clip(_shortId(id), 16)}';
+        final index = args['index'];
+        if (index != null) return '点击节点 #$index';
+        final target = (args['target'] ?? '').toString().trim();
+        if (target.isNotEmpty) return '点击「${_clip(target, 14)}」';
+        final x = args['x'];
+        final y = args['y'];
+        if (x != null && y != null) return '点击 ($x, $y)';
+        return '点击目标';
+      case 'type':
+        // ⚠️ 绝不回显正文（隐私）：只说在填内容。
+        return '填写内容';
+      case 'swipe':
+        return '滑动界面';
+      case 'key':
+        final key = (args['key'] ?? '').toString().trim();
+        return key.isEmpty ? '按系统键' : '按键 $key';
+      case 'back':
+        return '返回上一页';
+      case 'wait':
+        return '等界面变化';
+      default:
+        return '操作手机界面';
+    }
+  }
+
+  static String _clip(String value, int max) {
+    final text = value.trim().replaceAll('\n', ' ');
+    if (text.length <= max) return text;
+    return '${text.substring(0, max - 1)}…';
+  }
+
+  /// resource-id 通常带包名前缀（`com.miui.calculator:id/btn_equal_s`），
+  /// 岛上只留后半段，够认就行。
+  static String _shortId(String id) => id.contains('/')
+      ? id.split('/').last
+      : (id.contains(':id/') ? id.split(':id/').last : id);
+
+  /// 内部步骤标题（模型的轮次标签），不该当成"下一步"展示给用户。
+  static bool _isInternalStepTitle(String title) {
+    const internal = {'本轮输出', '思考', '模型输出', '工具调用', '轮次'};
+    if (internal.contains(title)) return true;
+    return title.contains('本轮输出');
+  }
+}
+
+/// 把小岛要显示的阶段压成一句短状态。
+///
+/// 这里刻意不复述 `type` 的输入正文、点击目标或工具结果：小岛会显示在锁屏外的
+/// 其它 App 上方，不能成为敏感内容的旁路。`waiting / processing / completed /
+/// failed / stopped` 是状态前缀，后半句只说当前在做什么。
+String? phoneIslandTextForEvent(AgentEvent event) {  String clip(String value) {
+    final text = value.trim();
+    if (text.length <= 42) return text;
+    return '${text.substring(0, 41)}…';
+  }
+
+  switch (event.type) {
+    case AgentEvent.kStepStarted:
+      final title = event.title?.trim() ?? '';
+      return clip(title.isEmpty ? '处理中… 正在推进任务' : '处理中… $title');
+    case AgentEvent.kPlanUpdated:
+      final active = event.planStepsDetailed
+          ?.where((step) => step['status'] == 'active')
+          .toList(growable: false);
+      final title = active == null || active.isEmpty
+          ? ''
+          : (active.first['title'] ?? '').trim();
+      return clip(title.isEmpty ? '处理中… 正在推进计划' : '处理中… $title');
+    case AgentEvent.kToolStarted:
+      final tool = event.tool ?? '任务工具';
+      final action = (event.args?['action'] ?? '').trim().toLowerCase();
+      if (tool == 'phone_ui') {
+        return clip(switch (action) {
+          'launch_app' => '处理中… 正在打开 App',
+          'observe' => '处理中… 正在查看手机界面',
+          'tap' => '处理中… 正在点击目标',
+          'type' => '处理中… 正在填写内容',
+          'swipe' => '处理中… 正在滑动界面',
+          'wait' => '等待中… 界面正在变化',
+          'back' || 'key' => '处理中… 正在切换页面',
+          _ => '处理中… 正在操作手机',
+        });
+      }
+      if (tool == 'ask_user') return '等待中… 需要你确认';
+      if (tool == 'write_todos') return '处理中… 正在整理步骤';
+      if (tool == 'run_shell_command') return '处理中… 正在执行命令';
+      return clip('处理中… $tool');
+    case AgentEvent.kToolFinished:
+      if (event.ok == false) return '执行失败… 正在调整';
+      return event.tool == 'phone_ui' ? '已完成… 本步手机操作' : '已完成… 本步处理';
+    case AgentEvent.kAskUser:
+    case AgentEvent.kApprovalRequest:
+    case AgentEvent.kApprovalRequired:
+      return '等待中… 需要你确认';
+    case AgentEvent.kBlocked:
+      return '等待中… 正在检查下一步';
+    case AgentEvent.kContextCompressed:
+      return '处理中… 正在整理上下文';
+    case AgentEvent.kFinished:
+      return '已完成… 任务结束';
+    case AgentEvent.kFailed:
+      return '执行失败… 任务结束';
+    case AgentEvent.kRunStopped:
+      return '已停止… ${clip(event.runStopErrorSummary ?? '任务已暂停')}';
+    default:
+      return null;
+  }
+}
+
 /// Flutter → Kotlin 的桥（`15-前端选型与通道协议.md` §3.1）。
 ///
 /// ## 为什么核心逻辑不在这里
@@ -97,7 +556,7 @@ class PermissionLaunchResult {
 /// ```
 class AgentBridge {
   AgentBridge({ScopedMemoryService? memoryService})
-      : _memory = memoryService ?? ScopedMemoryService() {
+    : _memory = memoryService ?? ScopedMemoryService() {
     _installOpenSessionHandler();
   }
 
@@ -119,12 +578,11 @@ class AgentBridge {
     required hb.MemoryScope scope,
     String? sessionId,
     String? workspacePath,
-  }) =>
-      hb.MemoryAddress(
-        scope: scope,
-        sessionId: scope == hb.MemoryScope.session ? sessionId : null,
-        workspacePath: scope == hb.MemoryScope.global ? null : workspacePath,
-      );
+  }) => hb.MemoryAddress(
+    scope: scope,
+    sessionId: scope == hb.MemoryScope.session ? sessionId : null,
+    workspacePath: scope == hb.MemoryScope.global ? null : workspacePath,
+  );
 
   static const _channel = MethodChannel('heracles/command');
 
@@ -217,8 +675,10 @@ class AgentBridge {
     if (e.type == AgentEvent.kContextCompressed) {
       // ★ 2026-11-08：压缩事件**落盘**。界面提示是瞬态（换会话就清），
       //   而"到底压过几次、压了多少"必须能回看 —— 否则用户永远只能猜。
-      debugPrint('[compact] before=${e.beforeTokens} after=${e.afterTokens} '
-          'msgs=${e.beforeMessages}->${e.afterMessages}');
+      debugPrint(
+        '[compact] before=${e.beforeTokens} after=${e.afterTokens} '
+        'msgs=${e.beforeMessages}->${e.afterMessages}',
+      );
       unawaited(_persistCompactRow(e));
     }
     if (e.type == AgentEvent.kContextUpdated) {
@@ -234,7 +694,8 @@ class AgentBridge {
   /// 记下窗口上限（内存 + 落盘）。**只在值变化时**写盘，避免每轮一次 IO。
   static void _rememberContextLimit(int limit, String? source) {
     if (limit <= 0) return;
-    final changed = limit != _lastContextLimit || source != _lastContextLimitSource;
+    final changed =
+        limit != _lastContextLimit || source != _lastContextLimitSource;
     _lastContextLimit = limit;
     if (source != null && source.isNotEmpty) _lastContextLimitSource = source;
     if (!changed) return;
@@ -312,6 +773,28 @@ class AgentBridge {
     } catch (_) {}
   }
 
+  /// **当前/最近使用的**工作区路径**（设置页「Agent 档案」要用，2026-11-26）。
+  ///
+  /// 优先用本次进程内正在用的工作区；否则回落到上次会话记录（`last_session_v1`
+  /// 里的 `workspace` 字段）。都拿不到 ⇒ 空串（调用方显示"先选工作区"）。
+  static Future<String> resolveWorkspacePath() async {
+    if (_activeWorkspacePath.isNotEmpty) return _activeWorkspacePath;
+    try {
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString('last_session_v1');
+      if (raw != null && raw.isNotEmpty) {
+        final m = jsonDecode(raw);
+        if (m is Map && m['workspace'] is String) {
+          final ws = (m['workspace'] as String).trim();
+          if (ws.isNotEmpty) return ws;
+        }
+      }
+    } catch (_) {
+      // 解析失败 ⇒ 当作没有
+    }
+    return '';
+  }
+
   /// 把一次**自动压缩**写进会话 JSONL（`role: compact`, `auto: true`）。
   ///
   /// 只追加、不改历史：原始消息一个字节都不动（append-only 铁律）。
@@ -377,7 +860,8 @@ class AgentBridge {
   static Future<double?> readAutoCompactThreshold() async {
     try {
       final p = await SharedPreferences.getInstance();
-      final v = p.getDouble(_autoCompactKey) ?? p.getInt(_autoCompactKey)?.toDouble();
+      final v =
+          p.getDouble(_autoCompactKey) ?? p.getInt(_autoCompactKey)?.toDouble();
       if (v == null) return null;
       if (v <= 0.05 || v >= 0.95) return null;
       return v;
@@ -439,12 +923,30 @@ class AgentBridge {
   static final StreamController<Map<String, dynamic>> _workspaceAddedCtl =
       StreamController<Map<String, dynamic>>.broadcast();
 
+  /// **Kotlin → Dart：后台任务的实时事件**（2026-12-02）。
+  ///
+  /// 走 MethodChannel 推送（方法名 `agentBgEvent`），**不用 EventChannel** ——
+  /// 真机实测 EventChannel 在页面重建/订阅切换时不可靠（native 投递成功、
+  /// Dart 侧收不到）。方法通道推送是已验证路径；权威状态仍在 AgentTaskStore。
+  static final StreamController<Map<String, dynamic>> _bgTaskEventCtl =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  static Stream<Map<String, dynamic>> get backgroundTaskEvents =>
+      _bgTaskEventCtl.stream;
+
+  /// Native 无障碍小岛 → Dart：接管 / 归还 / 退出当前自动操控 Run。
+  static final StreamController<Map<String, String>> _islandActionCtl =
+      StreamController<Map<String, String>>.broadcast();
+
+  static Stream<Map<String, String>> get islandActions =>
+      _islandActionCtl.stream;
+
   /// 原生前台服务超时回调的当前 Dart 取消入口。
   ///
   /// 只保存当前 run 的句柄；没有活跃 run 时回调仍会被记入原生 marker，
   /// 由下次启动消费，不能把超时事件静默丢掉。
   static Future<bool> Function(Map<String, dynamic> payload)?
-      _foregroundTimeoutCancel;
+  _foregroundTimeoutCancel;
 
   static Stream<Map<String, dynamic>> get workspaceAdded =>
       _workspaceAddedCtl.stream;
@@ -466,6 +968,13 @@ class AgentBridge {
             ? raw.cast<String, dynamic>()
             : const <String, dynamic>{};
         _workspaceAddedCtl.add(args);
+      } else if (call.method == 'agentBgEvent') {
+        // ★ 2026-12-02：后台 Engine 的任务事件（Service → 总线 → 这里）。
+        //   字段缺失/类型不对就丢弃 —— 事件只是增强，权威状态在 AgentTaskStore。
+        final raw = call.arguments;
+        if (raw is Map) {
+          _bgTaskEventCtl.add(raw.cast<String, dynamic>());
+        }
       } else if (call.method == 'foregroundServiceTimeout') {
         final raw = call.arguments;
         final args = raw is Map
@@ -474,16 +983,68 @@ class AgentBridge {
         final cancel = _foregroundTimeoutCancel;
         final accepted = cancel == null ? false : await cancel(args);
         return accepted;
+      } else if (call.method == 'islandAction') {
+        final raw = call.arguments;
+        final args = raw is Map
+            ? raw.cast<String, dynamic>()
+            : const <String, dynamic>{};
+        final action = (args['action'] as String?)?.trim().toLowerCase() ?? '';
+        // ★ 2026-11-24 修（岛内确认点不动/无反应的**真根因**）：
+        //   这里的白名单只放行 takeover/resume/exit，把 gateDecision 整个丢了；
+        //   而且即使放行，也只会拷贝 action/sessionId/workspacePath，
+        //   gateId / value 会被静默丢弃 ⇒ 用户点了按钮，Dart 永远收不到决策。
+        if (action == 'takeover' ||
+            action == 'resume' ||
+            action == 'exit' ||
+            action == 'gatedecision') {
+          _islandActionCtl.add(<String, String>{
+            'action': action,
+            'sessionId': (args['sessionId'] as String?) ?? '',
+            'workspacePath': (args['workspacePath'] as String?) ?? '',
+            if (action == 'gatedecision') ...<String, String>{
+              'gateId': (args['gateId'] as String?) ?? '',
+              'value': (args['value'] as String?) ?? '',
+            },
+          });
+        }
       }
       return null;
     });
+  }
+
+  /// **冷启动兜底**：小岛按钮在 Dart 尚未就绪时可能先由 Native 暂存。
+  static Future<Map<String, String>?> consumePendingIslandAction() async {
+    try {
+      final m = await _channel.invokeMapMethod<String, dynamic>(
+        'consumePendingIslandAction',
+      );
+      if (m == null) return null;
+      final action = (m['action'] as String?)?.trim().toLowerCase() ?? '';
+      if (action.isEmpty) return null;
+      return <String, String>{
+        'action': action,
+        'sessionId': (m['sessionId'] as String?) ?? '',
+        'workspacePath': (m['workspacePath'] as String?) ?? '',
+        // ★ 2026-11-24：冷启动兜底同样要带 gateId/value，否则决策被丢。
+        if (action == 'gatedecision') ...<String, String>{
+          'gateId': (m['gateId'] as String?) ?? '',
+          'value': (m['value'] as String?) ?? '',
+        },
+      };
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
   }
 
   /// **冷启动兜底**：Kotlin 在 Dart 还没就绪时先把"要打开的会话"存着。
   /// 返回 null = 没有待处理请求（最常见）。
   Future<Map<String, String>?> consumePendingOpenSession() async {
     try {
-      final m = await _channel.invokeMapMethod<String, dynamic>('consumePendingOpen');
+      final m = await _channel.invokeMapMethod<String, dynamic>(
+        'consumePendingOpen',
+      );
       if (m == null) return null;
       final sid = (m['sessionId'] as String?) ?? '';
       if (sid.isEmpty) return null;
@@ -520,7 +1081,9 @@ class AgentBridge {
   /// "环境不支持"与"这次没成功"是两种失败，给用户的话术必须不同。
   Future<bool?> requestIgnoreBatteryOptimizations() async {
     try {
-      final ok = await _channel.invokeMethod<bool>('requestIgnoreBatteryOptimizations');
+      final ok = await _channel.invokeMethod<bool>(
+        'requestIgnoreBatteryOptimizations',
+      );
       return ok ?? false;
     } on MissingPluginException {
       // 通道都不在 ⇒ 不是"这次失败"，是"没有这个能力"
@@ -548,11 +1111,15 @@ class AgentBridge {
     const kinds = <String>{'autostart', 'backgroundPopup', 'lockScreenShow'};
     if (!kinds.contains(kind)) {
       throw ArgumentError.value(
-          kind, 'kind', '未知的引导类型（必须是 ${kinds.toList()..sort()} 之一）');
+        kind,
+        'kind',
+        '未知的引导类型（必须是 ${kinds.toList()..sort()} 之一）',
+      );
     }
     try {
-      final m = await _channel
-          .invokeMapMethod<String, dynamic>('oemGuide', {'kind': kind});
+      final m = await _channel.invokeMapMethod<String, dynamic>('oemGuide', {
+        'kind': kind,
+      });
       if (m == null || m['ok'] != true) return null;
       final brand = (m['brand'] as String?) ?? '';
       final path = (m['path'] as String?) ?? '';
@@ -579,7 +1146,9 @@ class AgentBridge {
   ///   状态假装查到了**。
   Future<KeepaliveStatus?> keepaliveStatus() async {
     try {
-      final m = await _channel.invokeMapMethod<String, dynamic>('keepaliveStatus');
+      final m = await _channel.invokeMapMethod<String, dynamic>(
+        'keepaliveStatus',
+      );
       if (m == null || m['ok'] != true) return null;
       return KeepaliveStatus.fromMap(m);
     } on MissingPluginException {
@@ -592,7 +1161,9 @@ class AgentBridge {
   /// 上次 run 是否被系统停止；`killedAt` = 毫秒时间戳（0 = 无记录）。
   Future<({bool killed, int killedAt})> processKilled() async {
     try {
-      final m = await _channel.invokeMapMethod<String, dynamic>('processKilled');
+      final m = await _channel.invokeMapMethod<String, dynamic>(
+        'processKilled',
+      );
       if (m == null) return (killed: false, killedAt: 0);
       return (
         killed: (m['killed'] as bool?) ?? false,
@@ -616,7 +1187,10 @@ class AgentBridge {
   Future<bool> saveAutomationTasks(String tasksJson) async {
     try {
       // ★ 触发时间只在这里算（Kotlin 不解析 cron）：补 `nextRunAtsMs` / `cronError`。
-      final enriched = enrichAutomationTasksJson(tasksJson, now: DateTime.now());
+      final enriched = enrichAutomationTasksJson(
+        tasksJson,
+        now: DateTime.now(),
+      );
       final m = await _channel.invokeMapMethod<String, dynamic>(
         'automationSave',
         {'tasks': enriched},
@@ -631,7 +1205,9 @@ class AgentBridge {
 
   Future<String> loadAutomationTasks() async {
     try {
-      final m = await _channel.invokeMapMethod<String, dynamic>('automationLoad');
+      final m = await _channel.invokeMapMethod<String, dynamic>(
+        'automationLoad',
+      );
       return (m?['tasks'] as String?) ?? '[]';
     } on MissingPluginException {
       return '[]';
@@ -642,8 +1218,9 @@ class AgentBridge {
 
   Future<List<String>> consumePendingAutomation() async {
     try {
-      final m = await _channel
-          .invokeMapMethod<String, dynamic>('automationConsumePending');
+      final m = await _channel.invokeMapMethod<String, dynamic>(
+        'automationConsumePending',
+      );
       return ((m?['taskIds'] as List?) ?? const [])
           .map((e) => e.toString())
           .toList(growable: false);
@@ -676,6 +1253,10 @@ class AgentBridge {
   /// 上一次 run 的上下文构成（C5，2026-10-24；估算）。空 = 没有 run 过。
   static Map<String, int> _lastContextBreakdown = const <String, int>{};
   static int _lastContextLimit = -1;
+
+  /// **小岛归属令牌**（2026-11-26）。每次 run 开始/结束都递增；
+  /// 收岛前比对令牌，避免"上一轮的延迟 hide 摘掉新一轮的岛"。
+  static int _islandToken = 0;
 
   /// 上限的**来源说明**（「服务端上报」/「按契约默认值」…）。与上限一起落盘。
   static String _lastContextLimitSource = '';
@@ -763,7 +1344,8 @@ class AgentBridge {
     // （同一时刻不可能发起两次选目录）。
     final requestId = 'pk_${DateTime.now().microsecondsSinceEpoch}';
     final limit =
-        timeout ?? const Duration(seconds: hb.ContractFolderPicker.timeoutSeconds);
+        timeout ??
+        const Duration(seconds: hb.ContractFolderPicker.timeoutSeconds);
 
     final done = Completer<Map<String, dynamic>?>();
     final deadline = _ForegroundDeadline(limit, () {
@@ -778,13 +1360,13 @@ class AgentBridge {
           'requestId': requestId,
         })
         .then(
-      (m) {
-        if (!done.isCompleted) done.complete(m?.cast<String, dynamic>());
-      },
-      onError: (Object e, StackTrace st) {
-        if (!done.isCompleted) done.completeError(e, st);
-      },
-    );
+          (m) {
+            if (!done.isCompleted) done.complete(m?.cast<String, dynamic>());
+          },
+          onError: (Object e, StackTrace st) {
+            if (!done.isCompleted) done.completeError(e, st);
+          },
+        );
 
     try {
       return await done.future;
@@ -811,9 +1393,10 @@ class AgentBridge {
   ) async {
     try {
       final m = await _channel
-          .invokeMapMethod<String, dynamic>(hb.ContractFolderPicker.recoverMethod, {
-            'requestId': requestId,
-          })
+          .invokeMapMethod<String, dynamic>(
+            hb.ContractFolderPicker.recoverMethod,
+            {'requestId': requestId},
+          )
           .timeout(
             const Duration(
               seconds: hb.ContractFolderPicker.recoverTimeoutSeconds,
@@ -869,7 +1452,9 @@ class AgentBridge {
   /// @return 登记后的工作区（形状同 [listWorkspaces] 的条目）；`null` = 建不出目录
   Future<Map<String, dynamic>?> ensureAppWorkspace() async {
     try {
-      final m = await _channel.invokeMapMethod<String, dynamic>('ensureAppWorkspace');
+      final m = await _channel.invokeMapMethod<String, dynamic>(
+        'ensureAppWorkspace',
+      );
       return m?.cast<String, dynamic>();
     } on PlatformException catch (e) {
       throw AgentBridgeException(e.message ?? e.code);
@@ -917,7 +1502,10 @@ class AgentBridge {
     );
   }
 
-  Future<List<HSession>> listSessions(String workspacePath, {String treeUri = ''}) async {
+  Future<List<HSession>> listSessions(
+    String workspacePath, {
+    String treeUri = '',
+  }) async {
     final store = _storeFor(workspacePath, treeUri);
     final metas = await store.listSessions();
     if (store.lastError != null) {
@@ -964,7 +1552,11 @@ class AgentBridge {
     // 而 `SessionStore.seedBranch` 吃 `List<Map<String, dynamic>>` ——
     // 这里做**显式**转换（不是隐式 upcast），避免砖头式泛型报错。
     final rows = entries
-        .map((e) => <String, dynamic>{for (final kv in e.entries) kv.key: kv.value})
+        .map(
+          (e) => <String, dynamic>{
+            for (final kv in e.entries) kv.key: kv.value,
+          },
+        )
         .toList();
     return store.seedBranch(rows, title: title);
   }
@@ -991,8 +1583,7 @@ class AgentBridge {
     String workspacePath,
     String sessionId, {
     String treeUri = '',
-  }) async =>
-      _storeFor(workspacePath, treeUri).toggleStar(sessionId);
+  }) async => _storeFor(workspacePath, treeUri).toggleStar(sessionId);
 
   /// ★ 读取一个会话的历史消息
   ///
@@ -1001,16 +1592,149 @@ class AgentBridge {
     String workspacePath,
     String sessionId, {
     String treeUri = '',
-  }) async =>
-      _storeFor(workspacePath, treeUri).loadMessages(sessionId);
+  }) async => _storeFor(workspacePath, treeUri).loadMessages(sessionId);
 
   /// 切换归档，返回新状态
   Future<bool> toggleArchive(
     String workspacePath,
     String sessionId, {
     String treeUri = '',
-  }) async =>
-      _storeFor(workspacePath, treeUri).toggleArchive(sessionId);
+  }) async => _storeFor(workspacePath, treeUri).toggleArchive(sessionId);
+
+  /// **聊天运行是否交给后台 Engine**（2026-12-02）。
+  ///
+  /// 三级开关（任一开即开）：编译期 `--dart-define=BG_CHAT_RUN=true` →
+  /// prefs `agent_bg_run`（预留给设置页）→ 默认关。
+  /// 关着的时候行为与改造前**完全一致**（这是能让它上线的唯一前提）。
+  static bool get backgroundChatRunEnabled {
+    final forced = backgroundChatRunOverride;
+    if (forced != null) return forced;
+    const built = bool.fromEnvironment('BG_CHAT_RUN');
+    if (built) return true;
+    try {
+      final prefs = _backgroundRunPrefs;
+      return prefs?.getBool('agent_bg_run') == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 测试缝：强制开关（生产为 null）。
+  @visibleForTesting
+  static bool? backgroundChatRunOverride;
+
+  static SharedPreferences? _backgroundRunPrefs;
+
+  /// **写入**"聊天运行交给后台 Engine"开关（设置页用）。
+  ///
+  /// 写 prefs + 立刻更新内存里的值 —— 用户不必重启 App 才生效。
+  static Future<void> writeBackgroundRunEnabled(bool enabled) async {
+    backgroundChatRunOverride = enabled;
+    try {
+      final prefs = _backgroundRunPrefs ?? await SharedPreferences.getInstance();
+      _backgroundRunPrefs = prefs;
+      await prefs.setBool('agent_bg_run', enabled);
+    } catch (_) {
+      // prefs 不可用：内存值仍生效（本次会话有效），不让设置页崩
+    }
+  }
+  /// 后台任务客户端（UI 侧唯一入口；懒建，避免构造期摸通道）。
+  final AgentBackgroundClient _bgClient = AgentBackgroundClient();
+
+  /// 读 prefs（失败 ⇒ 保持关闭；**不**因为没有 prefs 就悄悄打开）。
+  static Future<void> loadBackgroundRunPref() async {
+    try {
+      _backgroundRunPrefs = await SharedPreferences.getInstance();
+    } catch (_) {
+      _backgroundRunPrefs = null;
+    }
+  }
+
+  /// 后台执行：下发任务 → 等完成 → 返回同形状结果。
+  ///
+  /// ## 事件透传（2026-12-03 用户要求）
+  ///
+  /// 用户原话：「我不想要这个正在生成（第xx轮）这个。我要的是工具调用信息，
+  /// 思考信息……要把每一轮做的事全部展示出来」。
+  ///
+  /// 所以这里**不再合成** `kTurnStarted` 占位（那只会画出一行"正在生成…第 N 轮"）；
+  /// 后台 Engine 把 `step_started / reasoning_delta / step_delta / step_ended /
+  /// tool_started / tool_finished` 原样透传（见 `encodeUiAgentEvent`），
+  /// 走与前台**同一条**本地事件管线 ⇒ UI 上看到的是每轮的思考、正文与工具卡片。
+  ///
+  /// ## token 明细仍不在事件里
+  ///
+  /// 后台结果 `BackgroundTaskOutcome` 只带最终文本（没有 token 合计），
+  /// 所以 UI 在收尾后还会从会话 JSONL 的 assistant 行补「本次用量」
+  /// （`_hydrateRunUsageFromDisk`）—— 不在事件通道里造数。
+  Future<AgentRunResult> _runInBackgroundEngine({
+    required String workspacePath,
+    required String request,
+    String? sessionId,
+  }) async {
+    final startedAt = DateTime.now();
+    final task = buildUiBackgroundTask(
+      taskId: 'chat-${startedAt.millisecondsSinceEpoch}',
+      instruction: request,
+      workspacePath: workspacePath,
+      sessionId: sessionId,
+    );
+
+    StreamSubscription<BackgroundTaskEvent>? sub;
+    try {
+      sub = _bgClient.events.listen((e) {
+        if (e.taskId != task.id) return;
+        if (e.kind == 'agent_event') {
+          final ev = decodeUiAgentEvent(e.data);
+          if (ev != null) emitLocalEvent(ev);
+        }
+      });
+
+      final outcome = await _bgClient.startTask(task);
+      final wallMs = DateTime.now().difference(startedAt).inMilliseconds;
+      return backgroundOutcomeToRunResult(
+        outcome: outcome,
+        sessionId: outcome.sessionId ?? sessionId,
+        wallMs: wallMs,
+      );
+    } finally {
+      await sub?.cancel();
+    }
+  }
+
+/// 还原后台 Engine 透传的执行事件（与 `encodeUiAgentEvent` 成对）。
+///
+/// 纯函数（无实例状态）⇒ `static`，便于单测直接钉住 encode→decode 往返。
+  static AgentEvent? decodeUiAgentEvent(Map<String, Object?>? data) {
+  if (data == null) return null;
+  final type = (data['type'] as String?)?.trim() ?? '';
+  if (type.isEmpty) return null;
+  int? asInt(Object? v) => v is num ? v.toInt() : null;
+  String? asStr(Object? v) => v is String ? v : null;
+  Map<String, String>? asMap(Object? v) => v is Map
+      ? v.map((k, val) => MapEntry('$k', '$val'))
+      : null;
+  return AgentEvent(
+    type: type,
+    ts: DateTime.now().millisecondsSinceEpoch,
+    index: asInt(data['index']),
+    raw: asStr(data['raw']),
+    tool: asStr(data['tool']),
+    args: asMap(data['args']),
+    surface: asStr(data['surface']),
+    command: asStr(data['command']),
+    exitCode: asInt(data['exitCode']),
+    result: asStr(data['result']),
+    ok: data['ok'] is bool ? data['ok'] as bool : null,
+    // ★ 2026-12-03：逐轮步骤/思考/正文（后台 Engine 透传；见 encodeUiAgentEvent）
+    stepId: asStr(data['stepId']),
+    title: asStr(data['title']),
+    delta: asStr(data['delta']),
+    status: asStr(data['status']),
+    durationMs: asInt(data['durationMs']),
+    summary: asStr(data['summary']),
+  );
+}
 
   // ------------------------------------------------------------ 运行
 
@@ -1061,6 +1785,28 @@ class AgentBridge {
       );
     }
 
+    // ★★ 2026-12-02（双 Engine 架构）：把这次运行**交给后台 Engine** ★★
+    //
+    // 开关默认关（`BG_CHAT_RUN` 编译期或 prefs）；打开后这里直接把任务下发给
+    // 第二 Engine 的 Dart 执行器 —— UI 侧代码**一行不用改**（仍是
+    // `await _bridge.run(...)`），因为后台执行的结果最终也写进会话 JSONL，
+    // 且这里合成的事件/结果与本地执行**同形状**。
+    //
+    // ⚠️ 刻意保留的限制（不是偷懒）：
+    //  · 有附件 / 目标模式 / 测试替身时**不走**后台 —— 这些路径 UI 侧还有
+    //    额外状态（附件快照、goal 续轮、多轮指标），后台适配未覆盖前不硬切；
+    //  · 后台执行的事件只做"进度可见"（kTurnStarted），不伪造工具结果卡片。
+    if (backgroundChatRunEnabled &&
+        attachments.isEmpty &&
+        executorFactoryForTest == null &&
+        Platform.isAndroid) {
+      return _runInBackgroundEngine(
+        workspacePath: workspacePath,
+        request: request,
+        sessionId: sessionId,
+      );
+    }
+
     // ★ 协议分派（2026-10-14）：三协议真实支持（各有对应 Kotlin provider）
     //
     // | protocol | 进程内 BackendProvider |
@@ -1104,15 +1850,20 @@ class AgentBridge {
     //     gate 内部记账（同一 run 的后续调用不再问）。
     //   白名单在宿主侧（gate）判定，backend 的 `_ApprovalHook` 只管"要批谁"。
     askGate.seedAllowed(await alwaysAllowedTools());
+    // ★ 2026-11-25（对齐 dsh-go ConfirmMode）：把设置里的三档「确认方式」交给门禁。
+    //   门禁是"要不要问"的唯一事实来源，backend 只读它的 approvalsWaived。
+    askGate.confirmMode = settings.confirmMode;
     askGate.onAlwaysAllow = _rememberAlwaysAllow;
+    // ★ 2026-11-26：新一轮开始 ⇒ 令牌前进，让上一轮迟到的 hide 失效。
+    _islandToken++;
     final useTestExecutor = executorFactoryForTest != null;
-    final executor = (AgentBridge.executorFactoryForTest ??
-            LocalAgentExecutor.new)(
-      workspacePath: workspacePath,
-      settings: settings,
-      sessionStore: SessionStore(workspaceRoot: workspacePath),
-      askGate: askGate,
-    );
+    final executor =
+        (AgentBridge.executorFactoryForTest ?? LocalAgentExecutor.new)(
+          workspacePath: workspacePath,
+          settings: settings,
+          sessionStore: SessionStore(workspaceRoot: workspacePath),
+          askGate: askGate,
+        );
     // ★ V0.4 T0-2（2026-11-02）：注入"上次 run 被系统停止"的探针（构造后赋值 ——
     //   测试工厂类型只有 4 个参数，不能加构造参数）。
     executor.processKilledProbe = processKilled;
@@ -1122,8 +1873,85 @@ class AgentBridge {
     var runFinished = false;
     var terminalEventSeen = false;
     var chatServiceStarted = false;
+    var pendingIslandExit = false;
+    String? terminalIslandText;
+    const phoneIsland = DevicePhoneAutomationCapability();
+    StreamSubscription<Map<String, String>>? islandActionSub;
     final runCompleted = Completer<void>();
     final deferredTimeoutAcks = <Future<void>>[];
+
+    Future<void> handleIslandAction(Map<String, String> payload) async {
+      final action = payload['action']?.trim().toLowerCase() ?? '';
+      // ★ 2026-11-23：小岛上的审批/提问决策回传。gateId = callId（审批）或
+      //   question id（提问）；value 原样来自用户点选的按钮。
+      if (action == 'gatedecision') {
+        final gateId = payload['gateId']?.trim() ?? '';
+        final value = payload['value']?.trim() ?? '';
+        // 排障（2026-11-26）：岛上到底有没有把决策送回来、回给了谁。
+        // ignore: avoid_print
+        print('[heracles][island] gateDecision 收到: gateId=$gateId value=$value '
+            'pendingApproval=${askGate.hasPendingApproval} '
+            'pendingAsk=${askGate.hasPendingAsk}');
+        if (gateId.isEmpty || value.isEmpty) return;
+        if (askGate.hasPendingApproval) {
+          // ★ 2026-11-26（用户反馈「岛上答完，回 App 面板还在」）：
+          //   提问面板靠 `ask_closed` 收（见下面的分支）；审批抽屉是模态等待，
+          //   这里补发 `approval_closed{callId}`，让 chat_screen 主动关层。
+          final replied = await askGate.replyApproval(
+            callId: gateId,
+            decision: value,
+          );
+          if (replied) {
+            emitLocalEvent(
+              AgentEvent(
+                type: AgentEvent.kApprovalClosed,
+                ts: DateTime.now().millisecondsSinceEpoch,
+                callId: gateId,
+                outcome: value,
+              ),
+            );
+          }
+        } else if (askGate.hasPendingAsk) {
+          final replied = await askGate.replyAsk(<String, List<String>>{
+            gateId: <String>[value],
+          });
+          if (replied) {
+            // 复用既有 `ask_closed`（UI 收到就清气泡与"待答"）—— outcome 用 answered
+            // 与超时/中止区分开，便于历史回放解释"这题是在岛上答的"。
+            emitLocalEvent(
+              AgentEvent(
+                type: AgentEvent.kAskClosed,
+                ts: DateTime.now().millisecondsSinceEpoch,
+                outcome: 'answered_on_island',
+              ),
+            );
+          }
+        }
+        return;
+      }
+      if (action != 'exit') return;
+      final actionSession = payload['sessionId']?.trim() ?? '';
+      final handle = activeHandle;
+      if (handle == null) {
+        pendingIslandExit = true;
+        return;
+      }
+      final currentSession = activeSessionId ?? handle.sessionId;
+      if (actionSession.isNotEmpty &&
+          currentSession != null &&
+          actionSession != currentSession) {
+        return;
+      }
+      await handle.cancelWithReason('island_exit');
+    }
+
+    islandActionSub = AgentBridge.islandActions.listen(
+      (payload) => unawaited(handleIslandAction(payload)),
+    );
+    final pendingIslandAction = await AgentBridge.consumePendingIslandAction();
+    if (pendingIslandAction != null) {
+      await handleIslandAction(pendingIslandAction);
+    }
 
     Future<bool> handleForegroundTimeout(Map<String, dynamic> payload) async {
       final service = payload['service'] as String?;
@@ -1155,18 +1983,23 @@ class AgentBridge {
       if (markerId != null && markerId.isNotEmpty) {
         final sid = activeSessionId ?? handle.sessionId;
         if (sid != null) {
-          deferredTimeoutAcks.add(runCompleted.future.then((_) async {
-            final rows = await _storeFor(workspacePath, treeUri)
-                .loadMessages(sid, limit: 0);
-            if (rows.any((row) => row['foregroundTimeoutId'] == markerId)) {
-              await acknowledgeForegroundServiceTimeout(markerId);
-            }
-          }));
+          deferredTimeoutAcks.add(
+            runCompleted.future.then((_) async {
+              final rows = await _storeFor(
+                workspacePath,
+                treeUri,
+              ).loadMessages(sid, limit: 0);
+              if (rows.any((row) => row['foregroundTimeoutId'] == markerId)) {
+                await acknowledgeForegroundServiceTimeout(markerId);
+              }
+            }),
+          );
         }
       }
       // Native keeps the marker until the Run has persisted its stop record.
       return false;
     }
+
     final foregroundTimeoutHandler = handleForegroundTimeout;
 
     if (!useTestExecutor && Platform.isAndroid) {
@@ -1197,8 +2030,30 @@ class AgentBridge {
       );
       activeHandle = handle;
       _currentHandle = handle;
+      if (pendingIslandExit) {
+        pendingIslandExit = false;
+        await handle.cancelWithReason('island_exit');
+      }
 
       // 把执行器产出的事件搬到全局广播流上（UI 只订阅 `events`）。
+      final narrator = IslandNarrator();
+      // ★ 2026-11-26（用户反馈「不是操控手机的任务，小岛也会出现」）：
+      //   小岛改为**懒激活** —— 本轮第一次真正调用 `phone_ui` 时才显示。
+      //   纯聊天 / 写代码的任务全程没有岛（那些任务用户就盯着 App，岛是噪音）；
+      //   操控手机的任务在第一次点/滑/输入时拉起，之后全程跟随。
+      var islandActive = false;
+      Future<void> ensureIslandForPhoneWork() async {
+        if (islandActive) return;
+        islandActive = true;
+        final visible = await phoneIsland.showIsland(
+          sessionId: activeSessionId ?? handle.sessionId ?? '',
+          workspacePath: workspacePath,
+          text: '等待中… 正在准备任务\n已完成：任务刚启动\n下一步：等模型决定',
+        );
+        // 画不出来（无障碍/悬浮窗都没授权）⇒ 引导用户开悬浮窗权限（不代替点同意）。
+        if (!visible) await phoneIsland.requestIslandPermission();
+      }
+
       final pump = handle.events.listen((event) {
         if (event.type == AgentEvent.kFinished ||
             event.type == AgentEvent.kFailed ||
@@ -1206,12 +2061,54 @@ class AgentBridge {
           terminalEventSeen = true;
         }
         AgentBridge.emitLocalEvent(event);
+        // 第一次触碰手机 ⇒ 拉起小岛（之后所有岛更新才有意义）。
+        if (islandWorthShowing(event)) {
+          unawaited(ensureIslandForPhoneWork());
+        }
+        // ★ 2026-11-25（用户裁定「运行的时候小岛不能消失」）：
+        //   小岛更新与前台服务**解耦** —— 旧代码把岛更新放在
+        //   `if (!chatServiceStarted) return;` 之后，服务没起来时岛上
+        //   什么都不会更新（表现为"运行中但岛是空的/没有"）。
+        final islandText = narrator.feed(event);
+        if (islandText != null) {
+          if (event.type == AgentEvent.kFinished ||
+              event.type == AgentEvent.kFailed ||
+              event.type == AgentEvent.kRunStopped) {
+            terminalIslandText = islandText;
+          }
+          // 没激活（非手机任务）就别推文字 —— 推到不存在的岛上没意义。
+          if (islandActive) {
+            unawaited(phoneIsland.updateIsland(islandText));
+          }
+        }
+        // ★ 2026-11-23（用户裁定）：审批/提问镜像到小岛，决策在岛上直接完成，
+        //   不必回 App。决策回传走 islandAction{gateDecision}（见 handleIslandAction）。
+        // ★ 2026-11-26：只在**已经在小岛上跟随本任务**时才镜像（否则非手机任务的
+        //   审批卡会把岛凭空拉出来，正是用户报的现象）。
+        if (islandActive) {
+          unawaited(mirrorGateToIsland(
+            event,
+            phoneIsland,
+            // 审批/提问还挂着 ⇒ 别让 tool_started 把岛上的决策卡清掉（真机实证的坑）。
+            hasPendingGate: () =>
+                askGate.hasPendingApproval || askGate.hasPendingAsk,
+          ));
+        } else if (shouldNotifyApproval(event: event, islandActive: islandActive)) {
+          // ★ 2026-11-26（用户裁定）：非手机任务没有小岛 ⇒ 用**本地通知**提醒审批。
+          //   不发就等于让用户"不知道有东西在等他"，任务干等 5 分钟超时。
+          //   本地通知 + 后台保活依赖「电池优化白名单」（见设置 › 设备权限 › 电池优化）。
+          final callId = (event.callId ?? '').trim();
+          unawaited(phoneIsland.notifyApproval(
+            callId: callId.isEmpty ? 'approval' : callId,
+            title: approvalNotificationTitle(event),
+            body: approvalNotificationBody(event),
+          ));
+        }
         if (!chatServiceStarted) return;
         final progress = switch (event.type) {
           AgentEvent.kStepStarted => event.title,
-          AgentEvent.kToolStarted => event.tool == null
-              ? '正在执行工具'
-              : '正在执行 ${event.tool}',
+          AgentEvent.kToolStarted =>
+            event.tool == null ? '正在执行工具' : '正在执行 ${event.tool}',
           _ => null,
         };
         if (progress != null) unawaited(chatRunUpdate(progress));
@@ -1286,6 +2183,37 @@ class AgentBridge {
       }
       if (chatServiceStarted) await chatRunStop();
       _currentHandle = null;
+      await islandActionSub.cancel();
+      // ★ 2026-11-26（用户要做 openclaw 式记忆文件）：
+      //   run 收尾把**工作区记忆**导出成人类可读的 `MEMORY.md`（失败静默）。
+      //   放在接线收尾之后、不 await 阻塞返回（导出慢不该拖住 UI）。
+      unawaited(() async {
+        try {
+          await exportWorkspaceMemoryMd(_memory, workspacePath);
+        } catch (_) {
+          // 导出是增强项
+        }
+      }());
+      // ★ 2026-11-23：run 结束 ⇒ 小岛待决策卡必须收掉（别在桌面上留死按钮）。
+      unawaited(phoneIsland.clearIslandGate());
+      // ★ 2026-11-26：审批提醒通知也要收掉 —— 任务都结束了还挂着"等你审批"是假信息。
+      unawaited(phoneIsland.clearApprovalNotification());
+      // ★ 2026-11-26（用户反馈「小岛会消失又出现」）：**延迟 hide 必须带令牌**。
+      //   旧实现无条件 `Future.delayed(1200ms).then(hide)`：上一轮结束后 1.2s 内
+      //   下一轮（继续执行/插话）已经把小岛重新 show 出来了，这个迟到的 hide
+      //   会把**新一轮的岛**摘掉 ⇒ 用户看到"消失再出现"。
+      //   现在：只有"令牌没变"（确实是最后这一轮）才收岛。
+      final hideToken = ++_islandToken;
+      if (terminalIslandText == null) {
+        unawaited(phoneIsland.hideIsland());
+      } else {
+        unawaited(
+          Future<void>.delayed(const Duration(milliseconds: 1200)).then((_) async {
+            if (_islandToken != hideToken) return; // 已有新一轮接管这块岛
+            await phoneIsland.hideIsland();
+          }),
+        );
+      }
       // 本轮结束（成功/失败/取消）⇒ 关闭提问门禁的"当前"指针。
       // 之后迟到的 `replyAsk` 会如实返回 false，而不是打进下一轮。
       if (identical(_currentAskGate, askGate)) _currentAskGate = null;
@@ -1299,10 +2227,7 @@ class AgentBridge {
         'chatRun.start',
         <String, dynamic>{'sessionId': sessionId},
       );
-      return (
-        ok: raw?['ok'] == true,
-        error: raw?['error'] as String?,
-      );
+      return (ok: raw?['ok'] == true, error: raw?['error'] as String?);
     } on MissingPluginException {
       return (ok: false, error: '当前宿主不支持聊天后台运行');
     } on PlatformException catch (e) {
@@ -1401,7 +2326,8 @@ class AgentBridge {
     required AppSettings settings,
     required SessionStore sessionStore,
     hb.AskGate? askGate,
-  })? executorFactoryForTest;
+  })?
+  executorFactoryForTest;
 
   /// **当前 run 的提问门禁**（2026-10-23）。
   ///
@@ -1459,14 +2385,13 @@ class AgentBridge {
     required AppSettings settings,
     required String sessionId,
     String treeUri = '',
-  }) =>
-      run(
-        workspacePath: workspacePath,
-        request: '继续未完成的任务',
-        settings: settings,
-        sessionId: sessionId,
-        treeUri: treeUri,
-      );
+  }) => run(
+    workspacePath: workspacePath,
+    request: '继续未完成的任务',
+    settings: settings,
+    sessionId: sessionId,
+    treeUri: treeUri,
+  );
 
   /// **停止当前在跑的那一轮**（2026-10-13）。
   ///
@@ -1520,12 +2445,14 @@ class AgentBridge {
     if (!r.accepted) return false; // 队列满/被拒 ⇒ 调用方正常发送
     if (r.added) {
       // 只有**真的新增**才发事件（重复插话不再多渲染一条用户气泡）。
-      emitLocalEvent(AgentEvent(
-        type: AgentEvent.kInterrupted,
-        ts: DateTime.now().millisecondsSinceEpoch,
-        // UI 读 `e.message` 渲染这条用户消息（见 chat_screen kInterrupted 分支）。
-        message: t,
-      ));
+      emitLocalEvent(
+        AgentEvent(
+          type: AgentEvent.kInterrupted,
+          ts: DateTime.now().millisecondsSinceEpoch,
+          // UI 读 `e.message` 渲染这条用户消息（见 chat_screen kInterrupted 分支）。
+          message: t,
+        ),
+      );
     }
     return true;
   }
@@ -1539,13 +2466,13 @@ class AgentBridge {
   /// 本机若装了 Stellar 等 Sui 系管理器，Shizuku-API 会**走 Sui**，
   /// Shizuku 的授权列表自然是 0。
   Future<
-      ({
-        bool writeSecureSettings,
-        String guidance,
-        Map<String, dynamic> shizuku,
-      })> devicePermission() async {
+    ({bool writeSecureSettings, String guidance, Map<String, dynamic> shizuku})
+  >
+  devicePermission() async {
     try {
-      final m = await _channel.invokeMapMethod<String, dynamic>('devicePermission');
+      final m = await _channel.invokeMapMethod<String, dynamic>(
+        'devicePermission',
+      );
       return (
         writeSecureSettings: (m?['writeSecureSettings'] as bool?) ?? false,
         guidance: (m?['guidance'] as String?) ?? '',
@@ -1597,8 +2524,9 @@ class AgentBridge {
   /// 本方法无条件调用 `Shizuku.requestPermission()`，让弹窗真的出现一次。
   Future<({bool success, String message})> shizukuForceRequest() async {
     try {
-      final m =
-          await _channel.invokeMapMethod<String, dynamic>('shizukuForceRequest');
+      final m = await _channel.invokeMapMethod<String, dynamic>(
+        'shizukuForceRequest',
+      );
       return (
         success: (m?['success'] as bool?) ?? false,
         message: (m?['message'] as String?) ?? '',
@@ -1688,6 +2616,7 @@ class AgentBridge {
     required String workspacePath,
     required String sessionId,
     required AppSettings settings,
+
     /// `/compact focus on …` 的重点（null/空 = 与旧行为一致）。
     String? focus,
   }) async {
@@ -1728,7 +2657,8 @@ class AgentBridge {
         baseUrl: provider.baseUrl,
         provider: switch (provider.protocol) {
           ProviderProtocol.anthropic => hb.BackendProvider.anthropic,
-          ProviderProtocol.openaiResponses => hb.BackendProvider.openAiResponses,
+          ProviderProtocol.openaiResponses =>
+            hb.BackendProvider.openAiResponses,
           ProviderProtocol.openaiChat => hb.BackendProvider.openAiCompatible,
         },
       ),
@@ -1843,14 +2773,12 @@ class AgentBridge {
     String? sessionId,
     String? workspacePath,
     bool includeExpired = false,
-  }) async =>
-      (await listMemoryResult(
-        scope: scope,
-        sessionId: sessionId,
-        workspacePath: workspacePath,
-        includeExpired: includeExpired,
-      ))
-          .entries;
+  }) async => (await listMemoryResult(
+    scope: scope,
+    sessionId: sessionId,
+    workspacePath: workspacePath,
+    includeExpired: includeExpired,
+  )).entries;
 
   /// 带失败原因的列出（"空"与"错"不同形）。
   Future<({List<MemoryEntry> entries, String? error})> listMemoryResult({
@@ -1861,7 +2789,11 @@ class AgentBridge {
   }) async {
     try {
       final r = await _memory.read(
-        _addressOf(scope: scope, sessionId: sessionId, workspacePath: workspacePath),
+        _addressOf(
+          scope: scope,
+          sessionId: sessionId,
+          workspacePath: workspacePath,
+        ),
         includeExpired: includeExpired,
       );
       return (
@@ -1882,12 +2814,17 @@ class AgentBridge {
     String? sessionId,
     String? workspacePath,
     String kind = 'other',
-  }) =>
-      _writeMemory(() => _memory.userAdd(
-            _addressOf(scope: scope, sessionId: sessionId, workspacePath: workspacePath),
-            text,
-            kind: kind,
-          ));
+  }) => _writeMemory(
+    () => _memory.userAdd(
+      _addressOf(
+        scope: scope,
+        sessionId: sessionId,
+        workspacePath: workspacePath,
+      ),
+      text,
+      kind: kind,
+    ),
+  );
 
   /// 用户更新一条（global ⇒ `memory.userEdit{action:"update"}`）。
   Future<MemoryWriteResult> updateMemory(
@@ -1896,12 +2833,17 @@ class AgentBridge {
     hb.MemoryScope scope = hb.MemoryScope.global,
     String? sessionId,
     String? workspacePath,
-  }) =>
-      _writeMemory(() => _memory.userUpdate(
-            _addressOf(scope: scope, sessionId: sessionId, workspacePath: workspacePath),
-            id,
-            text,
-          ));
+  }) => _writeMemory(
+    () => _memory.userUpdate(
+      _addressOf(
+        scope: scope,
+        sessionId: sessionId,
+        workspacePath: workspacePath,
+      ),
+      id,
+      text,
+    ),
+  );
 
   /// 用户删除一条（global ⇒ `memory.userEdit{action:"delete"}`）。
   Future<MemoryWriteResult> deleteMemory(
@@ -1909,21 +2851,31 @@ class AgentBridge {
     hb.MemoryScope scope = hb.MemoryScope.global,
     String? sessionId,
     String? workspacePath,
-  }) =>
-      _writeMemory(() => _memory.userDelete(
-            _addressOf(scope: scope, sessionId: sessionId, workspacePath: workspacePath),
-            <String>[id],
-          ));
+  }) => _writeMemory(
+    () => _memory.userDelete(
+      _addressOf(
+        scope: scope,
+        sessionId: sessionId,
+        workspacePath: workspacePath,
+      ),
+      <String>[id],
+    ),
+  );
 
   /// 用户清空某作用域（global ⇒ `memory.userEdit{action:"clear"}`）。
   Future<MemoryWriteResult> clearMemory({
     hb.MemoryScope scope = hb.MemoryScope.global,
     String? sessionId,
     String? workspacePath,
-  }) =>
-      _writeMemory(() => _memory.userClear(
-            _addressOf(scope: scope, sessionId: sessionId, workspacePath: workspacePath),
-          ));
+  }) => _writeMemory(
+    () => _memory.userClear(
+      _addressOf(
+        scope: scope,
+        sessionId: sessionId,
+        workspacePath: workspacePath,
+      ),
+    ),
+  );
 
   /// 关键词检索（与注入同一分词/打分口径；**不注入**）。
   ///
@@ -1938,7 +2890,11 @@ class AgentBridge {
   }) async {
     try {
       final list = await _memory.search(
-        _addressOf(scope: scope, sessionId: sessionId, workspacePath: workspacePath),
+        _addressOf(
+          scope: scope,
+          sessionId: sessionId,
+          workspacePath: workspacePath,
+        ),
         query,
         limit: limit,
       );
@@ -1958,17 +2914,26 @@ class AgentBridge {
     hb.MemoryScope scope = hb.MemoryScope.global,
     String? sessionId,
     String? workspacePath,
-  }) async =>
-      MemoryStats.of(await _memory.stats(
-        _addressOf(scope: scope, sessionId: sessionId, workspacePath: workspacePath),
-      ));
+  }) async => MemoryStats.of(
+    await _memory.stats(
+      _addressOf(
+        scope: scope,
+        sessionId: sessionId,
+        workspacePath: workspacePath,
+      ),
+    ),
+  );
 
   /// **agent 提议一条全局记忆**（agent 写 global 的唯一通道；用户确认后才生效）。
-  Future<MemoryWriteResult> proposeGlobalMemory(String note, {String kind = 'other'}) =>
-      _writeMemory(() => _memory.proposeGlobal(note, kind: kind));
+  Future<MemoryWriteResult> proposeGlobalMemory(
+    String note, {
+    String kind = 'other',
+  }) => _writeMemory(() => _memory.proposeGlobal(note, kind: kind));
 
   /// 列出待用户确认的提议（默认 `pending`；读失败返回空列表）。
-  Future<List<MemoryProposal>> listMemoryProposals({String? status = 'pending'}) async {
+  Future<List<MemoryProposal>> listMemoryProposals({
+    String? status = 'pending',
+  }) async {
     try {
       final list = await _memory.listProposals(status: status);
       return list.map(MemoryProposal.of).toList(growable: false);
@@ -1980,8 +2945,10 @@ class AgentBridge {
   }
 
   /// 晋升 / 忽略一条提议（**用户动作**；agent 不可触发）。
-  Future<MemoryWriteResult> resolveMemoryProposal(String id, {required bool promote}) =>
-      _writeMemory(() => _memory.resolveProposal(id, promote: promote));
+  Future<MemoryWriteResult> resolveMemoryProposal(
+    String id, {
+    required bool promote,
+  }) => _writeMemory(() => _memory.resolveProposal(id, promote: promote));
 
   /// 容量：`usedBytes / maxBytes`。
   ///
@@ -1994,7 +2961,11 @@ class AgentBridge {
   }) async {
     try {
       final s = await _memory.stats(
-        _addressOf(scope: scope, sessionId: sessionId, workspacePath: workspacePath),
+        _addressOf(
+          scope: scope,
+          sessionId: sessionId,
+          workspacePath: workspacePath,
+        ),
       );
       return (usedBytes: s.bytes, maxBytes: s.storageSoftMaxBytes);
     } on MemoryServiceError {
@@ -2049,7 +3020,9 @@ class AgentBridge {
   /// 「去开启」走既有拉起流程（如 [shizukuGrant]），本方法只读。
   Future<Map<String, String>> devicePermissions() async {
     try {
-      final raw = await _channel.invokeMapMethod<String, String>('devicePermissions');
+      final raw = await _channel.invokeMapMethod<String, String>(
+        'devicePermissions',
+      );
       return raw ?? const {};
     } on MissingPluginException {
       return const {}; // 测试环境
@@ -2219,8 +3192,9 @@ class AgentBridge {
   /// 宿主未实现）返回 null，调用方按「检测不可用」如实处理。
   Future<JevDeviceProfile?> deviceProfile() async {
     try {
-      final raw =
-          await _channel.invokeMapMethod<dynamic, dynamic>('deviceProfile');
+      final raw = await _channel.invokeMapMethod<dynamic, dynamic>(
+        'deviceProfile',
+      );
       if (raw == null || raw['ok'] != true) return null;
       return JevDeviceProfile.fromMap(raw);
     } on MissingPluginException {
@@ -2244,8 +3218,7 @@ class AgentBridge {
   Future<double?> jevLocalDecide({
     required String modelDir,
     required String question,
-  }) async =>
-      null;
+  }) async => null;
 
   /// **拉取后端的可用模型列表**（2026-10-14，接入第三方 API 服务）。
   /// ## 为什么需要它
@@ -2285,8 +3258,9 @@ class AgentBridge {
     required String baseUrl,
     required String apiKey,
   }) async {
-    final base =
-        baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
+    final base = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
     final url = '$base/models';
     try {
       final client = HttpClient();
@@ -2392,8 +3366,9 @@ class AgentBridge {
     required String baseUrl,
     required String apiKey,
   }) async {
-    final base =
-        baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
+    final base = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
     try {
       // ① OpenAI 标准端点
       final caps = <String, ModelCapabilities>{};
@@ -2519,7 +3494,9 @@ class AgentBridge {
   /// 列目录（"文件"视图用）
   Future<List<Map<String, dynamic>>> listDir(String path) async {
     try {
-      final list = await _channel.invokeListMethod<dynamic>('listDir', {'path': path});
+      final list = await _channel.invokeListMethod<dynamic>('listDir', {
+        'path': path,
+      });
       return _maps(list);
     } on MissingPluginException {
       return const [];
@@ -2576,12 +3553,12 @@ class VoicePartial {
   final int tsMs;
 
   Map<String, dynamic> toMap() => {
-        'sessionId': sessionId,
-        'text': text,
-        'isFinal': isFinal,
-        'seq': seq,
-        'tsMs': tsMs,
-      };
+    'sessionId': sessionId,
+    'text': text,
+    'isFinal': isFinal,
+    'seq': seq,
+    'tsMs': tsMs,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -2742,18 +3719,18 @@ class AgentEvent {
   /// `approval_required`：操作对象是否在工作区内（N1）。
   final bool? workspaceInside;
 
-    /// `context_updated`（N2）：分项统计（key → 估算 token）。
-    /// 固定键 system/toolDefs/toolResults/reasoning/assistant/user/summary，
-    /// 只许新增不许改名；前端忽略不认识的并入「其他」。
-    final Map<String, int>? breakdown;
+  /// `context_updated`（N2）：分项统计（key → 估算 token）。
+  /// 固定键 system/toolDefs/toolResults/reasoning/assistant/user/summary，
+  /// 只许新增不许改名；前端忽略不认识的并入「其他」。
+  final Map<String, int>? breakdown;
 
-    /// `context_updated`：窗口上限与来源（沿用 ContextUsage 口径）。
-    final int? limit;
-    final String? limitSource;
+  /// `context_updated`：窗口上限与来源（沿用 ContextUsage 口径）。
+  final int? limit;
+  final String? limitSource;
 
-    /// `plan_updated`（N4）：完整计划帧的步骤明细（[{id,title,status}]，
-    /// status ∈ pending/active/done/cancelled —— cancelled 为本实现的追加）。
-    final List<Map<String, String>>? planStepsDetailed;
+  /// `plan_updated`（N4）：完整计划帧的步骤明细（[{id,title,status}]，
+  /// status ∈ pending/active/done/cancelled —— cancelled 为本实现的追加）。
+  final List<Map<String, String>>? planStepsDetailed;
 
   /// `tool_finished`：工具结果文本
   final String? result;
@@ -2902,8 +3879,13 @@ class AgentEvent {
   static const kChanges = 'changes';
 
   static const kTurnStarted = 'turn_started';
+  /// **宿主/执行器给用户的运行提示**（2026-12-02）：不是模型输出、也不进对话历史。
+  /// 例：后台保护（前台服务）没起来时如实提醒「切后台可能被暂停」。
+  static const kAgentNotice = 'notice';
+
   static const kModelOutput = 'model_output';
   static const kToolStarted = 'tool_started';
+
   /// **需要激活能力**（2026-10-29）：工具因为缺 T2 编译环境而没执行。
   /// UI 据此弹引导卡（体积 / 收益 / [激活] 按钮）。
   static const kActivationRequired = 'activation_required';
@@ -2967,6 +3949,16 @@ class AgentEvent {
   /// 答复走 [AgentBridge.replyApproval]（结构化：callId + decision），
   /// decision ∈ deny / once（允许一次）/ always（本会话始终允许）。
   static const kApprovalRequired = 'approval_required';
+
+  /// **审批已由"岛上"答复**（2026-11-26，只增事件）。
+  ///
+  /// 载荷：`callId`（哪一条审批）+ `decision`（once/task/always/deny）。
+  ///
+  /// 为什么需要：审批抽屉是 App 侧的**模态等待**，用户在浮动小岛上点了
+  /// 「本轮允许/拒绝」时，App 那个抽屉自己收不到结果，会一直留在屏幕上
+  /// （用户反馈：「小岛上回答了问题，回到 Heracles 面板还在」）。
+  /// UI 收到本事件且 `callId` 与当前抽屉一致 ⇒ 主动关层。
+  static const kApprovalClosed = 'approval_closed';
 
   /// **上下文分项统计（N2，2026-10-24）**—— 每轮至少一帧。
   ///
@@ -3047,6 +4039,7 @@ class AgentEvent {
     kAskClosed,
     kApprovalRequest,
     kApprovalRequired,
+    kApprovalClosed,
     kContextUpdated,
     kPlanUpdated,
     kStepStarted,
@@ -3063,8 +4056,7 @@ class AgentEvent {
   static const kStatusError = 'error';
 
   /// 是不是 token 级（逐字）事件。
-  bool get isDelta =>
-      type == kReasoningDelta || type == kStepDelta;
+  bool get isDelta => type == kReasoningDelta || type == kStepDelta;
   bool get isKnown => _knownTypes.contains(type);
 
   /// 终止事件 —— UI 用它结束"运行中"状态
@@ -3170,11 +4162,11 @@ class EventCacheStats {
   bool get reportingAvailable => cachedTokens != null;
 
   factory EventCacheStats.fromMap(Map<String, dynamic> m) => EventCacheStats(
-        cachedTokens: (m['cachedTokens'] as num?)?.toInt(),
-        promptTokens: (m['promptTokens'] as num?)?.toInt() ?? 0,
-        outputTokens: (m['outputTokens'] as num?)?.toInt() ?? 0,
-        hitRate: (m['hitRate'] as num?)?.toDouble(),
-      );
+    cachedTokens: (m['cachedTokens'] as num?)?.toInt(),
+    promptTokens: (m['promptTokens'] as num?)?.toInt() ?? 0,
+    outputTokens: (m['outputTokens'] as num?)?.toInt() ?? 0,
+    hitRate: (m['hitRate'] as num?)?.toDouble(),
+  );
 }
 
 /// 一次 agent 运行的完整结果（对应 Kotlin 侧 `AgentRunResult`）
@@ -3336,14 +4328,16 @@ class AgentTurn {
   ///
   /// ⚠️ 不要用它决定新数据的卡片颜色 —— 用 [toolState]。
   bool get isFailure =>
-      verdict.contains('失败') || verdict.contains('拒绝') || verdict.contains('循环');
+      verdict.contains('失败') ||
+      verdict.contains('拒绝') ||
+      verdict.contains('循环');
 
   TurnMetrics get metrics => TurnMetrics(
-        cachedTokens: cachedTokens,
-        promptTokens: promptTokens,
-        outputTokens: outputTokens,
-        wallMs: wallMs,
-      );
+    cachedTokens: cachedTokens,
+    promptTokens: promptTokens,
+    outputTokens: outputTokens,
+    wallMs: wallMs,
+  );
 
   factory AgentTurn.fromMap(Map<String, dynamic> m) {
     final rawArgs = m['args'];
@@ -3399,8 +4393,9 @@ class KeepaliveStatus {
     if (auto is Map) {
       final brand = (auto['brand'] as String?) ?? '';
       final path = (auto['path'] as String?) ?? '';
-      autostart =
-          (brand.isEmpty || path.isEmpty) ? null : (brand: brand, path: path);
+      autostart = (brand.isEmpty || path.isEmpty)
+          ? null
+          : (brand: brand, path: path);
     } else {
       autostart = null;
     }
@@ -3438,12 +4433,12 @@ enum ToolState {
   /// 容错解析：未知/缺失 → `null`（让调用方走启发式回落，
   /// 而不是把不认识的值当成成功）。
   static ToolState? parse(String? raw) => switch (raw) {
-        'succeeded' => ToolState.succeeded,
-        'failed' => ToolState.failed,
-        'blocked' => ToolState.blocked,
-        'none' => ToolState.none,
-        _ => null,
-      };
+    'succeeded' => ToolState.succeeded,
+    'failed' => ToolState.failed,
+    'blocked' => ToolState.blocked,
+    'none' => ToolState.none,
+    _ => null,
+  };
 }
 
 /// **只在前台走表的一次性超时**（2026-11-02 · T0 真机纠错）。
@@ -3561,4 +4556,53 @@ class _DeadlineObserver with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     owner.onLifecycle(state);
   }
+}
+
+/// **后台执行结果 → 聊天运行结果**（2026-12-02，纯函数、可单测）。
+///
+/// 为什么 turns 是空的：后台 Engine 只回报"第几步/哪个工具"，**没有** token 明细
+/// 与逐轮缓存数据。这里**不编**那些数字 —— 界面按"本次未上报"显示，
+/// 这是诚实的降级（强行填 0 会被误读成"缓存挂了"）。
+AgentRunResult backgroundOutcomeToRunResult({
+  required BackgroundTaskOutcome outcome,
+  required String? sessionId,
+  int wallMs = 0,
+}) {
+  if (outcome.cancelled) {
+    return AgentRunResult(
+      stopReason: 'user_cancel',
+      finalText: '',
+      turns: const [],
+      totalCachedTokens: 0,
+      totalPromptTokens: 0,
+      totalOutputTokens: 0,
+      sessionId: sessionId,
+      cancelled: true,
+      taskWallMs: wallMs,
+    );
+  }
+  if (!outcome.ok) {
+    final reason = (outcome.error ?? '').trim();
+    return AgentRunResult(
+      stopReason: 'failed',
+      finalText: '',
+      turns: const [],
+      totalCachedTokens: 0,
+      totalPromptTokens: 0,
+      totalOutputTokens: 0,
+      sessionId: sessionId,
+      taskWallMs: wallMs,
+      failureReason: reason.isEmpty ? '后台执行失败（没有给出原因）' : reason,
+    );
+  }
+  return AgentRunResult(
+    stopReason: 'finished',
+    finalText: outcome.result ?? '',
+    turns: const [],
+    totalCachedTokens: 0,
+    totalPromptTokens: 0,
+    totalOutputTokens: 0,
+    sessionId: sessionId,
+    taskWallMs: wallMs,
+  );
 }

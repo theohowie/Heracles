@@ -60,13 +60,13 @@
 /// | 返回 | `arrow_back` | `left_chevron` / `back` |
 library;
 
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
 
+import '../widgets/h_bubble_notice.dart';
 import 'pressable.dart';
 import 'package:flutter/material.dart'
-    show NoSplash, Theme, Widget, BuildContext, Color;
+    show NoSplash, Widget, BuildContext, Color;
 
 // ============================================================================
 // 图标对照（唯一映射源）
@@ -85,6 +85,10 @@ abstract final class AppIcons {
   static const error = CupertinoIcons.exclamationmark_circle;
   static const warning = CupertinoIcons.exclamationmark_triangle;
   static const info = CupertinoIcons.info_circle;
+
+  /// 任务目标（2026-11-30：/goal 设定的目标条）—— 唯一映射源，
+  /// 别在页面里直接写 CupertinoIcons.flag。
+  static const goal = CupertinoIcons.flag;
 
   // ---- 折叠箭头（工具行 / 步骤行的命脉）----
   static const chevronDown = CupertinoIcons.chevron_down;
@@ -210,174 +214,21 @@ class _IosTapState extends State<IosTap> {
 /// 键盘弹起时贴键盘上方 16，免得被键盘盖住。[icon] 可选
 /// （如麦克风未接入提示带麦克风图标），不传就是纯文字。
 void showIosToast(BuildContext context, String message, {IconData? icon}) {
-  final overlay = Overlay.maybeOf(context);
-  if (overlay == null) {
-    // 没有 Overlay（理论上不会发生）⇒ 不显示。§4 铁律：SnackBar 在 lib/
-    // 里为零出现 —— 宁可这一条 toast 静默，也不引入第二种弹层形态。
-    return;
-  }
-  final dark = Theme.of(context).brightness == Brightness.dark;
-  final mq = MediaQuery.of(context);
-  final bottom = mq.viewInsets.bottom > 0
-      ? mq.viewInsets.bottom + 16
-      : mq.viewPadding.bottom + 170;
-  late OverlayEntry entry;
-  entry = OverlayEntry(
-    builder: (_) => _ToastCapsule(
-      message: message,
-      icon: icon,
-      dark: dark,
-      bottom: bottom,
-      onDismiss: () => entry.remove(),
-    ),
+  // ★ 2026-11-27（用户要求「气泡通知有样式复用」）：
+  //   toast 不再保留自己的视觉实现 —— 直接复用统一的 [HBubbleNotice] 气泡，
+  //   只是位置在**底部**（输入区上方）。改气泡长相只需改 `h_bubble_notice.dart`。
+  showHBubbleNotice(
+    context,
+    message,
+    kind: HBubbleNoticeKind.info,
+    placement: HBubblePlacement.bottom,
+    icon: icon,
+    // ★ 与旧 toast 逐字对齐的停留时长（2.2s）：改成气泡只是换视觉，
+    //   行为不许漂 —— 现有测试/用户习惯都按这个节奏。
+    duration: const Duration(milliseconds: 2200),
   );
-  overlay.insert(entry);
 }
 
-/// 毛玻璃轻提示本体：进场（淡入+上浮）→ 停留 → 淡出，全程可点关。
-class _ToastCapsule extends StatefulWidget {
-  const _ToastCapsule({
-    required this.message,
-    required this.icon,
-    required this.dark,
-    required this.bottom,
-    required this.onDismiss,
-  });
-
-  final String message;
-  final IconData? icon;
-  final bool dark;
-  final double bottom;
-  final VoidCallback onDismiss;
-
-  @override
-  State<_ToastCapsule> createState() => _ToastCapsuleState();
-}
-
-class _ToastCapsuleState extends State<_ToastCapsule>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 240),
-    reverseDuration: const Duration(milliseconds: 200),
-  );
-  late final Animation<double> _fade = CurvedAnimation(
-    parent: _ctrl,
-    curve: Curves.easeOut,
-    reverseCurve: Curves.easeIn,
-  );
-  late final Animation<Offset> _slide = Tween<Offset>(
-    begin: const Offset(0, 0.35),
-    end: Offset.zero,
-  ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOut));
-  bool _dismissing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl.forward();
-    Future<void>.delayed(const Duration(milliseconds: 2200), _dismiss);
-  }
-
-  void _dismiss() {
-    if (_dismissing || !mounted) return;
-    _dismissing = true;
-    _ctrl.reverse().whenComplete(() {
-      if (mounted) widget.onDismiss();
-    });
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = widget.dark;
-    final fg = dark ? const Color(0xFFFFFFFF) : const Color(0xFF111214);
-    return Positioned(
-      left: 40,
-      right: 40,
-      bottom: widget.bottom,
-      child: FadeTransition(
-        opacity: _fade,
-        child: SlideTransition(
-          position: _slide,
-          child: GestureDetector(
-            onTap: _dismiss,
-            behavior: HitTestBehavior.opaque,
-            child: Center(
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(999),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x4D000000),
-                      blurRadius: 30,
-                      offset: Offset(0, 12),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 11,
-                      ),
-                      decoration: BoxDecoration(
-                        color: dark
-                            ? const Color(0xB81C1C1E)
-                            : const Color(0xC7FAFAFC),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: dark
-                              ? const Color(0x24FFFFFF)
-                              : const Color(0x12000000),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (widget.icon != null) ...[
-                            Icon(widget.icon, size: 16, color: fg),
-                            const SizedBox(width: 8),
-                          ],
-                          Flexible(
-                            child: Text(
-                              widget.message,
-                              textAlign: TextAlign.center,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w500,
-                                color: fg,
-                                // ★ 必须显式 none：本提示浮在 Overlay
-                                // 里、没有 Material 祖先，框架的兜底
-                                // 文案样式带黄色双下划线 —— 用户真机
-                                // 实报「下面还有黄色的线」。
-                                decoration: TextDecoration.none,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// iOS 主按钮（替换 `FilledButton` / `ElevatedButton`）。
 ///

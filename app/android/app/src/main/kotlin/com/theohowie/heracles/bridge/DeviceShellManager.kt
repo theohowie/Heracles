@@ -53,6 +53,9 @@ object DeviceShellManager {
         /** Shizuku 服务 */
         SHIZUKU("Shizuku"),
 
+        /** 无线 ADB（2026-12-04 新增：配对码直连，Stellar/Shizuku 都不可用时兜底）*/
+        WIRELESS_ADB("无线 ADB"),
+
         /** 两者都不可用 */
         NONE("无"),
     }
@@ -98,6 +101,48 @@ object DeviceShellManager {
         return Route.NONE
     }
 
+    /**
+     * **执行路由快照**（2026-12-04 用户问「连上了 shizuku 或者 staller 有什么用呢？」）。
+     *
+     * 只报真实状态：谁在提供 shell、能否执行命令、还差什么。
+     * `exec.available` = 有任意一条能真正执行命令的路由（含已配置的无线 ADB）。
+     */
+    fun routeSnapshot(): Map<String, Any?> {
+        val stellar = stellarStatus()
+        val (szPing, szGranted, szPre) = shizukuStatus()
+        val app = appContext
+        val wirelessConfigured = app != null &&
+            (runCatching {
+                val p = app.getSharedPreferences("heracles_wireless_adb", Context.MODE_PRIVATE)
+                (p.getString("host", "") ?: "").isNotEmpty() && p.getInt("port", 0) > 0
+            }.getOrDefault(false))
+        val route = currentRoute()
+        val effective = when {
+            route == Route.STELLAR -> Route.STELLAR
+            route == Route.SHIZUKU -> Route.SHIZUKU
+            wirelessConfigured -> Route.WIRELESS_ADB
+            else -> Route.NONE
+        }
+        return mapOf(
+            "ok" to true,
+            "route" to effective.name,
+            "label" to when (effective) {
+                Route.STELLAR -> if (stellar.isRoot) "Stellar · Root" else "Stellar · ADB"
+                Route.SHIZUKU -> "Shizuku"
+                Route.WIRELESS_ADB -> "无线 ADB"
+                Route.NONE -> "无"
+            },
+            "available" to (effective != Route.NONE),
+            "stellarAvailable" to stellar.available,
+            "stellarGranted" to stellar.granted,
+            "stellarUid" to stellar.uid,
+            "shizukuPing" to szPing,
+            "shizukuGranted" to szGranted,
+            "shizukuPreV11" to szPre,
+            "wirelessConfigured" to wirelessConfigured,
+        )
+    }
+
     /** Stellar 的权限名（Stellar 用多权限模型，基础权限是这个）。*/
     private const val PERMISSION = "stellar"
 
@@ -133,10 +178,15 @@ object DeviceShellManager {
             return
         }
 
-        // ---- ③ 都没有 ----
+        // ---- ③ 退到无线 ADB（2026-12-04：用户要求「通过配对码配对直接对手机调试」）----
+        //   只在 Stellar / Shizuku 都不可用时兜底；已配对/连接状态来自
+        //   WirelessAdbBridge 的持久化 + 真实 adb 调用，不是猜的。
+        if (runViaWirelessAdb(command, onResult)) return
+
         onResult(
             false,
-            "未检测到 Stellar 或 Shizuku 服务 —— 请在其中一个管理器中启动服务",
+            "未检测到 Stellar / Shizuku / 无线 ADB —— " +
+                "请在其中一个管理器中启动服务，或在「设备权限 › 无线 ADB」里配对",
         )
     }
 
@@ -155,7 +205,46 @@ object DeviceShellManager {
             ShizukuManager.forceRequestPermissionAndRun(command, onResult)
             return
         }
-        onResult(false, "未检测到 Stellar 或 Shizuku 服务")
+        if (runViaWirelessAdb(command, onResult)) return
+        onResult(false, "未检测到 Stellar / Shizuku / 无线 ADB 服务")
+    }
+
+    /**
+     * 无线 ADB 兜底执行（2026-12-04）。
+     *
+     * 返回 `null` = 完全没配置（调用方继续报"没有 shell"）；非 null = 真跑了
+     * adb（成功/失败都返回真实结果）。
+     */
+    fun runWirelessIfConfigured(command: String): Pair<Boolean, String>? {
+        val app = appContext ?: return null
+        return WirelessAdbBridge.runShellIfConfigured(app, command)
+    }
+
+    /**
+     * 无线 ADB 兜底执行（2026-12-04）。
+     *
+     * 返回 true = 已配置了无线 ADB 并把结果交给了 [onResult]（成功/失败都算，
+     * 调用方不要再报"没有管理器"）；false = 完全没配置过，调用方继续走原来的
+     * 「没有 shell」错误。
+     */
+    private fun runViaWirelessAdb(
+        command: String,
+        onResult: (Boolean, String) -> Unit,
+    ): Boolean {
+        val app = appContext ?: return false
+        val runnable = Thread {
+            val r = runCatching {
+                WirelessAdbBridge.runShellIfConfigured(app, command)
+            }.getOrNull()
+            if (r != null) onResult(r.first, r.second)
+        }.apply { isDaemon = true; name = "heracles-wireless-adb-shell" }
+        // 先判"有没有配置"，没有就不要起线程/不要吞掉原错误。
+        val prefs = app.getSharedPreferences("heracles_wireless_adb", Context.MODE_PRIVATE)
+        val host = prefs.getString("host", "") ?: ""
+        val port = prefs.getInt("port", 0)
+        if (host.isEmpty() || port <= 0) return false
+        runnable.start()
+        return true
     }
 
     /**
@@ -275,7 +364,8 @@ object DeviceShellManager {
                 "Shizuku 正在运行，但 Heracles 还没有获得授权 —— " +
                     "请在 Shizuku 里允许本应用后重试。"
             else ->
-                "未检测到 Stellar 或 Shizuku 服务 —— 请先在其中一个管理器里启动服务" +
+                "未检测到 Stellar / Shizuku / 无线 ADB 服务 —— " +
+                    "请先在其中一个管理器里启动服务，或在「设备权限 › 无线 ADB」里配对" +
                     "（设备权限页可查看状态）。"
         }
     }

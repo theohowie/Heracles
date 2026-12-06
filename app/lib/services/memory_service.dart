@@ -1857,3 +1857,65 @@ int? _intOf(Object? v) {
   if (v is String) return int.tryParse(v.trim());
   return null;
 }
+
+/// **渲染 `MEMORY.md` 正文**（纯函数，便于单测）。
+///
+/// 只列**工作区作用域**的存活条目（调用方负责筛），每条一行。
+String buildMemoryMd(
+  Iterable<ScopedMemoryEntry> entries, {
+  DateTime? now,
+}) {
+  final ts = (now ?? DateTime.now()).toIso8601String();
+  final buf = StringBuffer()
+    ..writeln('# MEMORY')
+    ..writeln()
+    ..writeln('> 这是 Heracles 自动生成的**人类可读视图**（工作区作用域）。')
+    ..writeln('> 权威数据在 `.heracles/memory/`，本文件每次任务结束刷新。')
+    ..writeln('> 生成时间：$ts')
+    ..writeln();
+  final list = entries.toList(growable: false);
+  if (list.isEmpty) {
+    buf.writeln('（暂无记忆）');
+  } else {
+    for (final e in list) {
+      buf.writeln('- ${e.text.replaceAll('\n', ' ')}');
+    }
+  }
+  return buf.toString();
+}
+
+/// **把工作区记忆导出成人类可读的 `MEMORY.md`**（2026-11-26）。
+///
+/// 用户要做 openclaw 式"记忆文件"体验：能直接在工作区里看到、也能用编辑器改。
+///
+/// ## 为什么是"导出视图"而不是"双向同步源"
+///
+/// 记忆的**权威存储**是 `.heracles/memory/*.jsonl`（append-only + 淘汰 + 墓碑，
+/// 这些语义写不进 Markdown）。`MEMORY.md` 只是**给人看的快照**：
+/// · 每次 run 收尾刷新一次（不频繁写盘）；
+/// · 内容 = 当前**工作区作用域**的存活条目（全局/会话记忆不混进来，免得串味）；
+/// · 失败静默（导出是锦上添花，不能阻断 run 收尾）。
+///
+/// 想"改记忆"请通过 App 的记忆页（改 jsonl 会被下一次导出覆盖，这是有意为之）。
+Future<void> exportWorkspaceMemoryMd(
+  ScopedMemoryService service,
+  String workspacePath,
+) async {
+  try {
+    final r = await service.read(
+      MemoryAddress(scope: MemoryScope.workspace, workspacePath: workspacePath),
+    );
+    // ⚠️ `fs.writeText` 只认**绝对路径**（仓库里其它调用都是绝对路径）；
+    //    传相对 'MEMORY.md' 会失败，而这里失败是静默的 —— 真机上就是"文件没出现"。
+    final target = workspacePath.endsWith('/')
+        ? '${workspacePath}MEMORY.md'
+        : '$workspacePath/MEMORY.md';
+    await const DeviceChannelClient().call('fs.writeText', <String, Object?>{
+      'path': target,
+      'text': buildMemoryMd(r.entries),
+    });
+  } catch (_) {
+    // 导出失败不影响 run 收尾。
+  }
+}
+

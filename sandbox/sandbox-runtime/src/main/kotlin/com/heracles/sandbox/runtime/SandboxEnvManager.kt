@@ -151,6 +151,45 @@ object SandboxEnvManager {
     fun recipe(name: String): EnvRecipe? =
         RECIPES.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
 
+    /** 探测命令里"跑完了"的哨兵（没看到它 ⇒ 输出不完整，不能当成"一个都没装"）。 */
+    const val PROBE_DONE_MARKER: String = "env:__probe_done__"
+
+    /**
+     * **真实探测已安装环境的只读命令**（2026-12-03）。
+     *
+     * 背景（用户报「沙箱环境已安装环境识别异常」）：久版只认**本 App 配方登记表**，
+     * 而沙箱的主战场是 agent 自己在 shell 里 `apk add` —— 装完 node，UI 仍
+     * 显示「未安装」。环境清单必须**看真实文件系统**，登记表只作探测失败时的兜底。
+     *
+     * 用 `command -v <bin>`（POSIX；Alpine 的 ash 支持）逐个判定，输出
+     * `env:<name>` 行 + 末尾哨兵。命令本身不装/不删任何东西。
+     */
+    const val PROBE_COMMAND: String =
+        "command -v node >/dev/null 2>&1 && echo env:node; " +
+            "command -v python3 >/dev/null 2>&1 && echo env:python3; " +
+            "command -v deno >/dev/null 2>&1 && echo env:deno; " +
+            "command -v bun >/dev/null 2>&1 && echo env:bun; " +
+            "command -v go >/dev/null 2>&1 && echo env:go; " +
+            "echo $PROBE_DONE_MARKER"
+
+    /** 探测超时（起 proot + 5 次 `command -v`；慢设备也够）。 */
+    const val PROBE_TIMEOUT_MS: Long = 20_000L
+
+    /**
+     * 解析 [PROBE_COMMAND] 的输出。
+     *
+     * 返回命中的配方名（按 [RECIPES] 顺序）；**没看到哨兵 = 输出不完整 ⇒ null**
+     * （调用方必须退回登记表，绝不能把"探测失败"当成"什么都没装"）。
+     */
+    fun parseProbeOutput(output: String): List<String>? {
+        val lines = output.lineSequence().map { it.trim() }.toList()
+        if (lines.none { it == PROBE_DONE_MARKER }) return null
+        val found = lines.filter { it.startsWith("env:") && it != PROBE_DONE_MARKER }
+            .map { it.removePrefix("env:") }
+            .toSet()
+        return RECIPES.map { it.name }.filter { it in found }
+    }
+
     /**
      * **项目识别**：根据清单文件名推荐环境（空 = 认不出，**不猜**）。
      *

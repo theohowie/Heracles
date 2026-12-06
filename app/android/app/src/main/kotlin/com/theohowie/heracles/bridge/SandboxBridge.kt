@@ -598,8 +598,31 @@ class SandboxBridge(
             // ---- ★ V0.4 T0-3（2026-11-02）：沙箱环境管理（L1 only）----
             //   环境管理通道已接线：安装经沙箱 shell 执行，成功校验后才写入持久清单。
             //   DNS 前置由 SandboxEnvManager 在每次安装前完成；stderr 与 stdout 一并保留。
-            "envProfile" -> {
+            //
+            // ★ 2026-12-03（用户报「沙箱环境已安装环境识别异常」）：
+            //   `envs` 以前**只读本 App 的登记表** ⇒ agent 在沙箱里 `apk add`
+            //   装上的 node 永远显示「未安装」（真机复现）。现在改为**真实探测**：
+            //   在沙箱里跑 `command -v`，看到什么就报什么；探测本身失败（抛异常/
+            //   超时/输出不完整）才退回登记表 —— 缺省方向是"宁可认不出，也不说谎"。
+            //   探测是只读命令，切 IO 线程跑；不阻塞主线程（旧版 envProfile 同步 reply）。
+            "envProfile" -> scope.launch {
                 val n = com.heracles.sandbox.runtime.NetworkPolicy()
+                val probed = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val r = core.executeAndWait(
+                            ExecutionRequest(
+                                command = com.heracles.sandbox.runtime.SandboxEnvManager.PROBE_COMMAND,
+                                workingDirectory = "/",
+                                timeoutMillis =
+                                    com.heracles.sandbox.runtime.SandboxEnvManager.PROBE_TIMEOUT_MS,
+                            ),
+                            NoopExecutionSink,
+                        )
+                        if (r.timedOut) null else
+                            com.heracles.sandbox.runtime.SandboxEnvManager
+                                .parseProbeOutput(r.stdout)
+                    }.getOrNull()
+                }
                 reply(result, mapOf(
                     "ok" to true,
                     "isolationTier" to "process",
@@ -612,8 +635,10 @@ class SandboxBridge(
                         "hosts" to n.effectiveHosts(),
                         "proxy" to n.proxy,
                     ),
-                    // 按当前 rootfs 持久化清单回报，rootfs 切换不会串环境状态。
-                    "envs" to installedEnvs(),
+                    // 真实探测优先；探测不可用 ⇒ 退回按当前 rootfs 持久化的登记表。
+                    "envs" to (probed ?: installedEnvs()),
+                    // 只增字段：让前端/排障能看出这份清单的来源（probe / registry）。
+                    "envsSource" to if (probed != null) "probe" else "registry",
                 ))
             }
 
@@ -887,8 +912,16 @@ class SandboxBridge(
         }
     }
 
-    private fun statusMap(): Map<String, Any?> {
-        val status = runCatching { core.rootfs.status() }.getOrNull()
+    /** 只等最终结果、不关心流式输出的执行 sink（环境探测这类只读短命令用）。 */
+    private object NoopExecutionSink : com.heracles.sandbox.runtime.ExecutionSink {
+        override fun onOutput(stream: Int, chunk: String, sequence: Long) = Unit
+        override fun onProgress(percent: Int, message: String) = Unit
+        override fun onExit(result: ExecutionResult) = Unit
+        override fun onError(code: Int, message: String) = Unit
+        override fun isCancelled(): Boolean = false
+    }
+
+    private fun statusMap(): Map<String, Any?> {        val status = runCatching { core.rootfs.status() }.getOrNull()
         return mapOf(
             "ok" to true,
             "installed" to (status?.installed ?: false),

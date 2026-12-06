@@ -103,7 +103,7 @@ List<Tool> buildApkTools(ToolFactory f, Capabilities caps) {
         'required': ['apk_path', 'out_dir'],
       },
       isAvailable: () => apk != null,
-      unavailableReason: '当前环境不支持 APK 逆向',
+      unavailableReason: '当前环境不支持 APK 构建工具',
       run: (args) async {
         final apkPath = requireString(args, 'apk_path');
         final outDir = requireString(args, 'out_dir');

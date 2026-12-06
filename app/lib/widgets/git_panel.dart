@@ -33,6 +33,7 @@ import '../services/git_service.dart';
 import '../services/github_auth.dart';
 import '../services/github_config.dart';
 import '../theme/app_theme.dart';
+import 'h_text_field.dart';
 import '../widgets/bw_approval.dart';
 
 /// 弹出 git 面板。
@@ -47,6 +48,7 @@ Future<void> showGitPanel(
   String? initialNotice,
 }) async {
   await showModalBottomSheet<void>(
+      enableDrag: false,
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
@@ -339,6 +341,7 @@ class _GitPanelState extends State<_GitPanel> {
   Future<String?> _promptBranchName() async {
     final ctrl = TextEditingController();
     final ok = await showModalBottomSheet<bool>(
+      enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -368,27 +371,11 @@ class _GitPanelState extends State<_GitPanel> {
                         fontWeight: FontWeight.w700,
                         color: widget.h.text)),
                 const SizedBox(height: HSpace.sm),
-                TextField(
+                HTextField(
                   controller: ctrl,
                   autofocus: true,
-                  decoration: InputDecoration(
-                    hintText: '分支名，例如 feature/login',
-                    hintStyle: TextStyle(
-                        fontSize: 14, color: widget.h.textFaint),
-                    filled: true,
-                    fillColor: widget.h.surfaceAlt,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(HRadius.md),
-                      borderSide: BorderSide(color: widget.h.border),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(HRadius.md),
-                      borderSide: BorderSide(color: widget.h.border),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: HSpace.md, vertical: HSpace.sm),
-                  ),
-                  style: TextStyle(fontSize: 14, color: widget.h.text),
+                  label: '新分支',
+                  hint: '例如 feature/login',
                 ),
                 const SizedBox(height: HSpace.md),
                 FilledButton(
@@ -399,7 +386,7 @@ class _GitPanelState extends State<_GitPanel> {
                   onPressed: () => Navigator.of(sheetCtx).pop(false),
                   child: Text('取消',
                       style: TextStyle(
-                          color: widget.h.textDim, fontSize: 14)),
+                          color: widget.h.textDim, fontSize: kBodySize)),
                 ),
               ],
             ),
@@ -499,7 +486,7 @@ class _GitPanelState extends State<_GitPanel> {
                     TextButton(
                       onPressed: _busy ? null : _refresh,
                       child: Text('刷新',
-                          style: TextStyle(fontSize: 13, color: h.accent)),
+                          style: TextStyle(fontSize: kBodySize, color: h.accent)),
                     ),
                 ],
               ),
@@ -523,7 +510,7 @@ class _GitPanelState extends State<_GitPanel> {
                       child: Text(
                         _notice!,
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: kBodySize,
                           height: 1.4,
                           color: _noticeError ? h.text : h.textDim,
                         ),
@@ -543,7 +530,7 @@ class _GitPanelState extends State<_GitPanel> {
                   ),
                   const SizedBox(width: HSpace.sm),
                   Text('读取中…',
-                      style: TextStyle(fontSize: 13, color: h.textDim)),
+                      style: TextStyle(fontSize: kBodySize, color: h.textDim)),
                 ])
               else if (_error != null)
                 _errorRow(h, _error!)
@@ -574,7 +561,7 @@ class _GitPanelState extends State<_GitPanel> {
           const SizedBox(width: HSpace.sm),
           Expanded(
             child: Text(msg,
-                style: TextStyle(fontSize: 13.5, color: h.text, height: 1.5)),
+                style: TextStyle(fontSize: kBodySize, color: h.text, height: 1.5)),
           ),
         ],
       );
@@ -628,12 +615,12 @@ class _GitPanelState extends State<_GitPanel> {
           Text(
             '这个仓库还没下载到手机',
             style: TextStyle(
-                fontSize: 14, fontWeight: FontWeight.w600, color: h.text),
+                fontSize: kBodySize, fontWeight: FontWeight.w600, color: h.text),
           ),
           const SizedBox(height: HSpace.xs),
           Text(
             '下面是它在 GitHub 上的分支（只读）。下载到手机之后才能切换、提交、推送。',
-            style: TextStyle(fontSize: 12.5, color: h.textDim, height: 1.5),
+            style: TextStyle(fontSize: kBodySize, color: h.textDim, height: 1.5),
           ),
           const SizedBox(height: HSpace.sm),
 
@@ -647,14 +634,14 @@ class _GitPanelState extends State<_GitPanel> {
               ),
               const SizedBox(width: HSpace.sm),
               Text('正在读取远端分支…',
-                  style: TextStyle(fontSize: 12.5, color: h.textDim)),
+                  style: TextStyle(fontSize: kBodySize, color: h.textDim)),
             ])
           else if (_remoteBranches.isEmpty)
             Text(
               widget.repoFullName == null
                   ? '（没有仓库信息，无法列出远端分支）'
                   : '没读到远端分支（可能没有分支，或网络/限流）',
-              style: TextStyle(fontSize: 12.5, color: h.textFaint),
+              style: TextStyle(fontSize: kBodySize, color: h.textFaint),
             )
           else
             Container(
@@ -682,11 +669,11 @@ class _GitPanelState extends State<_GitPanel> {
                         _remoteBranches[i],
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13.5, color: h.text),
+                        style: TextStyle(fontSize: kBodySize, color: h.text),
                       ),
                     ),
                     Text('远端',
-                        style: TextStyle(fontSize: 10.5, color: h.textFaint)),
+                        style: TextStyle(fontSize: kBodySize, color: h.textFaint)),
                   ]),
                 ),
               ),
@@ -708,7 +695,7 @@ class _GitPanelState extends State<_GitPanel> {
           const SizedBox(height: HSpace.xs),
           Text(
             'git 必须在手机上的真实文件上操作，所以要先下载一次。',
-            style: TextStyle(fontSize: 11.5, color: h.textFaint),
+            style: TextStyle(fontSize: kBodySize, color: h.textFaint),
           ),
         ],
       );
@@ -719,7 +706,7 @@ class _GitPanelState extends State<_GitPanel> {
           Text(
             '这个工作区还不是 git 仓库。初始化之后，你就能把每次改动提交成'
             '可回滚的检查点。',
-            style: TextStyle(fontSize: 14, color: h.textDim, height: 1.6),
+            style: TextStyle(fontSize: kBodySize, color: h.textDim, height: 1.6),
           ),
           const SizedBox(height: HSpace.md),
           FilledButton(
@@ -743,7 +730,7 @@ class _GitPanelState extends State<_GitPanel> {
             _statusText,
             style: TextStyle(
               fontFamily: 'monospace',
-              fontSize: 12,
+              fontSize: kBodySize,
               height: 1.55,
               color: h.text,
             ),
@@ -753,27 +740,11 @@ class _GitPanelState extends State<_GitPanel> {
 
         // ---- 提交 ----
         if (_dirty) ...[
-          TextField(
+          HTextField(
             controller: _msgCtrl,
             maxLines: 2,
-            minLines: 1,
-            decoration: InputDecoration(
-              hintText: '这次改了什么？（提交信息）',
-              hintStyle: TextStyle(fontSize: 14, color: h.textFaint),
-              filled: true,
-              fillColor: h.surfaceAlt,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(HRadius.md),
-                borderSide: BorderSide(color: h.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(HRadius.md),
-                borderSide: BorderSide(color: h.border),
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                  horizontal: HSpace.md, vertical: HSpace.sm),
-            ),
-            style: TextStyle(fontSize: 14, color: h.text),
+            label: '提交信息',
+            hint: '这次改了什么',
           ),
           const SizedBox(height: HSpace.sm),
           Row(children: [
@@ -787,7 +758,7 @@ class _GitPanelState extends State<_GitPanel> {
           const SizedBox(height: HSpace.md),
         ] else
           Text('没有未提交的改动。',
-              style: TextStyle(fontSize: 13.5, color: h.textDim)),
+              style: TextStyle(fontSize: kBodySize, color: h.textDim)),
 
         // ---- 分支（2026-10-28 用户要求：选定仓库后要能切分支）----
         const SizedBox(height: HSpace.md),
@@ -814,7 +785,7 @@ class _GitPanelState extends State<_GitPanel> {
                   Padding(
                     padding: const EdgeInsets.all(HSpace.md),
                     child: Text('还没有分支（仓库还没有提交）',
-                        style: TextStyle(fontSize: 13, color: h.textDim)),
+                        style: TextStyle(fontSize: kBodySize, color: h.textDim)),
                   )
                 else
                   ..._branches.map((b) {
@@ -840,7 +811,7 @@ class _GitPanelState extends State<_GitPanel> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 14,
+                                  fontSize: kBodySize,
                                   fontWeight: current
                                       ? FontWeight.w600
                                       : FontWeight.w400,
@@ -851,7 +822,7 @@ class _GitPanelState extends State<_GitPanel> {
                             if (current)
                               Text('当前',
                                   style: TextStyle(
-                                      fontSize: 11, color: h.textFaint)),
+                                      fontSize: kBodySize, color: h.textFaint)),
                           ],
                         ),
                       ),
@@ -869,7 +840,7 @@ class _GitPanelState extends State<_GitPanel> {
                             size: 15, color: h.accent),
                         const SizedBox(width: HSpace.sm),
                         Text('新建分支',
-                            style: TextStyle(fontSize: 14, color: h.accent)),
+                            style: TextStyle(fontSize: kBodySize, color: h.accent)),
                       ],
                     ),
                   ),
@@ -880,7 +851,7 @@ class _GitPanelState extends State<_GitPanel> {
           const SizedBox(height: HSpace.xs),
           Text(
             '切换分支会覆盖工作区文件。有未提交改动时会被拒绝 —— 先提交再切。',
-            style: TextStyle(fontSize: 11, color: h.textFaint, height: 1.45),
+            style: TextStyle(fontSize: kBodySize, color: h.textFaint, height: 1.45),
           ),
         ],
 
@@ -906,7 +877,7 @@ class _GitPanelState extends State<_GitPanel> {
         const SizedBox(height: HSpace.xs),
         Text(
           '推送会把本地提交发到远端仓库。首次推送会自动把当前分支设为上游。',
-          style: TextStyle(fontSize: 11.5, color: h.textFaint, height: 1.45),
+          style: TextStyle(fontSize: kBodySize, color: h.textFaint, height: 1.45),
         ),
       ];
 }

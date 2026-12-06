@@ -39,8 +39,45 @@ class McpConfigBridge(private val context: Context) {
         val SECRET_HINTS = listOf("KEY", "TOKEN", "SECRET", "PASSWORD")
     }
 
-    /** 全部服务器配置（**原样回传** —— env 已保证不含密钥，见类注释）。 */
-    fun list(): Map<String, Any?> = mapOf("ok" to true, "servers" to readArray())
+    /**
+     * 全部服务器配置（env 已保证不含密钥，见类注释）。
+     *
+     * ★ 2026-11-27：**返回里绝不能出现 org.json 类型** —— `MethodChannel.Result`
+     *   用 StandardMessageCodec 编码，遇到 `JSONArray` 会抛异常被 `reply` 吞掉
+     *   ⇒ Dart 侧 `mcpList` 永久挂起（与 SkillsBridge 同一个坑，真机实测过）。
+     *   ⇒ 转成 Kotlin 原生 `List<Map<String, Any?>>`。
+     */
+    fun list(): Map<String, Any?> {
+        val arr = readArray()
+        val servers = mutableListOf<Map<String, Any?>>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val args = mutableListOf<String>()
+            o.optJSONArray("args")?.let { a ->
+                for (j in 0 until a.length()) args.add(a.optString(j, ""))
+            }
+            val env = mutableMapOf<String, String>()
+            o.optJSONObject("env")?.let { e ->
+                val keys = e.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    env[k] = e.optString(k, "")
+                }
+            }
+            servers.add(
+                mapOf(
+                    "name" to o.optString("name", ""),
+                    "transport" to o.optString("transport", "http"),
+                    "command" to o.optString("command", ""),
+                    "url" to o.optString("url", ""),
+                    "args" to args,
+                    "env" to env,
+                    "enabled" to o.optBoolean("enabled", true),
+                ),
+            )
+        }
+        return mapOf("ok" to true, "servers" to servers)
+    }
 
     /**
      * 新增/更新（按 `name` 覆盖）。

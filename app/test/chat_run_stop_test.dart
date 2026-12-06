@@ -239,8 +239,12 @@ void main() {
         reason: '原始 400 JSON 必须翻译成人话，且不能被吞掉');
     expect(find.textContaining('运行失败：'), findsOneWidget,
         reason: '非用户主动中断必须在会话流留下失败原因');
-    expect(find.textContaining('CONTEXT_WINDOW_EXCEEDED'), findsNothing,
-        reason: '不要把原始 JSON 直接糊到用户脸上');
+    // ★ 2026-12-02（用户要求）：报错要**全部输出**（10 行以内不截断），
+    //   所以原始报文必须带在「原始报错：」下面 —— 旧口径（藏起来）已作废。
+    expect(find.textContaining('原始报错'), findsOneWidget,
+        reason: '摘要下面必须给出原始报错（用户要求的排障信息）');
+    expect(find.textContaining('CONTEXT_WINDOW_EXCEEDED'), findsWidgets,
+        reason: '原始报文不许被吞掉');
   });
 }
 
@@ -263,6 +267,7 @@ class _FakeExecutor extends LocalAgentExecutor {
     required String request,
     String? sessionId,
     List<dynamic> attachments = const [],
+    String attachmentBlock = '',
   }) async {
     final controller = StreamController<AgentEvent>.broadcast();
     final done = Completer<AgentRunResult>();

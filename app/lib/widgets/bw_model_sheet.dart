@@ -58,6 +58,7 @@ Future<void> showModelSheet(
       .toList();
 
   await showModalBottomSheet<void>(
+      enableDrag: false,
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
@@ -76,23 +77,13 @@ Future<void> showModelSheet(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '模型',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: h.text,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '切换后对新消息生效',
-                          style: TextStyle(fontSize: 12, color: h.textFaint),
-                        ),
-                      ],
+                    child: Text(
+                      '模型',
+                      style: TextStyle(
+                        fontSize: kTitleSize,
+                        fontWeight: FontWeight.w700,
+                        color: h.text,
+                      ),
                     ),
                   ),
                   GestureDetector(
@@ -155,7 +146,11 @@ Future<void> showModelSheet(
               const SizedBox(height: 14),
               Text(
                 '思考等级',
-                style: HTxt.sectionTitle.copyWith(color: h.text),
+                style: TextStyle(
+                  fontSize: kBodySize,
+                  fontWeight: FontWeight.w600,
+                  color: h.text,
+                ),
               ),
               const SizedBox(height: 10),
               // ★ 五档恒显（2026-10-26 用户令）：不管协议支不支持，
@@ -189,13 +184,6 @@ Future<void> showModelSheet(
                   }
                 },
               ),
-              const SizedBox(height: 8),
-              Text(
-                levelsEffective
-                    ? reasoningLevel.description
-                    : '当前协议不区分思考档位（低 / 高 / 最大不生效），只有开和关。',
-                style: TextStyle(fontSize: 12, height: 1.4, color: h.textDim),
-              ),
             ],
           ),
         ),
@@ -222,7 +210,7 @@ class _Badge extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          fontSize: 10.5,
+          fontSize: kBodySize,
           fontWeight: FontWeight.w600,
           color: h.textDim,
         ),
@@ -267,7 +255,7 @@ class _SegBar extends StatelessWidget {
       ],
       selectedLabelColor: h.text,
       labelColor: h.textDim,
-      fontSize: 13,
+      fontSize: kBodySize,
     );
   }
 }

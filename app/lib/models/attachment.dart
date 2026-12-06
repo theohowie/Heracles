@@ -52,24 +52,45 @@ class HAttachment {
     return '${(sizeBytes / 1024 / 1024).toStringAsFixed(1)}MB';
   }
 
-  /// 从扩展名推断类型。
+  /// 从扩展名（或常见无扩展名文本文件名）推断类型。
   ///
   /// **不做内容嗅探** —— 那需要读文件，而我们刻意不读。
-  /// 扩展名判断对"这个文件该怎么处理"足够。
+  /// 扩展名判断对"这个文件该怎么处理"足够；未知扩展名但在读取阶段
+  /// 可按纯文本解码的文件，由 `attachment_text.dart` 兜底识别。
   static AttachmentKind kindOf(String fileName) {
-    final ext = fileName.contains('.')
-        ? fileName.split('.').last.toLowerCase()
-        : '';
+    final base = fileName.split('/').last.split('\\').last.toLowerCase();
+    final dot = base.lastIndexOf('.');
+    final ext = (dot >= 0 && dot < base.length - 1) ? base.substring(dot + 1) : '';
     const images = {'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic'};
     const texts = {
-      'txt', 'md', 'markdown', 'json', 'yaml', 'yml', 'toml', 'ini', 'cfg',
-      'kt', 'kts', 'java', 'py', 'js', 'ts', 'tsx', 'jsx', 'dart', 'go', 'rs',
-      'c', 'cpp', 'h', 'hpp', 'cs', 'rb', 'php', 'swift', 'sh', 'bash', 'zsh',
-      'sql', 'xml', 'html', 'htm', 'css', 'scss', 'vue', 'gradle', 'properties',
-      'log', 'csv', 'tsv',
+      // 文档 / 标记 / 数据
+      'txt', 'md', 'markdown', 'mdx', 'rst', 'adoc', 'tex', 'bib',
+      'json', 'jsonl', 'ndjson', 'json5', 'jsonc', 'yaml', 'yml', 'toml',
+      'ini', 'cfg', 'conf', 'properties', 'env', 'log', 'csv', 'tsv',
+      'xml', 'xsl', 'xslt', 'html', 'htm', 'xhtml', 'css', 'scss', 'sass',
+      'less', 'svg', 'vue', 'svelte', 'astro', 'diff', 'patch', 'srt', 'vtt',
+      'arb', 'plist', 'xcconfig',
+      // 编程语言 / 脚本 / 配置
+      'py', 'pyw', 'pyi', 'c', 'cc', 'cpp', 'cxx', 'h', 'hh', 'hpp', 'hxx',
+      'java', 'kt', 'kts', 'go', 'php', 'phtml', 'dart', 'js', 'mjs', 'cjs',
+      'ts', 'mts', 'cts', 'tsx', 'jsx', 'rs', 'rb', 'erb', 'cs', 'fs', 'fsx',
+      'swift', 'm', 'mm', 'scala', 'sc', 'groovy', 'gradle', 'lua', 'r',
+      'pl', 'pm', 'sh', 'bash', 'zsh', 'fish', 'ps1', 'psm1', 'psd1', 'bat',
+      'cmd', 'sql', 'proto', 'graphql', 'gql', 'prisma', 'tf', 'tfvars', 'hcl',
+      'nix', 'zig', 'v', 'nim', 'ex', 'exs', 'erl', 'hrl', 'hs', 'ml', 'mli',
+      'clj', 'cljs', 'cljc', 'el', 'lisp', 'asm', 's', 'cmake', 'dockerfile',
+      'makefile', 'gitignore', 'gitattributes', 'editorconfig', 'dockerignore',
+      'npmrc', 'prettierrc', 'eslintrc', 'babelrc', 'lock',
+    };
+    const exactTextNames = {
+      'makefile', 'dockerfile', 'readme', 'license', 'licence', 'changelog',
+      'cmakelists.txt', 'gemfile', 'podfile', 'procfile', 'vagrantfile',
+      'rakefile', 'brewfile', 'justfile',
     };
     if (images.contains(ext)) return AttachmentKind.image;
-    if (texts.contains(ext)) return AttachmentKind.text;
+    if (texts.contains(ext) || exactTextNames.contains(base)) {
+      return AttachmentKind.text;
+    }
     return AttachmentKind.binary;
   }
 }

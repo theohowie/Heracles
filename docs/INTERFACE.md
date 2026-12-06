@@ -32,6 +32,7 @@
 | 前端设置（`AppSettings`） | 传给后端的方式 | 备注 |
 |---|---|---|
 | `PermissionMode`（manual / workspace / full） | 每次 `run` 必须带入并**真实生效**（见 N1） | ~~现状：未映射进后端~~ **✅ 后端回复：已映射**（2026-10-24，`local_agent.dart` 显式传入 `RunOptions.approvalMode`，三档真实生效） |
+| `ConfirmMode`（ask / task / always，**2026-11-25 新增**） | 宿主 gate 实现可选接口 `ApprovalWaiver`，后端 `_ApprovalHook` 读 `approvalsWaived`：`true` ⇒ 不请求审批直接放行 | **只决定"要不要问"，不改变能做什么**。`ask`=默认逐次问；`task`=本轮点「本轮允许」后整轮不问；`always`=从不问。**硬红线（凭据/支付/系统权限）不参与豁免**。对齐 dsh-go 的 `SafetyGate.ConfirmMode` |
 | `ReasoningLevel`（auto / off / low / high / max） | wire 名 = 枚举名小写，**必须与 Kotlin 侧逐字符一致** | **✅ 后端回复：已接线**（`BackendConfig.reasoningEffort` → 框架 `ModelConfig.extra` → OpenAI 轨 `reasoning_effort`；⚠️ Anthropic/Responses 轨的 client 不读 extra，暂不生效 —— 如实记录） |
 | 最大轮次 | 后端常量 `ContractAgent.maxTurns = 40` 为上限来源 | ✅ 一致（`kMaxTurnsOptions` 上限 80 是用户可选档；超出契约值的校验在后端 `RunOptions` 层，超限按契约值截断不报错） |
 | `BusySendBehavior`（queue / interrupt） | 纯前端行为：排队 = 前端队列；插队 = 调 `interruptRun` | ✅ **2026-10-30 起 `interruptRun` 真实生效**：在途 run ⇒ 文本入**轮间插话队列**并在 `onTurnCompletion` 时以 `continueWith([UserMessage])` 注入下一轮（**不打断在途模型流/工具**；accepted 语义返回 true）+ 发 `interrupted` 事件（文本走 `text` 字段，UI 渲染为用户消息）；无在途 run ⇒ false（调用方走正常发送）。run 收尾清空队列，未消费项按实现说明处理（不得静默丢）。框架旧限制（"恒 false"）已过时 |
@@ -477,7 +478,7 @@ class VoicePartial {
   `riskNote`（**必须含"策略级，非硬隔离"**）、`hosts`（默认白名单 + 可追加企业源）、`proxy`。
 - Dart：`SandboxService.envProfile()/installEnv()/uninstallEnv()/detectProjectEnv()`；返回
   `SandboxEnvProfile` / `SandboxEnvInstallResult`（失败带人话；`verifiedVersion` 拿不到=null）。
-- Android `SandboxBridge` 已接通 `envProfile/installEnv/uninstallEnv/detectProjectEnv`：安装前幂等准备 Alpine `/etc/resolv.conf`；完整保留命令 stdout/stderr，识别 DNS/网络失败并如实返回。安装成功仅在 `--version` 验证后写入按 rootfs 隔离的持久环境登记清单（这是由本 App 配方验证并登记的状态，不代表外部手工安装/卸载后的实时包扫描）。网络限制为策略级，当前使用公网 DNS；仅允许内网 DNS 的网络可能失败。真机 Node 安装尚待验证。
+- Android `SandboxBridge` 已接通 `envProfile/installEnv/uninstallEnv/detectProjectEnv`：安装前幂等准备 Alpine `/etc/resolv.conf`；完整保留命令 stdout/stderr，识别 DNS/网络失败并如实返回。安装成功仅在 `--version` 验证后写入按 rootfs 隔离的持久环境登记清单。**`envProfile.envs` 以真实探测为准（2026-12-03 修）**：沙箱里逐个 `command -v node/python3/deno/bun/go`，agent 手工 `apk add` 装的也算；探测不可用（超时/输出不完整）才退回登记表，并带 `envsSource=probe|registry`（只增字段）。网络限制为策略级，当前使用公网 DNS；仅允许内网 DNS 的网络可能失败。
 
 #### N15.3 工具面
 
@@ -1344,3 +1345,144 @@ left/right/full 填空串、select 顺序与未知列报错、关联列不存在
 
 验收（E1）：`backend/test/chart_test.dart` 8 条（柱/线/饼的内容与数量、边界拒绝、XML 转义、工具层落盘+引用、未知 chart 报错且不写报告、不要求图时不多写文件）。
 变异：把报告里的图片段落改成永不添加 ⇒ 第⑥条（md 必须含图片引用）立刻变红。
+
+### N20 手机接管与悬浮小岛（2026-11-19 · 契约冻结）
+
+> 目标：Heracles 在用户明确发起任务后，通过无障碍服务观察并操作任意 App；
+> 切到后台时仍保持当前 Run，并以顶部悬浮小岛提供回跳和状态查看。
+> 首次使用需用户手动开启无障碍服务；此后任务执行不再逐步要求点击批准。
+
+#### N20.1 通道方法
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `phone.status` | 无 | `{ok, serviceEnabled, connected, foregroundPackage, windowTitle, islandVisible, takeoverPaused}` |
+| `phone.observe` | 无 | `{ok, xml, package, windowTitle, nodeCount, capturedAt}`；`xml` 形状与 `uiautomator dump` 兼容 |
+| `phone.act` | `action`, `x/y/x2/y2`, `text`, `ms` | `{ok, action, message}` |
+| `phone.launchApp` | `target` | `{ok, package, label, activity}` |
+| `phone.island.show` | `sessionId`, `workspacePath`, `text` | `{ok, visible}` |
+| `phone.island.update` | `text` | `{ok, visible}` |
+| `phone.island.hide` | 无 | `{ok, visible:false}` |
+| `phone.island.gate` | `gateId`, `kind`(`approval`\|`ask`), `title`, `options:[{value,label}]` | `{ok, shown}` |
+| `phone.island.gate.clear` | 无 | `{ok, cleared}` |
+
+> **`phone.island.gate`（2026-11-23 用户裁定：确认/提问在小岛上直接完成）**
+> 把小岛的展开面板切换成「待决策卡」：一行标题 + 一排选项按钮。用户点选后
+> 原生经 `heracles/command` 的 `islandAction` 回传
+> `{action:"gateDecision", gateId, value, sessionId, workspacePath}`，
+> Dart 侧路由到 `replyApproval`（`value` ∈ `once`/`always`/`deny`）或
+> `replyAsk`（`gateId`=题目 id，`value`=选项 label）。`gateId` 为空 ⇒ 拒绝。
+> 文案纪律同岛屿状态：**不复述密码/验证码/聊天正文**。多题或需要自由文本的提问
+> 不上岛（小岛没有键盘），仍回 App 作答。
+
+`phone.act.action` 的首版枚举：`tap / long_press / type / swipe / back / home / recents / wait`。
+坐标均为当前物理屏幕坐标；`type` 通过 `ACTION_SET_TEXT` 支持 Unicode，不再受
+`adb input text` 的 ASCII 限制。找不到活动窗口、无障碍服务未启用、目标 App 不存在时
+必须返回结构化失败，不得假装成功。
+
+#### N20.2 执行与审批语义
+
+- `phone_ui` 在手机无障碍能力可用时优先走 `phone.*`；否则回落现有
+  `uiautomator + input` shell 路径。
+- 用户在初始请求中明确要求执行某任务，即为本轮操作授权；`fullAccess`
+  档位下不逐点击批准。支付、系统权限修改、验证码/密码输入等高风险界面必须暂停并向用户说明。
+- 每次动作必须重新观察后才可继续；动作结果不能作为界面状态真相。
+- `phone.observe` 的 XML 必须限制节点数和文本长度，防止大页面撑爆模型上下文。
+
+#### N20.3 悬浮小岛
+
+- 由无障碍服务创建 `TYPE_ACCESSIBILITY_OVERLAY`，不额外申请 `SYSTEM_ALERT_WINDOW`。
+- 仅在存在活动 Run 且 Heracles 不在前台时显示；Run 结束、取消、失败时先在后台
+  展示终态约 1.2 秒再隐藏；用户退出自动操控时立即隐藏。
+- 点击小岛通过 `heracles_notify_session` / `heracles_notify_workspace` 回到当前会话。
+- 小岛不持有会话正文，不记录密码、验证码或输入内容。
+- 点击收起态后，同一个悬浮表面平滑展开为圆角控制卡；卡内提供
+  `自行接管` / `归还控制权`、`退出自动操控`、`返回 Heracles` 三个明确入口。
+- `自行接管` 会暂停后续 `phone.observe`、`phone.act`、`phone.launchApp`，
+  用户可手动操作当前 App；`归还控制权` 从暂停点继续。
+- `退出自动操控` 同时隐藏小岛并取消当前 Run；Native → Dart 通过
+  `heracles/command` 的 `islandAction` 方法发送
+  `{action: takeover|resume|exit, sessionId, workspacePath}`。
+- 小岛状态文案使用 `等待中…` / `处理中…` / `已完成…` / `执行失败…` /
+  `已停止…`，不得包含用户输入正文、密码或验证码。
+
+#### N20.4 错误码
+
+| code | 含义 |
+|---|---|
+| `E_PHONE_NO_SERVICE` | 无障碍服务未启用或未连接 |
+| `E_PHONE_NO_WINDOW` | 当前没有可读活动窗口 |
+| `E_PHONE_BAD_ARG` | 动作或参数不合法 |
+| `E_PHONE_APP_NOT_FOUND` | 按名称/包名找不到可启动 App |
+| `E_PHONE_ACTION_FAILED` | 原生无障碍动作返回失败 |
+| `E_PHONE_AUTOMATION_EXITED` | 用户已从小岛退出自动操控 |
+
+---
+
+## `heracles/wireless_adb` — 无线 ADB（开发者选项 → 无线调试）
+
+> 2026-12-04 新增（用户：「无线调试 adb 没有做适配……通过配对码配对直接对手机调试」）。
+> Kotlin 实现：`app/android/app/src/main/kotlin/com/theohowie/heracles/bridge/WirelessAdbBridge.kt`；
+> Dart 封装：`app/lib/services/wireless_adb_service.dart`；页面：`app/lib/screens/wireless_adb_screen.dart`。
+
+**原理**：APK 打包静态 aarch64 `adb`（`jniLibs/arm64-v8a/libadb.so`，Apache-2.0），
+运行时从 `nativeLibraryDir` 执行；`HOME` 指向 App 私有目录（adbkey），
+`ADB_MDNS=0`，adb server 用独立端口 `5038`。
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `status` | — | `{ok, binaryReady, binaryPath, paired, host, port, reachable, serverPort}` |
+| `selfTest` | — | `{ok, output}`（跑 `adb version`，证明二进制可执行） |
+| `pair` | `{host, pairPort, pairingCode}` | `{ok, output, error}`；成功 = adb 输出含 `Successfully paired` |
+| `connect` | `{host, port}` | `{ok, output, host, port, error}`；成功 = 输出含 `connected to` |
+| `disconnect` | — | `{ok, output}` |
+| `run` | `{command, timeoutMs?}` | `{ok, output, exitCode, timedOut}`（先 connect 再 `-s host:port shell`） |
+| `openAboutPhone` | — | `{ok, error?}`：打开系统「关于手机」（开发者模式入口） |
+| `openDeveloperOptions` | — | `{ok, error?}`：打开系统「开发者选项」 |
+| `openWirelessDebugging` | — | `{ok, error?}`：优先直达「无线调试」页；ROM 不支持该 Activity 时退到开发者选项 |
+| `startPairingNotification` | — | `{ok, error?}`：启动前台服务，发现配对端口后发带 RemoteInput 的通知，让用户**在通知里只填配对码**；配对/连接端口由 mDNS（`_adb-tls-pairing._tcp` / `_adb-tls-connect._tcp`）自动发现，host 固定 `127.0.0.1` |
+| `cancelPairingNotification` | — | `{ok}`：收掉配对通知并停止 mDNS 发现 |
+
+**通知内配对**（2026-12-04，用户要求「像 Shizuku 一样直接弹通知输入配对码」）：
+`startPairingNotification` 启动 `WirelessPairingService`（前台服务）：先用
+`NsdManager` 发现配对/连接端口；**发现配对端口后**才把通知换成带 RemoteInput
+的「输入配对码」（与 Shizuku 的交互一致），用户提交后由服务调同一个
+`pair` / `connect` 链路，结果写回通知。通知不可用（未授权
+`POST_NOTIFICATIONS` / 总开关关闭）时返回失败，不假装发出。
+
+**与设备 shell 的关系**：`DeviceShellManager.requestPermissionAndRun` 在
+Stellar / Shizuku 都不可用时，若无线 ADB 已配置 host+port，则兜底走这条通道
+（`DeviceShell` 的 `exec.run` 因此可用）。状态全部来自真实 adb 进程输出/持久化标记，
+不伪造已配对/已连接。
+
+### `heracles/device` 新增：执行路由与自检（2026-12-04）
+
+用于回答「连上 Shizuku / Stellar 有什么用」——只报真实状态，并真跑一条只读命令：
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `shell.route` | — | `{ok, route: STELLAR\|SHIZUKU\|WIRELESS_ADB\|NONE, label, available, stellarAvailable, stellarGranted, stellarUid, shizukuPing, shizukuGranted, shizukuPreV11, wirelessConfigured}` |
+| `shell.selfTest` | — | 同 `exec.run` 的 `{ok, code, stdout, stderr, timedOut}`，另加 `routeLabel` / `available`；命令固定为 `id; getprop ro.product.model` |
+
+实现：`DeviceShellManager.routeSnapshot()` + `DeviceChannel` 的 `shell.*` 分支。
+真机实测路由 `Stellar · ADB` 时输出 `uid=2000(shell) … exit=0`。
+
+### `heracles/device` 新增：全局 Agent 档案（2026-12-04）
+
+用户要求「AGENTS.md 和 SOUL.md 自动生成在根目录，不受工作区限制，
+为任意工作区可以用」：
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `agent.root` | — | `{ok, root, agentsPath, soulPath}`：`root` = App 私有 `filesDir`；首次调用时若 `AGENTS.md` / `SOUL.md` 不存在则写入模板（已存在不动） |
+
+- 路径一律是**绝对 POSIX 路径**，Dart 侧继续用 `fs.readText` / `fs.writeText` 读写；
+  传相对路径会被 `DeviceFs.normalize` 拒绝（历史坑）。
+- 注入：`local_agent` 每次 run 先调 `agent.root`，把全局 `AGENTS.md` / `SOUL.md`
+  注入 `systemPrompts`；工作区里另有的 `AGENTS.md` / `SOUL.md` 作为项目级补充
+  再注入一段。两段都有长度上限（`ContractWorkspace.constitutionMaxChars`），
+  超限截断并在提示里说明。
+- 设置页「Agent 档案」直接展示/编辑这两份全局文件 + 当前工作区的 `MEMORY.md`；
+  没有选工作区时全局两份仍可读可改。
+- App 启动时（`main()`）best-effort 调一次 `agent.root`，失败静默（老原生 /
+  通道未挂上时下一轮 run 还会再试）。

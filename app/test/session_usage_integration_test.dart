@@ -592,6 +592,7 @@ class _FakeExecutor extends LocalAgentExecutor {
     required String request,
     String? sessionId,
     List<HAttachment> attachments = const [],
+    String attachmentBlock = '',
   }) async {
     final n = nextRunIndex();
     final controller = StreamController<AgentEvent>.broadcast();

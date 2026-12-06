@@ -201,6 +201,25 @@ class DeviceShell {
                 // ⚠️ 这一次执行走的是管理器的 request-then-run（授权框的回调里执行），
                 //   因此不经过本文件的 cancelRegistry / 超时切片；授权完成后的后续命令
                 //   仍走正常路径。这里只对"首次授权"这一条命令成立。
+                // ★ 2026-12-04：Stellar / Shizuku 都没路由时，先看无线 ADB
+                //   （用户要求「通过配对码配对直接对手机调试」）。已配对并配置
+                //   host+port 时用打包的 adb 执行；没配置返回 null，继续走原错误。
+                val fullCmdForWireless = buildString {
+                    append("umask 0000; ")
+                    if (!cwd.isNullOrBlank()) append("cd ${sq(cwd)} && ")
+                    append(cmd)
+                }
+                val wireless = runCatching {
+                    DeviceShellManager.runWirelessIfConfigured(fullCmdForWireless)
+                }.getOrNull()
+                if (wireless != null) {
+                    return@withContext result(
+                        code = if (wireless.first) 0 else 1,
+                        stdout = if (wireless.first) wireless.second else "",
+                        stderr = if (wireless.first) "" else wireless.second,
+                        timedOut = false,
+                    )
+                }
                 val diag = runCatching { DeviceShellManager.diagnostics() }
                     .getOrDefault(emptyMap())
                 val serviceRunning =
@@ -464,6 +483,9 @@ class DeviceShell {
             // 进程组（0），不是按 PID/包名扫描用户进程。
             DeviceShellManager.Route.STELLAR -> StellarProc(command)
             DeviceShellManager.Route.SHIZUKU -> ShizukuProc(command)
+            // 无线 ADB 不在这里创建远程进程：由 `run()` 的同步分支处理。
+            DeviceShellManager.Route.WIRELESS_ADB ->
+                error("无线 ADB 路由由 DeviceShell 的同步分支处理")
             DeviceShellManager.Route.NONE -> error("无可用路由")
         }
 

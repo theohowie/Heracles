@@ -28,8 +28,10 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/agent_bridge.dart';
+import '../services/device_capabilities.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
+import 'bw_approval.dart';
 
 /// 后台运行卡行 —— **与设备权限页同规格**（图标砖 + 标题 + 说明 + 右侧控件）。
 ///
@@ -76,14 +78,16 @@ class KeepaliveRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: TextStyle(fontSize: 15, color: h.text)),
-                const SizedBox(height: 2),
-                Text(subtitle,
-                    key: subtitleKey,
-                    style: TextStyle(
-                        fontSize: 12.5,
-                        height: 1.45,
-                        color: h.textFaint)),
+                Text(title, style: TextStyle(fontSize: kBodySize, color: h.text)),
+                if (subtitle.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(subtitle,
+                      key: subtitleKey,
+                      style: TextStyle(
+                          fontSize: kBodySize,
+                          height: 1.45,
+                          color: h.textFaint)),
+                ],
               ],
             ),
           ),
@@ -207,7 +211,23 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
     }
   }
 
-  /// 自启动路径复制到剪贴板 + toast（只引导，不跳转）。
+  /// **真的打开系统的自启动管理页**（2026-11-27 用户指正：
+  /// 「自启动打开也不跳转系统设置自启动界面？」）。
+  ///
+  /// 宿主按厂商尝试已知 Activity（小米安全中心等），失败退到应用详情页；
+  /// 都没拉起来才退回"复制路径"，并如实说明。
+  Future<void> _openAutostartSettings() async {
+    final where = await const DevicePhoneAutomationCapability()
+        .openAutostartSettings();
+    if (!mounted) return;
+    if (where == null) {
+      await _copyAutostartPath();
+      if (!mounted) return;
+      showIosToast(context, '本机没有可用的自启动设置入口，路径已复制');
+    }
+  }
+
+  /// 退路：把自启动路径复制到剪贴板（系统页真的打不开时用）。
   Future<void> _copyAutostartPath() async {
     final text = _autostartText ??
         'MIUI：设置→应用设置→应用管理→本应用→自启动；'
@@ -218,29 +238,29 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
   }
 
   /// 前台服务说明层：解释它是什么、为什么需要（没有任何操作，纯科普）。
+  ///
+  /// ★ 2026-11-27：统一走 [BwSheetShell]（上拉式抽屉的唯一外壳）——
+  ///   高度按内容自适应、不可拖动改变高度、内容多了在里面滚动。
   void _showForegroundExplain(BuildContext context) {
     final h = Hue.of(context);
     showModalBottomSheet<void>(
+      enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(),
-      builder: (ctx) => SafeArea(
-        child: Container(
+      builder: (ctx) => BwSheetShell(
+        onDismissRequest: () => Navigator.of(ctx).pop(),
+        child: Padding(
           key: const Key('keepalive-fg-explain-sheet'),
-          margin: const EdgeInsets.all(10),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: h.surface,
-            borderRadius: BorderRadius.circular(HRadius.lg),
-          ),
+          padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('什么是前台服务？',
                   style: TextStyle(
-                      fontSize: 15,
+                      fontSize: kTitleSize,
                       fontWeight: FontWeight.w600,
                       color: h.text)),
               const SizedBox(height: 10),
@@ -249,11 +269,9 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
                 '它是 Android 里唯一被系统"承认"的长期运行方式：'
                 '没有它，长时间任务在锁屏/切走后很快会被系统冻结或杀掉。\n\n'
                 '为什么需要：构建、长对话这类任务一跑几分钟，'
-                '必须靠前台服务保住进程，同时让你随时能看到它还活着。\n\n'
-                '当前版本的状态读数等后端 keepaliveStatus 落地后显示，'
-                '届时这里会显示真实运行状态。',
+                '必须靠前台服务保住进程，同时让你随时能看到它还活着。',
                 style: TextStyle(
-                    fontSize: 12.5, height: 1.65, color: h.textFaint),
+                    fontSize: kBodySize, height: 1.65, color: h.textDim),
               ),
               const SizedBox(height: 12),
               Align(
@@ -261,7 +279,7 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
                 child: TextButton(
                   onPressed: () => Navigator.of(ctx).pop(),
                   child: Text('知道了',
-                      style: TextStyle(fontSize: 13, color: h.accent)),
+                      style: TextStyle(fontSize: kBodySize, color: h.accent)),
                 ),
               ),
             ],
@@ -270,7 +288,6 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
       ),
     );
   }
-
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -297,14 +314,11 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
         ),
         child: Text(
           _openingBattery ? '打开中…' : '去授权',
-          style: TextStyle(fontSize: 12.5, color: h.accent),
+          style: TextStyle(fontSize: kBodySize, color: h.accent),
         ),
       );
     } // null（探针未回）⇒ 行尾留白，不提前下结论
 
-    final autostartPath = _autostartText ??
-        'MIUI：设置→应用设置→应用管理→本应用→自启动；'
-            'EMUI：手机管家→应用启动管理；ColorOS：设置→应用→自启动';
 
     return Container(
       key: const Key('background-keepalive-card'),
@@ -322,7 +336,7 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
           KeepaliveRow(
             icon: AppIcons.bolt,
             title: '前台服务',
-            subtitle: '未检测到（等后端读数）',
+            subtitle: '未检测到',
             trailing: TextButton(
               key: const Key('keepalive-fg-explain'),
               onPressed: () => _showForegroundExplain(context),
@@ -333,7 +347,7 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               child: Text('查看说明',
-                  style: TextStyle(fontSize: 12.5, color: h.accent)),
+                  style: TextStyle(fontSize: kBodySize, color: h.accent)),
             ),
           ),
           _rowDivider(h),
@@ -343,7 +357,7 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
             title: '忽略电池优化',
             subtitle: _batteryIgnored == null
                 ? '未检测到'
-                : (batteryReady ? '已忽略（允许后台）' : '未开启（可能被限流）'),
+                : (batteryReady ? '已开启' : '未开启'),
             trailing: batteryTrailing,
           ),
           if (_batteryAttempted && !batteryReady)
@@ -356,27 +370,28 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
                         '后台保活仍可用，可在系统设置里手动配置。'
                     : '没有生效：已在授权页取消或被系统拒绝。可再试一次。',
                 key: const Key('background-battery-note'),
-                style: TextStyle(fontSize: 11, height: 1.4, color: h.textDim),
+                style: TextStyle(fontSize: kBodySize, height: 1.4, color: h.textDim),
               ),
             ),
           _rowDivider(h),
           // ---- 3) 自启动：OEM 路径原样上屏 + 复制（只引导不跳转） ----
+          // ★ 2026-11-27（用户要求）：「下面的自启动的下面还有这个路径说明，去掉！」
+          //   自启动状态查不到，路径说明也啰嗦 ⇒ 只留标题 + 「去开启」按钮。
           KeepaliveRow(
             icon: AppIcons.settings,
             title: '自启动',
-            subtitle: autostartPath,
-            subtitleKey: const Key('keepalive-autostart-path'),
+            subtitle: '',
             trailing: TextButton(
               key: const Key('keepalive-autostart-copy'),
-              onPressed: () => _copyAutostartPath(),
+              onPressed: () => _openAutostartSettings(),
               style: TextButton.styleFrom(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                 minimumSize: const Size(0, 28),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: Text('复制',
-                  style: TextStyle(fontSize: 12.5, color: h.accent)),
+              child: Text('去开启',
+                  style: TextStyle(fontSize: kBodySize, color: h.accent)),
             ),
           ),
           // ---- 4) 后台弹出界面 / 锁屏显示：oemGuide(backgroundPopup /
@@ -399,16 +414,15 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
                 child: Text(
                   '上次任务在后台被系统停止（$_lastKilled）',
                   style: TextStyle(
-                      fontSize: 11.5, height: 1.45, color: h.textDim),
+                      fontSize: kBodySize, height: 1.45, color: h.textDim),
                 ),
               ),
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 4, 18, 10),
             child: Text(
-              'Android 不保证永不被杀：系统在内存紧张/省电策略下仍可能停止后台任务。'
-              '被停止后下次打开会如实提示，不会假装还在跑。',
-              style: TextStyle(fontSize: 11, height: 1.5, color: h.textFaint),
+              'Android 不保证永不被杀',
+              style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.textFaint),
             ),
           ),
         ],
@@ -430,7 +444,7 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 13,
+            fontSize: kBodySize,
             fontWeight: FontWeight.w600,
             color: h.bg,
           ),

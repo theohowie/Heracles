@@ -159,7 +159,10 @@ class WorkspaceDrawer extends StatefulWidget {
     this.onToggleWorkspace,
     this.onClose,
     this.onOpenWorkspaceFolder,
+    this.onOpenWorkspaceInFiles,
+    this.onOpenWithFileManager,
     this.onOpenAutomation,
+    this.onOpenBackgroundTasks,
     this.onOpenSkills,
     this.onOpenMcp,
     this.onBatchArchiveSessions,
@@ -199,11 +202,18 @@ class WorkspaceDrawer extends StatefulWidget {
   /// 不放设置页 —— 单一入口，避免两处维护）。回调由宿主（chat_screen）传入，
   /// 抽屉**不**直接 import screens（避免循环依赖），与 [onOpenSettings] 同模式。
   final VoidCallback? onOpenAutomation;
+  final VoidCallback? onOpenBackgroundTasks;
   final VoidCallback? onOpenSkills;
   final VoidCallback? onOpenMcp;
 
   /// 在系统文件管理里打开该工作区文件夹（工作区菜单里点路径）。
   final void Function(String workspaceId)? onOpenWorkspaceFolder;
+
+  /// **在系统文件管理器里打开**（2026-12-03 用户要求：像电脑资源管理器一样）。
+  final void Function(String workspaceId)? onOpenWorkspaceInFiles;
+
+  /// 用**手机的文件管理**打开（MIUI/HyperOS；不认目录 URI，只能开到根）。
+  final void Function(String workspaceId)? onOpenWithFileManager;
 
   /// **批量归档 / 取消归档**（多选）：items 为 (工作区id, 会话id) 列表，
   /// archive = 目标状态（true 归档、false 取消归档）。
@@ -260,9 +270,12 @@ class _WorkspaceDrawerState extends State<WorkspaceDrawer> {
       onToggleWorkspace: widget.onToggleWorkspace,
       onClose: widget.onClose,
       onOpenAutomation: widget.onOpenAutomation,
+      onOpenBackgroundTasks: widget.onOpenBackgroundTasks,
       onOpenSkills: widget.onOpenSkills,
       onOpenMcp: widget.onOpenMcp,
       onOpenFolder: widget.onOpenWorkspaceFolder,
+      onOpenInFiles: widget.onOpenWorkspaceInFiles,
+      onOpenWithFileManager: widget.onOpenWithFileManager,
       loading: widget.loading,
       selecting: _selecting,
       selectedKeys: _selected,
@@ -305,10 +318,13 @@ class _WorkspaceDrawerBody extends StatelessWidget {
     this.onToggleWorkspace,
     this.onClose,
     this.onOpenAutomation,
+    this.onOpenBackgroundTasks,
     this.onOpenSkills,
     this.onOpenMcp,
     this.loading = false,
     this.onOpenFolder,
+    this.onOpenInFiles,
+    this.onOpenWithFileManager,
     this.selecting = false,
     this.selectedKeys = const {},
     this.onEnterSelect,
@@ -331,6 +347,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
 
   /// 技能 / MCP / 自动化入口（同 [WorkspaceDrawer.onOpenAutomation] 等）。
   final VoidCallback? onOpenAutomation;
+  final VoidCallback? onOpenBackgroundTasks;
   final VoidCallback? onOpenSkills;
   final VoidCallback? onOpenMcp;
 
@@ -362,6 +379,8 @@ class _WorkspaceDrawerBody extends StatelessWidget {
 
   /// 在系统文件管理里打开工作区文件夹（按工作区 id）。
   final void Function(String workspaceId)? onOpenFolder;
+  final void Function(String workspaceId)? onOpenInFiles;
+  final void Function(String workspaceId)? onOpenWithFileManager;
 
   // ---- 多选模式（2026-10-27）：状态由外层 WorkspaceDrawer 持有 ----
   final bool selecting;
@@ -405,6 +424,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
             //   回调由宿主传入（与 onOpenSettings 同模式），抽屉不 import screens。
             if (!selecting &&
                 (onOpenAutomation != null ||
+                    onOpenBackgroundTasks != null ||
                     onOpenSkills != null ||
                     onOpenMcp != null)) ...[
               _DrawerNavRow(
@@ -412,6 +432,12 @@ class _WorkspaceDrawerBody extends StatelessWidget {
                 icon: AppIcons.clock,
                 label: '自动化任务',
                 onTap: onOpenAutomation,
+              ),
+              _DrawerNavRow(
+                key: const Key('drawer-nav-bg-tasks'),
+                icon: AppIcons.bolt,
+                label: '后台任务',
+                onTap: onOpenBackgroundTasks,
               ),
               _DrawerNavRow(
                 key: const Key('drawer-nav-skills'),
@@ -616,6 +642,12 @@ class _WorkspaceDrawerBody extends StatelessWidget {
           onOpenFolder: onOpenFolder == null
               ? null
               : () => onOpenFolder!.call(w.id),
+          onOpenInFiles: onOpenInFiles == null
+              ? null
+              : () => onOpenInFiles!.call(w.id),
+          onOpenWithFileManager: onOpenWithFileManager == null
+              ? null
+              : () => onOpenWithFileManager!.call(w.id),
           onSelectSession: (sid) => onSelectSession(w.id, sid),
           onRename: (sid) => onRenameSession?.call(w.id, sid),
           onDelete: (sid) => onDeleteSession?.call(w.id, sid),
@@ -668,7 +700,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
                     : '工作区还在，但「单列表」只按会话铺行，\n现在一个会话都没有。',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                    fontSize: 12.5, height: 1.6, color: h.textFaint),
+                    fontSize: kBodySize, height: 1.5, color: h.textFaint),
               ),
               if (visible.isNotEmpty) ...[
                 const SizedBox(height: HSpace.md),
@@ -679,7 +711,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   child: Text('切回「按工作区分组」',
-                      style: TextStyle(fontSize: 12.5, color: h.accent)),
+                      style: TextStyle(fontSize: kBodySize, color: h.accent)),
                 ),
               ],
             ],
@@ -749,6 +781,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
     final n = selectedKeys.length + (already ? 0 : 1);
     if (!already) onToggleSelectKey?.call(w.id, s.id);
     showModalBottomSheet<void>(
+      enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -768,7 +801,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
                 child: Text(
                   '已选 $n 个会话',
                   style: TextStyle(
-                      fontSize: 13,
+                      fontSize: kBodySize,
                       fontWeight: FontWeight.w600,
                       color: h.text),
                 ),
@@ -777,7 +810,6 @@ class _WorkspaceDrawerBody extends StatelessWidget {
                 h,
                 icon: CupertinoIcons.archivebox_fill,
                 label: '归档',
-                subtitle: '归档后在设置中查看',
                 onTap: () {
                   Navigator.of(ctx).pop();
                   onBatchArchiveTap?.call(true);
@@ -809,10 +841,9 @@ class _WorkspaceDrawerBody extends StatelessWidget {
           Text(
             '已选 ${selectedKeys.length} 个',
             style: TextStyle(
-              fontSize: 12,
+              fontSize: kBodySize,
               fontWeight: FontWeight.w600,
               color: h.text,
-              letterSpacing: 0.6,
             ),
           ),
           const Spacer(),
@@ -836,7 +867,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Text(label, style: TextStyle(fontSize: 13, color: h.text)),
+          child: Text(label, style: TextStyle(fontSize: kBodySize, color: h.text)),
         ),
       );
 
@@ -848,7 +879,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
                 ? '没有匹配「$searchQuery」的会话'
                 : '这个筛选下没有会话',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12.5, height: 1.6, color: h.textFaint),
+            style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.textFaint),
           ),
         ),
       );
@@ -869,28 +900,15 @@ class _WorkspaceDrawerBody extends StatelessWidget {
               const SizedBox(height: HSpace.md),
               Text('还没有工作区',
                   style: TextStyle(
-                      fontSize: 14,
+                      fontSize: kBodySize,
                       fontWeight: FontWeight.w500,
                       color: h.text)),
-              const SizedBox(height: HSpace.sm),
-              Text(
-                '工作区是你要让智能体操作的\n那个项目文件夹。\n\n'
-                '点右上角 ⊕ 选择一种工作区。',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    fontSize: 12.5, height: 1.65, color: h.textFaint),
-              ),
               const SizedBox(height: HSpace.xl),
               IosButton(
                 label: '选择文件夹',
                 onPressed: onAddWorkspace,
                 color: h.accent,
               ),
-              // ★ 次要入口：内置「应用工作区」（2026-10-17）
-              //
-              // 空态是用户**第一次**进来的地方 —— 正好是解释
-              // "为什么会有两种工作区"的最佳时机，而不是等他
-              // 选了 /sdcard 的项目、构建失败了才去猜。
               if (onAddAppWorkspace != null) ...[
                 const SizedBox(height: HSpace.md),
                 CupertinoButton(
@@ -903,7 +921,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
                       Icon(CupertinoIcons.house_fill, size: 18, color: h.accent),
                       const SizedBox(width: HSpace.sm),
                       Text('使用默认工作区',
-                          style: TextStyle(fontSize: 12.5, color: h.accent)),
+                          style: TextStyle(fontSize: kBodySize, color: h.accent)),
                     ],
                   ),
                 ),
@@ -947,7 +965,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
                 const SizedBox(height: 1),
                 Text(
                   '端侧智能体',
-                  style: TextStyle(fontSize: 11.5, color: h.textFaint),
+                  style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                 ),
               ],
             ),
@@ -1015,6 +1033,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
   ) {
     final h = Hue.of(context);
     return showModalBottomSheet<HWorkspace>(
+      enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -1039,7 +1058,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     '当前没有选中的会话，所以不替你挑工作区',
-                    style: TextStyle(fontSize: 12, color: h.textFaint),
+                    style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                   ),
                   const SizedBox(height: 12),
                   for (final w in usable) ...[
@@ -1071,7 +1090,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
                 '搜索：$searchQuery',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: h.accent),
+                style: TextStyle(fontSize: kBodySize, color: h.accent),
               ),
             ),
             InkWell(
@@ -1091,6 +1110,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
     var draft = viewOptions;
 
     await showModalBottomSheet<void>(
+      enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -1175,7 +1195,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
         child: Text(
           text,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: kBodySize,
             fontWeight: FontWeight.w500,
             color: h.textFaint,
             letterSpacing: 0.5,
@@ -1226,6 +1246,7 @@ void _sessionMenu(
   void Function(String workspaceId, String sessionId) onDelete,
 ) {
   showModalBottomSheet<void>(
+      enableDrag: false,
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
@@ -1262,7 +1283,6 @@ void _sessionMenu(
               h,
               icon: CupertinoIcons.archivebox_fill,
               label: s.archived ? '取消归档' : '归档',
-              subtitle: '归档后默认隐藏',
               onTap: () {
                 Navigator.of(ctx).pop();
                 onArchive(w.id, s.id);
@@ -1455,7 +1475,7 @@ class _SectionHeaderState extends State<_SectionHeader>
                         Text(
                           '工作区',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: kBodySize,
                             fontWeight: FontWeight.w500,
                             color: h.textFaint,
                             letterSpacing: 0.6,
@@ -1512,7 +1532,7 @@ class _SectionHeaderState extends State<_SectionHeader>
                                   child: Text(
                                     '取消',
                                     style: TextStyle(
-                                      fontSize: 14,
+                                      fontSize: kBodySize,
                                       color: h.text,
                                     ),
                                   ),
@@ -1586,12 +1606,12 @@ class _SectionHeaderState extends State<_SectionHeader>
               onSubmitted: (_) => _submitSearch(),
               decoration: InputDecoration(
                 hintText: '搜索会话',
-                hintStyle: TextStyle(fontSize: 14.5, color: h.textFaint),
+                hintStyle: TextStyle(fontSize: kBodySize, color: h.textFaint),
                 border: InputBorder.none,
                 isDense: true,
                 contentPadding: EdgeInsets.zero,
               ),
-              style: TextStyle(fontSize: 14.5, color: h.text),
+              style: TextStyle(fontSize: kBodySize, color: h.text),
             ),
           ),
           if (_ctrl.text.isNotEmpty)
@@ -1615,7 +1635,7 @@ class _SectionHeaderState extends State<_SectionHeader>
               child: Text(
                 '搜索',
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: kBodySize,
                   fontWeight: FontWeight.w600,
                   color: h.text,
                 ),
@@ -1662,6 +1682,7 @@ class _AddWorkspaceMenu extends StatelessWidget {
   /// 此前是 Material 的 PopupMenuButton 锚点菜单，全 App 仅剩这一处）。
   void _open(BuildContext context) {
     showModalBottomSheet<void>(
+      enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -1751,6 +1772,8 @@ class _WorkspaceGroup extends StatelessWidget {
     this.onToggleSelect,
     this.onBatchMenu,
     this.onOpenFolder,
+    this.onOpenInFiles,
+    this.onOpenWithFileManager,
     this.manualSort = false,
     this.onReorderSession,
   });
@@ -1772,6 +1795,8 @@ class _WorkspaceGroup extends StatelessWidget {
   final void Function(String sessionId)? onToggleSelect;
   final void Function(String sessionId)? onBatchMenu;
   final VoidCallback? onOpenFolder;
+  final VoidCallback? onOpenInFiles;
+  final VoidCallback? onOpenWithFileManager;
 
   // 手动排序穿线（分组列表）：行尾手柄 + 落点回调（参数为被拖
   // 会话 id、目标会话 id、插到目标之前还是之后）。
@@ -1833,7 +1858,7 @@ class _WorkspaceGroup extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                              fontSize: 10.5,
+                              fontSize: kBodySize,
                               color: HColors.errorOn(h.dark)),
                         )
                       else if (!workspace.writable)
@@ -1848,7 +1873,7 @@ class _WorkspaceGroup extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                    fontSize: 10.5,
+                                    fontSize: kBodySize,
                                     color: HColors.warnOn(h.dark)),
                               ),
                             ),
@@ -1860,7 +1885,7 @@ class _WorkspaceGroup extends StatelessWidget {
                 if (isCurrent)
                   Text(
                     '当前',
-                    style: TextStyle(fontSize: 11.5, color: h.textFaint),
+                    style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                   ),
                 const SizedBox(width: HSpace.xs),
               ],
@@ -1875,7 +1900,7 @@ class _WorkspaceGroup extends StatelessWidget {
               child: Text(
                 '还没有会话\n直接发消息就会新建一个',
                 style: TextStyle(
-                    fontSize: 11.5, height: 1.55, color: h.textFaint),
+                    fontSize: kBodySize, height: 1.55, color: h.textFaint),
               ),
             )
           else
@@ -1933,7 +1958,10 @@ class _WorkspaceGroup extends StatelessWidget {
   }
 
   void _workspaceMenu(BuildContext context) {
+    // ignore: avoid_print
+    print('HERC-WSMENU 打开工作区菜单 ${workspace.path}');
     showModalBottomSheet<void>(
+      enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -1970,7 +1998,7 @@ class _WorkspaceGroup extends StatelessWidget {
                           workspace.path,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: h.textDim),
+                          style: TextStyle(fontSize: kBodySize, color: h.textDim),
                         ),
                       ),
                       if (onOpenFolder != null) ...[
@@ -1991,11 +2019,43 @@ class _WorkspaceGroup extends StatelessWidget {
                   onNewSession();
                 },
               ),
+              // ★ 2026-12-03（用户要求）：两条分开的入口 ——
+              //   · 浏览文件：App 内直接看内容（任何位置都能用）；
+              //   · 在资源管理器中打开：交给**系统文件管理器**（像电脑那样）。
+              if (onOpenFolder != null)
+                _bwMenuRow(
+                  h,
+                  icon: AppIcons.file,
+                  label: '浏览文件',
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    onOpenFolder!.call();
+                  },
+                ),
+              if (onOpenInFiles != null)
+                _bwMenuRow(
+                  h,
+                  icon: CupertinoIcons.folder_open,
+                  label: '在资源管理器中打开',
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    onOpenInFiles!.call();
+                  },
+                ),
+              if (onOpenWithFileManager != null)
+                _bwMenuRow(
+                  h,
+                  icon: AppIcons.folder,
+                  label: '用文件管理打开',
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    onOpenWithFileManager!.call();
+                  },
+                ),
               _bwMenuRow(
                 h,
                 icon: CupertinoIcons.minus_circle_fill,
                 label: '从列表移除',
-                subtitle: '不会删除文件夹本身',
                 danger: true,
                 onTap: () {
                   Navigator.of(ctx).pop();
@@ -2035,7 +2095,7 @@ Widget buildSessionDragHandle(Hue h, String workspaceId, HSession s) {
           s.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 14, color: h.text),
+          style: TextStyle(fontSize: kBodySize, color: h.text),
         ),
       ),
     ),
@@ -2195,7 +2255,7 @@ class _SessionRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: kBodySize,
                       fontWeight:
                           active ? FontWeight.w500 : FontWeight.w400,
                       color: h.text,
@@ -2207,7 +2267,7 @@ class _SessionRow extends StatelessWidget {
                   Text(
                     right,
                     maxLines: 1,
-                    style: TextStyle(fontSize: 11.5, color: h.textFaint),
+                    style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                   ),
                 ],
                 if (dragHandle != null) ...[
@@ -2266,7 +2326,7 @@ class _DrawerNavRow extends StatelessWidget {
               child: Icon(icon, size: 17, color: h.text),
             ),
             const SizedBox(width: HSpace.md),
-            Text(label, style: TextStyle(fontSize: 14, color: h.text)),
+            Text(label, style: TextStyle(fontSize: kBodySize, color: h.text)),
           ],
         ),
       ),

@@ -11,6 +11,11 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import com.theohowie.heracles.MainActivity
+import com.theohowie.heracles.agent.AgentBackgroundEngine
+import com.theohowie.heracles.agent.AgentTaskStore
+import com.theohowie.heracles.agent.UnlockGate
+import com.theohowie.heracles.agent.AgentTaskEventBus
+import com.theohowie.heracles.agent.AgentWatchdog
 
 /**
  * **聊天任务前台服务**（2026-10-19；**2026-11-02 V0.4 补保活**）。
@@ -46,6 +51,12 @@ class AgentChatService : Service() {
 
     private var wakeLock: PowerManager.WakeLock? = null
 
+    // ★ 2026-12-02（双 Engine 架构）：后台 Agent Engine 由本服务统一持有
+    private var backgroundEngine: AgentBackgroundEngine? = null
+
+    // ★ 2026-12-02（Phase 4）：任务状态的持久化存档（进程重建后据此恢复）
+    private lateinit var taskStore: AgentTaskStore
+
     override fun onTimeout(startId: Int, foregroundServiceType: Int) {
         try {
             handleForegroundTimeout(
@@ -66,6 +77,10 @@ class AgentChatService : Service() {
     override fun onCreate() {
         super.onCreate()
         ensureChannel()
+        instance = this
+        taskStore = AgentTaskStore(this)
+        // ★ 后台 Engine 由服务统一创建（UI 进程被杀也不影响它）
+        ensureBackgroundEngine()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -87,9 +102,33 @@ class AgentChatService : Service() {
         }
         running = true
         acquireWakeLock()
+        // ★ 2026-12-02（Phase 4）：intent 为 null = 系统重建（进程被回收过）。
+        //   旧行为是"记一笔被杀然后停服务"。现在先查持久化存档：
+        //   只有**还该跑**的任务才恢复（running/waiting_*），并如实打日志；
+        //   没有可恢复任务时才走原来的"如实停止"。
         if (intent == null) {
-            // START_STICKY 只重建 native service；Dart Agent 没有随之恢复。
-            // 记录真实中断并立刻撤掉空转通知，不能假装还有任务在执行。
+            val pending = runCatching { taskStore.pending() }.getOrDefault(emptyList())
+            val t = pending.firstOrNull()
+            if (t != null) {
+                android.util.Log.i(
+                    "HERC-BGENGINE",
+                    "系统重建服务：恢复任务 task=${t.taskId} status=${t.status} step=${t.step}",
+                )
+                // 交给「Engine 就绪时派发」的静态槽位：
+                // 进程重建时服务实例可能被快速创建/销毁一次（真机实测），
+                // 把回调挂在实例上会随销毁丢失 ⇒ 恢复任务永远发不出去。
+                pendingRestore = t
+                ensureBackgroundEngine()
+                // 恢复中：保持前台服务（通知文案说明是"恢复"）
+                runCatching {
+                    startForeground(
+                        NOTIFICATION_ID,
+                        buildNotification("正在恢复被系统中断的任务…"),
+                    )
+                }
+                return START_STICKY
+            }
+            // 没有可恢复任务 ⇒ 记录真实中断并立刻撤掉空转通知（不假装还在跑）
             markProcessKilled()
             running = false
             releaseWakeLock()
@@ -97,9 +136,42 @@ class AgentChatService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        // ★ START_STICKY：系统内存回收杀掉后尽量重建（重建时 intent 为 null，
-        //   下面用兜底文案；真正的"继续任务"由宿主的 checkpoint 恢复负责，
-        //   本服务**不假装**任务还在跑）。
+        // ★ 通知栏动作（Phase 3）：暂停 / 停止 —— 不依赖 Flutter 页面，
+        //   用户不打开 App 也能控制后台任务。
+        when (intent.action) {
+            ACTION_PAUSE -> {
+                backgroundEngine?.call("pauseTask", null) { res ->
+                    android.util.Log.i("HERC-BGENGINE", "通知栏暂停结果：$res")
+                }
+                runCatching { startForeground(NOTIFICATION_ID, buildNotification("已暂停")) }
+            }
+            ACTION_STOP -> {
+                backgroundEngine?.call("cancelTask", null) { res ->
+                    android.util.Log.i("HERC-BGENGINE", "通知栏停止结果：$res")
+                }
+                runCatching { startForeground(NOTIFICATION_ID, buildNotification("正在停止…")) }
+            }
+            ACTION_RESUME -> {
+                // ★ 2026-12-02：恢复提醒/通知栏"继续"点进来时，服务可能是**刚被启动**
+                //   （没有在跑的任务）。此时不该只发 resumeTask，而要走"读存档→派发"。
+                val pending = runCatching { taskStore.pending() }.getOrDefault(emptyList())
+                if (pending.isNotEmpty()) {
+                    // 服务刚起、引擎还没跑任务 ⇒ 交给静态槽位派发
+                    pendingRestore = pending.first()
+                    ensureBackgroundEngine()
+                    runCatching {
+                        startForeground(
+                            NOTIFICATION_ID,
+                            buildNotification("正在恢复被系统中断的任务…"),
+                        )
+                    }
+                } else {
+                    backgroundEngine?.call("resumeTask", null) { res ->
+                        android.util.Log.i("HERC-BGENGINE", "通知栏恢复结果：$res")
+                    }
+                }
+            }
+        }
         return START_STICKY
     }
 
@@ -119,6 +191,13 @@ class AgentChatService : Service() {
     override fun onDestroy() {
         running = false
         releaseWakeLock()
+        // 解锁监听是进程级单例，服务停时要注销，避免泄漏
+        runCatching { UnlockGate.unregister(this) }
+        // ★ Engine 生命周期由服务统一管理：服务停 ⇒ 后台 Engine 也停
+        //   （**不碰任务数据**：会话 JSONL 与检查点仍在，下次可恢复）
+        runCatching { backgroundEngine?.destroy() }
+        backgroundEngine = null
+        if (instance === this) instance = null
         super.onDestroy()
     }
 
@@ -196,7 +275,138 @@ class AgentChatService : Service() {
             // API 31+：前台服务的通知默认会被延迟约 10 秒；
             // 用户切走的头几秒正是最需要"它在干活"的时候。
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            // ★ 2026-12-02（Phase 3）：暂停 / 停止 不依赖 Flutter 页面 ——
+            //   用户不打开 App 也能控制后台任务（PendingIntent → Service）。
+            .addAction(0, "暂停", serviceAction(ACTION_PAUSE, 3))
+            .addAction(0, "恢复", serviceAction(ACTION_RESUME, 4))
+            .addAction(0, "停止", serviceAction(ACTION_STOP, 5))
             .build()
+    }
+
+    /** 通知栏动作 → `PendingIntent.getService`（不经过 Flutter 页面）。 */
+    private fun serviceAction(action: String, requestCode: Int): PendingIntent =
+        PendingIntent.getService(
+            this,
+            requestCode,
+            Intent(this, AgentChatService::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    /**
+     * **启动/复用后台 Agent Engine**（2026-12-02，双 Engine 架构）。
+     *
+     * 由服务统一创建：UI 进程被杀时 Engine 仍在服务进程里（同进程内由 FGS 保活）。
+     * 就绪后 ping 一次 —— 日志里能看到 `HERC-BGENGINE` 的往返，这是"后台执行面
+     * 真的活了"的证据（而不是"引擎对象建出来了"）。
+     */
+    private fun ensureBackgroundEngine() {
+        if (backgroundEngine?.isCreated == true) return
+        val engine = AgentBackgroundEngine(this)
+        backgroundEngine = engine
+        engine.onTaskEvent = { payload ->
+            val kind = payload["kind"]?.toString().orEmpty()
+            val taskId = payload["taskId"]?.toString().orEmpty()
+            val step = payload["step"]?.toString().orEmpty()
+            val msg = payload["message"]?.toString().orEmpty()
+            // ★ 2026-12-02：广播给 UI（同进程 EventChannel）；无订阅者时丢弃
+            //   （权威状态在 AgentTaskStore，UI 起来用 agentBg.status 拉一次）
+            AgentTaskEventBus.emit(payload)
+            // ★ 先落盘再更新通知：任务状态以持久化为准
+            runCatching { taskStore.applyEvent(payload) }
+            android.util.Log.i(
+                "HERC-BGENGINE",
+                "服务收到任务事件 kind=$kind task=$taskId step=$step msg=$msg",
+            )
+            // 通知栏跟着真实步骤走（Phase 3 的最小形态：只更新文案）
+            val text = when (kind) {
+                "started" -> "后台执行中…"
+                "step" -> if (msg.isNotEmpty()) "正在：$msg" else "执行第 $step 步"
+                "finished" -> "任务完成"
+                "failed" -> "任务失败：$msg"
+                "paused" -> "任务已暂停"
+                "cancelled" -> "任务已取消"
+                // ★ 2026-12-02：网络中断不是失败 —— 如实说"在等网络重试"
+                "network_wait" -> if (msg.isNotEmpty()) msg else "网络中断，等待重试…"
+                "network_retry" -> "正在重试…"
+                "needs_review" -> "有操作需要你确认"
+                else -> null
+            }
+            if (text != null) runCatching { update(this, text) }
+
+            // ★ 2026-12-02（Phase 5 第二层）：任务在跑 ⇒ 续期补偿检查；
+
+            //   终态 ⇒ 撤掉补偿检查与恢复提醒（别让用户点一个已完成的任务）。
+
+            when (kind) {
+
+                "finished", "failed", "cancelled" -> {
+
+                    AgentWatchdog.cancel(this)
+
+                    AgentWatchdog.clearNotification(this)
+
+                }
+
+                else -> AgentWatchdog.schedule(this)
+
+            }
+        }
+        engine.ensureStarted {
+            engine.ping { res ->
+                android.util.Log.i("HERC-BGENGINE", "后台 Engine ping 回包：$res")
+            }
+            // ★ 有「待恢复任务」就在这一刻下发（不依赖任何服务实例的回调，
+            //   进程重建时实例可能已经被换掉了）。
+            pendingRestore?.let { t ->
+                pendingRestore = null
+                // ★ 2026-12-03（方案 §四.2 / WAITING_FOR_UNLOCK）：
+                //   屏幕锁着 + 账本里有过 phone.* 工具 ⇒ 不硬跑，标成等待解锁，
+                //   注册 ACTION_USER_PRESENT 监听，解锁后重新走 ACTION_RESUME 派发。
+                if (UnlockGate.shouldWait(this, t)) {
+                    runCatching {
+                        taskStore.markWaitingForUnlock(
+                            t.taskId,
+                            "任务需要屏幕操作，等你解锁后继续",
+                        )
+                    }
+                    UnlockGate.registerUnlockListener(this) {
+                        runCatching {
+                            startForegroundService(
+                                Intent(this, AgentChatService::class.java)
+                                    .setAction(ACTION_RESUME),
+                            )
+                        }
+                    }
+                    runCatching {
+                        startForeground(
+                            NOTIFICATION_ID,
+                            buildNotification("任务需要屏幕操作，解锁后继续"),
+                        )
+                    }
+                    return@ensureStarted
+                }
+                android.util.Log.i(
+                    "HERC-BGENGINE",
+                    "派发恢复任务 task=${t.taskId} step=${t.step}",
+                )
+                engine.call(
+                    "startTask",
+                    mapOf(
+                        "id" to t.taskId,
+                        "instruction" to t.instruction,
+                        // ★ 2026-12-03：已执行工具账本（恢复时先核对再继续）
+                        "completedSteps" to t.completedSteps(),
+                        "workspacePath" to t.workspacePath,
+                        "sessionId" to t.sessionId,
+                        // ★ 2026-12-02：把中断点交给 Dart —— 恢复不是盲跑，
+                        //   模型会先核对上次已产生的效果（方案 §5 的硬要求）。
+                        "resumeFromStep" to t.step,
+                        "resumeLastTool" to t.message,
+                    ),
+                ) { r ->
+                    android.util.Log.i("HERC-BGENGINE", "恢复任务下发结果：$r")
+                }
+            }
+        }
     }
 
     companion object {
@@ -206,6 +416,11 @@ class AgentChatService : Service() {
         /** 与完成通知（2001）不同的 id —— 两者可以同时存在 */
         private const val NOTIFICATION_ID = 2000
         private const val EXTRA_TEXT = "text"
+
+        // ★ 通知栏动作（Phase 3）：暂停 / 恢复 / 停止
+        const val ACTION_PAUSE = "heracles.agent.PAUSE"
+        const val ACTION_RESUME = "heracles.agent.RESUME"
+        const val ACTION_STOP = "heracles.agent.STOP"
         private const val EXTRA_SESSION_ID = "sessionId"
 
         /** wakelock 上限（毫秒）：2 小时。超时自动释放，防止"忘了释放"变成耗电事故。 */
@@ -215,6 +430,143 @@ class AgentChatService : Service() {
         private const val KEY_PROCESS_KILLED = "process_killed"
         private const val KEY_KILLED_AT = "killed_at"
         private const val KEY_ACTIVE_SESSION_ID = "active_session_id"
+
+        /**
+         * **待恢复任务**（2026-12-02，Phase 4）。
+         *
+         * 为什么放在 companion：进程重建时服务实例可能被快速创建/销毁一次
+         * （真机实测日志：onCreate → onStartCommand(恢复) → onDestroy → 再 onCreate），
+         * 把回调挂在**实例**上会随销毁丢失 ⇒ 恢复任务永远发不出去。
+         * 挂在类上，由每次 Engine 就绪时统一派发。
+         */
+        @Volatile
+        private var pendingRestore: AgentTaskStore.StoredTask? = null
+
+        /** ★ 2026-12-02：当前存活的实例（供 MainActivity 通道下发后台任务）。 */
+        @Volatile
+        private var instance: AgentChatService? = null
+
+        /**
+         * **App 启动时补一次恢复**（2026-12-03）。
+         *
+         * 为什么需要：`am crash`/系统回收后，`START_STICKY` 不一定立刻把服务拉起来；
+         * 用户重新打开 App 时如果没人触发 restore，任务就永远停在"执行中"的假象里。
+         * 这里在主进程**前台**时（启动瞬间）检查存档，有待恢复任务就起服务 ——
+         * 前台启动服务是合法的，不违反后台启动限制。
+         */
+        fun resumePendingIfAny(context: android.content.Context) {
+            val pending = runCatching { AgentTaskStore(context).pending() }.getOrDefault(emptyList())
+            if (pending.isEmpty()) return
+            android.util.Log.i(
+                "HERC-BGENGINE",
+                "启动时发现待恢复任务 ${pending.size} 个：${pending.joinToString { it.taskId + "(" + it.status + ")" }}",
+            )
+            // ★ 必须用 ACTION_RESUME：`start()` 发的是"普通 intent"，
+            //   而恢复派发只在 `intent == null`（系统重建）或 ACTION_RESUME 分支里，
+            //   真机第一次接这个逻辑时就是因为用了 start() ⇒ 服务起来了但没人派发。
+            runCatching {
+                context.startForegroundService(
+                    android.content.Intent(context, AgentChatService::class.java)
+                        .setAction(ACTION_RESUME),
+                )
+            }
+        }
+        /** 暂停/恢复后台任务（UI 与通知栏共用）。 */
+        fun pauseBackgroundTask() {
+            instance?.backgroundEngine?.call("pauseTask", null)
+        }
+
+        fun resumeBackgroundTask() {
+            instance?.backgroundEngine?.call("resumeTask", null)
+        }
+        /**
+         * 任务存档快照（诊断 + 任务中心）。
+         *
+         * **服务未跑时返回 null** —— 调用方回退到 `AgentTaskStore.snapshot()`，
+         * 因为任务状态是持久化的，服务停着也必须能看历史（否则任务中心
+         * 会在服务停止后显示"没有任务"，是假空）。
+         */
+        fun taskStoreSnapshot(): List<Map<String, Any?>>? {
+            val svc = instance ?: return null
+            return runCatching { svc.taskStore.snapshot() }.getOrDefault(emptyList())
+        }
+        /**
+         * **用户确认后继续**（`needs_review` 的任务）（2026-12-03）。
+         *
+         * 语义：这是"我不知道上次那步有没有生效，你看过了，继续吧" ——
+         * 因此仍然带上 `resumeFromStep/resumeLastTool` 让模型**先核对再继续**，
+         * 但**绕过副作用安全门**（用户已经确认过）。
+         *
+         * 返回 false = 没交出去（服务没跑/任务不存在），如实失败。
+         */
+        fun resumeTaskById(taskId: String): Boolean {
+            val svc = instance ?: return false
+            val t = runCatching { svc.taskStore.find(taskId) }.getOrNull() ?: return false
+            val taskJson = mapOf(
+                "id" to t.taskId,
+                "instruction" to t.instruction,
+                "workspacePath" to t.workspacePath,
+                "sessionId" to t.sessionId,
+                "resumeFromStep" to t.step,
+                "resumeLastTool" to t.message,
+                "completedSteps" to t.completedSteps(),
+                // 用户已确认 ⇒ 不再被副作用门拦下
+                "userConfirmedResume" to true,
+            )
+            runCatching { svc.taskStore.markRunning(t.taskId) }
+            return startBackgroundTask(taskJson)
+        }
+        /** 取消后台任务（交给后台 Engine 的 cancelTask）。 */
+        fun cancelBackgroundTask() {
+            instance?.backgroundEngine?.call("cancelTask", null)
+        }
+        /** 后台 Engine 是否就绪（排障/UI 显示用）。 */
+        fun backgroundEngineReady(): Boolean = instance?.backgroundEngine?.dartReady == true
+
+        /**
+         * **把任务交给后台 Engine 执行**（2026-12-02）。
+         *
+         * 前提：Service 已经在跑（`running=true`）；调用方负责先启动 FGS。
+         * 返回 false 表示"没交出去"（Engine 未就绪/服务没起），**不假装成功**。
+         */
+        fun startBackgroundTask(taskJson: Map<String, Any?>, onResult: ((Map<String, Any?>) -> Unit)? = null): Boolean {
+            val svc = instance ?: run {
+                onResult?.invoke(mapOf("ok" to false, "error" to "服务未运行"))
+                return false
+            }
+            // ★ 先持久化再执行（方案 §5.2：关键状态先落盘，再执行有副作用的动作）
+            val taskId = taskJson["id"]?.toString()?.trim().orEmpty()
+            if (taskId.isEmpty()) {
+                onResult?.invoke(mapOf("ok" to false, "error" to "任务缺少 id"))
+                return false
+            }
+            // ★ 2026-12-02（Phase 5 第二层）：任务一开始就排一次补偿检查
+            //   —— 若服务后来被杀，15 分钟后会提醒用户点按恢复
+            runCatching { AgentWatchdog.schedule(svc) }
+            runCatching {
+                svc.taskStore.upsertStart(
+                    taskId = taskId,
+                    instruction = taskJson["instruction"]?.toString().orEmpty(),
+                    workspacePath = taskJson["workspacePath"]?.toString().orEmpty(),
+                    sessionId = taskJson["sessionId"]?.toString(),
+                )
+            }
+            val engine = svc.backgroundEngine ?: run {
+                onResult?.invoke(mapOf("ok" to false, "error" to "后台 Engine 未创建"))
+                return false
+            }
+            if (!engine.dartReady) {
+                // 就绪是异步的：等它 ready 再交（最多 3 秒），不伪造结果
+                engine.ensureStarted {
+                    engine.call("startTask", taskJson) { res -> onResult?.invoke(res as? Map<String, Any?> ?: mapOf("ok" to false)) }
+                }
+                return true
+            }
+            engine.call("startTask", taskJson) { res ->
+                onResult?.invoke(res as? Map<String, Any?> ?: mapOf("ok" to false))
+            }
+            return true
+        }
 
         @Volatile
         var running: Boolean = false

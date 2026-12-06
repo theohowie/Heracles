@@ -1098,6 +1098,7 @@ class _FakeExecutor extends LocalAgentExecutor {
     required String request,
     String? sessionId,
     List<HAttachment> attachments = const [],
+    String attachmentBlock = '',
   }) async {
     final controller = StreamController<AgentEvent>.broadcast();
     final done = Completer<AgentRunResult>();
@@ -1186,6 +1187,7 @@ class _FailingExecutor extends LocalAgentExecutor {
     required String request,
     String? sessionId,
     List<HAttachment> attachments = const [],
+    String attachmentBlock = '',
   }) async {
     final controller = StreamController<AgentEvent>.broadcast();
     final done = Completer<AgentRunResult>();

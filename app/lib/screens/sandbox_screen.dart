@@ -28,7 +28,9 @@ import 'package:heracles/i18n/l10n.dart';
 ///   ⚠️ 唯一例外（2026-10-29 T2-7）：**编译环境的安装目录**要显示 ——
 ///   它是 App 私有目录里的安装位置（排障第一问「装在哪、占多少」），
 ///   不是用户文件的物理路径；挂载点仍然只显示 `@name`。
-/// - 通道只展示可用性与风险，**不做授权开关**（放行是门禁的事）。
+/// - 2026-12-04（用户裁定）：删掉「执行通道」整块 —— 沙箱固定以普通
+///   App 身份跑 PRoot；Shizuku / 无线 ADB 是**真机命令**的授权，不是
+///   沙箱执行身份（shell 身份读不到 App 私有 rootfs），不在本页重复展示。
 class SandboxScreen extends StatefulWidget {
   const SandboxScreen({super.key});
 
@@ -117,8 +119,10 @@ class _SandboxScreenState extends State<SandboxScreen> {
     final ok = await showBwConfirmSheet(
       context,
       title: tr('重置沙箱？'),
-      message: tr('沙箱里的环境、产物和缓存会被整块清掉，回到未激活状态。'
-          '挂载点指向的外部文件不受影响。'),
+      message: tr(
+        '沙箱里的环境、产物和缓存会被整块清掉，回到未激活状态。'
+        '挂载点指向的外部文件不受影响。',
+      ),
       confirmLabel: tr('重置'),
       destructive: true,
     );
@@ -153,19 +157,26 @@ class _SandboxScreenState extends State<SandboxScreen> {
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
-            HSpace.lg, HSpace.md, HSpace.lg, HSpace.xl),
+          HSpace.lg,
+          HSpace.md,
+          HSpace.lg,
+          HSpace.xl,
+        ),
         children: [
           _statusCard(h, st),
           const SizedBox(height: HSpace.lg),
           _sectionLabel(h, tr('挂载点')),
           _mountsCard(h, st),
-          const SizedBox(height: HSpace.lg),
-          _sectionLabel(h, tr('执行通道')),
-          _channelsCard(h, st),
+          const SizedBox(height: HSpace.sm),
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, HSpace.sm, 4, 0),
-            child: Text(tr('通道只展示可用性，放不放行由权限门禁决定。'),
-              style: TextStyle(fontSize: 12, color: h.textFaint, height: 1.55),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              tr('沙箱命令固定以普通 App 身份运行。'),
+              style: TextStyle(
+                fontSize: kBodySize,
+                height: 1.5,
+                color: h.textFaint,
+              ),
             ),
           ),
           if (st != null && st.installed) ...[
@@ -190,10 +201,9 @@ class _SandboxScreenState extends State<SandboxScreen> {
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 12,
+          fontSize: kBodySize,
           fontWeight: FontWeight.w600,
-          color: h.textFaint,
-          letterSpacing: 0.6,
+          color: h.textDim,
         ),
       ),
     );
@@ -227,8 +237,8 @@ class _SandboxScreenState extends State<SandboxScreen> {
                   color: st == null
                       ? h.textFaint
                       : installed
-                          ? HColors.successOn(h.dark)
-                          : h.textFaint,
+                      ? HColors.successOn(h.dark)
+                      : h.textFaint,
                 ),
               ),
               const SizedBox(width: HSpace.sm),
@@ -242,8 +252,9 @@ class _SandboxScreenState extends State<SandboxScreen> {
               ),
               if (st != null && installed && st.prootReady) ...[
                 const Spacer(),
-                Text(tr('PRoot 就绪'),
-                  style: TextStyle(fontSize: 12, color: h.textFaint),
+                Text(
+                  tr('PRoot 就绪'),
+                  style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                 ),
               ],
             ],
@@ -252,18 +263,19 @@ class _SandboxScreenState extends State<SandboxScreen> {
           Text(
             installed
                 ? (st!.rootfsSummary.isEmpty
-                    ? tr('内置 Linux 环境已就绪。')
-                    : st.rootfsSummary)
-                : tr('内置的 Alpine Linux 环境还没有装好。激活会解包约 9 MB 的 ' 'rootfs（离线内置，不需要联网），之后 agent 的命令默认 ' '在沙箱里执行，产物与真机文件分开存放。'),
-            style: TextStyle(fontSize: 13, color: h.textDim, height: 1.6),
+                      ? tr('内置 Linux 环境已就绪')
+                      : st.rootfsSummary)
+                : tr('Alpine Linux · 约 9 MB（离线解包）'),
+            style: TextStyle(fontSize: kBodySize, color: h.textDim, height: 1.5),
           ),
           if (st != null && installed && !st.prootReady) ...[
             const SizedBox(height: HSpace.xs),
-            Text(tr('PRoot 尚未就绪，命令暂时无法在沙箱执行。'),
+            Text(
+              tr('PRoot 尚未就绪，命令暂时无法在沙箱执行'),
               style: TextStyle(
-                fontSize: 13,
+                fontSize: kBodySize,
                 color: HColors.warnOn(h.dark),
-                height: 1.6,
+                height: 1.5,
               ),
             ),
           ],
@@ -292,18 +304,20 @@ class _SandboxScreenState extends State<SandboxScreen> {
                               ),
                             ),
                             const SizedBox(width: HSpace.sm),
-                            Text(tr('正在解包 rootfs…'),
+                            Text(
+                              tr('正在解包 rootfs…'),
                               style: TextStyle(
-                                fontSize: 14.5,
+                                fontSize: kBodySize,
                                 fontWeight: FontWeight.w600,
                                 color: h.bg,
                               ),
                             ),
                           ],
                         )
-                      : Text(tr('激活沙箱'),
+                      : Text(
+                          tr('激活沙箱'),
                           style: TextStyle(
-                            fontSize: 14.5,
+                            fontSize: kBodySize,
                             fontWeight: FontWeight.w600,
                             color: h.bg,
                           ),
@@ -322,16 +336,18 @@ class _SandboxScreenState extends State<SandboxScreen> {
     if (!installed) {
       return _card(
         h,
-        Text(tr('激活后显示。沙箱通过 @名字 访问外部目录。'),
-          style: TextStyle(fontSize: 13, color: h.textFaint, height: 1.6),
+        Text(
+          tr('激活后显示'),
+          style: TextStyle(fontSize: kBodySize, color: h.textFaint, height: 1.5),
         ),
       );
     }
     if (_mounts.isEmpty) {
       return _card(
         h,
-        Text(tr('暂无挂载点。'),
-          style: TextStyle(fontSize: 13, color: h.textFaint, height: 1.6),
+        Text(
+          tr('暂无挂载点'),
+          style: TextStyle(fontSize: kBodySize, color: h.textFaint, height: 1.5),
         ),
       );
     }
@@ -359,7 +375,7 @@ class _SandboxScreenState extends State<SandboxScreen> {
                           style: const TextStyle(
                             fontFamily: kMonoFontFamily,
                             fontFamilyFallback: kMonoFallback,
-                            fontSize: 14,
+                            fontSize: kBodySize,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -368,9 +384,9 @@ class _SandboxScreenState extends State<SandboxScreen> {
                           Text(
                             _mounts[i].description,
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: kBodySize,
                               color: h.textFaint,
-                              height: 1.5,
+                              height: 1.45,
                             ),
                           ),
                         ],
@@ -379,8 +395,10 @@ class _SandboxScreenState extends State<SandboxScreen> {
                   ),
                   const SizedBox(width: HSpace.sm),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: _mounts[i].readOnly
                           ? HColors.warnOn(h.dark).withValues(alpha: 0.16)
@@ -390,7 +408,7 @@ class _SandboxScreenState extends State<SandboxScreen> {
                     child: Text(
                       _mounts[i].readOnly ? tr('只读') : '读写',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: kBodySize,
                         fontWeight: FontWeight.w600,
                         color: _mounts[i].readOnly
                             ? HColors.warnOn(h.dark)
@@ -398,87 +416,6 @@ class _SandboxScreenState extends State<SandboxScreen> {
                       ),
                     ),
                   ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _channelsCard(Hue h, SandboxStatus? st) {
-    final channels = st?.channels ?? const <SandboxChannelInfo>[];
-    if (channels.isEmpty) {
-      return _card(
-        h,
-        Text(tr('暂无通道信息。'),
-          style: TextStyle(fontSize: 13, color: h.textFaint, height: 1.6),
-        ),
-      );
-    }
-    return Container(
-      decoration: BoxDecoration(
-        color: h.surfaceAlt,
-        borderRadius: BorderRadius.circular(HRadius.xl),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-      child: Column(
-        children: [
-          for (var i = 0; i < channels.length; i++) ...[
-            if (i > 0) Divider(height: 1, color: h.border),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          channels[i].name,
-                          style: TextStyle(fontSize: 13.5, color: h.text),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: h.border),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          '风险 ${switch (channels[i].risk) { 0 => '低', 1 => '中', _ => '高' }}',
-                          style: TextStyle(fontSize: 11, color: h.textFaint),
-                        ),
-                      ),
-                      const SizedBox(width: HSpace.sm),
-                      Text(
-                        channels[i].available ? tr('可用') : '不可用',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: channels[i].available
-                              ? h.textDim
-                              : h.textFaint,
-                        ),
-                      ),
-                    ],
-                  ),
-                  // 不可用原因是一整句话（如 Shizuku 的授权指引），
-                  // 必须独占一行可换行 —— 2026-10-28 真机实测：与通道名
-                  // 挤在同一行会把名字压成竖排单字并整行溢出。
-                  if (!channels[i].available &&
-                      channels[i].reason.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      channels[i].reason,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: h.textFaint,
-                        height: 1.5,
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -543,13 +480,13 @@ class _SandboxScreenState extends State<SandboxScreen> {
                       Text(
                         ready
                             ? '已安装 · 实际占用 ${_formatBytes(occupied)}'
-                                '${version.isEmpty ? '' : ' · 版本 $version'}'
+                                  '${version.isEmpty ? '' : ' · 版本 $version'}'
                             : (_activatingSuite
-                                ? (_suiteStage.isEmpty
-                                    ? tr('正在准备…')
-                                    : _suiteStage)
-                                : '约 415 MB · 需要联网下载${missingText.isEmpty ? '' : '（缺 $missingText）'}'),
-                        style: TextStyle(fontSize: 13, color: h.textFaint),
+                                  ? (_suiteStage.isEmpty
+                                        ? tr('正在准备…')
+                                        : _suiteStage)
+                                  : '约 415 MB · 需要联网下载${missingText.isEmpty ? '' : '（缺 $missingText）'}'),
+                        style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -579,9 +516,10 @@ class _SandboxScreenState extends State<SandboxScreen> {
                               borderRadius: BorderRadius.circular(18),
                             ),
                           ),
-                          child: Text(tr('下载'),
+                          child: Text(
+                            tr('下载'),
                             style: TextStyle(
-                              fontSize: 14,
+                              fontSize: kBodySize,
                               fontWeight: FontWeight.w600,
                               color: h.bg,
                             ),
@@ -592,8 +530,9 @@ class _SandboxScreenState extends State<SandboxScreen> {
             // ---- 已安装：装在哪 + 单独卸载（2026-10-29 T2-7）----
             if (ready && installDir.isNotEmpty) ...[
               const SizedBox(height: 10),
-              Text(tr('安装位置'),
-                style: TextStyle(fontSize: 11.5, color: h.textFaint),
+              Text(
+                tr('安装位置'),
+                style: TextStyle(fontSize: kBodySize, color: h.textFaint),
               ),
               const SizedBox(height: 2),
               Text(
@@ -603,7 +542,7 @@ class _SandboxScreenState extends State<SandboxScreen> {
                 style: TextStyle(
                   fontFamily: kMonoFontFamily,
                   fontFamilyFallback: kMonoFallback,
-                  fontSize: 11,
+                  fontSize: kBodySize,
                   height: 1.45,
                   color: h.textFaint,
                 ),
@@ -616,10 +555,10 @@ class _SandboxScreenState extends State<SandboxScreen> {
                   side: BorderSide(
                     color: HColors.errorOn(h.dark).withValues(alpha: 0.55),
                   ),
-                  minimumSize: const Size(0, 34),
+                  minimumSize: const Size(0, 38),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(17),
+                    borderRadius: BorderRadius.circular(19),
                   ),
                 ),
                 child: _resettingSuite
@@ -631,9 +570,10 @@ class _SandboxScreenState extends State<SandboxScreen> {
                           color: HColors.errorOn(h.dark),
                         ),
                       )
-                    : Text(tr('卸载编译环境'),
+                    : Text(
+                        tr('卸载编译环境'),
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: kBodySize,
                           fontWeight: FontWeight.w600,
                           color: HColors.errorOn(h.dark),
                         ),
@@ -663,8 +603,10 @@ class _SandboxScreenState extends State<SandboxScreen> {
     final ok = await showBwConfirmSheet(
       context,
       title: tr('下载编译环境？'),
-      message: tr('需要下载约 415 MB（JDK 17 + Gradle + android.jar）。'
-          '建议在 Wi-Fi 下进行；中断后可以续传。'),
+      message: tr(
+        '需要下载约 415 MB（JDK 17 + Gradle + android.jar）。'
+        '建议在 Wi-Fi 下进行；中断后可以续传。',
+      ),
       confirmLabel: tr('下载'),
     );
     if (ok != true) return;
@@ -682,7 +624,10 @@ class _SandboxScreenState extends State<SandboxScreen> {
       _suitePercent = -1;
       _suiteStage = '';
     });
-    showIosToast(context, r.ok ? (r.alreadyReady ? tr('编译环境已就绪') : '编译环境已装好') : '失败：${r.message}');
+    showIosToast(
+      context,
+      r.ok ? (r.alreadyReady ? tr('编译环境已就绪') : '编译环境已装好') : '失败：${r.message}',
+    );
   }
 
   /// **卸载 T2 编译环境**（2026-10-29 T2-7）。
@@ -706,7 +651,8 @@ class _SandboxScreenState extends State<SandboxScreen> {
       title: tr('卸载编译环境？'),
       // 含运行时插值（体积文案），不包 tr()：英文下这里仍显示中文，
       // 属于「分批覆盖」的已知缺口（字典 key 无法承载变量）。
-      message: '会删除沙箱里的 JDK 17、Gradle 和 android.jar'
+      message:
+          '会删除沙箱里的 JDK 17、Gradle 和 android.jar'
           '${sizeText.isEmpty ? '' : '（约 $sizeText）'}。'
           '卸载后沙箱就不能编译 APK 了，下次要用需要重新下载；'
           '源码工作区与手机的其它文件不受影响。',
@@ -731,7 +677,9 @@ class _SandboxScreenState extends State<SandboxScreen> {
     } else if (residualBytes > 0) {
       // 文件没删干净就不说"已卸载"——剩多少、在哪，让用户能自己再看一眼。
       showIosToast(
-          context, '卸载后仍残留 ${_formatBytes(residualBytes)}（$where），可以再试一次');
+        context,
+        '卸载后仍残留 ${_formatBytes(residualBytes)}（$where），可以再试一次',
+      );
     } else if (!r.ok) {
       showIosToast(context, '卸载未完成：${_resetFailureText(r)}');
     } else {
@@ -742,10 +690,7 @@ class _SandboxScreenState extends State<SandboxScreen> {
   /// 失败项转人话：优先点名"哪一项没删掉 + 为什么"。
   String _resetFailureText(SandboxBuildSuiteResetResult r) {
     if (r.failed.isNotEmpty) {
-      return r.failed
-          .take(2)
-          .map((f) => '${f.path}（${f.reason}）')
-          .join('；');
+      return r.failed.take(2).map((f) => '${f.path}（${f.reason}）').join('；');
     }
     return r.message.isEmpty ? tr('后端未返回原因') : r.message;
   }
@@ -766,16 +711,18 @@ class _SandboxScreenState extends State<SandboxScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tr('重置沙箱'),
+                  Text(
+                    tr('重置沙箱'),
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: kBodySize,
                       fontWeight: FontWeight.w500,
                       color: HColors.errorOn(h.dark),
                     ),
                   ),
                   const SizedBox(height: 3),
-                  Text(tr('整块回滚，清掉环境与产物'),
-                    style: TextStyle(fontSize: 13, color: h.textFaint),
+                  Text(
+                    tr('清除环境与产物'),
+                    style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                   ),
                 ],
               ),

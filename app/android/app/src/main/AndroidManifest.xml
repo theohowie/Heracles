@@ -51,6 +51,13 @@
     -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- ★ 2026-11-25：免无障碍的小岛要画在其他应用上层（用户裁定「两个都要」）。
+         无障碍未开启时自动退回这条通道，否则运行中完全没有进度可视化。 -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- ★ 2026-11-26（用户裁定）：后台长任务 + 本地审批通知的前提 —— 进程不被系统杀掉。
+         不依赖厂商云推送，所以必须让用户把本应用加入「耗电无限制」白名单。
+         这是**首次进入就要引导的授权项**（设置 › 设备权限 › 电池优化）。 -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- V0.4 T1-5（2026-11-02）：自动化任务开机重注册（AlarmManager 周期闹钟重启后失效） -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -195,7 +202,30 @@
             android:stopWithTask="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- 通用手机界面执行器：由用户一次性在系统无障碍设置中开启。 -->
+        <service
+            android:name=".bridge.HeraclesAccessibilityService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/heracles_accessibility_service" />
+        </service>
+
         <!-- ★ V0.4 T1-5（2026-11-02）：自动化任务真调度（AlarmManager，无新依赖） -->
+        <!-- ★ 2026-12-02（Phase 5 第二层）：任务恢复补偿检查（AlarmManager 闹钟触发） -->
+        <receiver
+            android:name=".agent.AgentWatchdogReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="heracles.agent.WATCHDOG_CHECK" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".bridge.AutomationReceiver"
             android:exported="false">
@@ -209,13 +239,24 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
-        </receiver>    </application>
+        </receiver>
+        <!-- ★ 2026-12-04：无线调试通知里输入配对码（RemoteInput → 前台服务） -->
+        <service
+            android:name=".bridge.WirelessPairingService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+    </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
          https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- 允许按名称解析任意可启动的 launcher App；不申请 QUERY_ALL_PACKAGES。 -->
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

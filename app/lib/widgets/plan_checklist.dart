@@ -108,7 +108,7 @@ class PlanChecklist extends StatelessWidget {
                   Text(
                     '任务计划',
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: kBodySize,
                       fontWeight: FontWeight.w600,
                       color: h.text,
                     ),
@@ -119,7 +119,7 @@ class PlanChecklist extends StatelessWidget {
                     // 用户一眼能分辨"做完了"和"被停了"
                     reachedGoal == false ? '已中断' : '$doneCount/$total',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: kBodySize,
                       color: reachedGoal == false
                           ? HColors.warnOn(h.dark)
                           : h.textFaint,
@@ -179,7 +179,7 @@ class PlanChecklist extends StatelessWidget {
                           child: Text(
                             closedReason!,
                             style: TextStyle(
-                              fontSize: 11.5,
+                              fontSize: kBodySize,
                               height: 1.4,
                               color: HColors.warnOn(h.dark),
                             ),
@@ -206,7 +206,7 @@ class PlanChecklist extends StatelessWidget {
         ? HColors.successOn(h.dark)
         : (active ? h.accent : h.textFaint);
     final style = TextStyle(
-      fontSize: 12.5,
+      fontSize: kBodySize,
       height: 1.45,
       color: done
           ? h.textDim
@@ -240,7 +240,7 @@ class PlanChecklist extends StatelessWidget {
             Text(
               '进行中',
               style: TextStyle(
-                fontSize: 10,
+                fontSize: kBodySize,
                 fontWeight: FontWeight.w600,
                 color: h.accent,
                 letterSpacing: 0.3,

@@ -79,10 +79,8 @@ void main() {
 
   test('⑦ 缺工具链的指引 = 装或自写脚本，不许"放弃任务"（两种宿主都在）', () {
     // 定位段是无条件渲染的 —— 两种宿主都必须看到这条指引
-    expect(defaultSystemPrompt(_caps()),
-        contains('不要因为"没有现成工具"就放弃'));
-    expect(defaultSystemPrompt(_sandboxCaps()),
-        contains('不要因为"没有现成工具"就放弃'));
+    expect(defaultSystemPrompt(_caps()), contains('不要因为"没有现成工具"就放弃'));
+    expect(defaultSystemPrompt(_sandboxCaps()), contains('不要因为"没有现成工具"就放弃'));
   });
 
   test('⑧ ★★★ 没接沙箱的宿主 ⇒ 短版如实，不许说"默认在沙箱里完成"', () {
@@ -90,9 +88,26 @@ void main() {
     // 模型会照做然后撞墙。缺位时必须给如实的短版。
     final p = defaultSystemPrompt(_caps());
     expect(p, contains('没有沙箱执行面'));
-    expect(p.contains('默认在沙箱里完成'), isFalse,
-        reason: '没有沙箱的宿主不许承诺沙箱执行');
+    expect(p.contains('默认在沙箱里完成'), isFalse, reason: '没有沙箱的宿主不许承诺沙箱执行');
     expect(p.contains('主战场'), isFalse);
+  });
+
+  test('⑨ 有手机接管能力 ⇒ 明确要求观察、动作、复核闭环', () {
+    final p = defaultSystemPrompt(
+      Capabilities(phoneAutomation: _FakePhoneAutomation()),
+    );
+    expect(p, contains('## 手机界面接管'));
+    expect(p, contains('launch_app'));
+    expect(p, contains('observe` → 动作 → `observe'));
+    expect(p, contains('用户从小岛选择“自行接管”后，手机动作会暂停'));
+    expect(p, contains('用户选择“退出自动操控”后，本轮会被取消'));
+
+    final absent = defaultSystemPrompt(Capabilities());
+    expect(
+      absent.contains('## 手机界面接管'),
+      isFalse,
+      reason: '宿主没接能力时不能诱导模型调用不存在的工具',
+    );
   });
 }
 
@@ -108,10 +123,28 @@ class _FakeSandbox implements SandboxCapability {
     String command, {
     Duration timeout = const Duration(minutes: 5),
     void Function(String chunk)? onOutput,
-  }) async =>
-      const CapabilitySuccess('ok');
+  }) async => const CapabilitySuccess('ok');
 
   @override
   Future<CapabilityResult> reset({String snapshot = ''}) async =>
+      const CapabilitySuccess('ok');
+}
+
+class _FakePhoneAutomation implements PhoneAutomationCapability {
+  @override
+  Future<CapabilityResult> status() async => const CapabilitySuccess('ok');
+
+  @override
+  Future<CapabilityResult> observe() async =>
+      const CapabilitySuccess('<hierarchy></hierarchy>');
+
+  @override
+  Future<CapabilityResult> act(
+    String action,
+    Map<String, dynamic> args,
+  ) async => const CapabilitySuccess('ok');
+
+  @override
+  Future<CapabilityResult> launchApp(String target) async =>
       const CapabilitySuccess('ok');
 }

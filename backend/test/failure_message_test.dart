@@ -73,14 +73,24 @@ void main() {
     expect(text, contains('upstream overloaded'));
   });
 
-  test('⑥ 认不出的错误 ⇒ 原样给出（截断），不许编原因', () {
+  test('⑥ 认不出的错误 ⇒ 原样给出；只有超过 10 行才截断', () {
     const raw = 'Some totally unknown provider failure XYZ';
     expect(describeFailureMessage(raw), contains('XYZ'));
 
-    final long = 'x' * 400;
-    final clipped = describeFailureMessage(long);
-    expect(clipped.length, lessThanOrEqualTo(201), reason: '兜底要截断，别把整坨 JSON 塞进会话');
-    expect(clipped, endsWith('…'));
+    // ★ 2026-12-01（用户）：「报错要全部输出，只有超过 10 行才截断」
+    //   —— 旧极性（按 200 字符截）已作废。
+    final longSingleLine = 'x' * 400;
+    expect(describeFailureMessage(longSingleLine), longSingleLine,
+        reason: '单行长报文必须完整（402/requestId 都在里面）');
+
+    final tenLines = List.generate(10, (i) => 'line ${i + 1}').join('\n');
+    expect(describeFailureMessage(tenLines), tenLines, reason: '10 行以内不删');
+
+    final fifteen = List.generate(15, (i) => 'line ${i + 1}').join('\n');
+    final clipped = describeFailureMessage(fifteen);
+    expect(clipped, contains('line 10'));
+    expect(clipped, isNot(contains('line 11')));
+    expect(clipped, contains('共 15 行'));
   });
 
   test('⑦c 轮次用尽 ≠ 死循环：话术必须分开', () {

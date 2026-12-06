@@ -50,6 +50,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:collection';
 import 'dart:convert';
 
@@ -58,13 +59,18 @@ import 'package:heracles_backend/heracles_backend.dart';
 
 import '../models/attachment.dart';
 import '../models/settings.dart';
+import 'agent_docs_service.dart';
 import 'agent_bridge.dart'
     show AgentBridge, AgentEvent, AgentRunResult, AgentTurn, ToolState;
 import 'device_capabilities.dart';
 import 'diff_stats.dart';
 import 'global_memory.dart' show runMemoryMigrationOnce;
+import 'attachment_text.dart';
+import 'background_protection.dart';
 import 'image_input.dart';
 import 'memory_service.dart';
+import 'history_rows_loader.dart';
+import 'run_request_compose.dart';
 import 'session_store.dart';
 import 'search_config_service.dart';
 import 'skill_gating.dart';
@@ -82,6 +88,38 @@ import 'skills_service.dart';
 ///
 /// [finishedWire]（完成时能力层回报的真实执行面）优先于
 /// [requestedWire]（请求时 `decideSurface` 的预判）——两者不一致时听真实的。
+/// **构造 `SOUL.md` 的注入段**（2026-11-26，用户要做 openclaw 式"自我档案"）。
+///
+/// 文件存在 ⇒ 注入原文（超 `constitutionMaxChars` 截断并明说）；
+/// 不存在 ⇒ 注入一段说明，**告诉模型它有权创建并维护这个文件**
+/// （不说的话模型永远不知道有这个机制，等于没做）。
+String buildSoulNote(String rawText) {
+  final text = rawText.trim();
+  final cap = ContractWorkspace.constitutionMaxChars;
+  if (text.isEmpty) {
+    return '## 你自己（`SOUL.md`）\n\n'
+        '工作区根还没有 `SOUL.md`。它是**你自己的**档案：你在项目里的定位、'
+        '做事偏好、与用户协作的方式。当你在本任务里认清了自己的角色或用户纠正了'
+        '你的做法时，用 `write_file` 写 `SOUL.md`（纯 Markdown，建议 ≤ 2000 字）。'
+        '不要写密钥、隐私信息或一次性的任务细节。';
+  }
+  final body = text.length <= cap
+      ? text
+      : '${text.substring(0, cap)}\n\n……（原文共 ${text.length} 字符，已截断到前 $cap 字符）';
+  return '## 你自己（`SOUL.md`）\n\n$body\n\n'
+      '（以上是你在这个工作区里的自我档案。可以继续用 `write_file` 更新它：'
+      '只写长期有效的定位/偏好，不写密钥与一次性任务细节。）';
+}
+
+/// 工作区里的文件绝对路径（`DeviceFs` 只认绝对 POSIX 路径）。
+String _workspaceFilePath(String workspace, String name) {
+  var base = workspace.trim().replaceAll('\\', '/');
+  while (base.endsWith('/') && base.length > 1) {
+    base = base.substring(0, base.length - 1);
+  }
+  return '$base/$name';
+}
+
 String toolRowSurfaceOf({String? finishedWire, String? requestedWire}) {
   final wire = finishedWire ?? requestedWire;
   return switch (wire) {
@@ -396,7 +434,7 @@ class LocalRunHandle {
 /// `ask_user` 的工具语义是"暂停等回答，拿到回答后继续"（见 backend
 /// `interaction_tools.dart` 的 A 方案）。发完事件就返回等于**编造答案**；
 /// 返回 null 才是"用户没答"，backend 会如实告诉模型并让它自行决策。
-class LocalAskGate implements AskGate {
+class LocalAskGate implements AskGate, ApprovalWaiver {
   /// [approvalTimeout] / [answerTimeout] 可注入（默认 = 契约值）。
   ///
   /// 为什么做成实例字段：JSONL 记账的"审批超时/提问超时"分支必须被测试覆盖，
@@ -488,6 +526,36 @@ class LocalAskGate implements AskGate {
   /// 后通过 [onAlwaysAllow] 回调交给桥接层持久化，同时立刻加进本集合
   /// —— 同一 run 里的后续调用不再问。
   final Set<String> _allowed = {};
+
+  /// **确认方式**（2026-11-25，对齐 dsh-go 的 `ConfirmMode`）。
+  ///
+  /// 用户原话（截图对照 dsh-go）：「为什么他的手机操控可以选择：每次都询问、
+  /// 本任务免确认、始终免确认？」——那三档在这里落地：
+  ///
+  /// | 档位 | 走审批吗 |
+  /// |---|---|
+  /// | [ConfirmMode.ask]（默认）| **照旧逐次问**（白名单命中除外）|
+  /// | [ConfirmMode.task] | 本轮第一次确认点「本轮允许」之后，**剩下整轮都不再问** |
+  /// | [ConfirmMode.always] | 从不问（持久化设置项）|
+  ///
+  /// ⚠️ 它只决定"要不要问"。**凭据/支付/系统权限**这类硬红线在工具层直接拒，
+  /// 与档位无关 —— 与 dsh-go「硬规则独立于确认档位」是同一条设计。
+  ConfirmMode confirmMode = ConfirmMode.ask;
+
+  /// 本轮是否已被「本轮允许」豁免（只在 [ConfirmMode.task] 下有意义）。
+  bool _taskWaived = false;
+
+  /// 本轮豁免是否已生效（测试与 UI 可读）。
+  bool get taskWaived => _taskWaived;
+
+  /// **给后端门禁读的豁免位**（[AskGate.approvalsWaived]）。
+  ///
+  /// 后端 `_ApprovalHook` 在问之前读它：`true` ⇒ 直接放行、不弹窗。
+  /// 唯一事实来源留在这里（点按钮的那一侧），避免两端各存一份档位。
+  @override
+  bool get approvalsWaived =>
+      confirmMode == ConfirmMode.always ||
+      (confirmMode == ConfirmMode.task && _taskWaived);
 
   /// 用户点了「本会话始终允许」时的持久化回调（桥接层注入）。
   void Function(String toolName)? onAlwaysAllow;
@@ -728,6 +796,18 @@ class LocalAskGate implements AskGate {
       );
       return true;
     }
+    // ★ 2026-11-25（复刻 dsh-go ConfirmMode）：已豁免（始终免确认 / 本轮已点
+    //   「本轮允许」）⇒ 不弹窗直接放行。也记一次账（`waived`），否则历史回放
+    //   会看到"工具跑了但没有任何决策记录"，无法解释。
+    if (approvalsWaived) {
+      _pushApproval(
+        callId: callId,
+        tool: toolName,
+        decision: confirmMode == ConfirmMode.always ? 'always' : 'task',
+        outcome: 'waived',
+      );
+      return true;
+    }
     if (_emit == null) {
       // 没有 UI 出口 ⇒ fail-closed 拒绝；这也是一次决策，记账。
       _pushApproval(
@@ -842,6 +922,8 @@ class LocalAskGate implements AskGate {
         ? 'once'
         : (decision == 'allow_always' || decision == 'always')
         ? 'always'
+        : (decision == 'task' || decision == 'allow_task')
+        ? 'task'
         : 'deny';
     // 每条决定**只 push 一次**（本方法在 completer 完成前就清空了挂起字段，
     // 重复调用会在上面 `c == null` 处提前返回）。
@@ -853,6 +935,13 @@ class LocalAskGate implements AskGate {
     );
     switch (normalized) {
       case 'once':
+        c.complete(true);
+      case 'task':
+        // ★ 2026-11-25「本轮允许」（对齐 dsh-go ALLOW_APP_FOR_TASK）：
+        //   置位本轮豁免 ⇒ 后端 `_ApprovalHook` 读到 `approvalsWaived` 后
+        //   整轮不再询问。**不写持久化**（换一轮就恢复询问），这正是
+        //   「本任务免确认」与「始终免确认」的区别。
+        _taskWaived = true;
         c.complete(true);
       case 'always':
         // 先记账再放行：同一 run 里后续同工具调用直接放行（[requestApproval]
@@ -1010,6 +1099,7 @@ class LocalAgentExecutor {
     required String request,
     String? sessionId,
     List<HAttachment> attachments = const [],
+    String attachmentBlock = '',
   }) async {
     _cancelled = false;
     _cancelReason = null;
@@ -1031,6 +1121,7 @@ class LocalAgentExecutor {
     final gate = askGate;
     if (gate is LocalAskGate) gate.attach(controller.add);
     final deviceCommandCanceller = DeviceRunCommandCanceller();
+    final phoneAutomation = DevicePhoneAutomationCapability();
 
     Future<bool> cancelForReason(String reason, {String? markerId}) async {
       if (_cancelled) return false;
@@ -1055,9 +1146,29 @@ class LocalAgentExecutor {
     final sid = await _resolveSessionId(sessionId, request);
     final timeoutMarker = await foregroundTimeoutProbe?.call(sid);
     final startForegroundRun = foregroundRunStart;
-    final backgroundProtectionStarted = startForegroundRun == null
-        ? true
-        : await startForegroundRun(sid, cancelForReason);
+    // ★ 2026-12-02（用户报「退出前台就中断」）：
+    // ★ 2026-12-02（用户报「退出前台就中断」）：前台服务启动失败时旧代码
+    //   **静默**继续跑，用户切后台被系统冻结 ⇒ 看起来像任务自己断了。
+    //   现在：重试一次；仍失败 ⇒ 如实告知（notice 事件 → UI toast）。
+    var backgroundProtectionStarted = true;
+    if (startForegroundRun != null) {
+      backgroundProtectionStarted = await startBackgroundProtection(
+        start: () => startForegroundRun(sid, cancelForReason),
+        onUnprotected: (message) {
+          // ignore: avoid_print
+          print('HERC-FGS 后台保护未启动（系统拒绝前台服务）session=$sid');
+          controller.add(AgentEvent(
+            type: AgentEvent.kAgentNotice,
+            ts: DateTime.now().millisecondsSinceEpoch,
+            message: message,
+          ));
+        },
+      );
+      if (backgroundProtectionStarted) {
+        // ignore: avoid_print
+        print('HERC-FGS 前台服务已启动 session=$sid');
+      }
+    }
 
     // ---- 三作用域记忆服务（唯一的寻址/墓碑/淘汰/写队列实现）----
     //
@@ -1112,7 +1223,19 @@ class LocalAgentExecutor {
           memoryService: memoryService,
           searchEndpoint: searchEndpoint,
           commandCanceller: deviceCommandCanceller,
+          phoneAutomation: phoneAutomation,
         );
+    // ★ 2026-11-26（用户反馈「我不是操控手机的任务，小岛也会出现」）：
+    //   **不再在 run 开始就无条件显示小岛**。
+    //
+    //   旧行为：每次 run 一启动就 showIsland ⇒ 纯聊天 / 写代码的任务也会在桌面上
+    //   挂一个"等待中… 正在准备任务"的岛，没有任何信息量（那些任务用户就盯着 App）。
+    //
+    //   现在改为**懒激活**：由 `AgentBridge` 在事件流里看到第一次 `phone_ui`
+    //   调用时才把小岛拉起来（见 `_ensureIslandForPhoneWork`）。这样：
+    //   · 操控手机的任务：第一次点/滑/输入时岛出现，之后全程跟随；
+    //   · 不碰手机的任务：全程没有岛；
+    //   · 审批/提问卡片也只在"已经在操控手机"时才镜像上岛。
 
     // ---- 模型配置 ----
     final provider = settings.effectiveProvider!; // 调用方已校验非 null
@@ -1125,8 +1248,10 @@ class LocalAgentExecutor {
       //   auto 不下发（旧行为）；Anthropic/Responses 轨暂不生效（框架不读）。
       reasoningEffort: settings.reasoningLevel.reasoningEffort,
       // ★ 2026-11-05：单轮输出上限可配（上游对同一模型的限额不同；填 0 = 用契约默认）
-      maxOutputTokens: provider.maxOutputTokens > 0
-          ? provider.maxOutputTokens
+      // ★ 2026-11-27：逐模型优先（用户在模型目录里给单个模型设过就用它）
+      // ★ 2026-11-27：逐模型优先（用户在模型目录里给单个模型设过就用它）
+      maxOutputTokens: provider.effectiveMaxOutputTokens > 0
+          ? provider.effectiveMaxOutputTokens
           : ContractModel.maxOutputTokens,
       provider: switch (provider.protocol) {
         ProviderProtocol.anthropic => BackendProvider.anthropic,
@@ -1224,13 +1349,49 @@ class LocalAgentExecutor {
     // ## 大小上限（ContractWorkspace.constitutionMaxChars = 20000）
     //
     // 超限**截断并明说** —— 用户要知道模型看到的是节选，不能静默。
+    // ★ 2026-12-04（用户要求「AGENTS.md / SOUL.md 自动生成在根目录，
+    //   不受工作区限制，任意工作区都能用」）：
+    //
+    // 两处历史问题一起修：
+    // 1. 以前这里读的是**相对路径** `'AGENTS.md'` / `'SOUL.md'`，而
+    //    `DeviceFs` 的契约是绝对 POSIX 路径 ⇒ 文件其实**从来没读到过**
+    //    （只是失败被 catch 吞了）；现在一律拼绝对路径。
+    // 2. 全局档案放在 App 私有根（`agent.root` 自动建模板），**每个工作区
+    //    都注入**；工作区里另有 AGENTS.md / SOUL.md 时作为项目级补充。
+    String? globalAgentsNote;
     String? constitutionNote;
+    String? globalSoulNote;
+    String? soulNote;
+
+    AgentDocsPaths? globalDocs;
+    final docsService = const AgentDocsService();
+    try {
+      globalDocs =
+          await docsService.ensure().timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // 老原生 / 通道超时 ⇒ 退回「只有工作区档案」，不阻断运行。
+      globalDocs = null;
+    }
+
+    if (globalDocs != null) {
+      try {
+        final text = await docsService
+            .readText(globalDocs.agentsPath)
+            .timeout(const Duration(milliseconds: 900));
+        if (text != null && text.trim().isNotEmpty) {
+          globalAgentsNote = buildGlobalAgentsNote(text);
+        }
+      } catch (_) {
+        // 增强项：读不到就当没有全局约定。
+      }
+    }
+
     try {
       final ch = const DeviceChannelClient();
       for (final name in const ['AGENTS.md', 'CLAUDE.md', 'README.md']) {
         final raw = await ch
             .call('fs.readText', <String, Object?>{
-              'path': name,
+              'path': _workspaceFilePath(workspacePath, name),
               'offsetLine': 1,
               'maxLines': 0,
             })
@@ -1252,6 +1413,49 @@ class LocalAgentExecutor {
       }
     } catch (_) {
       // 保持 null（当作没有宪法）。
+    }
+
+    if (globalDocs != null) {
+      try {
+        final text = await docsService
+            .readText(globalDocs.soulPath)
+            .timeout(const Duration(milliseconds: 900));
+        if (text != null && text.trim().isNotEmpty) {
+          globalSoulNote = buildGlobalSoulNote(text);
+        }
+      } catch (_) {
+        // 增强项：读不到就当没有全局自我档案。
+      }
+    }
+
+    // ★ 2026-11-26（用户要做 openclaw 式"agent 维护自己的人格/记忆文件"）：
+    //   **工作区 SOUL.md** —— 由 agent 自己用 write_file 维护的那份。
+    //   全局 SOUL.md 存在时，工作区这份是**项目级补充**；全局不存在时
+    //   沿用旧行为（文件缺失就注入"你可以创建它"的说明）。
+    String? workspaceSoul;
+    try {
+      final ch = const DeviceChannelClient();
+      final raw = await ch
+          .call('fs.readText', <String, Object?>{
+            'path': _workspaceFilePath(workspacePath, 'SOUL.md'),
+            'offsetLine': 1,
+            'maxLines': 0,
+          })
+          .timeout(const Duration(milliseconds: 900));
+      workspaceSoul = errorOf(raw) == null
+          ? ((raw['text'] as String?) ?? '').trim()
+          : '';
+    } catch (_) {
+      // 读不到 ⇒ 当作没有。
+    }
+
+    if (globalSoulNote == null) {
+      // 没有全局档案：保留旧语义 —— 文件不存在也要告诉模型它可以创建。
+      soulNote = buildSoulNote(workspaceSoul ?? '');
+    } else if (workspaceSoul != null && workspaceSoul.isNotEmpty) {
+      soulNote = buildSoulNote(workspaceSoul);
+    } else {
+      soulNote = null;
     }
 
     // ---- 工作区快照（F8 等价物，2026-10-24 接通）----
@@ -1366,6 +1570,24 @@ class LocalAgentExecutor {
       }
     }
 
+    // ---- ★ 2026-12-02（用户报「发送的 PDF 没有收到」）：非图片附件 → 文本块 ----
+    //
+    // 修之前：只有 `isImage` 的附件被接了线，PDF / 文本 / 二进制附件**被静默丢弃**，
+    // 模型那边什么都收不到 —— 表现就是"发送了但没收到"。
+    // 现在：文本直接内联；PDF/docx/xlsx/pptx 走 backend 的零依赖解析
+    // （`readDocument`）提文本；实在读不出的记 note ⇒ `_requestForModel` 会
+    // 提示模型"如实告知用户"，绝不静默。
+    String attachmentBlock = '';
+    if (attachments.isNotEmpty) {
+      try {
+        final ctx = await prepareAttachmentContext(attachments);
+        attachmentBlock = ctx.block;
+        imageNotes.addAll(ctx.notes);
+      } catch (e) {
+        imageNotes.add('附件处理失败：${e.runtimeType}。本轮附件内容没有发送。');
+      }
+    }
+
     // ---- ★ V0.4 T1-5（2026-11-02）：扫描用户技能（工作区 SKILL.md）----
     //
     // 扫描失败/没有技能 ⇒ 空列表（只有内置三技能，行为与旧版一致）。
@@ -1400,15 +1622,16 @@ class LocalAgentExecutor {
             // ★ 插队发送（P0，2026-10-30）：轮结束取一条插话 ⇒ backend `_SteerHook`
             //   注入成 UserMessage；不打断在途流/工具。队列在本实例（每 run 一个）。
             takeSteerMessage: takeSteer,
-            // ★ 工作区宪法（H4，2026-10-24）：注入 system prompt
-            //  （默认提示之后、长期记忆之前 —— 两段稳定字节之间的新段，
-            //   只有宪法内容本身变化时才动前缀）。
+            // ★ 静态前缀（2026-12-05 前缀缓存对齐，参考 Codex / DSH）：
+            //   systemPrompts 只放跨轮字节稳定的静态段（AGENTS.md / SOUL.md）。
+            //   易变的动态上下文（工作区文件树 snapshotNote、按任务检索片段 ragNote、
+            //   自动续跑提示 continuationNote）改由当轮 UserMessage 尾部注入，
+            //   避免每轮/每步改动 SystemMessage 导致整段历史前缀缓存失效。
             systemPrompts: [
+              ?globalAgentsNote,
               ?constitutionNote,
-              ?snapshotNote,
-              ?ragNote,
-              // ★ 续跑说明（只增段；首轮 null ⇒ 前缀不变）
-              if (continuation) continuationNoteStatic(round),
+              ?globalSoulNote,
+              ?soulNote,
             ],
             // ★ 审批档位（2026-10-24 接线）：从设置显式映射。
             //   backend 库默认 fullAccess（不拦，库没有 UI 可问）；
@@ -1428,6 +1651,12 @@ class LocalAgentExecutor {
               PermissionMode.workspaceAuto => ApprovalMode.workspaceAuto,
               PermissionMode.fullAccess => ApprovalMode.fullAccess,
             },
+            // ★ 2026-11-26（用户要做 openclaw 式"记忆自动更新"）：
+            //   **打开 autoExtract** —— run 收尾把值得记的事实提炼进长期记忆。
+            //   作用域由 `MemoryCapability.defaultWriteScope` 决定：
+            //   App 侧是 **workspace**（只影响当前项目，不污染全局/别的会话）。
+            //   失败静默（backend 内 try/catch），不阻断主链路。
+            autoExtract: true,
           ),
           askGate: gate,
           client: clientForTest, // 测试缝（生产 null ⇒ 用 config 建真实 client）
@@ -1506,6 +1735,11 @@ class LocalAgentExecutor {
     // 读不到（旧 APK/通道缺失）⇒ 完全无行为（不影响主链路）。
     unawaited(_reportProcessKilledIfAny(tr));
 
+    final turnContextBlock = [
+      ?snapshotNote,
+      ?ragNote,
+    ].join('\n\n');
+
     // ---- 真正驱动（不 await，让 events 先被订阅）----
     final done = _driveWithAutoContinue(
       buildAgent: buildAgent,
@@ -1516,6 +1750,8 @@ class LocalAgentExecutor {
       images: images,
       imageNotes: imageNotes,
       attachments: attachments,
+      attachmentBlock: attachmentBlock,
+      contextBlock: turnContextBlock,
       cancelToken: cancelToken,
     );
 
@@ -1677,17 +1913,20 @@ class LocalAgentExecutor {
     }
   }
 
-  String _requestForModel(String request, List<String> imageNotes) {
-    if (imageNotes.isEmpty) return request;
-    final buf = StringBuffer()
-      ..writeln(request)
-      ..writeln()
-      ..writeln('[附件处理提示（系统生成，请在回答里如实告知用户，不要复述本段原文）]');
-    for (final n in imageNotes) {
-      buf.writeln('· $n');
-    }
-    return buf.toString();
-  }
+  String _requestForModel(
+    String request,
+    List<String> imageNotes,
+    String attachmentBlock, {
+    String contextBlock = '',
+  }) =>
+      // 组装规则提到 [composeModelRequest]（纯函数、有单测）：
+      // 附件正文紧跟请求、动态上下文放其后、运行提示放尾部、没有附加内容时逐字节原样返回。
+      composeModelRequest(
+        request,
+        attachmentBlock: attachmentBlock,
+        contextBlock: contextBlock,
+        notes: imageNotes,
+      );
 
   /// 执行体：把 `HeraclesAgent.run()` 的事件逐条翻译并落盘。
   /// **带自动续跑的驱动**（V0.4）：`auto` 模式在未完成任务时自动再跑一轮。
@@ -1708,6 +1947,8 @@ class LocalAgentExecutor {
     List<ImageInput>? images,
     List<String> imageNotes = const [],
     List<HAttachment> attachments = const [],
+    String attachmentBlock = '',
+    String contextBlock = '',
     CancelToken? cancelToken,
   }) async {
     final mode = await _readContinueMode();
@@ -1715,6 +1956,9 @@ class LocalAgentExecutor {
     AgentRunResult? last;
     for (var round = 1; round <= maxRounds; round++) {
       final agent = buildAgent(continuation: round > 1, round: round);
+      final roundContext = round == 1
+          ? contextBlock
+          : continuationNoteStatic(round);
       last = await _drive(
         agent,
         tr,
@@ -1724,6 +1968,8 @@ class LocalAgentExecutor {
         images: images,
         imageNotes: imageNotes,
         attachments: attachments,
+        attachmentBlock: attachmentBlock,
+        contextBlock: roundContext,
         cancelToken: cancelToken,
         continuation: round > 1,
         continuationRound: round,
@@ -1759,6 +2005,8 @@ class LocalAgentExecutor {
     List<ImageInput>? images,
     List<String> imageNotes = const [],
     List<HAttachment> attachments = const [],
+    String attachmentBlock = '',
+    String contextBlock = '',
     CancelToken? cancelToken,
 
     /// **V0.4 自动续跑的第 N 轮**（`true` ⇒ 不落盘用户消息）。
@@ -1806,26 +2054,26 @@ class LocalAgentExecutor {
     // `depend_on_referenced_packages`，并把"谁的依赖谁负责"这条边界糊掉。
     // 让编译器从 `sessionRowsToHistory` 的返回值推导即可。
     var history = sessionRowsToHistory(const <Map<String, dynamic>>[]);
+    var historyLoadFailed = false;
     try {
-      // ★ 2026-10-23：与记忆读同一类风险 —— **必须带超时**。
-      // 这条走 `fs.readTailLines`（本轮新增的通道方法），真机上若它不返回，
-      // run 同样会永远停在起点（用户只看到自己的气泡，没有任何反应）。
-      // 历史读不到 ⇒ 空历史继续跑（最差退化成"这轮没有跨轮记忆"）。
-      final rows = await sessionStore
-          .loadMessages(sid)
-          .timeout(const Duration(milliseconds: 1800));
-      // `dropLastUserIfMatches`：双保险。
-      //
-      // 正常路径下这里读的是**落盘之前**的文件，所以末尾不会有本轮那条。
-      // 但有两种情况会让它出现：
-      //   · 重试/重入（同一个 sessionId 的上一轮刚好写过同样的请求）
-      //   · 将来把"读"挪到别处、顺序被人改错
-      // 一旦出现，模型就会看到同一条用户消息两遍。
-      // 这里顺手挡掉 —— 代价是"用户真的重复问同一句"时那一轮的历史里
-      // 会少一条重复项，但本轮请求本身还在，语义不丢。
+      // ★ 2026-12-02（用户报「上一轮对话直接忘记，说继续却先去翻记忆文件」）：
+      //   这条路径原来有两个脆弱点，任一命中都会让**历史静默变成空**：
+      //   ① `loadMessages(sid)` 不传 limit ⇒ 走"读全文"，长会话（>1MB）要走
+      //      文件尾部回退，真机上经常超过 1.8s；
+      //   ② 超时后 `catch (_)` 直接留空历史 —— 模型醒来等于失忆。
+      //   现在：**只读尾部固定条数**（回填上限本来就只有 40 条，读 300 行足够），
+      //   超时放宽到 4s，并**重试一次**；仍失败则记一条 note 让模型如实告知。
+      final rows = await _loadHistoryRows(sid);
       history = sessionRowsToHistory(rows, dropLastUserIfMatches: request);
     } catch (_) {
-      // 保持空历史。
+      // 保持空历史，但**不再沉默**：下面的 note 会随请求一起发给模型。
+      historyLoadFailed = true;
+    }
+    if (historyLoadFailed) {
+      imageNotes.add(
+        '本轮没能读到上一轮对话（会话历史读取失败/超时）。'
+        '如果用户说"继续"，请先问一句上一轮做到哪了，不要凭空重做。',
+      );
     }
 
     // 用户消息先落盘（与旧 Kotlin 的顺序一致：用户消息先于一切）
@@ -1958,7 +2206,12 @@ class LocalAgentExecutor {
       //   `imageNotes` **只加给模型这一轮**（提示它"有图没发出去/被跳过"），
       //   不写进会话文件 —— 用户气泡必须保持他自己打的原话。
       await for (final ev in agent.run(
-        _requestForModel(request, imageNotes),
+        _requestForModel(
+          request,
+          imageNotes,
+          attachmentBlock,
+          contextBlock: contextBlock,
+        ),
         history: history,
         images: images,
         cancelToken: cancelToken,
@@ -2430,16 +2683,24 @@ class LocalAgentExecutor {
 
     // ---- 最终结果落盘（助手回答）----
     //
-    // ★ 2026-10-22：`prompt/out/cached` 从**恒 0** 改为真实上报值
-    //   （最后一轮的用量 —— 旧 Kotlin 就是这个口径）。
+    // ★ 2026-10-22：`prompt/out/cached` 从**恒 0** 改为真实上报值。
+    // ★ 2026-12-03（用户报「会话结束下方 Token 用量不对」）：
+    //   以前这里存的是**最后一轮**的用量 + 整场 run 的墙钟 `ms`。
+    //   重开/切会话后操作行读的正是这行 ⇒ 「本次用量」缩水成最后一轮
+    //   （实测 258 K 显示成 40 K），「模型耗时」还把含工具的墙钟当成模型时间。
+    //   现在存**整次运行的合计**（与 session_usage 同源）：
+    //   · `prompt/out` = Σ 各轮（真实计费口径）；
+    //   · `cached` = 只在至少上报过一次缓存时才写（未上报 ≠ 0）；
+    //   · `modelMs` = Σ 各轮模型往返（不含工具）；`ms` 保持整场墙钟不变。
     if (finalText.isNotEmpty) {
-      final last = tr.turnRecords.isNotEmpty ? tr.turnRecords.last : null;
+      final modelMs = tr.turnRecords.fold<int>(0, (a, t) => a + t.wallMs);
       await sessionStore.appendMessage(sid, {
         'role': 'assistant',
         'text': finalText,
-        'cached': last?.cachedTokens,
-        'prompt': last?.promptTokens ?? 0,
-        'out': last?.outputTokens ?? 0,
+        'prompt': tr.totalPrompt,
+        'out': tr.totalOutput,
+        if (tr.anyCachedReported) 'cached': tr.totalCached,
+        'modelMs': modelMs,
         'ms': sw.elapsedMilliseconds,
         if (changeFiles.isNotEmpty) 'changes': changeFiles,
         'ts': DateTime.now().millisecondsSinceEpoch,
@@ -2476,6 +2737,11 @@ class LocalAgentExecutor {
       taskWallMs: sw.elapsedMilliseconds,
       sessionId: sid,
       cancelled: userCancelled,
+      // ★ 2026-12-05（用户报「发送什么直接停止，连报错都没了」）：
+      //   失败原因必须随结果返回 —— 后台 Engine 的 `_runTaskOnce` 只认
+      //   `failureReason`，以前它恒为 null ⇒ 402/网络错误被当成"成功"，
+      //   UI 只看到 run 结束、没有回答也没有报错。
+      failureReason: failed ? (failureMessage ?? '运行失败') : null,
     );
   }
 
@@ -2529,32 +2795,66 @@ class LocalAgentExecutor {
   /// 为什么不在这里做"安装"：安装 = 下载/解压技能包，属宿主另一条链路；
   /// 本方法只负责"已经躺在工作区里的技能"被真正加载。
   Future<List<SkillEntry>> _scanUserSkills(Capabilities caps) async {
-    final ws = caps.workspace;
-    if (ws == null) return const <SkillEntry>[];
+    // ★ 2026-11-27（用户裁定：技能是全局的）：
+    //   先扫**全局技能目录**（`<filesDir>/skills`，所有工作区共用），
+    //   再并上旧版工作区目录（`.heracles/skills`，兼容老用户）。
+    final contents = <String, String>{};
+
+    // ---- 1) 全局 ----
     try {
-      final found = await ws.findFiles(
-        '.heracles/skills/**/SKILL.md',
-        maxResults: 50,
-      );
-      if (found is! CapabilitySuccess) return const <SkillEntry>[];
-      final paths = found.data
-          .split('\n')
-          .map((l) => l.trim())
-          .where((l) => l.toLowerCase().endsWith('skill.md'))
-          .toList(growable: false);
-      if (paths.isEmpty) return const <SkillEntry>[];
-      final registry = SkillRegistry();
-      for (final p in paths) {
-        try {
-          final read = await ws.read(p);
-          if (read is! CapabilitySuccess) continue;
-          final r = parseSkillMd(read.data, source: 'user');
-          if (r.ok) registry.scan({p: read.data}, source: 'user');
-          // 解析失败 ⇒ 跳过（不假装生效）
-        } catch (_) {
-          // 单个文件失败不影响其它
+      final home = await SkillsService.globalHome();
+      if (home != null && home.isNotEmpty) {
+        final dir = Directory(home);
+        if (dir.existsSync()) {
+          for (final f in dir.listSync(recursive: true)) {
+            if (f is! File) continue;
+            if (!f.path.toLowerCase().endsWith('skill.md')) continue;
+            try {
+              // listSync 给的就是绝对路径；用 path 避免与别处同名 File 类型混淆。
+              contents[f.path] = await f.readAsString();
+            } catch (_) {
+              // 单个文件读不出来 ⇒ 跳过（不假装它生效）
+            }
+          }
         }
       }
+    } catch (_) {
+      // 全局目录不可用 ⇒ 继续用工作区里的（不阻断 run）
+    }
+
+    final ws = caps.workspace;
+    if (ws != null) {
+      try {
+        final found = await ws.findFiles(
+          '.heracles/skills/**/SKILL.md',
+          maxResults: 50,
+        );
+        if (found is CapabilitySuccess) {
+          final paths = found.data
+              .split('\n')
+              .map((l) => l.trim())
+              .where((l) => l.toLowerCase().endsWith('skill.md'))
+              .toList(growable: false);
+          for (final p in paths) {
+            try {
+              final read = await ws.read(p);
+              if (read is CapabilitySuccess) contents[p] = read.data;
+            } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (contents.isEmpty) return const <SkillEntry>[];
+    try {
+      final registry = SkillRegistry();
+      // 逐个解析（失败项跳过，不整体失败、也不假装生效）。
+      final parsed = <String, String>{};
+      for (final e in contents.entries) {
+        final r = parseSkillMd(e.value, source: 'user');
+        if (r.ok) parsed[e.key] = e.value;
+      }
+      registry.scan(parsed, source: 'user');
 
       // ★ V0.4 F1（2026-11-02）：启停开关**必须在这里生效**。
       //
@@ -2576,6 +2876,20 @@ class LocalAgentExecutor {
   /// 为什么用 `SkillsService.listSkills()` 而不是自己调通道：解析、降级、
   /// 错误码那一套逻辑已经在那边了，这里再写一份就会漂。代价是每次 run 多
   /// 一次通道往返（毫秒级，且只在有 `SKILL.md` 时才发生）。
+  /// 读**本轮要回填的历史行**（2026-12-02）。
+  ///
+  /// 只读尾部固定行数：回填上限是 40 条消息（`kHistoryMaxMessages`），
+  /// 读 300 行足够覆盖"工具行 + 对话行"的混合结构，而且**不会**触发
+  /// "长会话读全文 / 1MB 上限回退"那条慢路径。
+  ///
+  /// 超时 4s + 重试一次：真机上 `fs.readTailLines` 偶发慢（通道排队），
+  /// 一次超时就把历史清零会让模型彻底失忆（用户报过「说继续却去翻记忆文件」）。
+  /// 重试语义在 [loadHistoryRowsWithRetry]（有单测）。
+  Future<List<Map<String, dynamic>>> _loadHistoryRows(String sid) =>
+      loadHistoryRowsWithRetry(
+        () => sessionStore.loadMessages(sid, limit: 300),
+      );
+
   Future<Set<String>?> _enabledSkillNamesOrNull() async {
     try {
       final snap = await SkillsService(workspace: workspacePath).listSkills();
@@ -2715,9 +3029,11 @@ class LocalAgentExecutor {
   /// · `runs`：累计 run 场数（含失败的——失败 run 也消耗了模型调用）；
   /// · `turns`：累计**总轮数**（`HeraclesFinished.turns`；取消/异常退化为
   ///   本轮实际开始的轮数）；
-  /// · `reportedTurns`：累计**拿到 usage 的轮数**（与 assistant 行同源）；
-  /// · `unreportedTurns`：累计"有轮次但 provider 没上报 usage"的轮数
-  ///   （= turns - reportedTurns，用来解释"顶栏用量为什么偏小"）；
+  /// · `reportedTurns` / `unreportedTurns`：**逐次 usage 上报**的真实二分
+  ///   （2026-12-03 修：旧实现把"所有轮次"都记成 reported，未上报轮次被
+  ///   当成分母 ⇒ 命中率被稀释）；
+  /// · `prompt`：总输入（= `reportedPrompt + unreportedPrompt`，展示口径不变）；
+  /// · **`reportedPrompt` / `unreportedPrompt`（只增）**：命中率分母 / 仅展示量；
   /// · `prompt` / `out` / `cached`：累计 token。`cached` 只在**至少上报过
   ///   一次**缓存字段时才写 —— 从没上报过就**不写键**（不写假 0，
   ///   前端显示"不可用"）。
@@ -2750,8 +3066,16 @@ class LocalAgentExecutor {
       // 读失败（通道异常/超大文件）⇒ 按首次累计；宁可少累计也不阻断 run。
     }
 
-    final reported = tr.turnRecords.length;
-    final unreported = runTurns > reported ? runTurns - reported : 0;
+    // ★ 2026-12-03（用户报「命中缓存率不对」）：
+    //   `reportedTurns` 以前取 `tr.turnRecords.length`（= **所有**轮次），
+    //   `prompt` 也把未上报轮次的 prompt 一起计入分母 ⇒ 恢复会话后命中率
+    //   被"没有缓存数据的输入"稀释（本轮 115 轮里 23 轮实际没上报，仍记成 115）。
+    //   现在按**逐轮是否真的上报了缓存**分桶记账；`prompt` 仍为总输入（展示口径不变），
+    //   命中率分母只认 `reportedPrompt`（只增字段，旧文件/旧读取方零影响）。
+    final reportedPrompt = tr.totalReportedPrompt;
+    final unreportedPrompt = tr.totalUnreportedPrompt;
+    final reported = tr.reportedUsageTurns;
+    final unreported = tr.unreportedUsageTurns;
     final cachedReported = prev.cachedReported || tr.anyCachedReported;
     final rate = tr.steadyHitRate ?? prev.steadyHitRate;
 
@@ -2762,6 +3086,9 @@ class LocalAgentExecutor {
       'reportedTurns': prev.reportedTurns + reported,
       'unreportedTurns': prev.unreportedTurns + unreported,
       'prompt': prev.prompt + tr.totalPrompt,
+      // 只增字段：命中率分母（已上报轮次的整段输入）与未上报输入分开记。
+      'reportedPrompt': prev.reportedPrompt + reportedPrompt,
+      'unreportedPrompt': prev.unreportedPrompt + unreportedPrompt,
       'out': prev.out + tr.totalOutput,
       // 只增字段：从没上报过缓存 ⇒ 不写键（不写假 0）。
       if (cachedReported) 'cached': prev.cached + tr.totalCached,
@@ -2783,6 +3110,8 @@ class _UsageAccum {
     required this.reportedTurns,
     required this.unreportedTurns,
     required this.prompt,
+    required this.reportedPrompt,
+    required this.unreportedPrompt,
     required this.out,
     required this.cached,
     required this.cachedReported,
@@ -2795,6 +3124,8 @@ class _UsageAccum {
     reportedTurns: 0,
     unreportedTurns: 0,
     prompt: 0,
+    reportedPrompt: 0,
+    unreportedPrompt: 0,
     out: 0,
     cached: 0,
     cachedReported: false,
@@ -2806,6 +3137,13 @@ class _UsageAccum {
   final int reportedTurns;
   final int unreportedTurns;
   final int prompt;
+
+  /// 已上报轮次的整段输入（命中率分母）；旧行没有该键 ⇒ 见 [fromRow] 的兼容推导。
+  final int reportedPrompt;
+
+  /// 未上报轮次的整段输入（只进展示总量，不进命中率）。
+  final int unreportedPrompt;
+
   final int out;
   final int cached;
   final bool cachedReported;
@@ -2813,19 +3151,35 @@ class _UsageAccum {
 
   static int _intOf(Object? v) => v is num ? v.toInt() : 0;
 
-  factory _UsageAccum.fromRow(Map<String, dynamic> row) => _UsageAccum(
-    runs: _intOf(row['runs']),
-    turns: _intOf(row['turns']),
-    reportedTurns: _intOf(row['reportedTurns']),
-    unreportedTurns: _intOf(row['unreportedTurns']),
-    prompt: _intOf(row['prompt']),
-    out: _intOf(row['out']),
-    cached: _intOf(row['cached']),
-    cachedReported: row.containsKey('cached'),
-    steadyHitRate: row['steadyHitRate'] is num
-        ? (row['steadyHitRate'] as num).toDouble()
-        : null,
-  );
+  factory _UsageAccum.fromRow(Map<String, dynamic> row) {
+    final prompt = _intOf(row['prompt']);
+    final hasSplit = row.containsKey('reportedPrompt') ||
+        row.containsKey('unreportedPrompt');
+    // 旧行（2026-12-03 之前）：没有拆分字段 ⇒ 沿用旧口径 ——
+    // 有 cached 键就当作"全部轮次都已上报"（当时就是这么算的，不追溯改写）；
+    // 没有 cached 键 ⇒ 全部算未上报（命中率不可用）。
+    final cachedReported = row.containsKey('cached');
+    final reportedPrompt =
+        hasSplit ? _intOf(row['reportedPrompt']) : (cachedReported ? prompt : 0);
+    final unreportedPrompt = hasSplit
+        ? _intOf(row['unreportedPrompt'])
+        : (cachedReported ? 0 : prompt);
+    return _UsageAccum(
+      runs: _intOf(row['runs']),
+      turns: _intOf(row['turns']),
+      reportedTurns: _intOf(row['reportedTurns']),
+      unreportedTurns: _intOf(row['unreportedTurns']),
+      prompt: prompt,
+      reportedPrompt: reportedPrompt,
+      unreportedPrompt: unreportedPrompt,
+      out: _intOf(row['out']),
+      cached: _intOf(row['cached']),
+      cachedReported: cachedReported,
+      steadyHitRate: row['steadyHitRate'] is num
+          ? (row['steadyHitRate'] as num).toDouble()
+          : null,
+    );
+  }
 }
 
 /// `HeraclesEvent` → UI `AgentEvent` 的翻译器（带轮次/步骤状态）。
@@ -2879,6 +3233,16 @@ class _Translator {
   int totalOutput = 0;
   int totalCached = 0;
 
+  /// **已上报缓存**的轮次之和 / **未上报**的轮次之和（2026-12-03）。
+  ///
+  /// 命中率分母必须**只含已上报轮次的 prompt** —— 旧实现把两类混在 `prompt`
+  /// 里一起当分母，未上报的轮次会稀释命中率（用户报「命中缓存率不对」）。
+  /// 两者相加恒等于 [totalPrompt]，所以「输入（含缓存）」的展示口径不变。
+  int totalReportedPrompt = 0;
+  int totalUnreportedPrompt = 0;
+  int reportedUsageTurns = 0;
+  int unreportedUsageTurns = 0;
+
   /// provider 是否**至少上报过一次**缓存字段 —— 一次都没有 ⇒ 命中率显示"不可用"。
   bool anyCachedReported = false;
 
@@ -2900,7 +3264,13 @@ class _Translator {
     if (cached != null) {
       anyCachedReported = true;
       totalCached += cached;
+      totalReportedPrompt += prompt;
+      reportedUsageTurns += 1;
       if (prompt > 0) _hitRates.add(cached / prompt);
+    } else {
+      // 未上报 ≠ 命中 0；只进"未上报"桶，**绝不参与命中率分母**。
+      totalUnreportedPrompt += prompt;
+      unreportedUsageTurns += 1;
     }
   }
 
@@ -3141,6 +3511,15 @@ class _Translator {
       'run_shell_command' => '我跑一条命令确认一下。',
       'web_fetch' => '我抓一下这个网页看内容。',
       'check_device_state' => '我先看下设备电量与温度。',
+      'phone_ui' => switch ((args['action'] ?? '').toString()) {
+        'launch_app' => '我先打开目标 App。',
+        'observe' => '我看一下当前手机界面。',
+        'tap' => '我点一下屏幕上的目标。',
+        'type' => '我把内容填进当前输入框。',
+        'swipe' => '我滑动界面找下一步。',
+        'wait' => '我等界面稳定后继续。',
+        _ => '我继续操作手机界面。',
+      },
       'write_todos' => '我先把待办列出来，理一下步骤。',
       'ask_user' => '我需要先跟你确认一件事。',
       'save_memory' => '我把这条记到长期记忆里。',

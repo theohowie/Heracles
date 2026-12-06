@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -13,11 +11,15 @@ import 'package:heracles/i18n/l10n.dart';
 import '../models/jev.dart';
 import '../models/settings.dart';
 import '../services/agent_bridge.dart';
+import '../services/device_capabilities.dart' show DeviceChannelClient;
 import '../services/global_memory.dart';
 import '../services/jev_service.dart';
 import '../services/settings_controller.dart';
 import '../services/voice_service.dart';
+import '../services/wireless_adb_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/h_text_field.dart';
+import '../widgets/provider_test_button.dart';
 import '../theme/cupertino_kit.dart';
 import '../theme/elastic_switch.dart';
 import '../theme/stretch_segmented.dart';
@@ -31,7 +33,10 @@ import '../widgets/background_keepalive_card.dart';
 // 这里不再 import（单一入口，避免两处维护）。
 import 'robot_access_screen.dart';
 import 'search_settings_screen.dart';
+import 'agent_files_screen.dart';
 import 'jev_settings_screen.dart';
+import 'onboarding_wizard.dart';
+import 'wireless_adb_screen.dart';
 import 'oss_licenses_screen.dart';
 import 'voice_settings_screen.dart';
 import '../services/sandbox_service.dart';
@@ -42,12 +47,18 @@ class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     super.key,
     required this.controller,
+    this.starredCountLoader,
+    this.onOpenStarred,
     this.archivedCountLoader,
     this.onOpenArchived,
     this.memorySource,
   });
 
   final SettingsController controller;
+
+  /// 收藏对话入口：数量借读 + 打开二级页，都由聊天页提供。
+  final int Function()? starredCountLoader;
+  final Future<void> Function()? onOpenStarred;
 
   /// 已归档对话入口：数量借读 + 打开二级页，都由聊天页提供
   /// （会话数据在它手里）。两者缺一就不画这一行 —— 防"入口在、
@@ -61,10 +72,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('设置')),
-        leading: _iosBackLeading(context),
-      ),
+      appBar: AppBar(title: Text(tr('设置')), leading: _iosBackLeading(context)),
       body: ValueListenableBuilder<AppSettings>(
         valueListenable: controller,
         builder: (context, s, _) {
@@ -84,25 +92,72 @@ class SettingsScreen extends StatelessWidget {
                     title: tr('通用设置'),
                     subtitle: tr('界面字号 · 工作步骤 · 繁忙发送 · 最大轮次'),
                     onTap: () => _push(
-                        context, GeneralSettingsPage(controller: controller)),
+                      context,
+                      GeneralSettingsPage(controller: controller),
+                    ),
+                  ),
+                  // ★ 2026-11-27（用户要求）：模型 / 外观入口**上移到通用板块**。
+                  _HomeRow(
+                    title: tr('模型'),
+                    // 与聊天页同源同字段：effectiveProvider + 「服务商 · 模型名」。
+                    // 副行末尾带上当前生效的上下文窗口 —— 用户报过「填了 128K 却没
+                    // 生效」，真相是值填在另一个 provider 条目上；写出来就不用猜。
+                    subtitle: s.effectiveProvider == null
+                        ? tr('未选择')
+                        : '${s.effectiveProvider!.model.isEmpty ? s.effectiveProvider!.name : '${s.effectiveProvider!.name} · ${s.effectiveProvider!.model}'}'
+                              ' · 窗口 ${s.effectiveProvider!.effectiveContextWindow > 0 ? formatTokenCount(s.effectiveProvider!.effectiveContextWindow) : '未设置(默认128K)'}',
+                    onTap: () => _push(
+                      context,
+                      ModelSettingsPage(controller: controller),
+                    ),
+                  ),
+                  _HomeRow(
+                    title: tr('外观'),
+                    subtitle: s.appearance.label,
+                    onTap: () => _push(
+                      context,
+                      AppearanceSettingsPage(controller: controller),
+                    ),
+                  ),
+                ],
+              ),
+              _SectionLabel(tr('工作区')),
+              _GroupCard(
+                children: [
+                  if (starredCountLoader != null && onOpenStarred != null)
+                    _SessionCountEntry(
+                      title: tr('收藏对话'),
+                      countOf: starredCountLoader!,
+                      onOpen: onOpenStarred!,
+                    ),
+                  if (archivedCountLoader != null && onOpenArchived != null)
+                    _SessionCountEntry(
+                      title: tr('已归档对话'),
+                      countOf: archivedCountLoader!,
+                      onOpen: onOpenArchived!,
+                    ),
+                  _GlobalMemoryEntry(
+                    source: memorySource,
+                    onOpen: () =>
+                        _push(context, GlobalMemoryPage(source: memorySource)),
+                  ),
+                  // ★ 2026-11-26（用户要求）：直观看到并能手动编辑 AGENTS.md /
+                  //   SOUL.md / MEMORY.md。
+                  _HomeRow(
+                    title: tr('Agent 档案'),
+                    subtitle: tr('AGENTS.md · SOUL.md · MEMORY.md'),
+                    onTap: () => _push(context, const AgentFilesScreen()),
                   ),
                 ],
               ),
               _SectionLabel(tr('智能体')),
               _GroupCard(
                 children: [
-                  _GlobalMemoryEntry(
-                    source: memorySource,
-                    onOpen: () => _push(
-                        context, GlobalMemoryPage(source: memorySource)),
-                  ),
                   _DevicePermissionEntry(
-                    onOpen: () =>
-                        _push(context, const DevicePermissionPage()),
+                    onOpen: () => _push(context, const DevicePermissionPage()),
                   ),
                   _VoiceEntry(
-                    onOpen: () =>
-                        _push(context, const VoiceSettingsScreen()),
+                    onOpen: () => _push(context, const VoiceSettingsScreen()),
                   ),
                   // ★ 沙箱入口（2026-10-29 合并回补）。
                   //   `sandbox-ui` 加过这一行，但 `jev-sheets` 重写设置页时
@@ -123,27 +178,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   // ★ 2026-11-02：技能 / MCP / 自动化三行**移出设置页**
                   //   （用户裁定：三个智能体入口放主页抽屉 —— 单一入口，
-                  //   避免两处维护；本组还有记忆/权限/语音/沙箱/模型，标签不变）。
-                  if (archivedCountLoader != null && onOpenArchived != null)
-                    _ArchivedEntry(
-                      countOf: archivedCountLoader!,
-                      onOpen: onOpenArchived!,
-                    ),
-                  _HomeRow(
-                    title: tr('模型'),
-                    // 与聊天页同源同字段（2026-10-15 修 BUG-5 的口径保留）：
-                    // effectiveProvider + 「服务商 · 模型名」
-                    // ★ 2026-11-08：副行末尾带上**当前生效的上下文窗口**。
-                    //   用户报过「我填了 128K 却没生效」——真相是值填在**另一个
-                    //   provider 条目**上，当前这条是 0（按默认 128K）。副行里
-                    //   直接写出来，就不会再靠猜。
-                    subtitle: s.effectiveProvider == null
-                        ? tr('未选择')
-                        : '${s.effectiveProvider!.model.isEmpty ? s.effectiveProvider!.name : '${s.effectiveProvider!.name} · ${s.effectiveProvider!.model}'}'
-                            ' · 窗口 ${s.effectiveProvider!.effectiveContextWindow > 0 ? formatTokenCount(s.effectiveProvider!.effectiveContextWindow) : '未设置(默认128K)'}',
-                    onTap: () => _push(
-                        context, ModelSettingsPage(controller: controller)),
-                  ),
+                  //   避免两处维护；本组还有权限/语音/沙箱/搜索/机器人）。
                 ],
               ),
               // ★ JEV 入口已按用户要求（2026-10-28）搬进「模型」页，
@@ -152,10 +187,15 @@ class SettingsScreen extends StatelessWidget {
               _GroupCard(
                 children: [
                   _HomeRow(
-                    title: tr('外观'),
-                    subtitle: s.appearance.label,
+                    title: tr('引导页'),
+                    subtitle: tr('首次使用流程'),
                     onTap: () => _push(
-                        context, AppearanceSettingsPage(controller: controller)),
+                      context,
+                      OnboardingWizard(
+                        settings: controller,
+                        onDone: () => Navigator.of(context).pop(),
+                      ),
+                    ),
                   ),
                   _HomeRow(
                     title: tr('关于 Heracles'),
@@ -164,7 +204,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   _HomeRow(
                     title: tr('开源许可'),
-                    subtitle: '${kOssEntries.length} 个开源项目 · 谨此致谢',
+                    subtitle: '${kOssEntries.length} 个开源项目',
                     onTap: () => _push(context, const OssLicensesScreen()),
                   ),
                 ],
@@ -183,8 +223,7 @@ class SettingsScreen extends StatelessWidget {
   /// 返回后**再刷新徽章，所以要等它。（旧写法 `void _push` 让
   /// 「返回后刷新」在 push 的那一刻就跑了 —— 那是假刷新。）
   Future<void> _push(BuildContext context, Widget page) async {
-    await Navigator.of(context)
-        .push(CupertinoPageRoute(builder: (_) => page));
+    await Navigator.of(context).push(CupertinoPageRoute(builder: (_) => page));
   }
 }
 
@@ -234,10 +273,12 @@ class _DevicePermissionEntryState extends State<_DevicePermissionEntry> {
       _granted = st.writeSecureSettings;
       if (perms.isNotEmpty) {
         const keys = [
-          'shizuku',
           'notifications',
           'accessibility',
           'overlay',
+          // ★ 2026-11-26：电池优化也是「没开就影响核心能力」的一项
+          //   （后台被系统杀掉 ⇒ 长任务与审批通知全失效）。
+          'battery',
         ];
         _deniedCount = keys.where((k) => perms[k] == 'denied').length;
       }
@@ -262,6 +303,161 @@ class _DevicePermissionEntryState extends State<_DevicePermissionEntry> {
         // 从二级页返回后刷新状态（用户可能刚执行了授权命令）
         await _refresh();
       },
+    );
+  }
+}
+
+/// **无线 ADB 入口**（2026-12-04）—— 副行显示真实状态：
+/// 「未配对 / 已配对未连接 / 已连接 host:port」，不写引导说明。
+class _WirelessAdbEntry extends StatefulWidget {
+  const _WirelessAdbEntry({required this.onOpen});
+
+  final Future<void> Function() onOpen;
+
+  @override
+  State<_WirelessAdbEntry> createState() => _WirelessAdbEntryState();
+}
+
+class _WirelessAdbEntryState extends State<_WirelessAdbEntry> {
+  WirelessAdbStatus? _st;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    final st = await const WirelessAdbService().status();
+    if (mounted) setState(() => _st = st);
+  }
+
+  String get _badge {
+    final s = _st;
+    if (s == null) return '…';
+    if (!s.binaryReady) return tr('adb 不可用');
+    if (s.host.isNotEmpty && s.port > 0) {
+      return s.reachable
+          ? '${s.host}:${s.port}'
+          : '${tr('已配对，未连接')} ${s.host}:${s.port}';
+    }
+    return s.paired ? tr('已配对，未连接') : tr('未配对');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _HomeRow(
+      title: tr('无线 ADB'),
+      subtitle: _badge,
+      onTap: () async {
+        await widget.onOpen();
+        if (mounted) await _refresh();
+      },
+    );
+  }
+}
+
+/// **设备命令路由 + 自检**（2026-12-04 用户问「连上 Shizuku/Stellar 有什么用」）。
+///
+/// 不写说明文案：副行直接显示**当前真实路由**（Stellar · ADB / Shizuku /
+/// 无线 ADB / 无）；点一下就用当前路由真跑 `id; getprop ro.product.model`，
+/// 把真实 stdout 弹出来 —— 有没有用由输出证明，不由文案声称。
+class _ShellRouteEntry extends StatefulWidget {
+  const _ShellRouteEntry();
+
+  @override
+  State<_ShellRouteEntry> createState() => _ShellRouteEntryState();
+}
+
+class _ShellRouteEntryState extends State<_ShellRouteEntry> {
+  static const _ch = DeviceChannelClient();
+  String _label = '…';
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    final raw = await _ch.call('shell.route');
+    if (!mounted) return;
+    setState(() {
+      _label = (raw['label'] as String?) ?? '无';
+    });
+  }
+
+  Future<void> _selfTest() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final raw = await _ch.call('shell.selfTest');
+    if (!mounted) {
+      return;
+    }
+    setState(() => _busy = false);
+    final code = raw['code'];
+    final stdout = (raw['stdout'] as String?)?.trim() ?? '';
+    final stderr = (raw['stderr'] as String?)?.trim() ?? '';
+    final error = raw['error'] as String?;
+    final body = [
+      if (stdout.isNotEmpty) stdout,
+      if (stderr.isNotEmpty) stderr,
+      if (stdout.isEmpty && stderr.isEmpty && error != null) error,
+      if (code != null) 'exit=$code',
+    ].join('\n');
+    final h = Hue.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => BwSheetShell(
+        onDismissRequest: () => Navigator.of(ctx).pop(),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            HSpace.lg,
+            HSpace.sm,
+            HSpace.lg,
+            HSpace.lg,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr('设备命令自检'),
+                style: TextStyle(
+                  fontSize: kTitleSize,
+                  fontWeight: FontWeight.w600,
+                  color: h.text,
+                ),
+              ),
+              const SizedBox(height: HSpace.sm),
+              SelectableText(
+                body.isEmpty ? tr('没有输出') : body,
+                key: const Key('device-shell-selftest-output'),
+                style: TextStyle(
+                  fontSize: kBodySize,
+                  height: 1.45,
+                  fontFamily: kMonoFontFamily,
+                  fontFamilyFallback: kMonoFallback,
+                  color: h.text,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await _refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _HomeRow(
+      title: tr('设备命令'),
+      subtitle: '$_label${_busy ? ' · ${tr('自检中…')}' : ''}',
+      onTap: () => unawaited(_selfTest()),
     );
   }
 }
@@ -334,7 +530,6 @@ class BackgroundKeepalivePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final h = Hue.of(context);
     return Scaffold(
       appBar: AppBar(
         title: Text(tr('后台运行')),
@@ -343,11 +538,6 @@ class BackgroundKeepalivePage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(HSpace.lg),
         children: [
-          Text(tr('长任务在后台继续跑需要的系统设置。Android 不保证永不被杀；'
-            '这里只显示真实状态与引导，不假装“开了就一直跑”。'),
-            style: TextStyle(fontSize: 12.5, height: 1.55, color: h.textFaint),
-          ),
-          const SizedBox(height: HSpace.md),
           const BackgroundKeepaliveCard(),
         ],
       ),
@@ -378,7 +568,6 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
   /// 执行路由诊断（ping / granted / sui）——
   /// 解释「命令执行成功但 Shizuku 显示 0 个已授权应用」
   Map<String, dynamic> _diag = const {};
-
 
   /// **编码层自检**进行中（2026-10-17）—— 构建要 1–3 分钟，按钮要能锁住
   bool _selfCheckBusy = false;
@@ -456,37 +645,28 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
     });
   }
 
-  /// 权限总览卡（2026-10-25 晚按概念图 07 重做）：一张卡六行，
-  /// 每行 名称 + 说明 + 右侧控件。2026-10-27 起能拨的项改弹性开关
-  /// （拨动拉起系统授权流程，见 [control]），只剩状态声明类用胶囊。
+  /// 权限总览卡：每行 名称 + 说明 + 右侧控件。能拨的项一律弹性开关
+  /// （拨动拉起系统授权流程，见 [control]）。
   ///
-  /// 两个渲染口径（后端对接清单 §6，必须照做）：
-  /// · `allFiles` 的 denied 是**正常态**（按设计不申请所有文件访问，
-  ///   文件走 SAF 授权目录）—— 胶囊写「未开启 · 按设计」，中性；
-  /// · `shizuku` 的 unknown = Shizuku **没启动**（探测不了），与
-  ///   denied（启动了没授权）是两回事，文案分开。
+  /// ★ 2026-12-04（用户裁定）：`Shizuku` / `所有文件访问` / `屏幕自动化` /
+  ///   `安装未知应用` 四项**点了也开不了**（前两项按设计不申请，后两项
+  ///   是厂商预留 / 安装时才申请）—— 直接从权限列表删掉，不留假开关。
   Widget _permOverview(Hue h) {
     const rows = [
-      ('shizuku', 'Shizuku', '执行系统级命令与设备操作'),
-      ('allFiles', '所有文件访问', '按设计不申请，文件经授权目录访问'),
-      ('media', '图片与视频', '读取相册，用于发送图片、视频附件'),
+      ('media', '文件访问', '读取图片、视频与文件（发送附件、处理素材）'),
       ('camera', '相机', '拍照后直接作为附件发送'),
       ('microphone', '麦克风', '语音输入，把说的话转成文字'),
       ('notifications', '通知', '任务完成与审批请求提醒'),
+      // ★ 2026-11-26（用户裁定）：后台长任务 + 本地审批通知的前提，首次进入就该引导。
+      ('battery', '电池优化', '设为「无限制」，后台任务和审批提醒才不会被系统杀掉'),
       ('calendar', '日历', '后续自动化任务可能需要读写日历'),
       ('accessibility', '无障碍服务', '读取界面元素、辅助点击操作'),
       ('overlay', '悬浮窗', '在其他应用上方显示运行状态'),
-      ('automation', '屏幕自动化', '厂商专属开关（如小米），接口预留'),
-      ('install', '安装未知应用', '安装构建出的安装包时申请'),
     ];
 
-    // 右侧控件（2026-10-27 改）：**能拨的项一律弹性开关** ——
-    // 拨开就走系统授权流程（通知弹运行时授权框；无障碍/悬浮窗去
-    // 各自的系统设置页；Shizuku 走既有一键授权）。开关的开/合只绑
-    // 真实查询结果，用户在系统里拒绝，回来刷新后开关自己弹回去。
-    // 仍是胶囊的只有两类：`allFiles`（按设计不申请，是声明不是
-    // 开关）与 `files`（SAF 工作区授权的状态汇总，没有总开关）、
-    // 以及 Shizuku 未启动（服务没跑，拨了也没用，写明「未启动」）。
+    // 右侧控件：**能拨的项一律弹性开关** —— 拨开就走系统授权流程
+    // （通知弹运行时授权框；无障碍/悬浮窗去各自的系统设置页）。开关的
+    // 开/合只绑真实查询结果，用户在系统里拒绝，回来刷新后开关自己弹回去。
     Widget pill(String label, bool filled) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
@@ -497,7 +677,7 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 13,
+            fontSize: kBodySize,
             fontWeight: FontWeight.w600,
             color: filled ? h.bg : h.text,
           ),
@@ -513,16 +693,13 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
       Widget toggle({
         required bool value,
         required ValueChanged<bool> onChanged,
-      }) =>
-          ElasticSwitch(
-            value: value,
-            optimistic: false,
-            onChanged: _openingSystemPage ? null : onChanged,
-          );
+      }) => ElasticSwitch(
+        value: value,
+        optimistic: false,
+        onChanged: _openingSystemPage ? null : onChanged,
+      );
 
       // 状态未知：不许画成一个"关着但能拨"的假开关（拨了也没有真实值可查）。
-      // 例外：shizuku 的 unknown 是「服务没启动」，有自己的文案；
-      // allFiles / install / automation 本来就是胶囊（声明而非开关）。
       if (v == 'unknown' &&
           const {
             'media',
@@ -540,55 +717,27 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
       // 拨关 —— **Android 不允许 App 自己撤销运行时权限**，只能把用户送去
       // 应用详情页，开关保持真实状态（旧行为会先翻成关，骗人）。
       Widget runtimePerm(String label) => toggle(
-            value: v == 'granted',
-            onChanged: (want) => unawaited(want
-                ? _requestPermission(key)
-                : _explainCannotClose(key, label)),
-          );
+        value: v == 'granted',
+        onChanged: (want) => unawaited(
+          want ? _requestPermission(key) : _explainCannotClose(key, label),
+        ),
+      );
 
       switch ((key, v)) {
-        case ('allFiles', 'denied'):
-          return pill('未开启 · 按设计', false);
-        case ('allFiles', _):
-          return pill(v == 'granted' ? tr('已授权') : '未知', v == 'granted');
         case ('media', _):
-          return runtimePerm('图片与视频');
+          return runtimePerm('文件访问');
         case ('camera', _):
           return runtimePerm('相机');
         case ('microphone', _):
           return runtimePerm('麦克风');
         case ('calendar', _):
           return runtimePerm('日历');
-        case ('automation', _):
-          // 厂商专属（小米「后台弹出界面」等），无统一申请方式：
-          // 占位 + 写明预留，不给一个拨了没反应的假开关。
-          return pill('接口预留', false);
-        case ('install', _):
-          // 按用户定：未知来源安装在「点安装」时才申请，权限页
-          // 只显示状态（已开启 / 安装时申请）。
-          return pill(
-              v == 'granted' ? tr('已开启') : '安装时申请', v == 'granted');
-        case ('shizuku', 'unknown'):
-          return pill('未启动', false);
-        case ('shizuku', _):
-          return ElasticSwitch(
-            value: v == 'granted',
-            optimistic: false,
-            onChanged: (_openingSystemPage || _shizukuBusy)
-                ? null
-                : (want) {
-                    if (want) {
-                      unawaited(_runShizuku(force: false));
-                    } else {
-                      showIosToast(context, tr('关闭授权请在 Shizuku 应用里操作'));
-                    }
-                  },
-          );
         case ('notifications', _):
           return toggle(
             value: v == 'granted',
-            onChanged: (want) => unawaited(_requestPermission(
-                want ? 'notifications' : 'notificationsOff')),
+            onChanged: (want) => unawaited(
+              _requestPermission(want ? 'notifications' : 'notificationsOff'),
+            ),
           );
         case ('accessibility', _):
           return toggle(
@@ -599,6 +748,19 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
           return toggle(
             value: v == 'granted',
             onChanged: (_) => unawaited(_requestPermission('overlay')),
+          );
+        case ('battery', _):
+          // ★ 2026-11-26（用户裁定）：电池优化白名单。拨开拉起系统「忽略电池优化」页
+          //   （ROM 不支持时退到总列表）。开关只跟系统真值走，不乐观预演。
+          return toggle(
+            value: v == 'granted',
+            onChanged: (want) {
+              if (want) {
+                unawaited(_requestPermission('battery'));
+              } else {
+                showIosToast(context, tr('如需关闭，请在系统「电池 → 应用 → 无限制」里改回'));
+              }
+            },
           );
         default:
           return pill('未知', false);
@@ -629,24 +791,40 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
             ),
           ),
           Divider(height: 1, indent: 18, endIndent: 18, color: h.border),
+          // ★ 2026-12-04（用户裁定）：无线 ADB / 设备命令并到「后台运行」
+          //   正下方，与后台运行同一张卡、同一行样式 —— 不再单独两张卡。
+          KeyedSubtree(
+            key: const Key('device-permission-wireless-adb-row'),
+            child: _WirelessAdbEntry(
+              onOpen: () => Navigator.of(context).push(
+                CupertinoPageRoute(builder: (_) => const WirelessAdbScreen()),
+              ),
+            ),
+          ),
+          Divider(height: 1, indent: 18, endIndent: 18, color: h.border),
+          const KeyedSubtree(
+            key: Key('device-permission-shell-route-row'),
+            child: _ShellRouteEntry(),
+          ),
           for (var i = 0; i < rows.length; i++) ...[
-            if (i > 0)
-              Divider(height: 1, indent: 18, endIndent: 18, color: h.border),
+            Divider(height: 1, indent: 18, endIndent: 18, color: h.border),
             Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
               child: Row(
                 children: [
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(rows[i].$2,
-                            style: TextStyle(fontSize: 15, color: h.text)),
+                        Text(
+                          rows[i].$2,
+                          style: TextStyle(fontSize: 15, color: h.text),
+                        ),
                         const SizedBox(height: 2),
-                        Text(rows[i].$3,
-                            style: TextStyle(
-                                fontSize: 12.5, color: h.textFaint)),
+                        Text(
+                          rows[i].$3,
+                          style: TextStyle(fontSize: kBodySize, color: h.textFaint),
+                        ),
                       ],
                     ),
                   ),
@@ -697,10 +875,7 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
   Future<void> _explainCannotClose(String key, String label) async {
     _pendingCloseKey = key;
     _pendingCloseLabel = label;
-    showIosToast(
-      context,
-      '系统不允许 App 自行关闭权限，请在应用详情页里关闭「$label」',
-    );
+    showIosToast(context, '系统不允许 App 自行关闭权限，请在应用详情页里关闭「$label」');
     await _requestPermission('appSettings');
   }
 
@@ -731,10 +906,11 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
       child: Text(
         _shizukuMsg!,
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: kBodySize,
           height: 1.45,
-          color:
-              _shizukuOk ? HColors.successOn(h.dark) : HColors.errorOn(h.dark),
+          color: _shizukuOk
+              ? HColors.successOn(h.dark)
+              : HColors.errorOn(h.dark),
         ),
       ),
     );
@@ -745,7 +921,9 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
     final h = Hue.of(context);
     return Scaffold(
       appBar: AppBar(
-          title: Text(tr('设备权限')), leading: _iosBackLeading(context)),
+        title: Text(tr('设备权限')),
+        leading: _iosBackLeading(context),
+      ),
       body: _loading
           ? Center(child: CupertinoActivityIndicator(color: h.accent))
           : ListView(
@@ -771,31 +949,43 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
                           ),
                         ),
                       ),
+                      KeyedSubtree(
+                        key: const Key('device-permission-wireless-adb-row'),
+                        child: _WirelessAdbEntry(
+                          onOpen: () => Navigator.of(context).push(
+                            CupertinoPageRoute(
+                              builder: (_) => const WirelessAdbScreen(),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const KeyedSubtree(
+                        key: Key('device-permission-shell-route-row'),
+                        child: _ShellRouteEntry(),
+                      ),
                     ],
                   ),
-                // ---- 卡下说明：自愈状态 + 概念图 07 页脚 ----
-                const SizedBox(height: HSpace.md),
-                Text(
-                  [
-                    if (_granted != null)
-                      '无障碍自愈${_granted == true ? tr('可用') : '不可用'}',
-                    '权限只在你主动开启后生效；关闭任意一项，对应工具会立即不可用并说明原因。',
-                  ].join(' · '),
-                  style: TextStyle(
-                      fontSize: 12, height: 1.55, color: h.textFaint),
-                ),
+                if (_granted != null) ...[
+                  const SizedBox(height: HSpace.md),
+                  Text(
+                    '无障碍自愈${_granted == true ? tr('可用') : '不可用'}',
+                    style: TextStyle(
+                      fontSize: kBodySize,
+                      height: 1.5,
+                      color: h.textFaint,
+                    ),
+                  ),
+                ],
                 // ---- 未授权：授权引导（方式说明 + 一键授权）----
                 if (_granted == false && _guidance.isNotEmpty) ...[
                   const SizedBox(height: HSpace.lg),
-                  Text(tr('授权引导'),
+                  Text(
+                    tr('授权引导'),
                     style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: h.text),
-                  ),
-                  const SizedBox(height: HSpace.xs),
-                  Text(tr('三种授权方式任选其一：'),
-                    style: TextStyle(fontSize: 12.5, color: h.textDim),
+                      fontSize: kBodySize,
+                      fontWeight: FontWeight.w600,
+                      color: h.text,
+                    ),
                   ),
                   const SizedBox(height: HSpace.sm),
                   Container(
@@ -809,8 +999,8 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
                     child: Text(
                       _guidance,
                       style: TextStyle(
-                        fontSize: 12.5,
-                        height: 1.6,
+                        fontSize: kBodySize,
+                        height: 1.5,
                         fontFamily: kMonoFontFamily,
                         fontFamilyFallback: kMonoFallback,
                         color: h.text,
@@ -841,14 +1031,7 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
                     ),
                   ),
                 ] else if (_granted == true) ...[
-                  const SizedBox(height: HSpace.md),
-                  Text(tr('一切正常 —— 无障碍被系统关闭时会自动恢复，无需干预。'),
-                    style: TextStyle(
-                        fontSize: 12.5, height: 1.5, color: h.textDim),
-                  ),
-                  // 强制重新申请（2026-10-16）：Shizuku 服务端已授权但
-                  // 它的 UI 列表不收录「遗留授权」—— 以小字按钮保留入口，
-                  // 不再占一整行大按钮。
+                  const SizedBox(height: HSpace.sm),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: CupertinoButton(
@@ -857,8 +1040,9 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
                           : () => _runShizuku(force: true),
                       minimumSize: const Size(0, 36),
                       padding: EdgeInsets.zero,
-                      child: Text(tr('重新向 Shizuku 申请授权（收录本 App）'),
-                        style: TextStyle(fontSize: 13, color: h.textDim),
+                      child: Text(
+                        tr('重新向 Shizuku 申请授权（收录本 App）'),
+                        style: TextStyle(fontSize: kBodySize, color: h.textDim),
                       ),
                     ),
                   ),
@@ -871,16 +1055,18 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
                   behavior: HitTestBehavior.opaque,
                   child: Row(
                     children: [
-                      Text(tr('诊断与自检'),
+                      Text(
+                        tr('诊断与自检'),
                         style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: h.text),
+                          fontSize: kBodySize,
+                          fontWeight: FontWeight.w600,
+                          color: h.text,
+                        ),
                       ),
                       const Spacer(),
                       Text(
                         _diagExpanded ? tr('收起') : '详情',
-                        style: TextStyle(fontSize: 12.5, color: h.textDim),
+                        style: TextStyle(fontSize: kBodySize, color: h.textDim),
                       ),
                       Icon(
                         _diagExpanded
@@ -911,13 +1097,17 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
                         children: [
                           Row(
                             children: [
-                              Text(tr('当前执行路由：'),
-                                  style: TextStyle(
-                                      fontSize: 12.5, color: h.textDim)),
+                              Text(
+                                tr('当前执行路由：'),
+                                style: TextStyle(
+                                  fontSize: kBodySize,
+                                  color: h.textDim,
+                                ),
+                              ),
                               Text(
                                 (_diag['route'] as String?) ?? tr('无'),
                                 style: TextStyle(
-                                  fontSize: 13,
+                                  fontSize: kBodySize,
                                   fontWeight: FontWeight.w700,
                                   color: (_diag['route'] as String?) == '无'
                                       ? HColors.errorOn(h.dark)
@@ -931,7 +1121,11 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
                           const SizedBox(height: HSpace.xs),
                           _diagRow(h, 'Stellar 已安装', _diag['stellarInstalled']),
                           _diagRow(h, 'Stellar 服务在运行', _diag['stellarRunning']),
-                          _diagRow(h, 'Stellar 已授权本 App', _diag['stellarGranted']),
+                          _diagRow(
+                            h,
+                            'Stellar 已授权本 App',
+                            _diag['stellarGranted'],
+                          ),
                           if (_diag['stellarGranted'] == true)
                             _diagText(
                               h,
@@ -941,31 +1135,42 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
                             ),
                           const SizedBox(height: HSpace.xs),
                           _diagRow(h, 'Shizuku 已安装', _diag['shizukuInstalled']),
-                          _diagRow(h, 'Shizuku binder 连通', _diag['shizukuPing']),
-                          _diagRow(h, 'Shizuku 已授权本 App', _diag['shizukuGranted']),
-                          _diagRow(h, 'Shizuku 版本过旧(pre-v11)', _diag['shizukuPreV11']),
+                          _diagRow(
+                            h,
+                            'Shizuku binder 连通',
+                            _diag['shizukuPing'],
+                          ),
+                          _diagRow(
+                            h,
+                            'Shizuku 已授权本 App',
+                            _diag['shizukuGranted'],
+                          ),
+                          _diagRow(
+                            h,
+                            'Shizuku 版本过旧(pre-v11)',
+                            _diag['shizukuPreV11'],
+                          ),
                           const SizedBox(height: HSpace.sm),
-                          Text(_diagConclusion(),
-                              style: TextStyle(
-                                  fontSize: 12, height: 1.5, color: h.textDim)),
+                          Text(
+                            _diagConclusion(),
+                            style: TextStyle(
+                              fontSize: kBodySize,
+                              height: 1.5,
+                              color: h.textDim,
+                            ),
+                          ),
                         ],
                       ),
                     ),
                   ],
-                  // 编码层自检：能不能跑通直接取决于上面的执行路由
-                  //（App 自己没有 shell 身份，工具链全靠它跑）。
                   const SizedBox(height: HSpace.lg),
-                  Text(tr('编码层自检'),
+                  Text(
+                    tr('编码层自检'),
                     style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: h.text),
-                  ),
-                  const SizedBox(height: HSpace.xs),
-                  Text(tr('在手机上真跑一遍：起前台服务 → 读温度/电量 → 定位工具链 → '
-                    '建 Hello World → 构建 → 拆包核对。'),
-                    style:
-                        TextStyle(fontSize: 12, height: 1.5, color: h.textDim),
+                      fontSize: kBodySize,
+                      fontWeight: FontWeight.w600,
+                      color: h.text,
+                    ),
                   ),
                   const SizedBox(height: HSpace.sm),
                   SizedBox(
@@ -993,8 +1198,10 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
                   if (_selfCheckBusy)
                     Padding(
                       padding: const EdgeInsets.only(top: HSpace.xs),
-                      child: Text(tr('构建要 1–3 分钟，期间请不要切走应用…'),
-                          style: TextStyle(fontSize: 12, color: h.textDim)),
+                      child: Text(
+                        tr('构建要 1–3 分钟，期间请不要切走应用…'),
+                        style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                      ),
                     ),
                   if (_selfCheckMsg != null) ...[
                     const SizedBox(height: HSpace.sm),
@@ -1009,7 +1216,7 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
                       child: SelectableText(
                         _selfCheckMsg!,
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: kBodySize,
                           height: 1.5,
                           fontFamily: kMonoFontFamily,
                           fontFamilyFallback: kMonoFallback,
@@ -1038,13 +1245,15 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
           ),
           const SizedBox(width: HSpace.xs),
           Expanded(
-            child: Text(label,
-                style: TextStyle(fontSize: 12, color: h.textDim)),
+            child: Text(
+              label,
+              style: TextStyle(fontSize: kBodySize, color: h.textDim),
+            ),
           ),
           Text(
             ok ? tr('是') : '否',
             style: TextStyle(
-              fontSize: 12,
+              fontSize: kBodySize,
               fontFamily: kMonoFontFamily,
               fontFamilyFallback: kMonoFallback,
               color: ok ? HColors.successOn(h.dark) : h.textFaint,
@@ -1055,12 +1264,11 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
     );
   }
 
-  /// 诊断补充文字（缩进小字）
+  /// 诊断补充文字
   Widget _diagText(Hue h, String text) => Padding(
-        padding: const EdgeInsets.only(left: 22, bottom: 4),
-        child: Text(text,
-            style: TextStyle(fontSize: 11.5, color: h.textFaint)),
-      );
+    padding: const EdgeInsets.only(left: 22, bottom: 4),
+    child: Text(text, style: TextStyle(fontSize: kBodySize, color: h.textFaint)),
+  );
 
   /// **诊断结论**（把四个状态翻译成一句人话）。
   ///
@@ -1068,8 +1276,8 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
   String _diagConclusion() {
     final route = (_diag['route'] as String?) ?? tr('无');
     final stellarGranted = _diag['stellarGranted'] == true;
-    final anyInstalled = _diag['stellarInstalled'] == true ||
-        _diag['shizukuInstalled'] == true;
+    final anyInstalled =
+        _diag['stellarInstalled'] == true || _diag['shizukuInstalled'] == true;
 
     if (route == 'Stellar') {
       return '本机通过 Stellar 提供 shell 能力'
@@ -1094,9 +1302,9 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
 /// iOS 返回键（AppBar 的 leading）—— 用 Cupertino 的 ‹ 而不是 Material 的 ←。
 /// 布局槽位不变，只换视觉语言。
 Widget _iosBackLeading(BuildContext context) => IconButton(
-      icon: const Icon(AppIcons.back, size: 21),
-      onPressed: () => Navigator.of(context).pop(),
-    );
+  icon: const Icon(AppIcons.back, size: 21),
+  onPressed: () => Navigator.of(context).pop(),
+);
 
 // ============================================================ 已归档对话
 
@@ -1150,19 +1358,24 @@ class _SandboxEntryState extends State<_SandboxEntry> {
   }
 }
 
-class _ArchivedEntry extends StatefulWidget {
-  const _ArchivedEntry({required this.countOf, required this.onOpen});
+class _SessionCountEntry extends StatefulWidget {
+  const _SessionCountEntry({
+    required this.title,
+    required this.countOf,
+    required this.onOpen,
+  });
 
+  final String title;
   final int Function() countOf;
 
   /// 打开二级页；**返回后**才完成（徽章据此刷新）。
   final Future<void> Function() onOpen;
 
   @override
-  State<_ArchivedEntry> createState() => _ArchivedEntryState();
+  State<_SessionCountEntry> createState() => _SessionCountEntryState();
 }
 
-class _ArchivedEntryState extends State<_ArchivedEntry> {
+class _SessionCountEntryState extends State<_SessionCountEntry> {
   String? _badge;
 
   @override
@@ -1179,7 +1392,7 @@ class _ArchivedEntryState extends State<_ArchivedEntry> {
   @override
   Widget build(BuildContext context) {
     return _HomeRow(
-      title: tr('已归档对话'),
+      title: widget.title,
       subtitle: _badge ?? '…',
       onTap: () async {
         await widget.onOpen();
@@ -1241,23 +1454,23 @@ class MemoryScopeSnapshot {
     required List<MemoryScopeEntry> entries,
     this.usedBytes,
     this.softMaxBytes,
-  })  : status = MemoryLoadStatus.ok,
-        entries = List<MemoryScopeEntry>.unmodifiable(entries),
-        message = null;
+  }) : status = MemoryLoadStatus.ok,
+       entries = List<MemoryScopeEntry>.unmodifiable(entries),
+       message = null;
 
   const MemoryScopeSnapshot.error(String reason)
-      : status = MemoryLoadStatus.error,
-        entries = const <MemoryScopeEntry>[],
-        usedBytes = null,
-        softMaxBytes = null,
-        message = reason;
+    : status = MemoryLoadStatus.error,
+      entries = const <MemoryScopeEntry>[],
+      usedBytes = null,
+      softMaxBytes = null,
+      message = reason;
 
   const MemoryScopeSnapshot.unavailable(String reason)
-      : status = MemoryLoadStatus.unavailable,
-        entries = const <MemoryScopeEntry>[],
-        usedBytes = null,
-        softMaxBytes = null,
-        message = reason;
+    : status = MemoryLoadStatus.unavailable,
+      entries = const <MemoryScopeEntry>[],
+      usedBytes = null,
+      softMaxBytes = null,
+      message = reason;
 
   final MemoryLoadStatus status;
   final List<MemoryScopeEntry> entries;
@@ -1290,14 +1503,14 @@ class MemoryProposal {
 
 class MemoryProposalsSnapshot {
   MemoryProposalsSnapshot.ok(List<MemoryProposal> entries)
-      : status = MemoryLoadStatus.ok,
-        entries = List<MemoryProposal>.unmodifiable(entries),
-        message = null;
+    : status = MemoryLoadStatus.ok,
+      entries = List<MemoryProposal>.unmodifiable(entries),
+      message = null;
 
   const MemoryProposalsSnapshot.unavailable(String reason)
-      : status = MemoryLoadStatus.unavailable,
-        entries = const <MemoryProposal>[],
-        message = reason;
+    : status = MemoryLoadStatus.unavailable,
+      entries = const <MemoryProposal>[],
+      message = reason;
 
   final MemoryLoadStatus status;
   final List<MemoryProposal> entries;
@@ -1310,15 +1523,15 @@ class MemoryBudgetSnapshot {
     required this.globalWorkspaceInjectChars,
     required this.sessionInjectChars,
     this.fromHost = false,
-  })  : status = MemoryLoadStatus.ok,
-        message = null;
+  }) : status = MemoryLoadStatus.ok,
+       message = null;
 
   const MemoryBudgetSnapshot.unavailable(String reason)
-      : status = MemoryLoadStatus.unavailable,
-        globalWorkspaceInjectChars = 0,
-        sessionInjectChars = 0,
-        fromHost = false,
-        message = reason;
+    : status = MemoryLoadStatus.unavailable,
+      globalWorkspaceInjectChars = 0,
+      sessionInjectChars = 0,
+      fromHost = false,
+      message = reason;
 
   final MemoryLoadStatus status;
 
@@ -1335,9 +1548,7 @@ class MemoryBudgetSnapshot {
 
 /// 一次写操作的结果（失败原因直接给人看，不吞）。
 class MemoryWriteOutcome {
-  const MemoryWriteOutcome.ok()
-      : ok = true,
-        error = null;
+  const MemoryWriteOutcome.ok() : ok = true, error = null;
   const MemoryWriteOutcome.failure(this.error) : ok = false;
 
   final bool ok;
@@ -1354,13 +1565,22 @@ abstract class MemoryDataSource {
   Future<MemoryScopeSnapshot> loadScope(MemoryScopeView scope);
   Future<MemoryProposalsSnapshot> loadProposals();
   Future<MemoryBudgetSnapshot> loadBudget();
-  Future<MemoryWriteOutcome> add(MemoryScopeView scope, String text,
-      {String kind = 'other'});
+  Future<MemoryWriteOutcome> add(
+    MemoryScopeView scope,
+    String text, {
+    String kind = 'other',
+  });
   Future<MemoryWriteOutcome> update(
-      MemoryScopeView scope, String id, String text);
+    MemoryScopeView scope,
+    String id,
+    String text,
+  );
   Future<MemoryWriteOutcome> remove(MemoryScopeView scope, String id);
   Future<MemoryWriteOutcome> clear(MemoryScopeView scope);
-  Future<MemoryWriteOutcome> resolveProposal(String id, {required bool promote});
+  Future<MemoryWriteOutcome> resolveProposal(
+    String id, {
+    required bool promote,
+  });
 }
 
 /// 默认数据源：**只有全局是真的，工作区/会话如实降级**。
@@ -1419,13 +1639,19 @@ class BridgeMemoryDataSource implements MemoryDataSource {
       const MemoryBudgetSnapshot.unavailable(_b1Note);
 
   @override
-  Future<MemoryWriteOutcome> add(MemoryScopeView scope, String text,
-      {String kind = 'other'}) async {
+  Future<MemoryWriteOutcome> add(
+    MemoryScopeView scope,
+    String text, {
+    String kind = 'other',
+  }) async {
     if (scope != MemoryScopeView.global) {
       return const MemoryWriteOutcome.failure(_b1Note);
     }
-    final r =
-        await const GlobalMemory().addEntry(text, kind: kind, source: 'user');
+    final r = await const GlobalMemory().addEntry(
+      text,
+      kind: kind,
+      source: 'user',
+    );
     return r.ok
         ? const MemoryWriteOutcome.ok()
         : MemoryWriteOutcome.failure(r.error ?? tr('保存失败'));
@@ -1433,7 +1659,10 @@ class BridgeMemoryDataSource implements MemoryDataSource {
 
   @override
   Future<MemoryWriteOutcome> update(
-      MemoryScopeView scope, String id, String text) async {
+    MemoryScopeView scope,
+    String id,
+    String text,
+  ) async {
     if (scope != MemoryScopeView.global) {
       return const MemoryWriteOutcome.failure(_b1Note);
     }
@@ -1466,9 +1695,10 @@ class BridgeMemoryDataSource implements MemoryDataSource {
   }
 
   @override
-  Future<MemoryWriteOutcome> resolveProposal(String id,
-          {required bool promote}) async =>
-      const MemoryWriteOutcome.failure(_b1Note);
+  Future<MemoryWriteOutcome> resolveProposal(
+    String id, {
+    required bool promote,
+  }) async => const MemoryWriteOutcome.failure(_b1Note);
 }
 
 /// **记忆入口**（2026-10-23；2026-10-29 扩成三作用域）—— 主页一行 + 规模徽章。
@@ -1582,12 +1812,12 @@ const _memoryKindLabels = {
 };
 
 String _memorySourceLabel(String source) => switch (source) {
-      'user' => '手动添加',
-      'agent' => '模型记的',
-      'legacy' => '旧格式',
-      'promoted' => '提议晋升',
-      _ => source,
-    };
+  'user' => '手动添加',
+  'agent' => '模型记的',
+  'legacy' => '旧格式',
+  'promoted' => '提议晋升',
+  _ => source,
+};
 
 String _memoryDate(int ms) {
   final d = DateTime.fromMillisecondsSinceEpoch(ms);
@@ -1610,7 +1840,8 @@ String _memoryDateTime(int ms) {
 }
 
 class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
-  late final MemoryDataSource _src = widget.source ??
+  late final MemoryDataSource _src =
+      widget.source ??
       BridgeMemoryDataSource(
         sessionId: widget.sessionId,
         workspacePath: widget.workspacePath,
@@ -1633,10 +1864,10 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
 
   /// 页面上要显示的段（会话段只在有会话上下文时出现）
   List<MemoryScopeView> get _visibleScopes => [
-        MemoryScopeView.global,
-        MemoryScopeView.workspace,
-        if (_hasSession) MemoryScopeView.session,
-      ];
+    MemoryScopeView.global,
+    MemoryScopeView.workspace,
+    if (_hasSession) MemoryScopeView.session,
+  ];
 
   @override
   void initState() {
@@ -1688,10 +1919,10 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
   }
 
   String _scopeNoun(MemoryScopeView scope) => switch (scope) {
-        MemoryScopeView.global => '全局记忆',
-        MemoryScopeView.workspace => '本工作区记忆',
-        MemoryScopeView.session => '本会话记忆',
-      };
+    MemoryScopeView.global => '全局记忆',
+    MemoryScopeView.workspace => '本工作区记忆',
+    MemoryScopeView.session => '本会话记忆',
+  };
 
   /// 清空**不可逆** —— 按作用域分开确认（禁止一个按钮清三层）。
   Future<void> _confirmClear(MemoryScopeView scope) async {
@@ -1700,12 +1931,13 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
       context,
       title: '清空$noun？',
       message: switch (scope) {
-        MemoryScopeView.global => '所有跨会话记忆都会被删除，无法恢复。'
-            '之后的新会话不再带着这些内容开始。',
-        MemoryScopeView.workspace =>
-          '本工作区的共享记忆都会被删除（其它作用域不受影响），无法恢复。',
-        MemoryScopeView.session => '这个会话的私有记忆会被删除'
-            '（工作区 / 全局不受影响），无法恢复。',
+        MemoryScopeView.global =>
+          '所有跨会话记忆都会被删除，无法恢复。'
+              '之后的新会话不再带着这些内容开始。',
+        MemoryScopeView.workspace => '本工作区的共享记忆都会被删除（其它作用域不受影响），无法恢复。',
+        MemoryScopeView.session =>
+          '这个会话的私有记忆会被删除'
+              '（工作区 / 全局不受影响），无法恢复。',
       },
       confirmLabel: tr('清空记忆'),
       destructive: true,
@@ -1724,8 +1956,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
     showIosToast(context, tr('已清空'));
   }
 
-  Future<void> _confirmDelete(
-      MemoryScopeView scope, MemoryScopeEntry e) async {
+  Future<void> _confirmDelete(MemoryScopeView scope, MemoryScopeEntry e) async {
     final ok = await showBwConfirmSheet(
       context,
       title: tr('删除这条记忆？'),
@@ -1750,17 +1981,14 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
     MemoryScopeEntry? entry,
   }) async {
     final saved = await showModalBottomSheet<bool>(
+      enableDrag: false,
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       shape: const RoundedRectangleBorder(),
       builder: (sheetCtx) => BwSheetShell(
         onDismissRequest: () => Navigator.of(sheetCtx).pop(),
-        child: _MemoryEditorSheet(
-          source: _src,
-          scope: scope,
-          entry: entry,
-        ),
+        child: _MemoryEditorSheet(source: _src, scope: scope, entry: entry),
       ),
     );
     if (saved == true) {
@@ -1771,8 +1999,10 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
   }
 
   /// 提议：晋升为全局 / 忽略（**只有用户动作**能晋升，agent 不可触发）。
-  Future<void> _resolveProposal(MemoryProposal item,
-      {required bool promote}) async {
+  Future<void> _resolveProposal(
+    MemoryProposal item, {
+    required bool promote,
+  }) async {
     setState(() => _busy = true);
     final r = await _src.resolveProposal(item.id, promote: promote);
     if (!mounted) return;
@@ -1796,7 +2026,6 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
   Widget _budgetCard(Hue h) {
     final budget = _budget;
     final rows = <Widget>[];
-    var anySoftBudget = false;
     for (final scope in _visibleScopes) {
       final snap = _scopes[scope];
       String right;
@@ -1809,7 +2038,6 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
       } else {
         final used = snap.usedBytes;
         final soft = snap.softMaxBytes;
-        if (soft != null) anySoftBudget = true;
         if (used == null) {
           right = '—';
         } else if (soft == null) {
@@ -1818,43 +2046,48 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
           right = '已用 ${_fmtBytes(used)} · 软预算 ${_fmtBytes(soft)}';
         }
       }
-      rows.add(Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(
-          children: [
-            Text(_memoryScopeTitles[scope]!,
-                style: TextStyle(fontSize: 12.5, color: h.textDim)),
-            const Spacer(),
-            Text(right, style: TextStyle(fontSize: 12, color: h.textFaint)),
-          ],
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            children: [
+              Text(
+                _memoryScopeTitles[scope]!,
+                style: TextStyle(fontSize: kBodySize, color: h.textDim),
+              ),
+              const Spacer(),
+              Text(right, style: TextStyle(fontSize: kBodySize, color: h.textFaint)),
+            ],
+          ),
         ),
-      ));
+      );
     }
-
-    final storageNote = anySoftBudget
-        ? tr('软预算：满了会淘汰最旧条目，不会拒绝新增')
-        : tr('软预算：B1 接入后按「满了淘汰最旧条目、不拒写」执行');
 
     final injection = <Widget>[];
     if (budget != null && budget.status == MemoryLoadStatus.ok) {
       injection.addAll([
-        Text('每轮最多 ${budget.globalWorkspaceInjectChars} 字符（全局 + 本工作区）',
-            style: TextStyle(fontSize: 12.5, color: h.textDim)),
+        Text(
+          '每轮最多 ${budget.globalWorkspaceInjectChars} 字符（全局 + 本工作区）',
+          style: TextStyle(fontSize: kBodySize, color: h.textDim),
+        ),
         const SizedBox(height: 4),
-        Text('每轮最多 ${budget.sessionInjectChars} 字符（本会话）',
-            style: TextStyle(fontSize: 12.5, color: h.textDim)),
+        Text(
+          '每轮最多 ${budget.sessionInjectChars} 字符（本会话）',
+          style: TextStyle(fontSize: kBodySize, color: h.textDim),
+        ),
         const SizedBox(height: 6),
-        Text(tr('按任务检索后注入；没命中的条目压成摘要'),
-            style: TextStyle(fontSize: 11.5, height: 1.5, color: h.textFaint)),
-        if (!budget.fromHost) ...[
-          const SizedBox(height: 4),
-          Text(tr('上限为契约默认值（§N12.8），B1 接入后以宿主回报为准'),
-              style: TextStyle(fontSize: 11.5, height: 1.5, color: h.textFaint)),
-        ],
+        Text(
+          tr('按任务检索后注入'),
+          style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.textFaint),
+        ),
       ]);
     } else {
-      injection.add(Text(budget?.message ?? tr('待后端 B1 接入'),
-          style: TextStyle(fontSize: 12.5, height: 1.5, color: h.textFaint)));
+      injection.add(
+        Text(
+          budget?.message ?? tr('待后端 B1 接入'),
+          style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.textFaint),
+        ),
+      );
     }
 
     return Container(
@@ -1868,24 +2101,32 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(tr('存储软预算'),
-              style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: h.textDim)),
+          Text(
+            tr('存储软预算'),
+            style: TextStyle(
+              fontSize: kBodySize,
+              fontWeight: FontWeight.w600,
+              color: h.textDim,
+            ),
+          ),
           const SizedBox(height: 8),
           ...rows,
           const SizedBox(height: 6),
-          Text(storageNote,
-              style: TextStyle(fontSize: 11.5, height: 1.5, color: h.textFaint)),
+          Text(
+            tr('软预算：满了会淘汰最旧条目，不会拒绝新增'),
+            style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.textFaint),
+          ),
           const SizedBox(height: 14),
           Divider(height: 1, color: h.border),
           const SizedBox(height: 14),
-          Text(tr('注入预算'),
-              style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: h.textDim)),
+          Text(
+            tr('注入预算'),
+            style: TextStyle(
+              fontSize: kBodySize,
+              fontWeight: FontWeight.w600,
+              color: h.textDim,
+            ),
+          ),
           const SizedBox(height: 8),
           ...injection,
         ],
@@ -1896,26 +2137,25 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
   // ------------------------------------------------------------ 三段
 
   String _scopeCaption(MemoryScopeView scope) => switch (scope) {
-        MemoryScopeView.global => '全局记忆对所有会话只读 · 模型只能提议，不能直接写',
-        MemoryScopeView.workspace => '本工作区所有会话共享',
-        MemoryScopeView.session => '只在本会话生效',
-      };
+    MemoryScopeView.global => '全局记忆对所有会话只读 · 模型只能提议，不能直接写',
+    MemoryScopeView.workspace => '本工作区所有会话共享',
+    MemoryScopeView.session => '只在本会话生效',
+  };
 
   Widget _scopeAction({
     required Key key,
     required String label,
     required Color color,
     VoidCallback? onTap,
-  }) =>
-      GestureDetector(
-        key: key,
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Text(label, style: TextStyle(fontSize: 12.5, color: color)),
-        ),
-      );
+  }) => GestureDetector(
+    key: key,
+    onTap: onTap,
+    behavior: HitTestBehavior.opaque,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Text(label, style: TextStyle(fontSize: kBodySize, color: color)),
+    ),
+  );
 
   Widget _scopeSection(Hue h, MemoryScopeView scope) {
     final snap = _scopes[scope];
@@ -1927,15 +2167,20 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
       children: [
         Row(
           children: [
-            Text(_memoryScopeTitles[scope]!,
-                style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: h.text)),
+            Text(
+              _memoryScopeTitles[scope]!,
+              style: TextStyle(
+                fontSize: kBodySize,
+                fontWeight: FontWeight.w600,
+                color: h.text,
+              ),
+            ),
             const SizedBox(width: 8),
             if (ok)
-              Text('$count 条',
-                  style: TextStyle(fontSize: 12, color: h.textFaint)),
+              Text(
+                '$count 条',
+                style: TextStyle(fontSize: kBodySize, color: h.textFaint),
+              ),
             const Spacer(),
             // 没有条目就没有可清的东西 —— 动作干脆不出现（iOS 的做法）
             if (ok && count > 0)
@@ -1955,8 +2200,10 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
           ],
         ),
         const SizedBox(height: 4),
-        Text(_scopeCaption(scope),
-            style: TextStyle(fontSize: 11.5, height: 1.5, color: h.textFaint)),
+        Text(
+          _scopeCaption(scope),
+          style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.textFaint),
+        ),
         const SizedBox(height: 10),
         ..._scopeBody(h, scope),
       ],
@@ -1966,24 +2213,26 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
   List<Widget> _scopeBody(Hue h, MemoryScopeView scope) {
     final snap = _scopes[scope];
     if (snap == null) {
-      return [
-        Text('…', style: TextStyle(fontSize: 13, color: h.textFaint)),
-      ];
+      return [Text('…', style: TextStyle(fontSize: kBodySize, color: h.textFaint))];
     }
     switch (snap.status) {
       case MemoryLoadStatus.error:
         // ★ 读失败 ≠ 暂无记忆：显式说"读取失败"并给重试，绝不画成空
         return [
-          Text(tr('读取失败'),
-              style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: HColors.errorOn(h.dark))),
+          Text(
+            tr('读取失败'),
+            style: TextStyle(
+              fontSize: kBodySize,
+              fontWeight: FontWeight.w600,
+              color: HColors.errorOn(h.dark),
+            ),
+          ),
           if (snap.message != null) const SizedBox(height: 4),
           if (snap.message != null)
-            Text(snap.message!,
-                style:
-                    TextStyle(fontSize: 12, height: 1.5, color: h.textFaint)),
+            Text(
+              snap.message!,
+              style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.textFaint),
+            ),
           const SizedBox(height: 6),
           _scopeAction(
             key: ValueKey('memory_retry_${scope.name}'),
@@ -1994,17 +2243,20 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
         ];
       case MemoryLoadStatus.unavailable:
         return [
-          Text(snap.message ?? tr('后端 B1 接入中'),
-              style:
-                  TextStyle(fontSize: 13, height: 1.55, color: h.textFaint)),
+          Text(
+            snap.message ?? tr('后端 B1 接入中'),
+            style: TextStyle(fontSize: kBodySize, height: 1.55, color: h.textFaint),
+          ),
         ];
       case MemoryLoadStatus.ok:
         if (snap.entries.isEmpty) {
           return [
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Text(tr('暂无记忆'),
-                  style: TextStyle(fontSize: 12.5, color: h.textFaint)),
+              child: Text(
+                tr('暂无记忆'),
+                style: TextStyle(fontSize: kBodySize, color: h.textFaint),
+              ),
             ),
           ];
         }
@@ -2014,8 +2266,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
               key: ValueKey('memory_entry_${scope.name}_${e.id}'),
               entry: e,
               h: h,
-              onEdit:
-                  _busy ? null : () => _openEditor(scope: scope, entry: e),
+              onEdit: _busy ? null : () => _openEditor(scope: scope, entry: e),
               onDelete: _busy ? null : () => _confirmDelete(scope, e),
             ),
         ];
@@ -2036,15 +2287,19 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
         key: const ValueKey('memory_proposals'),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('模型想记住（${p.entries.length}）',
-              style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: h.text)),
+          Text(
+            '模型想记住（${p.entries.length}）',
+            style: TextStyle(
+              fontSize: kBodySize,
+              fontWeight: FontWeight.w600,
+              color: h.text,
+            ),
+          ),
           const SizedBox(height: 4),
-          Text(tr('模型提议的全局记忆，只有你确认后才会对所有会话生效'),
-              style:
-                  TextStyle(fontSize: 11.5, height: 1.5, color: h.textFaint)),
+          Text(
+            tr('模型提议的全局记忆，只有你确认后才会对所有会话生效'),
+            style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.textFaint),
+          ),
           const SizedBox(height: 10),
           for (final item in p.entries) _proposalCard(h, item),
         ],
@@ -2068,13 +2323,17 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
             children: [
               _memoryKindPill(h, item.kind),
               const SizedBox(width: 8),
-              Text(tr('模型提议'),
-                  style: TextStyle(fontSize: 12, color: h.textFaint)),
+              Text(
+                tr('模型提议'),
+                style: TextStyle(fontSize: kBodySize, color: h.textFaint),
+              ),
             ],
           ),
           const SizedBox(height: 8),
-          Text(item.text,
-              style: TextStyle(fontSize: 14.5, height: 1.5, color: h.text)),
+          Text(
+            item.text,
+            style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.text),
+          ),
           const SizedBox(height: 8),
           Row(
             children: [
@@ -2092,8 +2351,9 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
                 key: ValueKey('memory_promote_${item.id}'),
                 label: tr('晋升为全局'),
                 color: h.text,
-                onTap:
-                    _busy ? null : () => _resolveProposal(item, promote: true),
+                onTap: _busy
+                    ? null
+                    : () => _resolveProposal(item, promote: true),
               ),
             ],
           ),
@@ -2106,10 +2366,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
   Widget build(BuildContext context) {
     final h = Hue.of(context);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('记忆')),
-        leading: _iosBackLeading(context),
-      ),
+      appBar: AppBar(title: Text(tr('记忆')), leading: _iosBackLeading(context)),
       body: !_loaded
           ? Center(child: CupertinoActivityIndicator(color: h.accent))
           : ListView(
@@ -2124,10 +2381,15 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
                 // 没有会话上下文 ⇒ 不画一个假的会话记忆段，指向会话去
                 if (!_hasSession)
                   Center(
-                    child: Text(tr('会话私有记忆只在该会话里生效 · 进入某个会话查看'),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 12.5, height: 1.6, color: h.textFaint)),
+                    child: Text(
+                      tr('会话私有记忆只在该会话里生效 · 进入某个会话查看'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: kBodySize,
+                        height: 1.6,
+                        color: h.textFaint,
+                      ),
+                    ),
                   ),
                 ..._proposalsSection(h),
               ],
@@ -2138,20 +2400,20 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
 
 /// 记忆类别的小胶囊（卡片头行与提议卡共用）。
 Widget _memoryKindPill(Hue h, String kind) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-      decoration: BoxDecoration(
-        color: h.surface,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        _memoryKindShort[kind] ?? kind,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: h.textDim,
-        ),
-      ),
-    );
+  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+  decoration: BoxDecoration(
+    color: h.surface,
+    borderRadius: BorderRadius.circular(999),
+  ),
+  child: Text(
+    _memoryKindShort[kind] ?? kind,
+    style: TextStyle(
+      fontSize: kBodySize,
+      fontWeight: FontWeight.w600,
+      color: h.textDim,
+    ),
+  ),
+);
 
 /// 一条记忆的卡片：正文 + 来源/日期元信息 + 编辑/删除。
 ///
@@ -2196,24 +2458,23 @@ class _MemoryCard extends StatelessWidget {
               if (entry.createdAt > 0)
                 Text(
                   _memoryDateTime(entry.createdAt),
-                  style: TextStyle(fontSize: 12, color: h.textFaint),
+                  style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                 ),
               const Spacer(),
               if (onEdit != null) _iconBtn(AppIcons.edit, onEdit!),
-              if (onEdit != null && onDelete != null)
-                const SizedBox(width: 6),
+              if (onEdit != null && onDelete != null) const SizedBox(width: 6),
               if (onDelete != null) _iconBtn(AppIcons.trash, onDelete!),
             ],
           ),
           const SizedBox(height: 9),
           Text(
             entry.text,
-            style: TextStyle(fontSize: 14.5, height: 1.55, color: h.text),
+            style: TextStyle(fontSize: kBodySize, height: 1.55, color: h.text),
           ),
           const SizedBox(height: 6),
           Text(
             meta.join(' · '),
-            style: TextStyle(fontSize: 11.5, color: h.textFaint),
+            style: TextStyle(fontSize: kBodySize, color: h.textFaint),
           ),
         ],
       ),
@@ -2222,18 +2483,18 @@ class _MemoryCard extends StatelessWidget {
 
   /// 头行小方钮：浅底圆角 + 填充图标（危险色留给确认抽屉承担）
   Widget _iconBtn(IconData icon, VoidCallback onTap) => GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            color: h.surface,
-            borderRadius: BorderRadius.circular(9),
-          ),
-          child: Icon(icon, size: 15, color: h.textDim),
-        ),
-      );
+    onTap: onTap,
+    behavior: HitTestBehavior.opaque,
+    child: Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(
+        color: h.surface,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Icon(icon, size: 15, color: h.textDim),
+    ),
+  );
 }
 
 /// 记忆编辑抽屉：新增（可选 kind）/ 编辑正文。
@@ -2258,8 +2519,9 @@ class _MemoryEditorSheet extends StatefulWidget {
 }
 
 class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
-  late final TextEditingController _ctrl =
-      TextEditingController(text: widget.entry?.text ?? '');
+  late final TextEditingController _ctrl = TextEditingController(
+    text: widget.entry?.text ?? '',
+  );
   String _kind = 'other';
   String? _error;
   bool _saving = false;
@@ -2296,11 +2558,14 @@ class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
     // 表面由外层 BwSheetShell 提供（2026-10-27 统一）—— 这里只剩
     // 键盘避让 + 内边距 + 内容；内部块面色随之与壳面互换保持对比。
     return Padding(
-      padding:
-          EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
-            HSpace.lg, HSpace.md, HSpace.lg, HSpace.lg),
+          HSpace.lg,
+          HSpace.md,
+          HSpace.lg,
+          HSpace.lg,
+        ),
         child: SafeArea(
           top: false,
           child: Column(
@@ -2317,21 +2582,11 @@ class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
                 ),
               ),
               const SizedBox(height: HSpace.md),
-              CupertinoTextField(
+              HTextField(
                 controller: _ctrl,
                 autofocus: true,
                 maxLines: 5,
-                minLines: 3,
-                placeholder: tr('写下要长期记住的事…'),
-                style: TextStyle(fontSize: 15, color: h.text),
-                placeholderStyle:
-                    TextStyle(fontSize: 15, color: h.textFaint),
-                decoration: BoxDecoration(
-                  color: h.surface,
-                  borderRadius: BorderRadius.circular(HRadius.md),
-                  border: Border.all(color: h.border),
-                ),
-                padding: const EdgeInsets.all(HSpace.md),
+                hint: tr('写下要长期记住的事…'),
               ),
               if (!_isEdit) ...[
                 const SizedBox(height: HSpace.md),
@@ -2343,7 +2598,9 @@ class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
                         onTap: () => setState(() => _kind = kind),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 7),
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
                           decoration: BoxDecoration(
                             color: _kind == kind ? h.text : h.surface,
                             borderRadius: BorderRadius.circular(999),
@@ -2352,11 +2609,11 @@ class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
                           child: Text(
                             _memoryKindLabels[kind] ?? kind,
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: kBodySize,
                               color: _kind == kind
                                   ? (h.dark
-                                      ? const Color(0xFF0A0A0B)
-                                      : Colors.white)
+                                        ? const Color(0xFF0A0A0B)
+                                        : Colors.white)
                                   : h.textDim,
                             ),
                           ),
@@ -2370,7 +2627,9 @@ class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
                 Text(
                   _error!,
                   style: TextStyle(
-                      fontSize: 13, color: HColors.errorOn(h.dark)),
+                    fontSize: kBodySize,
+                    color: HColors.errorOn(h.dark),
+                  ),
                 ),
               ],
               const SizedBox(height: HSpace.md),
@@ -2386,8 +2645,10 @@ class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
                           radius: 9,
                           color: h.dark
                               ? const Color(0xFF0A0A0B)
-                              : Colors.white)
-                      : Text(tr('保存'),
+                              : Colors.white,
+                        )
+                      : Text(
+                          tr('保存'),
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
@@ -2435,151 +2696,151 @@ class GeneralSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(tr('通用设置')), leading: _iosBackLeading(context)),
+      appBar: AppBar(
+        title: Text(tr('通用设置')),
+        leading: _iosBackLeading(context),
+      ),
       body: ValueListenableBuilder<AppSettings>(
         valueListenable: controller,
         builder: (context, s, _) {
           final h = Hue.of(context);
           return ListView(
-          padding: const EdgeInsets.only(bottom: HSpace.xl),
-          children: [
-            // ★ 卡片式（2026-10-25 晚，用户批准概念图 heracles-ui-general）：
-            //   每项一张卡、卡内只有一套控件。字号是连续量用滑杆；
-            //   其余离散档位用分段胶囊；流式只报状态；权限卡内含中性
-            //   警示行。旧版「值胶囊 + 滑杆」双控件与步进器全部退役。
-            //   页尾权限组（默认权限 + 始终允许）是安全设置、没有第二
-            //   个入口，随卡片化保留。
-            _SectionLabel(tr('显示')),
-            // ★ 2026-11-10（v0.5.1 英文第一版）：**拦「选 English 就弹不
-            //   支持」的那段删了** —— 选中即生效。两条线各管一半：
-            //   · `controller.setLanguage(v)` = 持久化（下次启动 main() 里
-            //     `setAppLocale(settings.value.language.name)` 再同步回来）；
-            //   · `setAppLocale(v.name)` = 立刻切当期语言（根件监听 appLocale
-            //     整体重建 ⇒ 走 tr() 的文案当场变英文）。
-            //   ⚠️ 英文是**分批覆盖**的：没翻到的条目 tr() 原样返回中文，
-            //   所以副行如实写「未翻译的条目仍显示中文」，不吹"完整支持英文"。
-            _SettingsCard(
-              title: tr('界面语言'),
-              subtitle: tr('中文 / English；未翻译的条目仍显示中文'),
-              child: _SegControl<AppLanguage>(
-                value: s.language,
-                options: AppLanguage.values,
-                labelOf: (v) => v.label,
-                onChanged: (v) {
-                  setAppLocale(v.name);
-                  unawaited(controller.setLanguage(v));
-                },
+            padding: const EdgeInsets.only(bottom: HSpace.xl),
+            children: [
+              // ★ 卡片式（2026-10-25 晚，用户批准概念图 heracles-ui-general）：
+              //   每项一张卡、卡内只有一套控件。字号是连续量用滑杆；
+              //   其余离散档位用分段胶囊；流式只报状态；权限卡内含中性
+              //   警示行。旧版「值胶囊 + 滑杆」双控件与步进器全部退役。
+              //   页尾权限组（默认权限 + 始终允许）是安全设置、没有第二
+              //   个入口，随卡片化保留。
+              _SectionLabel(tr('显示')),
+              // ★ 2026-11-10（v0.5.1 英文第一版）：**拦「选 English 就弹不
+              //   支持」的那段删了** —— 选中即生效。两条线各管一半：
+              //   · `controller.setLanguage(v)` = 持久化（下次启动 main() 里
+              //     `setAppLocale(settings.value.language.name)` 再同步回来）；
+              //   · `setAppLocale(v.name)` = 立刻切当期语言（根件监听 appLocale
+              //     整体重建 ⇒ 走 tr() 的文案当场变英文）。
+              //   ⚠️ 英文是**分批覆盖**的：没翻到的条目 tr() 原样返回中文，
+              //   所以副行如实写「未翻译的条目仍显示中文」，不吹"完整支持英文"。
+              _SettingsCard(
+                title: tr('界面语言'),
+                child: _SegControl<AppLanguage>(
+                  value: s.language,
+                  options: AppLanguage.values,
+                  labelOf: (v) => v.label,
+                  onChanged: (v) {
+                    setAppLocale(v.name);
+                    unawaited(controller.setLanguage(v));
+                  },
+                ),
               ),
-            ),
-            _SettingsCard(
-              title: tr('字号大小'),
-              subtitle: tr('全局字阶按比例缩放，拖动实时预览'),
-              trailing: Text(
-                '${_fontStopLabel(s.fontSize)} · ${s.fontSize.round()}',
-                style: TextStyle(fontSize: 14, color: h.textDim),
-              ),
-              child: Column(
-                // stretch 是关键：Column 默认 center 会把滑杆收成
-                // 中间一截（用户指着真机图说「滑动器要长一点」）
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _FontSlider(
-                    h: h,
-                    value: s.fontSize,
-                    onChanged: controller.setFontSize,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(tr('小'),
-                            style: TextStyle(
-                                fontSize: 12, color: h.textFaint)),
-                        Text(tr('大'),
-                            style: TextStyle(
-                                fontSize: 12, color: h.textFaint)),
-                      ],
+              _SettingsCard(
+                title: tr('字号大小'),
+                trailing: Text(
+                  '${_fontStopLabel(s.fontSize)} · ${s.fontSize.round()}',
+                  style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                ),
+                child: Column(
+                  // stretch 是关键：Column 默认 center 会把滑杆收成
+                  // 中间一截（用户指着真机图说「滑动器要长一点」）
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _FontSlider(
+                      h: h,
+                      value: s.fontSize,
+                      onChanged: controller.setFontSize,
                     ),
-                  ),
-                ],
-              ),
-            ),
-            _SectionLabel(tr('行为')),
-            _SettingsCard(
-              title: tr('工作步骤展示'),
-              subtitle: tr('选择希望看到多少工具调用细节'),
-              child: _SegControl<StepDetail>(
-                value: s.stepDetail,
-                options: StepDetail.values,
-                labelOf: (v) => v.label,
-                onChanged: controller.setStepDetail,
-              ),
-            ),
-            // ★ 2026-11-08 用户要求：键盘回车语义可切换（默认「使用独立发送按钮」）
-            const _KeyboardEnterCard(),
-            _SettingsCard(
-              title: tr('繁忙时发送'),
-              subtitle: tr('任务执行中发消息如何处理'),
-              child: _SegControl<BusySendBehavior>(
-                value: s.busySend,
-                options: BusySendBehavior.values,
-                labelOf: (v) => v == BusySendBehavior.queue ? tr('排队') : '插队',
-                onChanged: controller.setBusySend,
-              ),
-            ),
-            _SettingsCard(
-              title: tr('最大轮次'),
-              subtitle: tr('单次任务最多执行的工具轮次'),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _SegControl<int>(
-                    value: s.maxTurns,
-                    options: kMaxTurnsOptions,
-                    labelOf: (v) => v == 0 ? tr('自动') : '$v',
-                    onChanged: controller.setMaxTurns,
-                  ),
-                  const SizedBox(height: 10),
-                  Text(tr('自动 = 云端 40 轮（默认）。轮次越多，单次任务能做的步骤'
-                    '越多，但可能跑更久；云端按轮计费，花费也更多。'),
-                    style: TextStyle(
-                        fontSize: 12, height: 1.5, color: h.textFaint),
-                  ),
-                ],
-              ),
-            ),
-            // ---- 流式输出：默认开启、不设关闭开关（用户拍板）----
-            _SettingsCard(
-              title: tr('流式输出'),
-              subtitle: tr('逐字显示模型回复'),
-              trailing: Text(tr('始终开启'),
-                  style: TextStyle(fontSize: 14, color: h.textDim)),
-            ),
-            _SectionLabel(tr('权限')),
-            _SettingsCard(
-              title: tr('新会话的默认权限'),
-              subtitle: tr('决定工具执行前是否需要你确认'),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _SegControl<PermissionMode>(
-                    value: s.permission,
-                    options: PermissionMode.values,
-                    labelOf: (v) => v.label,
-                    onChanged: controller.setPermission,
-                  ),
-                  if (s.permission.requiresElevation) ...[
-                    const SizedBox(height: 13),
-                    const _CardWarnNote(
-                      '「完全访问」需要 Shizuku 或 root 才能真正生效。',
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            tr('小'),
+                            style: TextStyle(fontSize: kBodySize, color: h.textFaint),
+                          ),
+                          Text(
+                            tr('大'),
+                            style: TextStyle(fontSize: kBodySize, color: h.textFaint),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
-                ],
+                ),
               ),
-            ),
-            const _AlwaysAllowedRow(),
-          ],
+              _SectionLabel(tr('行为')),
+              _SettingsCard(
+                title: tr('工作步骤展示'),
+                child: _SegControl<StepDetail>(
+                  value: s.stepDetail,
+                  options: StepDetail.values,
+                  labelOf: (v) => v.label,
+                  onChanged: controller.setStepDetail,
+                ),
+              ),
+              // ★ 2026-11-08 用户要求：键盘回车语义可切换（默认「使用独立发送按钮」）
+              const _KeyboardEnterCard(),
+              // ★ 2026-12-02：后台执行开关（双 Engine 架构）
+              const _BackgroundRunCard(),
+              _SettingsCard(
+                title: tr('繁忙时发送'),
+                child: _SegControl<BusySendBehavior>(
+                  value: s.busySend,
+                  options: BusySendBehavior.values,
+                  labelOf: (v) => v == BusySendBehavior.queue ? tr('排队') : '插队',
+                  onChanged: controller.setBusySend,
+                ),
+              ),
+              _SettingsCard(
+                title: tr('最大轮次'),
+                child: _SegControl<int>(
+                  value: s.maxTurns,
+                  options: kMaxTurnsOptions,
+                  labelOf: (v) => v == 0 ? tr('自动') : '$v',
+                  onChanged: controller.setMaxTurns,
+                ),
+              ),
+              // ---- 流式输出：默认开启、不设关闭开关（用户拍板）----
+              _SettingsCard(
+                title: tr('流式输出'),
+                trailing: Text(
+                  tr('始终开启'),
+                  style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                ),
+              ),
+              _SectionLabel(tr('权限')),
+              _SettingsCard(
+                title: tr('新会话的默认权限'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _SegControl<PermissionMode>(
+                      value: s.permission,
+                      options: PermissionMode.values,
+                      labelOf: (v) => v.label,
+                      onChanged: controller.setPermission,
+                    ),
+                    if (s.permission.requiresElevation) ...[
+                      const SizedBox(height: 13),
+                      const _CardWarnNote('「完全访问」需要 Shizuku 或 root 才能真正生效。'),
+                    ],
+                  ],
+                ),
+              ),
+              // ★ 2026-11-25（复刻 dsh-go「确认方式」）：每次都询问 / 本任务免确认 /
+              //   始终免确认。只决定「多久问一次」，**不改变能做什么**。
+              _SettingsCard(
+                title: tr('确认方式'),
+                child: _SegControl<ConfirmMode>(
+                  value: s.confirmMode,
+                  options: ConfirmMode.values,
+                  labelOf: (v) => v.label,
+                  onChanged: controller.setConfirmMode,
+                ),
+              ),
+              const _AlwaysAllowedRow(),
+            ],
           );
         },
       ),
@@ -2604,18 +2865,21 @@ class ModelSettingsPage extends StatelessWidget {
         builder: (context, s, _) => ListView(
           padding: const EdgeInsets.all(HSpace.lg),
           children: [
-            Text(tr('填入各提供商的 API 密钥即可使用其模型。'),
-              style: TextStyle(fontSize: 13, color: h.textFaint),
+            Text(
+              tr('填入各提供商的 API 密钥即可使用其模型。'),
+              style: TextStyle(fontSize: kBodySize, color: h.textFaint),
             ),
             const SizedBox(height: HSpace.lg),
-            ...s.providers.map((p) => _ProviderCard(
-                  provider: p,
-                  onEdit: () => _edit(context, p),
-                  onSetDefault: () => controller.setDefaultProvider(p.id),
-                  onDelete: p.isOfficialAccount
-                      ? null
-                      : () => controller.removeProvider(p.id),
-                )),
+            ...s.providers.map(
+              (p) => _ProviderCard(
+                provider: p,
+                onEdit: () => _edit(context, p),
+                onSetDefault: () => controller.setDefaultProvider(p.id),
+                onDelete: p.isOfficialAccount
+                    ? null
+                    : () => controller.removeProvider(p.id),
+              ),
+            ),
             // ★ JEV 决策引擎与提供商并列（2026-10-28 用户定）：
             // 同一张卡式行、同样点「编辑」进编辑页。
             _JevCard(
@@ -2690,6 +2954,7 @@ class _ProviderCard extends StatelessWidget {
     if (onDelete == null) return; // 官方账号不可删
     final h = Hue.of(context);
     final confirmed = await showModalBottomSheet<bool>(
+      enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -2710,9 +2975,10 @@ class _ProviderCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: h.text),
+                      fontSize: kBodySize,
+                      fontWeight: FontWeight.w600,
+                      color: h.text,
+                    ),
                   ),
                 ),
                 BwActionCard(
@@ -2726,7 +2992,6 @@ class _ProviderCard extends StatelessWidget {
                   h: h,
                   icon: CupertinoIcons.trash_fill,
                   label: tr('删除'),
-                  subtitle: tr('同时清除已保存的 API Key'),
                   danger: true,
                   onTap: () => Navigator.of(sheetCtx).pop(true),
                 ),
@@ -2742,7 +3007,8 @@ class _ProviderCard extends StatelessWidget {
       final ok = await showBwConfirmSheet(
         context,
         title: tr('删除这个提供商？'),
-        message: '「${provider.name.isEmpty ? "(未命名)" : provider.name}」的配置'
+        message:
+            '「${provider.name.isEmpty ? "(未命名)" : provider.name}」的配置'
             '与已保存的 API Key 都会被清除，无法恢复。',
         confirmLabel: tr('删除'),
         destructive: true,
@@ -2782,102 +3048,107 @@ class _ProviderCard extends StatelessWidget {
       // ★ 长按 → 操作菜单（编辑 / 删除）
       onLongPress: onDelete == null ? null : () => _showActions(context),
       child: Container(
-      margin: const EdgeInsets.only(bottom: HSpace.md),
-      decoration: BoxDecoration(
-        color: h.surface,
-        borderRadius: BorderRadius.circular(HRadius.lg),
-        border: Border.all(
-          color: provider.isDefault ? h.accent : h.border,
-          width: provider.isDefault ? 1.5 : 1,
+        margin: const EdgeInsets.only(bottom: HSpace.md),
+        decoration: BoxDecoration(
+          color: h.surface,
+          borderRadius: BorderRadius.circular(HRadius.lg),
+          border: Border.all(
+            color: provider.isDefault ? h.accent : h.border,
+            width: provider.isDefault ? 1.5 : 1,
+          ),
         ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(HSpace.lg, HSpace.md, HSpace.sm, HSpace.md),
-        child: Row(
-          children: [
-            // 配置状态点 —— 一眼看出哪个能用
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(
-                color: configured ? HColors.successOn(h.dark) : h.textFaint,
-                shape: BoxShape.circle,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            HSpace.lg,
+            HSpace.md,
+            HSpace.sm,
+            HSpace.md,
+          ),
+          child: Row(
+            children: [
+              // 配置状态点 —— 一眼看出哪个能用
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: configured ? HColors.successOn(h.dark) : h.textFaint,
+                  shape: BoxShape.circle,
+                ),
               ),
-            ),
-            const SizedBox(width: HSpace.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          provider.name.isEmpty ? tr('(未命名)') : provider.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w500,
-                            color: h.text,
-                          ),
-                        ),
-                      ),
-                      if (provider.isDefault) ...[
-                        const SizedBox(width: HSpace.sm),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: h.accent.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(HRadius.pill),
-                          ),
-                          child: Text(tr('默认'),
+              const SizedBox(width: HSpace.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            provider.name.isEmpty ? tr('(未命名)') : provider.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: h.accent,
+                              fontSize: kBodySize,
+                              fontWeight: FontWeight.w500,
+                              color: h.text,
                             ),
                           ),
                         ),
+                        if (provider.isDefault) ...[
+                          const SizedBox(width: HSpace.sm),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: h.accent.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(HRadius.pill),
+                            ),
+                            child: Text(
+                              tr('默认'),
+                              style: TextStyle(
+                                fontSize: kBodySize,
+                                fontWeight: FontWeight.w600,
+                                color: h.accent,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    // ★ 副标题也要认自建后端（2026-10-15，BUG-4 同一处）——
-                    //   本地/自建 provider 没有 API Key 是**正常的**，
-                    //   不该显示"未配置"。
-                    configured
-                        ? '${provider.model} · ${provider.baseUrl}'
-                        : tr('未配置 API Key'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: h.textFaint,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    Text(
+                      // ★ 副标题也要认自建后端（2026-10-15，BUG-4 同一处）——
+                      //   本地/自建 provider 没有 API Key 是**正常的**，
+                      //   不该显示"未配置"。
+                      configured
+                          ? '${provider.model} · ${provider.baseUrl}'
+                          : tr('未配置 API Key'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: kBodySize, color: h.textFaint),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            if (!provider.isDefault && configured)
+              if (!provider.isDefault && configured)
+                CupertinoButton(
+                  onPressed: onSetDefault,
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
+                  foregroundColor: h.textDim,
+                  child: Text(tr('设为默认'), style: TextStyle(fontSize: kBodySize)),
+                ),
               CupertinoButton(
-                onPressed: onSetDefault,
+                onPressed: onEdit,
                 minimumSize: const Size(0, 36),
                 padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
-                foregroundColor: h.textDim,
-                child: Text(tr('设为默认'), style: TextStyle(fontSize: 12)),
+                foregroundColor: h.text,
+                child: Text(tr('编辑'), style: TextStyle(fontSize: kBodySize)),
               ),
-            CupertinoButton(
-              onPressed: onEdit,
-              minimumSize: const Size(0, 36),
-              padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
-              foregroundColor: h.text,
-              child: Text(tr('编辑'), style: TextStyle(fontSize: 12.5)),
-            ),
-          ],
-        ),
+            ],
+          ),
         ),
       ),
     );
@@ -2943,7 +3214,11 @@ class _JevCardState extends State<_JevCard> {
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-                HSpace.lg, HSpace.md, HSpace.sm, HSpace.md),
+              HSpace.lg,
+              HSpace.md,
+              HSpace.sm,
+              HSpace.md,
+            ),
             child: Row(
               children: [
                 Container(
@@ -2959,11 +3234,12 @@ class _JevCardState extends State<_JevCard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(tr('JEV 决策引擎'),
+                      Text(
+                        tr('JEV 决策引擎'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: kBodySize,
                           fontWeight: FontWeight.w500,
                           color: h.text,
                         ),
@@ -2973,7 +3249,7 @@ class _JevCardState extends State<_JevCard> {
                         '来源 ${config.source.label} · $status',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11.5, color: h.textFaint),
+                        style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                       ),
                     ],
                   ),
@@ -2983,7 +3259,7 @@ class _JevCardState extends State<_JevCard> {
                   minimumSize: const Size(0, 36),
                   padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
                   foregroundColor: h.text,
-                  child: Text(tr('编辑'), style: TextStyle(fontSize: 12.5)),
+                  child: Text(tr('编辑'), style: TextStyle(fontSize: kBodySize)),
                 ),
               ],
             ),
@@ -3008,18 +3284,16 @@ class _AddProviderButton extends StatelessWidget {
         height: 52,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(HRadius.lg),
-          border: Border.all(
-            color: h.border,
-            style: BorderStyle.solid,
-          ),
+          border: Border.all(color: h.border, style: BorderStyle.solid),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(AppIcons.add, size: 19, color: h.textDim),
             SizedBox(width: HSpace.sm),
-            Text(tr('添加模型提供商'),
-              style: TextStyle(fontSize: 13.5, color: h.textDim),
+            Text(
+              tr('添加模型提供商'),
+              style: TextStyle(fontSize: kBodySize, color: h.textDim),
             ),
           ],
         ),
@@ -3031,7 +3305,11 @@ class _AddProviderButton extends StatelessWidget {
 /// 提供商编辑页 —— **真实功能**：填完后 `enabled` 变 true，
 /// 可以作为后端使用。
 class ProviderEditPage extends StatefulWidget {
-  const ProviderEditPage({super.key, required this.provider, this.isNew = false});
+  const ProviderEditPage({
+    super.key,
+    required this.provider,
+    this.isNew = false,
+  });
 
   final ModelProviderConfig provider;
   final bool isNew;
@@ -3041,14 +3319,18 @@ class ProviderEditPage extends StatefulWidget {
 }
 
 class _ProviderEditPageState extends State<ProviderEditPage> {
-  late final TextEditingController _name =
-      TextEditingController(text: widget.provider.name);
-  late final TextEditingController _baseUrl =
-      TextEditingController(text: widget.provider.baseUrl);
-  late final TextEditingController _model =
-      TextEditingController(text: widget.provider.model);
-  late final TextEditingController _apiKey =
-      TextEditingController(text: widget.provider.apiKey);
+  late final TextEditingController _name = TextEditingController(
+    text: widget.provider.name,
+  );
+  late final TextEditingController _baseUrl = TextEditingController(
+    text: widget.provider.baseUrl,
+  );
+  late final TextEditingController _model = TextEditingController(
+    text: widget.provider.model,
+  );
+  late final TextEditingController _apiKey = TextEditingController(
+    text: widget.provider.apiKey,
+  );
   bool _obscure = true;
 
   /// **上下文长度**（token，2026-10-14 用户反馈新增）。
@@ -3063,11 +3345,26 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
   /// 128k 和 32k，或者 1M 也是！不是换算后的！」
   /// 规则由 [formatTokenCount] 承担（1M 整除 → `M`、1024 整除 → `K`、否则纯
   /// 数字、`<= 0` → 空串靠占位符）。**别写回 `.toString()`。**
-  late final TextEditingController _contextLength = TextEditingController(
-    text: widget.provider.contextLength > 0
-        ? formatTokenCount(widget.provider.contextLength)
-        : '',
-  );
+  /// ★ 2026-11-27（用户要求）：**每个模型**单独设上下文窗口。
+  ///
+  /// 旧实现是一对共享 controller —— 目录里 3 个模型填的是同一个值，
+  /// 用户改一个等于全改。现在按模型 id 各存一份，落到
+  /// `modelCapabilities[id]`（逐模型优先，provider 级只当兜底）。
+  final Map<String, TextEditingController> _ctxByModel = {};
+  final Map<String, TextEditingController> _outByModel = {};
+
+  /// 取某个模型的「上下文窗口」controller（懒建；初值 = 该模型已存值，
+  /// 没有再回落到 provider 级）。
+  TextEditingController _ctxCtl(String id) => _ctxByModel.putIfAbsent(id, () {
+    final v = widget.provider.effectiveContextWindowOf(id);
+    return TextEditingController(text: v > 0 ? formatTokenCount(v) : '');
+  });
+
+  /// 取某个模型的「最大输出」controller。
+  TextEditingController _outCtl(String id) => _outByModel.putIfAbsent(id, () {
+    final v = widget.provider.effectiveMaxOutputTokensOf(id);
+    return TextEditingController(text: v > 0 ? formatTokenCount(v) : '');
+  });
 
   /// **已选模型目录**（2026-10-14，参考图对齐：容器 + 多选）。
   ///
@@ -3079,11 +3376,6 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
   ///   保存后把已存的目录**覆盖回空**，用户"保存了但目录里不显示"）。
   /// **单轮最大输出 token**（2026-11-05 用户要求可配，留空 = 契约默认 16384）。
   /// ★ 同上：输出上限初值也走 [formatTokenCount]（`32768 → 32K`）。
-  late final TextEditingController _maxOut = TextEditingController(
-    text: widget.provider.maxOutputTokens > 0
-        ? formatTokenCount(widget.provider.maxOutputTokens)
-        : '',
-  );
 
   /// 哪一行模型展开了「窗口 / 输出上限」面板（null = 都收起）。
   String? _expandedModel;
@@ -3144,8 +3436,7 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
                 maxOutputTokens: e.value.maxOutputTokens,
                 supportsTools: e.value.supportsTools,
                 supportsReasoning: e.value.supportsReasoning,
-                reasoningLevelsEffective:
-                    _protocol.reasoningLevelsEffective,
+                reasoningLevelsEffective: _protocol.reasoningLevelsEffective,
               ),
           };
         });
@@ -3180,8 +3471,36 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
     _baseUrl.dispose();
     _model.dispose();
     _apiKey.dispose();
-    _contextLength.dispose();
+    for (final c in _ctxByModel.values) {
+      c.dispose();
+    }
+    for (final c in _outByModel.values) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  /// 汇总每行填的「窗口 / 输出上限」，交给
+  /// [ModelProviderConfig.withModelLimits] 物化进能力表。
+  ///
+  /// 关键：**目录里每个模型都会拿到自己的一条**（含未被编辑的那些，
+  /// 用它们原本生效的值），所以保存 1017 不会让另外两个跟着变。
+  Map<String, ModelCapability> _perModelLimits() {
+    final limits = <String, ({int context, int maxOutput})>{};
+    for (final id in <String>{
+      ..._modelCatalog,
+      ..._ctxByModel.keys,
+      ..._outByModel.keys,
+    }) {
+      limits[id] = (
+        context: parseTokenCount(_ctxCtl(id).text) ?? 0,
+        maxOutput: parseTokenCount(_outCtl(id).text) ?? 0,
+      );
+    }
+    // ase: _modelCapabilities —— 保住「获取可用模型」拉到的服务端能力。
+    return widget.provider
+        .withModelLimits(limits, base: _modelCapabilities)
+        .modelCapabilities;
   }
 
   void _save() {
@@ -3206,14 +3525,12 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
       apiKey: _apiKey.text.trim(),
       // ★ API 协议（2026-10-14）：决定 AgentBridge 分派到哪个 provider
       protocol: _protocol,
-      // ★ 上下文长度（2026-10-14）：留空 → 0（用后端默认）
-      // ★ 2026-11-05：允许单位（1M / 128K / 32K / 纯数字）；非法或留空 ⇒ 0（未设置）
-      contextLength: parseTokenCount(_contextLength.text) ?? 0,
-      // ★ 2026-11-05：单轮输出上限也随 provider 保存（留空 = 0 = 契约默认）
-      maxOutputTokens: parseTokenCount(_maxOut.text) ?? 0,
-      // ★ 模型能力（2026-10-14 第三版）：从服务端拉到的一并持久化，
-      //   否则 App 重启后又退回兜底值（用户实测抓到的 bug）
-      modelCapabilities: _modelCapabilities,
+      // ★ 2026-11-27（用户实测 bug「设了 1017，其他两个也变成一样」）：
+      //   **provider 级不再被当前模型覆盖** —— 它只作为「目录外模型」的兜底；
+      //   目录里每个模型在下面 `withModelLimits` 里各写一份真实值。
+      contextLength: widget.provider.contextLength,
+      maxOutputTokens: widget.provider.maxOutputTokens,
+      modelCapabilities: _perModelLimits(),
       // ★ 模型目录（2026-10-14）：拉取/手填的可用模型清单
       modelCatalog: _modelCatalog,
     );
@@ -3258,7 +3575,11 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
       body: ListView(
         padding: const EdgeInsets.all(HSpace.lg),
         children: [
-          _Field(label: tr('名称'), controller: _name, hint: tr('例如：我的 DeepSeek')),
+          _Field(
+            label: tr('名称'),
+            controller: _name,
+            hint: tr('例如：我的 DeepSeek'),
+          ),
           _Field(
             label: 'Base URL',
             controller: _baseUrl,
@@ -3279,8 +3600,10 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(tr('API 协议'),
-                    style: TextStyle(fontSize: 12.5, color: h.textDim)),
+                Text(
+                  tr('API 协议'),
+                  style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                ),
                 const SizedBox(height: HSpace.sm),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: HSpace.md),
@@ -3291,7 +3614,9 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
                   child: CupertinoButton(
                     padding: EdgeInsets.zero,
                     minimumSize: const Size(
-                        0, kMinInteractiveDimensionCupertino),
+                      0,
+                      kMinInteractiveDimensionCupertino,
+                    ),
                     alignment: Alignment.centerLeft,
                     onPressed: () async {
                       // 旧 CupertinoActionSheet 弹窗退役（2026-10-26
@@ -3309,12 +3634,16 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(_protocol.label,
-                              style: TextStyle(
-                                  fontSize: 14, color: h.text)),
+                          child: Text(
+                            _protocol.label,
+                            style: TextStyle(fontSize: kBodySize, color: h.text),
+                          ),
                         ),
-                        Icon(AppIcons.chevronDown,
-                            size: 17, color: h.textFaint),
+                        Icon(
+                          AppIcons.chevronDown,
+                          size: 17,
+                          color: h.textFaint,
+                        ),
                       ],
                     ),
                   ),
@@ -3367,12 +3696,12 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
                 child: Text(
                   hasWs
                       ? '⚠️ Key 共 ${k.length} 字符，但首尾有空白'
-                          '（${k.length - trimmed.length} 个）—— 请删掉'
+                            '（${k.length - trimmed.length} 个）—— 请删掉'
                       : 'Key 共 ${k.length} 字符'
-                          '（${k.substring(0, k.length >= 4 ? 4 : k.length)}…'
-                          '${k.length >= 4 ? k.substring(k.length - 4) : ""}）',
+                            '（${k.substring(0, k.length >= 4 ? 4 : k.length)}…'
+                            '${k.length >= 4 ? k.substring(k.length - 4) : ""}）',
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: kBodySize,
                     color: hasWs ? HColors.warnOn(h.dark) : h.textFaint,
                   ),
                 ),
@@ -3413,7 +3742,10 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
           // 标准端点 GET /v1/models。
           Row(
             children: [
-              Text(tr('模型目录'), style: TextStyle(fontSize: 13, color: h.textDim)),
+              Text(
+                tr('模型目录'),
+                style: TextStyle(fontSize: kBodySize, color: h.textDim),
+              ),
               const Spacer(),
               // ★ 2026-11-05 用户要求：与「获取可用模型」同样的文字按钮样式，
               //   点一下把目录清空（没有"默认模型"清单，就不假装有 —— 直接清空，
@@ -3422,14 +3754,16 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
                 onTap: _loadingModels
                     ? null
                     : () => setState(() {
-                          _modelCatalog = <String>[];
-                          _expandedModel = null;
-                          _modelsError = null;
-                        }),
+                        _modelCatalog = <String>[];
+                        _expandedModel = null;
+                        _modelsError = null;
+                      }),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: HSpace.xs),
-                  child: Text(tr('恢复默认模型'),
-                      style: TextStyle(fontSize: 12, color: h.textDim)),
+                  child: Text(
+                    tr('恢复默认模型'),
+                    style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                  ),
                 ),
               ),
               IosTap(
@@ -3437,10 +3771,11 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: HSpace.xs),
                   child: _loadingModels
-                      ? CupertinoActivityIndicator(
-                          radius: 6, color: h.accent)
-                      : Text(tr('获取可用模型'),
-                          style: TextStyle(fontSize: 12, color: h.accent)),
+                      ? CupertinoActivityIndicator(radius: 6, color: h.accent)
+                      : Text(
+                          tr('获取可用模型'),
+                          style: TextStyle(fontSize: kBodySize, color: h.accent),
+                        ),
                 ),
               ),
             ],
@@ -3450,7 +3785,7 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
           if (_modelsError != null) ...[
             Text(
               '❌ $_modelsError',
-              style: TextStyle(fontSize: 12, color: HColors.errorOn(h.dark)),
+              style: TextStyle(fontSize: kBodySize, color: HColors.errorOn(h.dark)),
             ),
             const SizedBox(height: HSpace.xs),
           ],
@@ -3463,9 +3798,10 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
                 border: Border.all(color: h.border),
                 borderRadius: BorderRadius.circular(HRadius.sm),
               ),
-              child: Text(tr('模型选择器中将不显示任何模型；目录外 ID 仍可直接发送。'),
+              child: Text(
+                tr('暂无模型'),
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: h.textFaint),
+                style: TextStyle(fontSize: kBodySize, color: h.textFaint),
               ),
             )
           else
@@ -3484,23 +3820,30 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
                       id: id,
                       selected: id == _model.text,
                       expanded: _expandedModel == id,
-                      contextLength: _contextLength,
-                      maxOutput: _maxOut,
+                      // ★ 2026-11-27：每个模型**独立**的控制器（不再共享）
+                      contextLength: _ctxCtl(id),
+                      maxOutput: _outCtl(id),
                       onSelect: () => setState(() => _model.text = id),
-                      onToggleExpand: () => setState(() =>
-                          _expandedModel = _expandedModel == id ? null : id),
-                      onRemove: () => setState(() =>
-                          _modelCatalog = [..._modelCatalog]..remove(id)),
+                      onToggleExpand: () => setState(
+                        () => _expandedModel = _expandedModel == id ? null : id,
+                      ),
+                      onRemove: () => setState(
+                        () => _modelCatalog = [..._modelCatalog]..remove(id),
+                      ),
                       // 占位 = 已获取/已设置的值（用户要求：输入框自己展示默认值）
+                      // 占位 = **这个模型**已获取/已设置的值（不是共享单值）
                       contextPlaceholder:
-                          widget.provider.effectiveContextWindow > 0
-                              ? formatTokenCount(
-                                  widget.provider.effectiveContextWindow)
-                              : '128K',
+                          widget.provider.effectiveContextWindowOf(id) > 0
+                          ? formatTokenCount(
+                              widget.provider.effectiveContextWindowOf(id),
+                            )
+                          : '128K',
                       maxOutputPlaceholder:
-                          widget.provider.maxOutputTokens > 0
-                              ? formatTokenCount(widget.provider.maxOutputTokens)
-                              : '16K',
+                          widget.provider.effectiveMaxOutputTokensOf(id) > 0
+                          ? formatTokenCount(
+                              widget.provider.effectiveMaxOutputTokensOf(id),
+                            )
+                          : '16K',
                     ),
                 ],
               ),
@@ -3510,18 +3853,7 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
           Row(
             children: [
               Expanded(
-                child: CupertinoTextField(
-                  controller: _model,
-                  style: TextStyle(fontSize: 14, color: h.text),
-                  placeholder: tr('手填模型 ID（目录外也可直接发送）'),
-                  placeholderStyle: TextStyle(fontSize: 12, color: h.textFaint),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: HSpace.sm, vertical: HSpace.sm),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(HRadius.sm),
-                    border: Border.all(color: h.border),
-                  ),
-                ),
+                child: HTextField(controller: _model, hint: tr('手填模型 ID')),
               ),
               const SizedBox(width: HSpace.sm),
               IosButton(
@@ -3555,7 +3887,7 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
           // 不该有副作用。这里直接 HTTP POST 一个 max_tokens=1 的
           // 最小请求，读状态码就够（OpenAI 兼容端点 401=Key 错、
           // 404=路径错、超时=网络不通）。
-          _TestConnectionButton(
+          ProviderTestButton(
             h: h,
             getBaseUrl: () => _baseUrl.text.trim(),
             getApiKey: () => _apiKey.text.trim(),
@@ -3576,141 +3908,6 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
 ///   · 404              → ❌ 路径不对（检查 Base URL 是否含 /v1）
 ///   · 其它状态码        → ❌ HTTP xxx + 响应片段
 ///   · 超时/异常         → ❌ 网络不通（检查手机与电脑是否同一 WiFi）
-class _TestConnectionButton extends StatefulWidget {
-  const _TestConnectionButton({
-    required this.h,
-    required this.getBaseUrl,
-    required this.getApiKey,
-    required this.getModel,
-  });
-
-  final Hue h;
-  final String Function() getBaseUrl;
-  final String Function() getApiKey;
-  final String Function() getModel;
-
-  @override
-  State<_TestConnectionButton> createState() => _TestConnectionButtonState();
-}
-
-class _TestConnectionButtonState extends State<_TestConnectionButton> {
-  bool _testing = false;
-  String? _result;
-  bool _ok = false;
-
-  Future<void> _test() async {
-    // 输入抓快照 —— async gap 后界面可能变化
-    final baseUrl = widget.getBaseUrl();
-    final apiKey = widget.getApiKey();
-    final model = widget.getModel();
-    if (baseUrl.isEmpty || model.isEmpty) {
-      setState(() {
-        _ok = false;
-        _result = '先填 Base URL 和模型名';
-      });
-      return;
-    }
-    setState(() {
-      _testing = true;
-      _result = null;
-    });
-    try {
-      // 10 秒超时 —— 手机网络下足够判断通不通，不至于让用户干等 120s
-      final client = HttpClient();
-      client.connectionTimeout = const Duration(seconds: 10);
-      final req = await client.postUrl(
-          Uri.parse('${baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl}/chat/completions'));
-      req.headers.set('Content-Type', 'application/json');
-      if (apiKey.isNotEmpty) {
-        req.headers.set('Authorization', 'Bearer $apiKey');
-      }
-      req.add(utf8.encode(
-          '{"model":"$model","messages":[{"role":"user","content":"hi"}],"max_tokens":1}'));
-      final resp = await req.close();
-      final body = await resp.transform(utf8.decoder).join();
-      client.close();
-      if (!mounted) return;
-      if (resp.statusCode == 200) {
-        // 尽力从 choices[0].delta/message 里抠一段回显，证明真的通了
-        String echo = '';
-        try {
-          final j = jsonDecode(body) as Map<String, dynamic>;
-          final c = (j['choices'] as List?)?.firstOrNull;
-          if (c != null) {
-            final cc = c as Map;
-            final msg = cc['message'] as Map<String, dynamic>?;
-            final delta = cc['delta'] as Map<String, dynamic>?;
-            echo = (msg?['content'] ?? delta?['content'] ?? '') as String;
-            final r = (msg?['reasoning_content'] ??
-                delta?['reasoning_content']) as String?;
-            if (echo.isEmpty && r != null) echo = r;
-          }
-        } catch (_) {}
-        setState(() {
-          _ok = true;
-          _result = echo.isEmpty
-              ? tr('✅ 连接成功（HTTP 200）')
-              : '✅ 连接成功，模型回：${echo.trim().substring(0, echo.trim().length.clamp(0, 60))}';
-        });
-      } else if (resp.statusCode == 401) {
-        setState(() {
-          _ok = false;
-          _result = '❌ API Key 不对（401）';
-        });
-      } else if (resp.statusCode == 404) {
-        setState(() {
-          _ok = false;
-          _result = '❌ 路径不对（404）—— Base URL 通常要以 /v1 结尾';
-        });
-      } else {
-        setState(() {
-          _ok = false;
-          _result = '❌ HTTP ${resp.statusCode}：'
-              '${body.length > 80 ? body.substring(0, 80) : body}';
-        });
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _ok = false;
-        _result = '❌ 连不上：${e.toString().split('\n').first}';
-      });
-    } finally {
-      if (mounted) setState(() => _testing = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final h = widget.h;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 140, // 热区达标
-          child: IosButton(
-            label: _testing ? tr('测试中…') : '测试连接',
-            filled: false,
-            color: h.accent,
-            busy: _testing,
-            onPressed: _testing ? null : _test,
-          ),
-        ),
-        if (_result != null) ...[
-          const SizedBox(height: HSpace.sm),
-          Text(
-            _result!,
-            style: TextStyle(
-              fontSize: 12.5,
-              height: 1.45,
-              color: _ok ? HColors.successOn(h.dark) : HColors.errorOn(h.dark),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
 
 class _Field extends StatelessWidget {
   const _Field({
@@ -3731,37 +3928,17 @@ class _Field extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final h = Hue.of(context);
+    // ★ 2026-11-27：统一输入框（有边框 + 聚焦动效）；label 用浮动标签，
+    //   不再在外面写一行小字说明（AGENTS.md 设计铁律）。
     return Padding(
       padding: const EdgeInsets.only(bottom: HSpace.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(fontSize: 12.5, color: h.textDim),
-          ),
-          const SizedBox(height: HSpace.sm),
-          CupertinoTextField(
-            controller: controller,
-            keyboardType: keyboard,
-            obscureText: obscure,
-            style: TextStyle(fontSize: 14, color: h.text),
-            placeholder: hint,
-            placeholderStyle: TextStyle(color: h.textFaint, fontSize: 14),
-            suffix: trailing,
-            cursorColor: h.accent,
-            padding: const EdgeInsets.symmetric(
-              horizontal: HSpace.md,
-              vertical: HSpace.md,
-            ),
-            decoration: BoxDecoration(
-              color: h.surface,
-              borderRadius: BorderRadius.circular(HRadius.md),
-              border: Border.all(color: h.border),
-            ),
-          ),
-        ],
+      child: HTextField(
+        controller: controller,
+        keyboardType: keyboard,
+        obscureText: obscure,
+        label: label,
+        hint: hint,
+        suffix: trailing,
       ),
     );
   }
@@ -3777,8 +3954,7 @@ class AppearanceSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar:
-          AppBar(title: Text(tr('外观')), leading: _iosBackLeading(context)),
+      appBar: AppBar(title: Text(tr('外观')), leading: _iosBackLeading(context)),
       body: ValueListenableBuilder<AppSettings>(
         valueListenable: controller,
         builder: (context, s, _) => ListView(
@@ -3797,8 +3973,7 @@ class AppearanceSettingsPage extends StatelessWidget {
                 // 目标与当前实际深浅相同（如跟随系统恰好同色）时
                 // 没有可扩散的变化，直接切换。
                 final platformDark =
-                    MediaQuery.platformBrightnessOf(context) ==
-                        Brightness.dark;
+                    MediaQuery.platformBrightnessOf(context) == Brightness.dark;
                 final toDark = switch (v) {
                   AppAppearance.dark => true,
                   AppAppearance.light => false,
@@ -3851,19 +4026,20 @@ class AppearanceSettingsPage extends StatelessWidget {
                       ),
                     ),
                     Divider(
-                        height: 1,
-                        indent: 18,
-                        endIndent: 18,
-                        color: Hue.of(context).border),
+                      height: 1,
+                      indent: 18,
+                      endIndent: 18,
+                      color: Hue.of(context).border,
+                    ),
                     _CardRow(title: tr('图标风格'), value: '填充 · 黑白'),
                     Divider(
-                        height: 1,
-                        indent: 18,
-                        endIndent: 18,
-                        color: Hue.of(context).border),
+                      height: 1,
+                      indent: 18,
+                      endIndent: 18,
+                      color: Hue.of(context).border,
+                    ),
                     _CardRow(
                       title: tr('玻璃效果'),
-                      subtitle: tr('面板使用半透明毛玻璃质感'),
                       trailing: ElasticSwitch(
                         value: s.glassEffect,
                         onChanged: controller.setGlassEffect,
@@ -3905,7 +4081,9 @@ class _ThemeCard extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         child: Container(
           padding: const EdgeInsets.symmetric(
-              horizontal: HSpace.lg, vertical: HSpace.md),
+            horizontal: HSpace.lg,
+            vertical: HSpace.md,
+          ),
           decoration: BoxDecoration(
             color: h.surface,
             borderRadius: BorderRadius.circular(HRadius.md),
@@ -3936,21 +4114,21 @@ class _ThemeCard extends StatelessWidget {
                       style.label,
                       style: TextStyle(
                         fontSize: 15,
-                        fontWeight:
-                            selected ? FontWeight.w600 : FontWeight.w400,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
                         color: h.text,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       style.description,
-                      style: TextStyle(fontSize: 12, color: h.textFaint),
+                      style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                     ),
                   ],
                 ),
               ),
-              if (selected)
-                Icon(AppIcons.check, size: 19, color: h.text),
+              if (selected) Icon(AppIcons.check, size: 19, color: h.text),
             ],
           ),
         ),
@@ -3959,14 +4137,14 @@ class _ThemeCard extends StatelessWidget {
   }
 
   Widget _dot(Color fill, Color ring) => Container(
-        width: 18,
-        height: 18,
-        decoration: BoxDecoration(
-          color: fill,
-          shape: BoxShape.circle,
-          border: Border.all(color: ring),
-        ),
-      );
+    width: 18,
+    height: 18,
+    decoration: BoxDecoration(
+      color: fill,
+      shape: BoxShape.circle,
+      border: Border.all(color: ring),
+    ),
+  );
 }
 
 /// 打开一条外部链接（可注入：widget 测试给假实现断言 URL/模式；
@@ -3999,14 +4177,16 @@ class _AboutPageState extends State<AboutPage> {
   @override
   void initState() {
     super.initState();
-    PackageInfo.fromPlatform().then((info) {
-      if (mounted) {
-        setState(() {
-          _version = info.version;
-          _build = info.buildNumber;
-        });
-      }
-    }).catchError((_) {});
+    PackageInfo.fromPlatform()
+        .then((info) {
+          if (mounted) {
+            setState(() {
+              _version = info.version;
+              _build = info.buildNumber;
+            });
+          }
+        })
+        .catchError((_) {});
   }
 
   static const _repoUrl = 'https://github.com/theohowie/Heracles';
@@ -4030,9 +4210,9 @@ class _AboutPageState extends State<AboutPage> {
 
   /// 开源许可证 = **应用内完整列表**（同一套 iOS 侧滑路由，与设置页二级页一致）。
   void _openLicenses() {
-    Navigator.of(context).push(
-      CupertinoPageRoute<void>(builder: (_) => const OssLicensesScreen()),
-    );
+    Navigator.of(
+      context,
+    ).push(CupertinoPageRoute<void>(builder: (_) => const OssLicensesScreen()));
   }
 
   @override
@@ -4070,20 +4250,27 @@ class _AboutPageState extends State<AboutPage> {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(tr('手机上的开发智能体'),
-                        style: TextStyle(fontSize: 13, color: h.textDim)),
+                    Text(
+                      tr('手机上的开发智能体'),
+                      style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                    ),
                     const SizedBox(height: 4),
-                    Text(_version.isEmpty ? tr('版本 —') : '版本 $_version',
-                        style: TextStyle(fontSize: 12, color: h.textFaint)),
+                    Text(
+                      _version.isEmpty ? tr('版本 —') : '版本 $_version',
+                      style: TextStyle(fontSize: kBodySize, color: h.textFaint),
+                    ),
                   ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 20),
-          Text(tr('Heracles 是一个装在手机里的开发智能体：一句话说清需求，'
-            '它就在你的手机上读文件、改代码、跑命令，把 App 构建、解包、'
-            '重打包成能直接安装的成品——从想法到装上手机，一台手机全搞定。'),
+          Text(
+            tr(
+              'Heracles 是一个装在手机里的开发智能体：一句话说清需求，'
+              '它就在你的手机上读文件、改代码、跑命令，把 App 构建、解包、'
+              '重打包成能直接安装的成品——从想法到装上手机，一台手机全搞定。',
+            ),
             style: TextStyle(fontSize: 15, height: 1.65, color: h.text),
           ),
           const SizedBox(height: 24),
@@ -4093,31 +4280,36 @@ class _AboutPageState extends State<AboutPage> {
               _AboutFeature(
                 icon: CupertinoIcons.hammer_fill,
                 title: tr('在手机上开发'),
-                body: '把项目文件夹设为工作区，它读代码、改文件、跑命令；'
+                body:
+                    '把项目文件夹设为工作区，它读代码、改文件、跑命令；'
                     '改动先以 diff 呈现，你确认后才落盘。',
               ),
               _AboutFeature(
                 icon: CupertinoIcons.cube_box_fill,
                 title: tr('本机构建与改包'),
-                body: '无需电脑和 Gradle，在手机上完成编译、打包、签名，'
+                body:
+                    '无需电脑和 Gradle，在手机上完成编译、打包、签名，'
                     '产出可安装的 APK；也能解包、修改、重打包现有应用。',
               ),
               _AboutFeature(
                 icon: CupertinoIcons.list_bullet,
                 title: tr('任务计划看得见'),
-                body: '复杂任务自动拆成步骤，进度挂在屏幕顶部的灵动岛上，'
+                body:
+                    '复杂任务自动拆成步骤，进度挂在屏幕顶部的灵动岛上，'
                     '走到哪一步、还剩什么，随时可看可调整。',
               ),
               _AboutFeature(
                 icon: CupertinoIcons.doc_text_fill,
                 title: tr('记得住你的习惯'),
-                body: '偏好、背景与项目约定会被结构化记住，新会话自动带上；'
+                body:
+                    '偏好、背景与项目约定会被结构化记住，新会话自动带上；'
                     '所有记忆都可查、可改、可删。',
               ),
               _AboutFeature(
                 icon: CupertinoIcons.link,
                 title: tr('接入你自己的模型'),
-                body: '自带 API Key 接入云端大模型，支持 OpenAI 兼容与 '
+                body:
+                    '自带 API Key 接入云端大模型，支持 OpenAI 兼容与 '
                     'Anthropic 两种协议，思考等级可调。',
               ),
             ],
@@ -4134,13 +4326,15 @@ class _AboutPageState extends State<AboutPage> {
               _AboutFeature(
                 icon: CupertinoIcons.checkmark_shield_fill,
                 title: tr('危险操作先经你确认'),
-                body: '删除文件、执行命令等操作默认先弹窗征得同意；'
+                body:
+                    '删除文件、执行命令等操作默认先弹窗征得同意；'
                     '三档权限模式，放行程度由你决定。',
               ),
               _AboutFeature(
                 icon: CupertinoIcons.eye_fill,
                 title: tr('数据去向透明'),
-                body: 'Heracles 没有自己的服务器，不收集你的数据；'
+                body:
+                    'Heracles 没有自己的服务器，不收集你的数据；'
                     '代码只会发送给你自己配置的模型服务商。',
               ),
             ],
@@ -4159,28 +4353,27 @@ class _AboutPageState extends State<AboutPage> {
                 value: 'GitHub Issues',
                 onTap: () => _openUrl(_issuesUrl),
               ),
-              _CardRow(
-                title: tr('开源许可证'),
-                value: '完整列表',
-                onTap: _openLicenses,
-              ),
+              _CardRow(title: tr('开源许可证'), value: '完整列表', onTap: _openLicenses),
             ],
           ),
           const SizedBox(height: 20),
           _AboutSection(
             title: tr('版本信息'),
             children: [
-              _CardRow(title: tr('当前版本'), value: _version.isEmpty ? '—' : _version),
-              if (_build.isNotEmpty)
-                _CardRow(title: tr('构建号'), value: _build),
+              _CardRow(
+                title: tr('当前版本'),
+                value: _version.isEmpty ? '—' : _version,
+              ),
+              if (_build.isNotEmpty) _CardRow(title: tr('构建号'), value: _build),
               _CardRow(title: tr('运行平台'), value: 'Android'),
               _CardRow(title: tr('开发框架'), value: 'Flutter · Dart'),
             ],
           ),
           const SizedBox(height: 26),
-          Text(tr('© 2026 Heracles 项目 · 开源软件'),
+          Text(
+            tr('© 2026 Heracles 项目 · 开源软件'),
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: h.textFaint),
+            style: TextStyle(fontSize: kBodySize, color: h.textFaint),
           ),
         ],
       ),
@@ -4206,7 +4399,7 @@ class _AboutSection extends StatelessWidget {
           child: Text(
             title,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: kBodySize,
               fontWeight: FontWeight.w600,
               color: h.textFaint,
             ),
@@ -4271,7 +4464,7 @@ class _AboutFeature extends StatelessWidget {
                 Text(
                   body,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: kBodySize,
                     height: 1.5,
                     color: h.textDim,
                   ),
@@ -4295,14 +4488,12 @@ class _AboutFeature extends StatelessWidget {
 class _CardRow extends StatelessWidget {
   const _CardRow({
     required this.title,
-    this.subtitle,
     this.value,
     this.trailing,
     this.onTap,
   });
 
   final String title;
-  final String? subtitle;
   final String? value;
   final Widget? trailing;
   final VoidCallback? onTap;
@@ -4318,24 +4509,10 @@ class _CardRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(title,
-                      style: TextStyle(fontSize: 15, color: h.text)),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(subtitle!,
-                        style:
-                            TextStyle(fontSize: 12.5, color: h.textFaint)),
-                  ],
-                ],
-              ),
+              child: Text(title, style: TextStyle(fontSize: kBodySize, color: h.text)),
             ),
             if (value != null)
-              Text(value!,
-                  style: TextStyle(fontSize: 13.5, color: h.textDim)),
+              Text(value!, style: TextStyle(fontSize: kBodySize, color: h.textDim)),
             ?trailing,
             if (onTap != null) ...[
               const SizedBox(width: 6),
@@ -4369,8 +4546,7 @@ class _AppearancePreviewRow extends StatelessWidget {
               child: _AppearanceOption(
                 option: AppAppearance.values[i],
                 selected: AppAppearance.values[i] == value,
-                onTap: (center) =>
-                    onChanged(AppAppearance.values[i], center),
+                onTap: (center) => onChanged(AppAppearance.values[i], center),
               ),
             ),
           ],
@@ -4429,7 +4605,7 @@ class _AppearanceOption extends StatelessWidget {
             Text(
               option.label,
               style: TextStyle(
-                fontSize: 13.5,
+                fontSize: kBodySize,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                 color: h.text,
               ),
@@ -4444,52 +4620,58 @@ class _AppearanceOption extends StatelessWidget {
   /// 「跟随系统」= 左右各半 + 中性骨架。
   Widget _previewBox(AppAppearance v) {
     Widget skeleton(Color bar, Color pill) => Padding(
-          padding: const EdgeInsets.all(8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 34,
-                height: 6,
-                decoration: BoxDecoration(
-                    color: bar, borderRadius: BorderRadius.circular(3)),
-              ),
-              const SizedBox(height: 5),
-              Container(
-                width: 48,
-                height: 6,
-                decoration: BoxDecoration(
-                    color: bar, borderRadius: BorderRadius.circular(3)),
-              ),
-              const Spacer(),
-              Container(
-                height: 15,
-                decoration: BoxDecoration(
-                    color: pill, borderRadius: BorderRadius.circular(7.5)),
-              ),
-            ],
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 34,
+            height: 6,
+            decoration: BoxDecoration(
+              color: bar,
+              borderRadius: BorderRadius.circular(3),
+            ),
           ),
-        );
+          const SizedBox(height: 5),
+          Container(
+            width: 48,
+            height: 6,
+            decoration: BoxDecoration(
+              color: bar,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+          const Spacer(),
+          Container(
+            height: 15,
+            decoration: BoxDecoration(
+              color: pill,
+              borderRadius: BorderRadius.circular(7.5),
+            ),
+          ),
+        ],
+      ),
+    );
     return switch (v) {
       AppAppearance.light => Container(
-          color: const Color(0xFFF5F5F4),
-          child: skeleton(const Color(0xFFD8D8D5), const Color(0xFF161616)),
-        ),
+        color: const Color(0xFFF5F5F4),
+        child: skeleton(const Color(0xFFD8D8D5), const Color(0xFF161616)),
+      ),
       AppAppearance.dark => Container(
-          color: const Color(0xFF161616),
-          child: skeleton(const Color(0xFF4A4A4A), const Color(0xFFF5F5F4)),
-        ),
+        color: const Color(0xFF161616),
+        child: skeleton(const Color(0xFF4A4A4A), const Color(0xFFF5F5F4)),
+      ),
       AppAppearance.system => Stack(
-          children: [
-            const Row(
-              children: [
-                Expanded(child: ColoredBox(color: Color(0xFFF5F5F4))),
-                Expanded(child: ColoredBox(color: Color(0xFF161616))),
-              ],
-            ),
-            skeleton(const Color(0xFFB9B9B6), const Color(0xFF8C8C8C)),
-          ],
-        ),
+        children: [
+          const Row(
+            children: [
+              Expanded(child: ColoredBox(color: Color(0xFFF5F5F4))),
+              Expanded(child: ColoredBox(color: Color(0xFF161616))),
+            ],
+          ),
+          skeleton(const Color(0xFFB9B9B6), const Color(0xFF8C8C8C)),
+        ],
+      ),
     };
   }
 }
@@ -4500,13 +4682,11 @@ class _AppearanceOption extends StatelessWidget {
 class _SettingsCard extends StatelessWidget {
   const _SettingsCard({
     required this.title,
-    this.subtitle,
     this.trailing,
     this.child,
   });
 
   final String title;
-  final String? subtitle;
   final Widget? trailing;
   final Widget? child;
 
@@ -4528,21 +4708,13 @@ class _SettingsCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title,
-                          style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
-                              color: h.text)),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 3),
-                        Text(subtitle!,
-                            style:
-                                TextStyle(fontSize: 13, color: h.textFaint)),
-                      ],
-                    ],
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: h.text,
+                    ),
                   ),
                 ),
                 if (trailing != null) ...[
@@ -4554,10 +4726,7 @@ class _SettingsCard extends StatelessWidget {
                 ],
               ],
             ),
-            if (child != null) ...[
-              const SizedBox(height: 13),
-              child!,
-            ],
+            if (child != null) ...[const SizedBox(height: 13), child!],
           ],
         ),
       ),
@@ -4574,7 +4743,11 @@ class _SettingsCard extends StatelessWidget {
 /// 每一帧同源更新，节奏天然一致（系统 CupertinoSlider 轨道短、
 /// 滑钮与读数各走各的节奏，用户嫌不连贯）。拖动中滑钮微微放大。
 class _FontSlider extends StatefulWidget {
-  const _FontSlider({required this.h, required this.value, required this.onChanged});
+  const _FontSlider({
+    required this.h,
+    required this.value,
+    required this.onChanged,
+  });
 
   final Hue h;
   final double value;
@@ -4724,13 +4897,17 @@ class _CardWarnNote extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(CupertinoIcons.exclamationmark_shield_fill,
-              size: 16, color: HColors.warnOn(h.dark)),
+          Icon(
+            CupertinoIcons.exclamationmark_shield_fill,
+            size: 16,
+            color: HColors.warnOn(h.dark),
+          ),
           const SizedBox(width: 9),
           Expanded(
-            child: Text(text,
-                style: TextStyle(
-                    fontSize: 12.5, height: 1.55, color: h.textDim)),
+            child: Text(
+              text,
+              style: TextStyle(fontSize: kBodySize, height: 1.55, color: h.textDim),
+            ),
           ),
         ],
       ),
@@ -4805,9 +4982,10 @@ class _HomeRow extends StatelessWidget {
                   Text(
                     title,
                     style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: h.text),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: h.text,
+                    ),
                   ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 3),
@@ -4815,7 +4993,7 @@ class _HomeRow extends StatelessWidget {
                       subtitle!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, color: h.textFaint),
+                      style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                     ),
                   ],
                 ],
@@ -4849,17 +5027,22 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final h = Hue.of(context);
     return Padding(
-        padding: const EdgeInsets.fromLTRB(HSpace.lg, HSpace.lg, HSpace.lg, HSpace.sm),
-        child: Text(
-          text,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: h.textFaint,
-            letterSpacing: 0.6,
-          ),
+      padding: const EdgeInsets.fromLTRB(
+        HSpace.lg,
+        HSpace.lg,
+        HSpace.lg,
+        HSpace.sm,
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: kBodySize,
+          fontWeight: FontWeight.w600,
+          color: h.textFaint,
+          letterSpacing: 0.6,
         ),
-      );
+      ),
+    );
   }
 }
 
@@ -4903,13 +5086,12 @@ class _AlwaysAllowedRowState extends State<_AlwaysAllowedRow> {
     if (tools == null) return const SizedBox.shrink();
     return _SettingsCard(
       title: tr('已始终允许的工具'),
-      subtitle: tr('审批时选过「始终允许」的工具'),
       child: Row(
         children: [
           Expanded(
             child: Text(
               tools.isEmpty ? tr('无') : tools.join('、'),
-              style: TextStyle(fontSize: 13.5, color: h.textDim),
+              style: TextStyle(fontSize: kBodySize, color: h.textDim),
             ),
           ),
           if (tools.isNotEmpty)
@@ -4917,13 +5099,14 @@ class _AlwaysAllowedRowState extends State<_AlwaysAllowedRow> {
               onPressed: _clear,
               minimumSize: const Size(0, 36),
               padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
-              child: Text(tr('清除'), style: TextStyle(fontSize: 12)),
+              child: Text(tr('清除'), style: TextStyle(fontSize: kBodySize)),
             ),
         ],
       ),
     );
   }
 }
+
 /// **键盘回车语义**（2026-11-08 用户要求）。
 ///
 /// 默认开启「使用独立发送按钮」⇒ 键盘回车**插入换行**，发送只走右下按钮；
@@ -4941,13 +5124,12 @@ class _KeyboardEnterCardState extends State<_KeyboardEnterCard> {
   Widget build(BuildContext context) {
     return _SettingsCard(
       title: tr('使用独立发送按钮'),
-      subtitle: tr('开启后键盘回车插入换行，发送只走右下按钮；关闭则为回车即发送'),
       child: Row(
         children: [
           Expanded(
             child: Text(
               AgentBridge.separateSendButton ? tr('回车 = 换行') : '回车 = 发送',
-              style: const TextStyle(fontSize: 13),
+              style: const TextStyle(fontSize: kBodySize),
             ),
           ),
           CupertinoSwitch(
@@ -4956,6 +5138,47 @@ class _KeyboardEnterCardState extends State<_KeyboardEnterCard> {
             value: AgentBridge.separateSendButton,
             onChanged: (v) async {
               await AgentBridge.writeSeparateSendButton(v);
+              if (mounted) setState(() {});
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// **后台执行**（2026-12-02，双 Engine 架构的开关）。
+///
+/// 开启后聊天里的运行交给**独立后台 Engine**（Kotlin 前台服务持有），
+/// 切到别的 App / 锁屏时任务继续；关闭则仍由界面 Engine 执行（旧行为）。
+///
+/// ⚠️ 开启后界面**不显示逐条工具卡片**，只显示进度轮次与最终回答 ——
+/// 后台只上报"第几步/哪个工具"，没有参数与结果，不伪造卡片。
+class _BackgroundRunCard extends StatefulWidget {
+  const _BackgroundRunCard();
+
+  @override
+  State<_BackgroundRunCard> createState() => _BackgroundRunCardState();
+}
+
+class _BackgroundRunCardState extends State<_BackgroundRunCard> {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsCard(
+      title: tr('后台执行'),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              AgentBridge.backgroundChatRunEnabled ? tr('已开启') : tr('已关闭'),
+              style: const TextStyle(fontSize: kBodySize),
+            ),
+          ),
+          CupertinoSwitch(
+            activeTrackColor: Hue.of(context).text,
+            value: AgentBridge.backgroundChatRunEnabled,
+            onChanged: (v) async {
+              await AgentBridge.writeBackgroundRunEnabled(v);
               if (mounted) setState(() {});
             },
           ),

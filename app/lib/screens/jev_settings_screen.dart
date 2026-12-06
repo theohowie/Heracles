@@ -529,15 +529,6 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
               HSpace.xl,
             ),
             children: [
-              // ★ 顺序（2026-10-29 用户定）：云端在本页（字段 +
-              // 获取模型 + 测试连接 + 理由开关），本地的一切收进
-              // 下方「本地配置」入口页。引擎来源不在本页 —— 在
-              // 决策页输入框左下角的来源胶囊里点按切换。
-              Text(tr('引擎来源（云端 / 本地）在决策页输入框左下角点按切换；'
-                '这里编辑云端接口，本地模型与本机检测在下方「本地配置」里。'),
-                style: TextStyle(fontSize: 13, color: h.textFaint, height: 1.5),
-              ),
-              const SizedBox(height: HSpace.lg),
               _groupLabel(h, tr('云端')),
               _field(
                 h,
@@ -550,11 +541,6 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
               // ★ 用户 2026-10-29：地址框下方**实时**显示实际请求端点，
               // 值一律来自 JevCloudClient.resolveEndpoint（页面不自己拼）。
               _endpointPreview(h),
-              const SizedBox(height: HSpace.xs),
-              Text(tr('两种填法：① 完整端点 https://tokenrhythm.studio/v1/decision；'
-                '② 只填到 https://tokenrhythm.studio/v1，应用自动补 /decision。'),
-                style: HTxt.caption.copyWith(color: h.textFaint, height: 1.5),
-              ),
               const SizedBox(height: HSpace.md),
               _field(
                 h,
@@ -590,7 +576,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
               Row(
                 children: [
                   Text(tr('模型目录'),
-                      style: TextStyle(fontSize: 13, color: h.textDim)),
+                      style: TextStyle(fontSize: kBodySize, color: h.textDim)),
                   const Spacer(),
                   IosTap(
                     onTap: _loadingModels ? null : _fetchModels,
@@ -602,7 +588,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
                               radius: 6, color: h.accent)
                           : Text(tr('获取可用模型'),
                               style:
-                                  TextStyle(fontSize: 12, color: h.accent)),
+                                  TextStyle(fontSize: kBodySize, color: h.accent)),
                     ),
                   ),
                 ],
@@ -612,7 +598,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
                 Text(
                   _modelsError!,
                   style: TextStyle(
-                      fontSize: 12, color: HColors.errorOn(h.dark)),
+                      fontSize: kBodySize, color: HColors.errorOn(h.dark)),
                 ),
               ],
               if (_modelCatalog.isNotEmpty) ...[
@@ -642,7 +628,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
                   _catalogHint!,
                   key: const ValueKey('jev-catalog-hint'),
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: kBodySize,
                     height: 1.45,
                     color: HColors.warnOn(h.dark),
                   ),
@@ -669,7 +655,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
                       _preflightError!,
                       key: const ValueKey('jev-test-preflight'),
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: kBodySize,
                         height: 1.45,
                         color: HColors.errorOn(h.dark),
                       ),
@@ -680,15 +666,6 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
                     _reportBlock(h, _report!),
                   ],
                 ],
-              ),
-              const SizedBox(height: HSpace.sm),
-              Text(tr('改完点右上角「保存」；获取模型与测试连接用的是框里'
-                '当前填的值，不用先保存。'),
-                style: HTxt.caption.copyWith(color: h.textFaint, height: 1.55),
-              ),
-              const SizedBox(height: HSpace.sm),
-              Text(tr('理由生成暂不支持（后续版本提供）：决策只给结论与概率。'),
-                style: HTxt.caption.copyWith(color: h.textFaint, height: 1.55),
               ),
               const SizedBox(height: HSpace.lg),
               _groupLabel(h, tr('本地')),
@@ -717,7 +694,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
         Text(
           text,
           key: const ValueKey('jev-endpoint-preview'),
-          style: TextStyle(fontSize: 12, color: h.textDim, height: 1.45),
+          style: TextStyle(fontSize: kBodySize, color: h.textDim, height: 1.45),
         ),
         if (hint != null && hint.isNotEmpty) ...[
           const SizedBox(height: 2),
@@ -725,7 +702,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
             hint,
             key: const ValueKey('jev-endpoint-hint'),
             style: TextStyle(
-              fontSize: 12,
+              fontSize: kBodySize,
               height: 1.45,
               color: HColors.warnOn(h.dark),
             ),
@@ -752,13 +729,13 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
               '模型 ID 固定为 $kJevDefaultModel：平台只认这一个决策模型，'
               '填别的会在发送时被强制纠正。',
               key: const ValueKey('jev-model-fixed-warning'),
-              style: TextStyle(fontSize: 12, height: 1.45, color: warn),
+              style: TextStyle(fontSize: kBodySize, height: 1.45, color: warn),
             ),
           if (corrected) ...[
             if (wrong) const SizedBox(height: 2),
             Text(tr('已按固定 ID 发送'),
               key: const ValueKey('jev-model-corrected'),
-              style: TextStyle(fontSize: 12, height: 1.45, color: warn),
+              style: TextStyle(fontSize: kBodySize, height: 1.45, color: warn),
             ),
           ],
         ],
@@ -791,7 +768,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: kBodySize,
               height: 1.4,
               fontWeight: FontWeight.w600,
               color: report.ok
@@ -805,7 +782,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
             Text(
               'traceId：${d.traceId ?? tr('（无）')}',
               key: const ValueKey('jev-outcome-trace'),
-              style: TextStyle(fontSize: 12, height: 1.4, color: h.textFaint),
+              style: TextStyle(fontSize: kBodySize, height: 1.4, color: h.textFaint),
             ),
           ],
           if (hintCopy.isNotEmpty) ...[
@@ -813,7 +790,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
             Text(
               hintCopy,
               key: const ValueKey('jev-hint-copy'),
-              style: TextStyle(fontSize: 12, height: 1.5, color: h.textDim),
+              style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.textDim),
             ),
           ],
           if (is422) ...[
@@ -821,7 +798,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
             Text(
               kJev422Categories,
               key: const ValueKey('jev-422-categories'),
-              style: TextStyle(fontSize: 12, height: 1.5, color: h.textFaint),
+              style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.textFaint),
             ),
           ],
           if (platformHint.isNotEmpty) ...[
@@ -829,7 +806,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
             Text(
               '平台提示：$platformHint',
               key: const ValueKey('jev-platform-hint'),
-              style: TextStyle(fontSize: 12, height: 1.5, color: h.textFaint),
+              style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.textFaint),
             ),
           ],
           const SizedBox(height: HSpace.sm),
@@ -840,7 +817,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
                 child: Text(
                   _diagExpanded ? tr('收起') : '详情',
                   key: const ValueKey('jev-detail-toggle'),
-                  style: TextStyle(fontSize: 12, color: h.accent),
+                  style: TextStyle(fontSize: kBodySize, color: h.accent),
                 ),
               ),
               const SizedBox(width: HSpace.lg),
@@ -848,7 +825,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
                 onTap: () => unawaited(_copyReport(report)),
                 child: Text(tr('复制详情'),
                   key: const ValueKey('jev-copy-details'),
-                  style: TextStyle(fontSize: 12, color: h.accent),
+                  style: TextStyle(fontSize: kBodySize, color: h.accent),
                 ),
               ),
             ],
@@ -861,7 +838,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
                 child: Text(
                   line,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: kBodySize,
                     height: 1.4,
                     color: h.textDim,
                   ),
@@ -883,7 +860,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
     if (body.trim().isEmpty) {
       return Text(tr('原始响应体：（无）'),
         key: const ValueKey('jev-raw-body-empty'),
-        style: TextStyle(fontSize: 12, height: 1.4, color: h.textDim),
+        style: TextStyle(fontSize: kBodySize, height: 1.4, color: h.textDim),
       );
     }
     final truncated = jevRawBodyTruncated(body);
@@ -891,14 +868,14 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(tr('原始响应体：'),
-          style: TextStyle(fontSize: 12, height: 1.4, color: h.textDim),
+          style: TextStyle(fontSize: kBodySize, height: 1.4, color: h.textDim),
         ),
         if (truncated)
           Text(
             jevRawBodyTruncationNote(body),
             key: const ValueKey('jev-raw-body-truncated'),
             style: TextStyle(
-              fontSize: 12,
+              fontSize: kBodySize,
               height: 1.4,
               color: HColors.warnOn(h.dark),
             ),
@@ -908,7 +885,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
           key: const ValueKey('jev-raw-body'),
           maxLines: 8,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 12, height: 1.4, color: h.textFaint),
+          style: TextStyle(fontSize: kBodySize, height: 1.4, color: h.textFaint),
         ),
       ],
     );
@@ -932,7 +909,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
           child: Text(
             id,
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: kBodySize,
               fontWeight: FontWeight.w500,
               color: selected ? h.bg : h.text,
             ),
@@ -986,7 +963,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
                       downloaded > 0
                           ? '本机检测 · 已下载 $downloaded 个本地模型'
                           : tr('本机检测 · 本地模型下载与管理'),
-                      style: HTxt.caption.copyWith(color: h.textFaint),
+                      style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                     ),
                   ],
                 ),
@@ -1014,7 +991,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TextStyle(fontSize: 12.5, color: h.textDim)),
+        Text(label, style: TextStyle(fontSize: kBodySize, color: h.textDim)),
         const SizedBox(height: HSpace.sm),
         Container(
           decoration: BoxDecoration(
@@ -1029,8 +1006,8 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
                   controller: ctrl,
                   obscureText: obscure,
                   placeholder: hint,
-                  placeholderStyle: TextStyle(fontSize: 14, color: h.textFaint),
-                  style: TextStyle(fontSize: 14, color: h.text),
+                  placeholderStyle: TextStyle(fontSize: kBodySize, color: h.textFaint),
+                  style: TextStyle(fontSize: kBodySize, color: h.text),
                   padding: const EdgeInsets.symmetric(
                     horizontal: HSpace.md,
                     vertical: 12,
@@ -1048,7 +1025,12 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
   Widget _groupLabel(Hue h, String text) {
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 8),
-      child: Text(text, style: HTxt.sectionTitle.copyWith(color: h.textDim)),
+      child: Text(text,
+          style: TextStyle(
+            fontSize: kBodySize,
+            fontWeight: FontWeight.w600,
+            color: h.textDim,
+          )),
     );
   }
 }

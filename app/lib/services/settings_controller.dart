@@ -89,6 +89,9 @@ class SettingsController extends ValueNotifier<AppSettings> {
   SettingsController._(super.initial);
 
   static const _kPermission = 'permission';
+
+  /// **确认方式**（2026-11-25，对齐 dsh-go `ConfirmMode`）：ask / task / always。
+  static const _kConfirmMode = 'confirmMode';
   static const _kLanguage = 'language';
   static const _kAppearance = 'appearance';
   static const _kThemeStyle = 'themeStyle';
@@ -238,6 +241,7 @@ class SettingsController extends ValueNotifier<AppSettings> {
     final s = AppSettings(
       permission: _enumOf(PermissionMode.values, _prefs.getString(_kPermission),
           PermissionMode.workspaceAuto),
+      confirmMode: ConfirmMode.fromWire(_prefs.getString(_kConfirmMode)),
       language: _enumOf(
           AppLanguage.values, _prefs.getString(_kLanguage), AppLanguage.zh),
       appearance: _enumOf(AppAppearance.values,
@@ -327,6 +331,10 @@ class SettingsController extends ValueNotifier<AppSettings> {
 
   Future<void> setPermission(PermissionMode v) =>
       _apply(value.copyWith(permission: v), _kPermission, v.name);
+
+  /// **设置确认方式**（ask / task / always；2026-11-25）。
+  Future<void> setConfirmMode(ConfirmMode v) =>
+      _apply(value.copyWith(confirmMode: v), _kConfirmMode, v.wire);
 
   Future<void> setLanguage(AppLanguage v) =>
       _apply(value.copyWith(language: v), _kLanguage, v.name);

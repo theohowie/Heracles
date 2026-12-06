@@ -213,16 +213,40 @@ class SkillsService {
   ///
   /// 内置技能**不依赖宿主**：即使通道缺失/没有工作区，也照样返回三条，
   /// 让 UI 至少能展示与启停（启停能否落盘取决于宿主，失败会明确报错）。
+  /// **全局技能目录的绝对路径**（2026-11-27：技能是全局的，不绑工作区）。
+  ///
+  /// 失败/通道缺失 ⇒ null（调用方如实提示，不猜一个路径去写）。
+  static Future<String?> globalHome() async {
+    try {
+      // ★ 2026-11-27：宿主若永远不回复，Dart 侧不能永久挂起（真机踩到：
+      //   技能页一直转圈）。给一个短超时，超时当作"读不到"如实降级。
+      final m = await const MethodChannel(ContractSkills.channel)
+          .invokeMapMethod<String, Object?>('skillsHome')
+          .timeout(const Duration(seconds: 4));
+      final p = (m?['path'] as String?)?.trim();
+      return (p == null || p.isEmpty) ? null : p;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<SkillsSnapshot> listSkills() async {
-    final ws = _normalizedWorkspace;
+    var ws = _normalizedWorkspace;
+    // ★ 2026-11-27（用户裁定：技能是全局的）：
+    //   没有工作区也要能列 —— 宿主会把「全局技能目录 + 旧工作区目录」一起返回，
+    //   所以这里传空串而不是直接报"没有工作区"。
     if (ws == null) {
-      return SkillsSnapshot(
-        builtin: _builtinViews(const <String, bool>{}),
-        user: const <SkillView>[],
-        errors: const <String>[_noWorkspaceMessage],
-        error: _noWorkspaceMessage,
-        code: ContractSkills.errNoWorkspace,
-      );
+      final global = await globalHome();
+      if (global == null) {
+        return SkillsSnapshot(
+          builtin: _builtinViews(const <String, bool>{}),
+          user: const <SkillView>[],
+          errors: const <String>[_noWorkspaceMessage],
+          error: _noWorkspaceMessage,
+          code: ContractSkills.errNoWorkspace,
+        );
+      }
+      ws = '';
     }
 
     final reply = await _invoke(ContractSkills.listMethod, <String, Object?>{
@@ -482,10 +506,9 @@ class SkillsService {
 
   Future<_Reply> _invoke(String method, Map<String, Object?> arguments) async {
     try {
-      final data = await _channel.invokeMapMethod<String, Object?>(
-        method,
-        arguments,
-      );
+      final data = await _channel
+          .invokeMapMethod<String, Object?>(method, arguments)
+          .timeout(const Duration(seconds: 8));
       return _Reply(data);
     } on MissingPluginException {
       return const _Reply.missing();

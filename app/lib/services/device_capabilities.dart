@@ -5,9 +5,12 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:heracles_backend/heracles_backend.dart';
 
+import 'agent_docs_service.dart';
 import 'memory_service.dart';
 // 内置 git 的实现（2026-10-28）：`buildDeviceCapabilities` 要注入它。
 import 'git_service.dart';
+import 'skill_installer.dart';
+import 'skills_service.dart';
 import 'sandbox_service.dart';
 
 // ============================================================================
@@ -212,6 +215,220 @@ class DeviceRunCommandCanceller {
 }
 
 /// 通道违反契约时的统一提示尾巴（便于 logcat / 用户报障时对上号）。
+/// 通用手机界面自动化：无障碍服务优先，失败由 backend 决定是否回落 shell。
+class DevicePhoneAutomationCapability implements PhoneAutomationCapability {
+  const DevicePhoneAutomationCapability({DeviceChannelClient? channel})
+    : _ch = channel ?? const DeviceChannelClient();
+
+  final DeviceChannelClient _ch;
+
+  String _error(Map<String, Object?> raw) {
+    final error = (raw['error'] as String?)?.trim() ?? '';
+    return error.isEmpty ? '手机接管通道失败（无错误详情）。' : error;
+  }
+
+  CapabilityFailure _failure(
+    Map<String, Object?> raw, {
+    required bool isRetryable,
+  }) => CapabilityFailure(
+    _error(raw),
+    isRetryable: isRetryable,
+    code: (raw['code'] as String?)?.trim(),
+  );
+
+  @override
+  Future<CapabilityResult> status() async {
+    final raw = await _ch.call('phone.status');
+    if (raw['ok'] != true) {
+      return _failure(raw, isRetryable: true);
+    }
+    return CapabilitySuccess(jsonEncode(raw), metadata: raw);
+  }
+
+  @override
+  Future<CapabilityResult> observe() async {
+    final raw = await _ch.call('phone.observe');
+    if (raw['ok'] != true) {
+      return _failure(raw, isRetryable: true);
+    }
+    final xml = raw['xml'] as String? ?? '';
+    if (xml.isEmpty) {
+      return const CapabilityFailure('无障碍观察没有返回界面 XML。', isRetryable: true);
+    }
+    return CapabilitySuccess(
+      xml,
+      metadata: <String, dynamic>{
+        'surface': 'accessibility',
+        'package': raw['package'],
+        'windowTitle': raw['windowTitle'],
+        'nodeCount': raw['nodeCount'],
+        'capturedAt': raw['capturedAt'],
+      },
+    );
+  }
+
+  @override
+  Future<CapabilityResult> act(String action, Map<String, dynamic> args) async {
+    final raw = await _ch.call('phone.act', <String, Object?>{
+      'action': action,
+      ...args,
+    });
+    if (raw['ok'] != true) {
+      return _failure(raw, isRetryable: true);
+    }
+    return CapabilitySuccess(
+      (raw['message'] as String?) ?? '动作已执行。',
+      metadata: <String, dynamic>{'surface': 'accessibility'},
+    );
+  }
+
+  @override
+  Future<CapabilityResult> launchApp(String target) async {
+    final raw = await _ch.call('phone.launchApp', <String, Object?>{
+      'target': target,
+    });
+    if (raw['ok'] != true) {
+      return _failure(raw, isRetryable: false);
+    }
+    final label = (raw['label'] as String?)?.trim() ?? '';
+    final pkg = (raw['package'] as String?)?.trim() ?? '';
+    final shown = label.isEmpty ? pkg : '$label（$pkg）';
+    return CapabilitySuccess(
+      '已启动 $shown。',
+      metadata: <String, dynamic>{
+        'surface': 'accessibility',
+        'package': pkg,
+        'activity': raw['activity'],
+      },
+    );
+  }
+
+  Future<bool> showIsland({
+    required String sessionId,
+    required String workspacePath,
+    required String text,
+  }) async {
+    final raw = await _ch.call('phone.island.show', <String, Object?>{
+      'sessionId': sessionId,
+      'workspacePath': workspacePath,
+      'text': text,
+    });
+    return raw['ok'] == true && raw['visible'] == true;
+  }
+
+  Future<bool> updateIsland(String text) async {
+    final raw = await _ch.call('phone.island.update', <String, Object?>{
+      'text': text,
+    });
+    return raw['ok'] == true;
+  }
+
+  Future<void> hideIsland() async {
+    await _ch.call('phone.island.hide');
+  }
+
+  /// **把待确认卡片推到小岛**（2026-11-23 用户裁定：确认/提问在岛上直接完成）。
+  ///
+  /// [kind] ∈ `approval`（审批：允许一次/始终允许/拒绝）| `ask`（提问：选项直答）。
+  /// [options] 的 `value` 会原样随用户的点选回传（见 `islandAction` 的
+  /// `gateDecision`），Dart 侧据此路由到 `replyApproval` / `replyAsk`。
+  Future<bool> showIslandGate({
+    required String kind,
+    required String gateId,
+    required String title,
+    required List<Map<String, String>> options,
+  }) async {
+    final raw = await _ch.call('phone.island.gate', <String, Object?>{
+      'kind': kind,
+      'gateId': gateId,
+      'title': title,
+      'options': [
+        for (final o in options) Map<String, Object?>.from(o),
+      ],
+    });
+    return raw['ok'] == true;
+  }
+
+  /// 清掉小岛上的确认卡（决策已做出 / 超时 / run 结束）。
+  Future<void> clearIslandGate() async {
+    await _ch.call('phone.island.gate.clear');
+  }
+
+  /// **引导开启「显示在其他应用上层」**（2026-11-25：免无障碍小岛的前提）。
+  ///
+  /// 只打开系统的悬浮窗权限页，**不代替用户点同意**（改用户真实权限前必须由用户自己确认）。
+  /// 返回当前是否已授予。
+  Future<bool> requestIslandPermission() async {
+    final raw = await _ch.call('phone.island.permission');
+    return raw['canDrawOverlay'] == true;
+  }
+
+  /// **发一条"需要你审批"的通知**（2026-11-26 用户裁定）。
+  ///
+  /// 为什么需要：小岛现在只在操控手机时出现；非手机任务（写代码/读文档）里模型要审批时，
+  /// 用户切到别的 App 就完全不知道有东西在等他，任务会干等到 5 分钟超时。
+  ///
+  /// 返回是否真的发出去了（通知权限没开时是 false —— 不假装成功）。
+  Future<bool> notifyApproval({
+    required String callId,
+    required String title,
+    required String body,
+  }) async {
+    final raw = await _ch.call('notify.approval', <String, Object?>{
+      'callId': callId,
+      'title': title,
+      'body': body,
+    });
+    return raw['ok'] == true && raw['notified'] == true;
+  }
+
+  /// 审批已处理 / 任务结束 ⇒ 收掉提醒（不在通知栏留死入口）。
+  Future<void> clearApprovalNotification() async {
+    await _ch.call('notify.approval.clear');
+  }
+
+  /// **电池优化白名单状态**（本地通知 + 后台保活的前提）。
+  ///
+  /// `null` = 查询失败（通道不可用），别当成"未开启"。
+  Future<bool?> batteryExempt() async {
+    final raw = await _ch.call('battery.status');
+    if (raw['ok'] != true) return null;
+    return raw['exempt'] == true;
+  }
+
+  /// 拉起系统「忽略电池优化」申请页（ROM 不支持时退到总列表）。
+  ///
+  /// 返回真实去向：`request`（申请页）/ `settings`（总列表）/ `null`（都没拉起来）。
+  Future<String?> requestBatteryExemption() async {
+    final raw = await _ch.call('battery.request');
+    if (raw['ok'] != true) return null;
+    return (raw['opened'] as String?)?.trim();
+  }
+
+  /// 拉起系统的「自启动」管理页（2026-11-27 用户指正：
+  /// 「自启动打开也不跳转系统设置自启动界面？」）。
+  ///
+  /// 自启动没有平台 API：宿主会按厂商尝试已知的 Activity（小米安全中心等），
+  /// 都失败再退到本应用详情页。
+  ///
+  /// 返回真实去向：`autostart`（厂商自启动页）/ `appSettings`（应用详情页）/
+  /// `null`（一个都没拉起来，调用方要如实提示）。
+  Future<String?> openAutostartSettings() async {
+    final raw = await _ch.call('autostart.open');
+    if (raw['ok'] != true) return null;
+    return (raw['opened'] as String?)?.trim();
+  }
+
+  /// 打开本应用的系统详情页（用来自行关闭权限：Android 不允许 App 自己撤销）。
+  Future<bool> openAppSettings() async {
+    final raw = await _ch.call('requestPermission', <String, Object?>{
+      'kind': 'appSettings',
+    });
+    return raw['ok'] == true;
+  }
+}
+
+/// 通道违反契约时的统一提示尾巴（便于 logcat / 用户报障时对上号）。
 const String kDeviceBridgeBugHint = '请把这条报给开发者';
 
 /// 从通道返回里取人话错误；`ok == true` 返回 `null`。
@@ -258,9 +475,19 @@ class FolderOpener {
 
   final DeviceChannelClient _ch;
 
-  Future<String?> open(String path) async {
+  /// 打不开时返回**人话原因**（null = 已交给系统文件管理器）。
+  ///
+  /// [treeUri] = 工作区的 SAF 授权树（有就优先用它，权限最正确）。
+  Future<String?> open(
+    String path, {
+    String treeUri = '',
+    /// document（默认）= 停在**这个文件夹**；ileManager = 拉起手机文件管理。
+    String mode = 'document',
+  }) async {
     final raw = await _ch.call('fs.openFolder', <String, Object?>{
       'path': path,
+      if (treeUri.isNotEmpty) 'treeUri': treeUri,
+      if (mode != 'document') 'mode': mode,
     });
     return errorOf(raw);
   }
@@ -1669,6 +1896,62 @@ class HealthSnapshot {
 /// **建议改成 `Future<bool?>`**。本轮按任务要求返回 `false`（保守默认，
 /// 不会因为"读不到"而误判成"正在充电"从而放行长任务），并在
 /// [isCharging] 的 KDoc 里说清这一点。
+/// **技能安装能力**（2026-11-30）。
+///
+/// 用户裁定「技能是全局的」：agent 通过 `install_skill` 装的技能必须落在
+/// **App 私有目录的全局技能目录**（`<filesDir>/skills`），所有工作区共用。
+///
+/// ## 为什么这一层在 App 侧
+///
+/// backend 是纯 Dart 包，拿不到 `filesDir`。全局路径由宿主给
+/// （`SkillsBridge.skillsHome`），写入复用 [SkillInstaller] —— 与用户在
+/// 技能页手动安装走**同一套解析与落盘实现**（不让两条路径产出不同文件）。
+class DeviceSkillsCapability implements SkillsCapability {
+  const DeviceSkillsCapability({SkillInstaller? installer})
+      : _installer = installer ?? const SkillInstaller();
+
+  final SkillInstaller _installer;
+
+  @override
+  Future<CapabilityResult> installSkill({
+    required String name,
+    required String description,
+    required String body,
+  }) async {
+    final root = await SkillsService.globalHome();
+    if (root == null || root.trim().isEmpty) {
+      return const CapabilityFailure(
+        '宿主没有返回全局技能目录，装不了技能（请确认 App 版本支持技能页）。',
+      );
+    }
+    // 与「技能页手动安装」同样的标准形态：一个 SKILL.md 走 parseSkillPackage。
+    final content = StringBuffer()
+      ..writeln('---')
+      ..writeln('name: ${_oneLine(name)}')
+      ..writeln('description: ${_oneLine(description)}')
+      ..writeln('---')
+      ..writeln()
+      ..writeln(body.trim());
+    final outcome = await _installer.installContent(
+      skillsRoot: root,
+      files: [SkillPackageFile('SKILL.md', content.toString())],
+    );
+    if (!outcome.ok) {
+      return CapabilityFailure(outcome.message);
+    }
+    return CapabilitySuccess(
+      '已装上「${outcome.installedName ?? name}」',
+      metadata: <String, Object?>{
+        'path': outcome.installedDir ?? '',
+        'name': outcome.installedName ?? name,
+      },
+    );
+  }
+
+  /// front-matter 是逐行解析的：换行会把结构打散，压成一行。
+  static String _oneLine(String v) =>
+      v.replaceAll(RegExp(r'[\r\n]+'), ' ').trim();
+}
 class ChannelHealthCapability implements DeviceHealthCapability {
   const ChannelHealthCapability({DeviceChannelClient? channel})
     : _ch = channel ?? const DeviceChannelClient();
@@ -3011,6 +3294,11 @@ Capabilities buildDeviceCapabilities({
   bool includeHealth = true,
   bool includeGit = true,
 
+  /// 是否注入技能安装能力（默认开）。
+  ///
+  /// 关掉后 `install_skill` 会明确失败 —— 只给"故意模拟没有技能能力"的测试用。
+  bool includeSkills = true,
+
   /// 是否注入沙箱执行面（**默认关**，见下）。
   ///
   /// ## 为什么默认 `false`
@@ -3022,6 +3310,7 @@ Capabilities buildDeviceCapabilities({
   /// 否则一条 IPC 失败就会让**所有 shell 命令被拒**（2026-10-29 实测过的回归）。
   /// 真机上由 `local_agent` 显式传 `true`。
   bool includeSandbox = false,
+  bool includeAgentDocs = true,
   SandboxService? sandboxService,
 
   /// **当前会话 id**（2026-10-29）：会话私有记忆的寻址锚点。
@@ -3034,6 +3323,7 @@ Capabilities buildDeviceCapabilities({
   /// 三作用域记忆服务（测试可注入假实现；默认按通道构造）。
   ScopedMemoryService? memoryService,
   DeviceRunCommandCanceller? commandCanceller,
+  PhoneAutomationCapability? phoneAutomation,
 
   /// **搜索服务 endpoint**（V0.4 F4，2026-11-02；空 = 未配置）。
   ///
@@ -3054,6 +3344,13 @@ Capabilities buildDeviceCapabilities({
 }) {
   final ch = channel ?? const DeviceChannelClient();
   return Capabilities(
+    // ★ 2026-11-30：技能安装走**全局**目录（用户裁定「技能是全局的」）。
+    //   backend 的 install_skill 优先用这条能力；没有它才回落工作区兼容目录。
+    skills: includeSkills ? const DeviceSkillsCapability() : null,
+    // ★ 2026-12-05：全局 AGENTS.md / SOUL.md 写入（App 根目录，不受工作区限制）。
+    agentDocs: includeAgentDocs
+        ? DeviceAgentDocsCapability(service: AgentDocsService(client: ch))
+        : null,
     workspace: DeviceWorkspaceCapability(
       workspaceRoot: workspaceRoot,
       channel: ch,
@@ -3115,6 +3412,7 @@ Capabilities buildDeviceCapabilities({
     notification: DeviceNotificationCapability(
       channel: const MethodChannel('heracles/command'),
     ),
+    phoneAutomation: phoneAutomation,
   );
 }
 

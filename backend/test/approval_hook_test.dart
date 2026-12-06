@@ -96,6 +96,42 @@ void main() {
     });
   });
 
+  group('确认方式：本轮/始终免确认（2026-11-25，对齐 dsh-go ConfirmMode）', () {
+    test('宿主已豁免 ⇒ workspaceAuto 下 shell 也不再问，且真的执行', () async {
+      final client = scripted();
+      final shell = _FakeShell();
+      final gate = _FakeGate(approve: false, waived: true);
+      final agent = agentWith(
+        client,
+        mode: ApprovalMode.workspaceAuto,
+        gate: gate,
+        caps: Capabilities(shell: shell, sandbox: _FakeSandbox(shell)),
+      );
+
+      await for (final _ in agent.run('跑条命令')) {}
+
+      expect(gate.asks, isEmpty,
+          reason: '豁免后还弹审批 ⇒ 「本任务免确认/始终免确认」等于没生效');
+      expect(shell.ran, hasLength(1), reason: '豁免只影响"要不要问"，不能让工具不执行');
+    });
+
+    test('未豁免 ⇒ 照旧要问（豁免不能误伤默认行为）', () async {
+      final client = scripted();
+      final shell = _FakeShell();
+      final gate = _FakeGate(approve: true, waived: false);
+      final agent = agentWith(
+        client,
+        mode: ApprovalMode.workspaceAuto,
+        gate: gate,
+        caps: Capabilities(shell: shell, sandbox: _FakeSandbox(shell)),
+      );
+
+      await for (final _ in agent.run('跑条命令')) {}
+
+      expect(gate.asks, ['run_shell_command'], reason: '默认档位必须逐次询问');
+    });
+  });
+
   group('需要批准', () {
     test('workspaceAuto：shell 触发审批，允许 ⇒ 执行成功', () async {
       final client = scripted();
@@ -717,10 +753,17 @@ class _FakeWorkspace extends WorkspaceCapability {
       const CapabilitySuccess('');
 }
 
-class _FakeGate implements AskGate {
-  _FakeGate({required this.approve});
+class _FakeGate implements AskGate, ApprovalWaiver {
+  _FakeGate({required this.approve, this.waived = false});
 
   final bool approve;
+
+  /// ★ 2026-11-25：模拟宿主的「本任务 / 始终免确认」豁免（对齐 dsh-go `ConfirmMode`）。
+  final bool waived;
+
+  @override
+  bool get approvalsWaived => waived;
+
   final List<String> asks = [];
 
   /// 每次审批请求的 risk 文案（2026-10-27 加）。

@@ -13,7 +13,10 @@
 import 'package:heracles_backend/heracles_backend.dart';
 import 'package:test/test.dart';
 
-/// 2026-11-17 实测的完整工具名（含 27 个别名；共 77 个）。
+/// 2026-12-05 实测的完整工具名（含 27 个别名；共 80 个）。
+///
+/// ★ 2026-11-30：新增 install_skill / connect_mcp（agent 自我扩展）。
+/// ★ 2026-12-05：新增 write_global_doc（读写全局 AGENTS.md / SOUL.md）。
 const _expected = <String>[
   'ApplyPatch', 'Ask', 'Bash', 'Edit',
   'Exec', 'Find', 'Glob', 'Grep',
@@ -21,23 +24,23 @@ const _expected = <String>[
   'Search', 'Shell', 'WebFetch', 'WebSearch',
   'Write', 'analyze_table', 'apk_decompile', 'apk_recompile',
   'apk_sign', 'applyPatch', 'apply_file_ops', 'apply_patch', 'ask',
-  'ask_user', 'bash', 'build_apk', 'check_device_state',
+  'ask_user', 'bash', 'build_apk', 'check_device_state', 'connect_mcp',
   'copy_path', 'delete_path', 'edit', 'exec',
   'export_session_markdown', 'fetch', 'find', 'find_files',
   'git_branches', 'git_checkout', 'git_commit', 'git_diff',
   'git_init', 'git_log', 'git_push', 'git_show_commit',
   'git_stage', 'git_status', 'git_unstage', 'glob',
-  'grep', 'grep_files', 'install_apk', 'join_tables', 'list_files',
+  'grep', 'grep_files', 'install_apk', 'install_skill', 'join_tables', 'list_files',
   'ls', 'memory_write', 'mkdir', 'move_path',
   'notify', 'notify_user', 'phone_ui', 'preview_file_ops', 'propose_global_memory',
   'read', 'read_document', 'read_file', 'run_shell_command',
   'save_memory', 'web_fetch', 'web_search', 'write',
-  'write_data_report', 'write_document', 'write_file', 'write_pptx',
-  'write_research_report', 'write_table',
+  'write_data_report', 'write_document', 'write_file', 'write_global_doc',
+  'write_pptx', 'write_research_report', 'write_table',
 ];
 
 void main() {
-  test('★★★ 工具名集合与登记快照一致（77 个，含别名）', () {
+  test('★★★ 工具名集合与登记快照一致（80 个，含别名）', () {
     final agent = HeraclesAgent(
       config: const BackendConfig(
         apiKey: 'test-not-used',

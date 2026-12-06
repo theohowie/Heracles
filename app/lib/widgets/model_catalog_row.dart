@@ -13,6 +13,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
+import 'h_text_field.dart';
 
 /// 目录里的一行模型：点行 = 选用；chevron = 展开限额面板；trash = 从目录移除。
 class ModelCatalogRow extends StatelessWidget {
@@ -53,7 +54,7 @@ class ModelCatalogRow extends StatelessWidget {
           title: Text(
             id,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: kBodySize,
               fontFamily: kMonoFontFamily,
               fontFamilyFallback: kMonoFallback,
               color: selected ? h.accent : h.text,
@@ -62,29 +63,33 @@ class ModelCatalogRow extends StatelessWidget {
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
+            // ★ 2026-11-27（用户报的）：「> 的展开箭头图标没有对齐。√ 的图标
+            //   也没和上下的垃圾桶图标对齐」。
+            //   根因：三个图标各自尺寸不同 —— chevron 装在 28px 的
+            //   CupertinoButton 里（padding 6）、check 是裸 Icon(17)、
+            //   trash 装在另一个按钮里（Icon 18）⇒ 视觉中心不在一条线上。
+            //   修法：**统一 34×34 槽位 + 统一 18px 图标 + 居中**，
+            //   并且整行纵向居中 ⇒ 逐行、跨行都对得齐。
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // ★ 展开/收起（在删除按钮左边，用户指定的位置）
-              CupertinoButton(
-                padding: const EdgeInsets.all(6),
-                minimumSize: const Size(0, 28),
-                onPressed: onToggleExpand,
+              // 展开/收起（在删除按钮左边，用户指定的位置）
+              _iconSlot(
+                onTap: onToggleExpand,
                 child: Icon(
                   expanded
                       ? CupertinoIcons.chevron_down
                       : CupertinoIcons.chevron_right,
-                  size: 16,
+                  size: _iconSize,
                   color: h.textDim,
                 ),
               ),
-              if (selected)
-                Icon(AppIcons.check, size: 17, color: h.accent)
-              else
-                CupertinoButton(
-                  padding: const EdgeInsets.all(6),
-                  minimumSize: const Size(0, 28),
-                  onPressed: onRemove,
-                  child: Icon(AppIcons.trash, size: 18, color: h.textFaint),
-                ),
+              _iconSlot(
+                onTap: selected ? null : onRemove,
+                child: selected
+                    ? Icon(AppIcons.check, size: _iconSize, color: h.accent)
+                    : Icon(AppIcons.trash,
+                        size: _iconSize, color: h.textFaint),
+              ),
             ],
           ),
           onTap: onSelect,
@@ -97,7 +102,7 @@ class ModelCatalogRow extends StatelessWidget {
               children: [
                 Text(
                   '这个模型的上游额度（留空 = 用契约默认：窗口 128K / 输出 16384）',
-                  style: TextStyle(fontSize: 11, color: h.textFaint),
+                  style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                 ),
                 const SizedBox(height: 6),
                 Row(
@@ -124,18 +129,36 @@ class ModelCatalogRow extends StatelessWidget {
     );
   }
 
-  Widget _num(Hue h, TextEditingController c, String placeholder) =>
-      CupertinoTextField(
+  Widget _num(Hue h, TextEditingController c, String placeholder) => HTextField(
         controller: c,
         keyboardType: TextInputType.number,
-        style: TextStyle(fontSize: 13, color: h.text),
-        placeholder: placeholder,
-        placeholderStyle: TextStyle(fontSize: 11, color: h.textFaint),
-        padding: const EdgeInsets.symmetric(
-            horizontal: HSpace.sm, vertical: HSpace.xs),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(HRadius.sm),
-          border: Border.all(color: h.border),
-        ),
+        hint: placeholder,
+        radius: HRadius.sm,
       );
+
+  /// 图标槽位：**固定 34×34 + 居中**，保证 chevron / check / trash 的
+  /// 视觉中心在同一条竖线上（用户 2026-11-27 报的错位）。
+  ///
+  /// ⚠️ 可点击的槽位必须用 `CupertinoButton`（而不是裸 `GestureDetector`）：
+  ///   放进 `CupertinoListTile.trailing` 后，裸 GestureDetector 的点击会被
+  ///   ListTile 自身的 onTap 合并/吞掉 —— 实测点箭头会变成"选用该模型"，
+  ///   展开面板打不开（2026-11-27 真机复验抓到）。
+  static const double _iconSlotSize = 34;
+  static const double _iconSize = 18;
+
+  Widget _iconSlot({required Widget child, VoidCallback? onTap}) {
+    final box = SizedBox(
+      width: _iconSlotSize,
+      height: _iconSlotSize,
+      child: Center(child: child),
+    );
+    if (onTap == null) return box;
+    return CupertinoButton(
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(_iconSlotSize, _iconSlotSize),
+      pressedOpacity: 0.4,
+      onPressed: onTap,
+      child: box,
+    );
+  }
 }

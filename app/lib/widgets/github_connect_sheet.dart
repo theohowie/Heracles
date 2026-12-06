@@ -61,6 +61,7 @@ import '../widgets/bw_approval.dart';
 /// 返回值：`true` = 已连上；`false`/`null` = 取消或失败。
 Future<bool> showGitHubConnectSheet(BuildContext context) async {
   final r = await showModalBottomSheet<bool>(
+      enableDrag: false,
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
@@ -252,7 +253,7 @@ class _GitHubConnectSheetState extends State<_GitHubConnectSheet> {
             Expanded(
               child: Text(
                 _error ?? '连接失败',
-                style: TextStyle(fontSize: 13.5, color: h.text, height: 1.45),
+                style: TextStyle(fontSize: kBodySize, color: h.text, height: 1.45),
               ),
             ),
           ]),
@@ -300,7 +301,7 @@ class _GitHubConnectSheetState extends State<_GitHubConnectSheet> {
             waiting
                 ? '先在浏览器输入这个码，再回来这里（会自动连上）：'
                 : '正在向 GitHub 申请验证码…',
-            style: TextStyle(fontSize: 13, color: h.textDim, height: 1.4),
+            style: TextStyle(fontSize: kBodySize, color: h.textDim, height: 1.4),
           ),
           const SizedBox(height: HSpace.sm),
 
@@ -354,7 +355,7 @@ class _GitHubConnectSheetState extends State<_GitHubConnectSheet> {
                     info == null
                         ? '稍等…'
                         : (_copied ? '已自动复制 · 点码可再复制' : '点码可复制'),
-                    style: TextStyle(fontSize: 11, color: h.textFaint),
+                    style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                   ),
                 ],
               ),
@@ -374,7 +375,7 @@ class _GitHubConnectSheetState extends State<_GitHubConnectSheet> {
               _hint!,
               textAlign: TextAlign.center,
               style:
-                  TextStyle(fontSize: 11.5, color: h.textDim, height: 1.4),
+                  TextStyle(fontSize: kBodySize, color: h.textDim, height: 1.4),
             ),
           ],
           const SizedBox(height: HSpace.sm),
@@ -394,7 +395,7 @@ class _GitHubConnectSheetState extends State<_GitHubConnectSheet> {
               ],
               Text(
                 waiting ? '等待授权 · 剩余 $mm:$ss' : '准备中…',
-                style: TextStyle(fontSize: 12, color: h.textDim),
+                style: TextStyle(fontSize: kBodySize, color: h.textDim),
               ),
             ],
           ),
@@ -406,7 +407,7 @@ class _GitHubConnectSheetState extends State<_GitHubConnectSheet> {
             '从 GitHub 获取的数据只用来帮你完成当前工作，'
             '可以随时在 GitHub 设置里撤销访问权限。',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11, color: h.textFaint, height: 1.45),
+            style: TextStyle(fontSize: kBodySize, color: h.textFaint, height: 1.45),
           ),
           const SizedBox(height: 2),
           GestureDetector(
@@ -422,7 +423,7 @@ class _GitHubConnectSheetState extends State<_GitHubConnectSheet> {
               '去 GitHub 管理授权',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: kBodySize,
                 color: h.accent,
                 decoration: TextDecoration.underline,
               ),
@@ -437,7 +438,7 @@ class _GitHubConnectSheetState extends State<_GitHubConnectSheet> {
   Widget _cancelButton(Hue h, {String label = '取消'}) => TextButton(
         onPressed: () => Navigator.of(context).pop(false),
         child: Text(label,
-            style: TextStyle(color: h.textDim, fontSize: 14)),
+            style: TextStyle(color: h.textDim, fontSize: kBodySize)),
       );
 }
 

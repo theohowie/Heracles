@@ -10,6 +10,7 @@ import '../i18n/l10n.dart';
 import '../models/attachment.dart';
 import '../models/settings.dart';
 import 'image_viewer.dart';
+import 'file_preview.dart';
 import '../services/agent_bridge.dart';
 import '../services/voice_input.dart';
 import '../theme/app_theme.dart';
@@ -19,6 +20,15 @@ import '../theme/pressable.dart';
 import 'bw_approval.dart';
 import 'bw_model_sheet.dart';
 import 'voice_draft.dart' as voice_draft;
+import 'input_mention_menu.dart';
+
+/// 排队条最大高度（约 3 行；超出内部滚动）。
+///
+/// ★ 2026-12-04（用户报「输入框上方的排队管理会挡住内容」）：不给上限时
+/// 每多一条排队就多顶掉一截会话内容，真机上等于把内容挡住。固定 3 行是
+/// 「看得见最新几条 + 不侵占阅读区」的折中；剩余条数仍可从每行的队列顺序
+/// 与运行结束后的自动发送感知，不需要再加一条汇总行。
+const double _kQueueMaxHeight = 150;
 
 /// 底部输入区 —— 固定，始终可见。
 ///
@@ -75,9 +85,27 @@ class InputBar extends StatefulWidget {
     this.onReasoningLevelChanged,
     this.runTierNotice,
     this.onDismissRunTierNotice,
+    this.workspacePath,
+    this.extraSlashCommands = const [],
+    this.onSlashMenuOpened,
   });
 
   final void Function(String text) onSend;
+
+  /// 工作区绝对路径 —— @ 菜单据此列工作区文件（null = 还没选工作区）。
+  final String? workspacePath;
+
+  /// **动态斜杠命令**（2026-12-01）：技能清单 —— `/技能名` 直接调用。
+  ///
+  /// 由上层注入（InputBar 不负责加载技能）：用户要求「/调用 skill 不是 /skill，
+  /// 而是 /skill名称」⇒ 菜单里必须直接列出每个技能名。
+  final List<InputSlashCommand> extraSlashCommands;
+
+  /// 用户第一次打开 / 菜单时回调（2026-12-01）。
+  ///
+  /// 技能列表**懒加载**：不要在 initState 里预加载 —— 那会起一个
+  /// 通道超时计时器，纯 widget 测试会因 pending timer 失败。
+  final VoidCallback? onSlashMenuOpened;
 
   /// 点 `+` —— 由上层弹选择器（相册 / 文件）
   final VoidCallback? onPickAttachment;
@@ -301,6 +329,8 @@ class _InputBarState extends State<InputBar>
       if (_disposing) return;
       final has = _controller.text.trim().isNotEmpty;
       if (has != _hasText) setState(() => _hasText = has);
+      // ★ @ / 菜单：每次文本或光标变化都重算触发词（用户可能在 @abc 里移动光标）
+      _refreshTrigger();
       if (_applyingVoice) return;
       // 录音中用户手打 ⇒ 先把草稿落为正式文本，之后迟到的 partial 一律丢弃
       // （用户接管了输入框，不能再用识别结果覆盖他的字）。
@@ -391,6 +421,11 @@ class _InputBarState extends State<InputBar>
     final voice = VoiceInputController.shared();
     final starting = voice.phase == VoiceInputPhase.idle;
     if (starting) {
+      // ★ 2026-12-01（用户报「键盘都呼出了，改用语音听写，键盘为什么不缩回」）：
+      //   开始听写**先收起键盘** —— 否则键盘占着半屏，识别结果看不见，
+      //   而且语音和打字本来就是互斥输入方式。
+      _focus.unfocus();
+      FocusScope.of(context).unfocus();
       // 录音开始前记下锚点与选区：partial 就地增长，取消时原样恢复。
       final sel = _controller.selection;
       final anchor = sel.isValid ? sel.start : _controller.text.length;
@@ -430,13 +465,160 @@ class _InputBarState extends State<InputBar>
     _syncDraftFlags();
   }
 
+  // ---- ★ @ / 菜单（2026-11-27 用户要求）----
+  //
+  // 状态：当前触发词（null = 菜单收起）、工作区文件缓存（打开一次缓存 5s）。
+  InputTrigger? _trigger;
+  List<InputMenuEntry> _workspaceFiles = const [];
+  DateTime _filesLoadedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _loadingFiles = false;
+
+  /// 光标位置变了也要重算菜单（用户可能在 `@abc` 里左右移动）。
+  void _refreshTrigger() {
+    final text = _controller.text;
+    final cursor = _controller.selection.baseOffset >= 0
+        ? _controller.selection.baseOffset
+        : text.length;
+    final next = detectInputTrigger(text, cursor);
+    if (next?.kind == _trigger?.kind &&
+        next?.query == _trigger?.query &&
+        next?.start == _trigger?.start) {
+      return;
+    }
+    final wasCommand = _trigger?.isCommand ?? false;
+    setState(() => _trigger = next);
+    if (next != null && next.isFile) _loadWorkspaceFiles();
+    // 第一次进入命令菜单 ⇒ 让上层刷新技能命令（懒加载）
+    if (next != null && next.isCommand && !wasCommand) {
+      widget.onSlashMenuOpened?.call();
+    }
+  }
+
+  /// 读工作区文件（递归 2 层，跳过 .git / node_modules 这类噪音目录）。
+  ///
+  /// 缓存 5s：连打 `@` 不要每次都打通道。
+  Future<void> _loadWorkspaceFiles() async {
+    final ws = widget.workspacePath;
+    if (ws == null || ws.isEmpty || _loadingFiles) return;
+    final fresh = DateTime.now().difference(_filesLoadedAt) <
+        const Duration(seconds: 5);
+    if (fresh && _workspaceFiles.isNotEmpty) return;
+    _loadingFiles = true;
+    final out = <InputMenuEntry>[];
+    try {
+      Future<void> walk(String dir, String prefix, int depth) async {
+        if (depth > 2 || out.length > 400) return;
+        final list = await AgentBridge().listDir(dir);
+        for (final e in list) {
+          final name = (e['name'] as String?) ?? '';
+          if (name.isEmpty ||
+              name == '.git' ||
+              name == 'node_modules' ||
+              name == 'build' ||
+              name == '.dart_tool') {
+            continue;
+          }
+          final isDir = (e['isDir'] as bool?) ?? false;
+          final rel = prefix.isEmpty ? name : '$prefix/$name';
+          final size = (e['size'] as num?)?.toInt() ?? 0;
+          out.add(InputMenuEntry(
+            id: rel,
+            label: rel,
+            detail: isDir ? '' : _humanSize(size),
+            isDir: isDir,
+          ));
+          if (isDir) await walk('$dir/$name', rel, depth + 1);
+        }
+      }
+
+      await walk(ws, '', 1);
+      out.sort((a, b) {
+        if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
+        return a.label.compareTo(b.label);
+      });
+    } finally {
+      _loadingFiles = false;
+      if (mounted) {
+        setState(() {
+          _workspaceFiles = out;
+          _filesLoadedAt = DateTime.now();
+        });
+      }
+    }
+  }
+
+  static String _humanSize(int bytes) {
+    if (bytes <= 0) return '';
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).round()} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  /// 当前菜单要显示的候选（已按触发词过滤）。
+  List<InputMenuEntry> get _menuEntries {
+    final trig = _trigger;
+    if (trig == null) return const [];
+    final q = trig.query.toLowerCase();
+    if (trig.isCommand) {
+      return [
+        for (final c in [...kInputSlashCommands, ...widget.extraSlashCommands])
+          if (q.isEmpty || c.id.contains(q) || c.label.toLowerCase().contains(q))
+            InputMenuEntry(
+              id: c.id,
+              label: '/${c.id}  ${c.label}',
+              detail: c.detail,
+              icon: AppIcons.code,
+            ),
+      ];
+    }
+    return [
+      for (final f in _workspaceFiles)
+        if (q.isEmpty || f.label.toLowerCase().contains(q)) f,
+    ];
+  }
+
+  /// 技能组在菜单里的起始下标（null = 不分段）。
+  ///
+  /// 只在**命令模式 + 无过滤词**时给值：此时列表 = 内置命令 + 技能，
+  /// 分割线画在两者之间。用户没要求的情况下不加第三组。
+  int? get _menuSectionStart {
+    final trig = _trigger;
+    if (trig == null || !trig.isCommand || trig.query.isNotEmpty) return null;
+    if (widget.extraSlashCommands.isEmpty) return null;
+    return kInputSlashCommands.length;
+  }
+  /// 选中候选项：把触发词区间替换成引用/命令文本。
+  void _pickMenuEntry(InputMenuEntry e) {
+    final trig = _trigger;
+    if (trig == null) return;
+    final text = _controller.text;
+    final insert = trig.isCommand ? _commandInsert(e.id) : '@${e.id} ';
+    final next = text.replaceRange(trig.start, trig.end, insert);
+    _controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(
+        offset: (trig.start + insert.length).clamp(0, next.length),
+      ),
+    );
+    setState(() => _trigger = null);
+    _focus.requestFocus();
+  }
+
+  String _commandInsert(String id) {
+    for (final c in [...kInputSlashCommands, ...widget.extraSlashCommands]) {
+      if (c.id == id) return c.insert;
+    }
+    return '/$id';
+  }
   void _send() {
     final text = _controller.text.trim();
     // 允许「只发附件不发文字」
     if ((text.isEmpty && widget.attachments.isEmpty) || !widget.enabled) return;
     widget.onSend(text);
     _controller.clear();
-    _focus.requestFocus();
+    // 点击发送后一律收起键盘（2026-12-05 用户明确要求）。
+    _focus.unfocus();
+    FocusScope.of(context).unfocus();
   }
 
 
@@ -472,19 +654,52 @@ class _InputBarState extends State<InputBar>
             //
             // 每行：💬 文本  +  右侧动作（编辑 / 置顶 / 删除 / 立即发送）
             // 视觉与输入容器同宽同圆角，看起来是"输入区的一部分"。
-            for (var i = 0; i < widget.queuedTexts.length; i++)
-              _QueuedRow(
-                h: h,
-                text: widget.queuedTexts[i],
-                onSendNow:
-                    widget.onQueuedSendNow == null ? null : () => widget.onQueuedSendNow!(i),
-                onRemove:
-                    widget.onQueuedRemove == null ? null : () => widget.onQueuedRemove!(i),
-                onPin: widget.onQueuedPin == null ? null : () => widget.onQueuedPin!(i),
-                onEdit: widget.onQueuedEdit == null ? null : () => widget.onQueuedEdit!(i),
-                // 只有队首那条有"置顶"的意义（已在最前就不显示）
-                canPin: i > 0,
-              ),
+            // ★ 2026-12-04（用户报「输入框上方的排队管理会挡住内容」）：
+            //   排队行以前**无上限**地堆在输入卡上方 —— 排 5 条就把会话内容
+            //   顶掉一大截（真机上等于把内容挡住）。现在限高 **3 行**，超出
+            //   在排队条内部滚动：输入区高度不再随队列变长而无限膨胀。
+            if (widget.queuedTexts.isNotEmpty)
+              Builder(builder: (context) {
+                final view = View.of(context);
+                final dpr = view.devicePixelRatio > 0 ? view.devicePixelRatio : 1.0;
+                final kb = math.max(
+                  MediaQuery.viewInsetsOf(context).bottom,
+                  view.viewInsets.bottom / dpr,
+                );
+                final availH = MediaQuery.sizeOf(context).height - kb;
+                // 小屏或软键盘弹出时按可用高度比例进一步压低上限，
+                // 避免排队条把消息阅读区挤到看不见。
+                final maxQueueH =
+                    (availH * 0.22).clamp(48.0, _kQueueMaxHeight);
+                return ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: maxQueueH),
+                  child: ListView.builder(
+                    key: const Key('queue-list'),
+                    shrinkWrap: true,
+                    padding: EdgeInsets.zero,
+                    physics: const ClampingScrollPhysics(),
+                    itemCount: widget.queuedTexts.length,
+                    itemBuilder: (_, i) => _QueuedRow(
+                      h: h,
+                      text: widget.queuedTexts[i],
+                      onSendNow: widget.onQueuedSendNow == null
+                          ? null
+                          : () => widget.onQueuedSendNow!(i),
+                      onRemove: widget.onQueuedRemove == null
+                          ? null
+                          : () => widget.onQueuedRemove!(i),
+                      onPin: widget.onQueuedPin == null
+                          ? null
+                          : () => widget.onQueuedPin!(i),
+                      onEdit: widget.onQueuedEdit == null
+                          ? null
+                          : () => widget.onQueuedEdit!(i),
+                      // 只有队首那条有"置顶"的意义（已在最前就不显示）
+                      canPin: i > 0,
+                    ),
+                  ),
+                );
+              }),
 
             // ---- ★ 输入大卡 + 托盘（2026-10-26，用户对图三修正）----
             //
@@ -591,9 +806,27 @@ class _InputBarState extends State<InputBar>
                     // 胶囊封顶也算错了基数）。拉满后卡宽 = 本组宽。
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // 全宽支柱：本组在祖先链里拿到的是松约束，
-                      // 不撑这一下，整组宽度由底行内容决定（发送键
-                      // 到不了右缘的根源）。要满宽先得有人开口要。
+                    // ★ 2026-12-01（用户要求）：`@` 文件菜单 / `/` 命令菜单
+                    //   **独立于输入卡**、位于其上方；宽度与卡片一致（同属这个
+                    //   stretch Column），不再嵌在卡片的圆角容器里。
+                    //   高度上限由 InputBar 保守控制（列表内部可滚动，不丢选项）。
+                    if (_trigger != null)
+                      InputMentionMenu(
+                        entries: _menuEntries,
+                        onPick: _pickMenuEntry,
+                        // 用户要求：技能与内置命令之间有分割线，
+                        // 分割线上方/左上角标 `skill`。
+                        sectionStart: _menuSectionStart,
+                        sectionLabel: 'skill',
+                        // 真机键盘弹起时 240 会底部溢出 10px ⇒ 收紧到 190
+                        maxHeight: 190,
+                        emptyHint: _trigger!.isFile
+                            ? (_loadingFiles
+                                ? tr('正在读取工作区…')
+                                : tr('工作区里没有匹配的文件'))
+                            : tr('没有匹配的命令'),
+                      ),
+
                       const SizedBox(width: double.infinity, height: 0),
                       Padding(
                         padding: EdgeInsets.zero, // 与托盘等宽（见托盘注释），不再左右让位
@@ -612,6 +845,17 @@ class _InputBarState extends State<InputBar>
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                    // ★ 2026-11-27（用户要求）：`@` 文件菜单 / `/` 命令菜单
+                    //   出现在**输入卡上方**（同一个 Column 里，卡片之前）。
+                    // ★ 2026-12-01 真机修：菜单多了一行分割线后，
+                    //   「输入卡 + 键盘」在 1080×2400 上底部溢出 10px。
+                    //   包 Flexible(loose) 让菜单在空间不够时**自己收缩**
+                    //   （内部仍是可滚动列表，不会丢选项）。
+                    // ★ 2026-12-01（用户要求：菜单**独立出去**，不嵌在输入卡里）：
+                    //   `@` / `/` 菜单现在是输入卡**外面**的兄弟节点（见下方
+                    //   stretch Column 顶部），宽度与卡片一致，自己带边框圆角。
+                    //   卡片内部只留附件区/文本区/底行。
+
                     // ---- 附件 tile 区（卡内顶部，图二形态）----
                     if (widget.attachments.isNotEmpty)
                       _AttachmentRow(
@@ -629,6 +873,15 @@ class _InputBarState extends State<InputBar>
         controller: _controller,
         focusNode: _focus,
         enabled: widget.enabled,
+        // ★ 2026-12-03（用户要求）：**点输入框外的地方收起键盘**。
+        //   Flutter 在移动端对「触摸」默认**不**因 tap outside 失焦
+        //   （桌面端才自动收），所以这里显式处理：点消息区/工具栏/
+        //   任何别处 ⇒ 输入框失焦、系统键盘收回。
+        //   输入卡内的按钮（发送/模型胶囊等）也在此列；发送后
+        //   `_send()` 会重新 requestFocus，连续发消息的键盘不会丢。
+        onTapOutside: (_) {
+          if (_focus.hasFocus) _focus.unfocus();
+        },
         maxLines: null,
         minLines: 1,
         // ★ 2026-11-08（用户反馈）：回车键语义可配置。
@@ -948,7 +1201,7 @@ class _EnvStrip extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: kBodySize,
                       color: dim ? h.textFaint : h.text,
                     ),
                   ),
@@ -1073,41 +1326,48 @@ class _FileTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        Container(
-          width: 92,
-          height: 96,
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: h.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: h.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  border: Border.all(color: h.border),
-                  borderRadius: BorderRadius.circular(HRadius.pill),
-                ),
-                child: Text(
-                  _ext,
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: h.textDim,
+        // ★ 2026-12-04（用户要求「发送出去的图片，文件可以点击打开预览」）：
+        //   还没发出去的文件也能点开看一眼（图片早已可点）。右上 × 在
+        //   Stack 更上层，点删除时不会误触发预览。
+        GestureDetector(
+          onTap: () => showFilePreview(context, a.path, name: a.name),
+          child: Container(
+            width: 92,
+            height: 96,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: h.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: h.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: h.border),
+                    borderRadius: BorderRadius.circular(HRadius.pill),
+                  ),
+                  child: Text(
+                    _ext,
+                    style: TextStyle(
+                      fontSize: kBodySize,
+                      fontWeight: FontWeight.w700,
+                      color: h.textDim,
+                    ),
                   ),
                 ),
-              ),
-              const Spacer(),
-              Text(
-                a.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12.5, color: h.text),
-              ),
-            ],
+                const Spacer(),
+                Text(
+                  a.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: kBodySize, color: h.text),
+                ),
+              ],
+            ),
           ),
         ),
         if (onRemove != null)
@@ -1232,7 +1492,7 @@ class _VoiceDraftHint extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
-          Text(tr('正在识别…'), style: HTxt.caption.copyWith(color: h.textDim)),
+          Text(tr('正在识别…'), style: HTxt.body.copyWith(color: h.textDim)),
         ],
       ),
     );
@@ -1519,7 +1779,7 @@ class _ModelSelector extends StatelessWidget {
                     name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, color: h.text),
+                    style: TextStyle(fontSize: kBodySize, color: h.text),
                   ),
                 ),
               ),
@@ -1628,7 +1888,7 @@ class _QueuedRow extends StatelessWidget {
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13.5, color: h.text),
+                  style: TextStyle(fontSize: kBodySize, color: h.text),
                 ),
               ),
             ),
@@ -1801,7 +2061,7 @@ class _RunTierNotice extends StatelessWidget {
                 //   仍保持中文原文，作词条 key），这里按词条翻译。
                 tr(text),
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: kBodySize,
                   height: 1.35,
                   color: h.textDim,
                 ),

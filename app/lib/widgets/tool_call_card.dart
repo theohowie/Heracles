@@ -2,13 +2,16 @@ import 'dart:convert';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart' show showCupertinoModalPopup;
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/message.dart';
 import '../models/settings.dart';
+import '../services/link_target.dart';
 import '../theme/app_theme.dart';
 import 'bw_approval.dart';
+import 'file_preview.dart';
 import 'v04_tool_card.dart';
 import '../theme/cupertino_kit.dart';
 
@@ -52,7 +55,8 @@ const double kStepRowArrowGap = 0.0;
 const double kStepRowStatusSize = 15.0;
 const double kStepRowStatusGap = 8.0;
 const double kStepRowHPad = 0.0;
-const double kStepRowVPad = HSpace.xs;
+// 2026-12-01（用户要求：行间距收紧、统一）
+const double kStepRowVPad = 2.0;
 
 /// **工具名 → 人话**（2026-10-13，用户要求）。
 ///
@@ -234,7 +238,7 @@ class ToolGroupRow extends StatelessWidget {
       onTap: onToggle,
       borderRadius: BorderRadius.circular(HRadius.sm),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: kMinTapTarget),
+        constraints: const BoxConstraints(minHeight: kStepRowMinHeight),
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: kStepRowHPad,
@@ -253,7 +257,7 @@ class ToolGroupRow extends StatelessWidget {
                   failed ? '$summary（含失败）' : summary,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: kBodySize,
                     fontWeight: FontWeight.w500,
                     color: tone,
                   ),
@@ -273,7 +277,7 @@ class ToolGroupRow extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: kMonoFontFamily,
                     fontFamilyFallback: kMonoFallback,
-                    fontSize: 11,
+                    fontSize: kBodySize,
                     color: h.textDim,
                   ),
                 ),
@@ -911,7 +915,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
             onTap: hasBody ? () => _openDetailSheet(h, hasBody) : null,
             borderRadius: BorderRadius.circular(HRadius.sm),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: kMinTapTarget),
+              constraints: const BoxConstraints(minHeight: kStepRowMinHeight),
               child: Padding(
                 // ★ 步骤行几何**只从 `kStepRow*` 取**（2026-10-23）：
                 //   「分析请求」行（`stream_step.dart`）渲染同一个常量集，
@@ -962,7 +966,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                       const SizedBox(width: HSpace.xs),
                       Text(
                         '+${call.args.length - 1}',
-                        style: TextStyle(fontSize: 10, color: h.textFaint),
+                        style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                       ),
                     ],
                     // 改动统计：`+N −M` 折叠态也看得见（BUG-4 的"入口永远可见"）
@@ -971,7 +975,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                       Text(
                         '+${diffStat.added}',
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: kBodySize,
                           fontWeight: FontWeight.w600,
                           color: HColors.successOn(h.dark),
                         ),
@@ -979,7 +983,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                       Text(
                         ' −${diffStat.removed}',
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: kBodySize,
                           fontWeight: FontWeight.w600,
                           color: HColors.errorOn(h.dark),
                         ),
@@ -1015,7 +1019,8 @@ class _ToolCallCardState extends State<ToolCallCard> {
                   //
                   // 放在参数**之前**：用户最想看的是"改了什么代码"，
                   // 而不是"调用时传了哪几个参数名"。
-                  if (isFileWritingTool(call.tool)) _diffSection(h, call),
+                  if (isFileWritingTool(call.tool))
+                    _diffSection(context, h, call),
                       if (v04ToolDetail(h, call) != null) v04ToolDetail(h, call)!,
 
                   // ---- 参数 ----
@@ -1041,7 +1046,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                         Text(
                           '结果',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: kBodySize,
                             color: h.textFaint,
                             letterSpacing: 0.4,
                           ),
@@ -1050,7 +1055,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                           const SizedBox(width: HSpace.xs),
                           Text(
                             '（已截断，共 ${call.result!.length} 字符）',
-                            style: TextStyle(fontSize: 10, color: h.textFaint),
+                            style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                           ),
                         ],
                       ],
@@ -1068,7 +1073,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                         style: TextStyle(
                           fontFamily: kMonoFontFamily,
                           fontFamilyFallback: kMonoFallback,
-                          fontSize: 12,
+                          fontSize: kBodySize,
                           height: 1.5,
                           color: call.status == ToolStatus.failure
                               ? HColors.errorOn(h.dark)
@@ -1185,7 +1190,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                       const SizedBox(width: HSpace.sm),
                       Text(
                         '执行中… 结果将在完成后出现',
-                        style: TextStyle(fontSize: 12.5, color: h.textDim),
+                        style: TextStyle(fontSize: kBodySize, color: h.textDim),
                       ),
                     ],
                   ),
@@ -1213,7 +1218,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                       style: TextStyle(
                         fontFamily: kMonoFontFamily,
                         fontFamilyFallback: kMonoFallback,
-                        fontSize: 11.5,
+                        fontSize: kBodySize,
                         fontWeight: FontWeight.w700,
                         color: exitCode == 0
                             ? h.textFaint
@@ -1230,7 +1235,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                     h,
                     Text(
                       '复制',
-                      style: TextStyle(fontSize: 12, color: h.textDim),
+                      style: TextStyle(fontSize: kBodySize, color: h.textDim),
                     ),
                   ),
                 ),
@@ -1288,7 +1293,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
       fontFamily: kMonoFontFamily,
       fontFamilyFallback: kMonoFallback,
       // ★ 规格 2026-10-29：命令等宽 12.3px、行高 1.75。
-      fontSize: 12.3,
+      fontSize: kBodySize,
       height: 1.75,
       color: h.text,
     );
@@ -1341,7 +1346,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
               Text(
                 surface.cardName,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: kBodySize,
                   fontWeight: FontWeight.w600,
                   color: h.textDim,
                 ),
@@ -1353,7 +1358,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
             padding: const EdgeInsets.only(left: 14),
             child: Text(
               '${index + 1}',
-              style: TextStyle(fontSize: 11, color: h.textFaint),
+              style: TextStyle(fontSize: kBodySize, color: h.textFaint),
             ),
           );
     return Row(
@@ -1415,7 +1420,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
       fontFamily: kMonoFontFamily,
       fontFamilyFallback: kMonoFallback,
       // ★ 规格 2026-10-29：结果层等宽 12.3px、行高 1.7。
-      fontSize: 12.3,
+      fontSize: kBodySize,
       height: 1.7,
       color: h.textDim,
     );
@@ -1498,7 +1503,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
     return '';
   }
 
-  Widget _diffSection(Hue h, HToolCall call) {
+  Widget _diffSection(BuildContext context, Hue h, HToolCall call) {
     // 失败 ⇒ 整个 diff 区块不渲染（连参数原文也不当 diff 展示）
     if (call.status == ToolStatus.failure) return const SizedBox.shrink();
     final stat = _stat(call);
@@ -1526,22 +1531,50 @@ class _ToolCallCardState extends State<ToolCallCard> {
           onTap: () => setState(() => _diffExpanded = !_diffExpanded),
           borderRadius: BorderRadius.circular(HRadius.sm),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: kMinTapTarget),
+            constraints: const BoxConstraints(minHeight: kStepRowMinHeight),
             child: Row(
               children: [
                 Icon(AppIcons.file, size: 14, color: h.textFaint),
                 const SizedBox(width: HSpace.xs + 1),
                 Flexible(
-                  child: Text(
-                    files.isEmpty ? '文件改动' : files.join('、'),
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: kMonoFontFamily,
-                      fontFamilyFallback: kMonoFallback,
-                      fontSize: 11.5,
-                      color: h.textDim,
-                    ),
-                  ),
+                  // ★ 2026-12-04（用户要求「输出流里点生成的文件名打开预览」）：
+                  //   每个文件名单独可点；仍是普通 `Text`（find.text 与复制
+                  //   行为不变），只是外面包了一层 GestureDetector。
+                  child: files.isEmpty
+                      ? Text(
+                          '文件改动',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: kMonoFontFamily,
+                            fontFamilyFallback: kMonoFallback,
+                            fontSize: kBodySize,
+                            color: h.textDim,
+                          ),
+                        )
+                      : Wrap(
+                          spacing: 8,
+                          runSpacing: 2,
+                          children: [
+                            for (final f in files)
+                              GestureDetector(
+                                key: Key('tool-changed-file-$f'),
+                                onTap: () => showFilePreview(context, f,
+                                    name: f),
+                                child: Text(
+                                  f,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: kMonoFontFamily,
+                                    fontFamilyFallback: kMonoFallback,
+                                    fontSize: kBodySize,
+                                    color: h.textDim,
+                                    decoration: TextDecoration.underline,
+                                    decorationColor: h.textFaint,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                 ),
                 const SizedBox(width: HSpace.sm),
                 // ---- `+N −M` 统计（等宽，绿/红）----
@@ -1551,7 +1584,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                     style: TextStyle(
                       fontFamily: kMonoFontFamily,
                       fontFamilyFallback: kMonoFallback,
-                      fontSize: 11.5,
+                      fontSize: kBodySize,
                       fontWeight: FontWeight.w600,
                       color: addedColor,
                     ),
@@ -1562,7 +1595,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                     style: TextStyle(
                       fontFamily: kMonoFontFamily,
                       fontFamilyFallback: kMonoFallback,
-                      fontSize: 11.5,
+                      fontSize: kBodySize,
                       fontWeight: FontWeight.w600,
                       color: removedColor,
                     ),
@@ -1572,7 +1605,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                 // ---- 入口提示（用户要的就是"知道哪能点"）----
                 Text(
                   _diffExpanded ? '收起' : '点击查看改动',
-                  style: TextStyle(fontSize: 10.5, color: h.textFaint),
+                  style: TextStyle(fontSize: kBodySize, color: h.textFaint),
                 ),
                 const Spacer(),
               ],
@@ -1604,7 +1637,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                         style: TextStyle(
                           fontFamily: kMonoFontFamily,
                           fontFamilyFallback: kMonoFallback,
-                          fontSize: 11.5,
+                          fontSize: kBodySize,
                           height: 1.45,
                           // 行级配色：`+` 绿、`-` 红、`@@` 淡、上下文默认
                           color: line.startsWith('+') && !line.startsWith('+++')
@@ -1657,7 +1690,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
             Text(
               '模型原始输出',
               style: TextStyle(
-                fontSize: 11,
+                fontSize: kBodySize,
                 color: h.textFaint,
                 letterSpacing: 0.4,
               ),
@@ -1678,7 +1711,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
             style: TextStyle(
               fontFamily: kMonoFontFamily,
               fontFamilyFallback: kMonoFallback,
-              fontSize: 11.5,
+              fontSize: kBodySize,
               height: 1.5,
               color: h.textFaint,
             ),
@@ -1698,7 +1731,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
               style: TextStyle(
                 fontFamily: kMonoFontFamily,
                 fontFamilyFallback: kMonoFallback,
-                fontSize: 12,
+                fontSize: kBodySize,
                 color: h.textFaint,
               ),
             ),
@@ -1709,7 +1742,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
               style: TextStyle(
                 fontFamily: kMonoFontFamily,
                 fontFamilyFallback: kMonoFallback,
-                fontSize: 12,
+                fontSize: kBodySize,
                 height: 1.5,
                 color: truncated ? h.textFaint : h.textDim,
               ),
@@ -2060,9 +2093,14 @@ class MarkdownLite extends StatelessWidget {
     );
   }
 
-  /// 行内解析：`**粗体**` 与 `` `code` `` → 样式化 TextSpan。
+  /// 行内解析：`**粗体**`、`` `code` ``、`[名](目标)`、裸 URL。
   ///
   /// [size] 为 null 时用基准 [fontSize]（表格单元格会显式传更小的值）。
+  ///
+  /// ★ 2026-12-04（用户要求「输出流里点生成的文件名/外链直接打开」）：
+  ///   有链接的行交给 [_LinkifiedLine]（自持 `TapGestureRecognizer`，
+  ///   随 widget 一起 dispose）；**没有链接的行仍是普通 `Text`** ——
+  ///   保住 `find.text` 这类既有测试查找器与渲染捷径。
   Widget _rich(
     Hue h,
     String line, {
@@ -2077,51 +2115,122 @@ class MarkdownLite extends StatelessWidget {
       color: _ink(h),
       fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
     );
+    final hasMarkup = line.contains('**') ||
+        line.contains('`') ||
+        line.contains('](') ||
+        line.contains('http://') ||
+        line.contains('https://');
     // ★ 无标记 ⇒ 普通 Text（渲染捷径 + 保住 find.text 类测试查找器）
-    if (!line.contains('**') && !line.contains('`')) {
+    if (!hasMarkup) {
       return Text(line, style: base);
     }
-    final spans = <TextSpan>[];
-    var rest = line;
-    while (rest.isNotEmpty) {
-      // **粗体**
-      final b = rest.indexOf('**');
-      if (b >= 0) {
-        final e = rest.indexOf('**', b + 2);
-        if (e > b) {
-          if (b > 0) spans.add(TextSpan(text: rest.substring(0, b), style: base));
-          spans.add(TextSpan(
-            text: rest.substring(b + 2, e),
-            style: base.copyWith(fontWeight: FontWeight.w700),
-          ));
-          rest = rest.substring(e + 2);
-          continue;
-        }
-      }
-      // `code`
-      final c = rest.indexOf('`');
-      if (c >= 0) {
-        final e = rest.indexOf('`', c + 1);
-        if (e > c) {
-          if (c > 0) spans.add(TextSpan(text: rest.substring(0, c), style: base));
-          spans.add(TextSpan(
-            text: rest.substring(c + 1, e),
-            style: base.copyWith(
-              fontFamily: kMonoFontFamily,
-              fontFamilyFallback: kMonoFallback,
-              fontSize: fs - 1.5,
-              color: h.accent,
-            ),
-          ));
-          rest = rest.substring(e + 1);
-          continue;
-        }
-      }
-      spans.add(TextSpan(text: rest, style: base));
-      break;
+    return _LinkifiedLine(
+      line: line,
+      base: base,
+      accent: h.accent,
+    );
+  }
+}
+
+/// 一行「带可点击行内链接」的文本。
+///
+/// 为什么是 StatefulWidget：`TextSpan.recognizer` 必须 dispose，否则每次
+/// 流式重建都会漏一个 `TapGestureRecognizer`。每个行内链接自己持有，
+/// 行内容变化时先释放旧的再解析。
+class _LinkifiedLine extends StatefulWidget {
+  const _LinkifiedLine({
+    required this.line,
+    required this.base,
+    required this.accent,
+  });
+
+  final String line;
+  final TextStyle base;
+  final Color accent;
+
+  @override
+  State<_LinkifiedLine> createState() => _LinkifiedLineState();
+}
+
+class _LinkifiedLineState extends State<_LinkifiedLine> {
+  List<InlineToken> _tokens = const <InlineToken>[];
+  List<TapGestureRecognizer?> _taps = const <TapGestureRecognizer?>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _parse();
+  }
+
+  @override
+  void didUpdateWidget(covariant _LinkifiedLine oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.line != widget.line) _parse();
+  }
+
+  @override
+  void dispose() {
+    _disposeTaps();
+    super.dispose();
+  }
+
+  void _disposeTaps() {
+    for (final t in _taps) {
+      t?.dispose();
     }
+    _taps = const <TapGestureRecognizer?>[];
+  }
+
+  void _parse() {
+    _disposeTaps();
+    _tokens = parseMarkdownInline(widget.line);
+    _taps = List<TapGestureRecognizer?>.generate(_tokens.length, (i) {
+      final t = _tokens[i];
+      if (!t.tappable) return null;
+      return TapGestureRecognizer()
+        ..onTap = () {
+          if (!mounted) return;
+          showLinkTarget(context, t.target!, label: t.text);
+        };
+    });
+  }
+
+  TextStyle _styleFor(InlineToken t) {
+    var s = widget.base;
+    if (t.kind == InlineKind.bold) {
+      s = s.copyWith(fontWeight: FontWeight.w700);
+    }
+    final isCode = t.kind == InlineKind.code || t.asCode;
+    if (isCode) {
+      s = s.copyWith(
+        fontFamily: kMonoFontFamily,
+        fontFamilyFallback: kMonoFallback,
+        fontSize: (s.fontSize ?? 15) - 1.5,
+        color: t.tappable ? widget.accent : s.color,
+      );
+    }
+    if (t.tappable) {
+      s = s.copyWith(
+        color: widget.accent,
+        decoration: TextDecoration.underline,
+        decorationColor: widget.accent,
+      );
+    }
+    return s;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final spans = <TextSpan>[
+      for (var i = 0; i < _tokens.length; i++)
+        TextSpan(
+          text: _tokens[i].text,
+          style: _styleFor(_tokens[i]),
+          recognizer: i < _taps.length ? _taps[i] : null,
+        ),
+    ];
     return RichText(
-      text: TextSpan(children: spans, style: base),
+      text: TextSpan(children: spans, style: widget.base),
     );
   }
 }
@@ -2179,7 +2288,7 @@ class CommandSheetTitle extends StatelessWidget {
             child: Text(
               title,
               style: TextStyle(
-                  fontSize: 14,
+                  fontSize: kBodySize,
                   fontWeight: FontWeight.w600,
                   color: h.text),
               overflow: TextOverflow.ellipsis,
@@ -2198,7 +2307,7 @@ class CommandSheetTitle extends StatelessWidget {
                 style: TextStyle(
                   fontFamily: kMonoFontFamily,
                   fontFamilyFallback: kMonoFallback,
-                  fontSize: 11.5,
+                  fontSize: kBodySize,
                   fontWeight: FontWeight.w700,
                   color: codeColor,
                 ),
@@ -2221,7 +2330,7 @@ class CommandSheetTitle extends StatelessWidget {
                 child: Text(
                   '复制',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: kBodySize,
                     fontWeight: FontWeight.w600,
                     color: h.bg,
                   ),
