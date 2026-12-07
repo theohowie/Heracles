@@ -240,6 +240,14 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+        <!-- ★ 2026-12-07：通知栏快捷审批按钮（允许一次 / 拒绝）接收器 -->
+        <receiver
+            android:name=".bridge.ApprovalActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.theohowie.heracles.APPROVAL_DECISION" />
+            </intent-filter>
+        </receiver>
         <!-- ★ 2026-12-04：无线调试通知里输入配对码（RemoteInput → 前台服务） -->
         <service
             android:name=".bridge.WirelessPairingService"

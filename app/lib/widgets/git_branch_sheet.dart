@@ -38,7 +38,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
-import 'h_text_field.dart';
 import '../widgets/bw_approval.dart';
 
 /// 「提交与推送」被点中时，`showGitBranchSheet` 返回这个哨兵值。
@@ -72,18 +71,22 @@ Future<String?> showGitBranchSheet(
   VoidCallback? onAdvanced,
 }) async {
   return showModalBottomSheet<String>(
-      enableDrag: false,
+    enableDrag: false,
     context: context,
     backgroundColor: Colors.transparent,
+    barrierColor: HSheet.defaultBarrierColor,
     isScrollControlled: true,
+    sheetAnimationStyle: HSheet.routeAnimationStyle,
     shape: const RoundedRectangleBorder(),
     builder: (sheetCtx) => BwSheetShell(
+      title: '选择分支',
       onDismissRequest: () => Navigator.of(sheetCtx).pop(),
       child: GitBranchSheet(
         h: Hue.of(context),
         loader: loader,
         current: current,
         onAdvanced: onAdvanced,
+        showTitle: false,
       ),
     ),
   );
@@ -100,12 +103,14 @@ class GitBranchSheet extends StatefulWidget {
     required this.loader,
     required this.current,
     this.onAdvanced,
+    this.showTitle = true,
   });
 
   final Hue h;
   final Future<List<String>> Function() loader;
   final String? current;
   final VoidCallback? onAdvanced;
+  final bool showTitle;
 
   @override
   State<GitBranchSheet> createState() => _GitBranchSheetState();
@@ -172,8 +177,9 @@ class _GitBranchSheetState extends State<GitBranchSheet> {
     //   Column(min) + Flexible(loose) 让列表自适应剩余空间：内容少时贴合内容，
     //   内容多时列表内部滚动，底部按钮始终固定在可视区内无需滚动抽屉。
     final screenH = MediaQuery.sizeOf(context).height;
+    final headerReserve = widget.showTitle ? 28.0 : 72.0;
     final maxSheetH =
-        (screenH * BwSheetShell.defaultMaxHeightFactor - 28.0)
+        (screenH * BwSheetShell.defaultMaxHeightFactor - headerReserve)
             .clamp(160.0, double.infinity);
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxSheetH),
@@ -186,38 +192,27 @@ class _GitBranchSheetState extends State<GitBranchSheet> {
 
   Widget _sheetBody(Hue h) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-          HSpace.lg, HSpace.xs, HSpace.lg, HSpace.sm),
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, HSpace.sm),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 标题左对齐（与「选择仓库」统一）
-          Text(
-            '选择分支',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: h.text,
+          if (widget.showTitle) ...[
+            Text(
+              '选择分支',
+              style: TextStyle(
+                fontSize: kTitleSize,
+                fontWeight: FontWeight.w700,
+                color: h.text,
+              ),
             ),
-          ),
-          const SizedBox(height: HSpace.md),
+            const SizedBox(height: HSpace.md),
+          ],
 
-          // ---- 搜索 ----
-          HTextField(
+          // ---- 统一胶囊搜索框（无上方「搜索」标签） ----
+          HSheetSearchField(
             controller: _searchCtrl,
-            label: '搜索',
             hint: '分支名',
-            radius: HRadius.pill,
-            prefixIcon:
-                Icon(CupertinoIcons.search, size: 18, color: h.textFaint),
-            suffix: _query.isEmpty
-                ? null
-                : GestureDetector(
-                    onTap: () => _searchCtrl.clear(),
-                    child: Icon(CupertinoIcons.clear_circled_solid,
-                        size: 17, color: h.textFaint),
-                  ),
           ),
           const SizedBox(height: HSpace.sm),
 

@@ -178,7 +178,7 @@ class _ArchivedSessionsScreenState extends State<ArchivedSessionsScreen> {
             ),
             BwActionCard(
               h: h,
-              icon: CupertinoIcons.chat_bubble_fill,
+              icon: CupertinoIcons.chat_bubble,
               label: tr('打开'),
               onTap: () {
                 Navigator.of(ctx).pop();
@@ -200,7 +200,7 @@ class _ArchivedSessionsScreenState extends State<ArchivedSessionsScreen> {
             const SizedBox(height: 8),
             BwActionCard(
               h: h,
-              icon: CupertinoIcons.trash_fill,
+              icon: CupertinoIcons.trash,
               label: tr('删除'),
               danger: true,
               onTap: () async {
@@ -242,7 +242,7 @@ class _GroupHeader extends StatelessWidget {
             Icon(collapsed ? AppIcons.chevronRight : AppIcons.chevronDown,
                 size: 15, color: h.textFaint),
             const SizedBox(width: 6),
-            Icon(CupertinoIcons.folder_fill, size: 19, color: h.textDim),
+            Icon(CupertinoIcons.folder, size: 19, color: h.textDim),
             const SizedBox(width: 9),
             Expanded(
               child: Text(

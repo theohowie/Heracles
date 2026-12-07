@@ -1140,7 +1140,7 @@ class _EnvStrip extends StatelessWidget {
           Expanded(
             flex: 3,
             child: _item(
-                Icon(CupertinoIcons.folder_fill,
+                Icon(CupertinoIcons.folder,
                     size: 15, color: h.textDim),
                 workspaceLabel ?? tr('工作区'), onWorkspaceTap,
                 dim: false, align: Alignment.centerLeft),

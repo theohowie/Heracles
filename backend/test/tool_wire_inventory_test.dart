@@ -13,10 +13,11 @@
 import 'package:heracles_backend/heracles_backend.dart';
 import 'package:test/test.dart';
 
-/// 2026-12-05 实测的完整工具名（含 27 个别名；共 80 个）。
+/// 2026-12-08 实测的完整工具名（含 27 个别名；共 82 个）。
 ///
 /// ★ 2026-11-30：新增 install_skill / connect_mcp（agent 自我扩展）。
 /// ★ 2026-12-05：新增 write_global_doc（读写全局 AGENTS.md / SOUL.md）。
+/// ★ 2026-12-08：新增 view_image / render_html_to_image（多模态视觉验收与离屏 HTML 渲染）。
 const _expected = <String>[
   'ApplyPatch', 'Ask', 'Bash', 'Edit',
   'Exec', 'Find', 'Glob', 'Grep',
@@ -33,14 +34,14 @@ const _expected = <String>[
   'grep', 'grep_files', 'install_apk', 'install_skill', 'join_tables', 'list_files',
   'ls', 'memory_write', 'mkdir', 'move_path',
   'notify', 'notify_user', 'phone_ui', 'preview_file_ops', 'propose_global_memory',
-  'read', 'read_document', 'read_file', 'run_shell_command',
-  'save_memory', 'web_fetch', 'web_search', 'write',
+  'read', 'read_document', 'read_file', 'render_html_to_image', 'run_shell_command',
+  'save_memory', 'view_image', 'web_fetch', 'web_search', 'write',
   'write_data_report', 'write_document', 'write_file', 'write_global_doc',
   'write_pptx', 'write_research_report', 'write_table',
 ];
 
 void main() {
-  test('★★★ 工具名集合与登记快照一致（80 个，含别名）', () {
+  test('★★★ 工具名集合与登记快照一致（82 个，含别名）', () {
     final agent = HeraclesAgent(
       config: const BackendConfig(
         apiKey: 'test-not-used',

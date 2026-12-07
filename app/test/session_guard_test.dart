@@ -60,7 +60,12 @@ void main() {
   // ★ 安全存储通道 mock（2026-10-18，F1c）—— `freshController()` 走
   //   `SettingsController.load()`，不装 handler 时**永久卡死**在本机
   //   （`实测-03` 坑 36）。见 `test/support/secure_storage_mock.dart`。
-  setUp(installSecureStorageMock);
+  setUp(() {
+    installSecureStorageMock();
+    final prevSeparate = AgentBridge.separateSendButton;
+    AgentBridge.separateSendButton = false;
+    addTearDown(() => AgentBridge.separateSendButton = prevSeparate);
+  });
   tearDown(removeSecureStorageMock);
 
   const commandChannel = MethodChannel('heracles/command');
@@ -190,7 +195,9 @@ void main() {
   /// 所以这里配一个假的云端 provider（真 Key 用 `sk-test`，只发给 mock 通道），
   /// 让守卫逻辑本身成为被测对象。
   Future<SettingsController> freshController() async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'heracles.separate_send_button': false,
+    });
     final c = await SettingsController.load();
     await c.updateProvider(const ModelProviderConfig(
       id: 'deepseek-account',
@@ -406,8 +413,14 @@ void main() {
     await settle(tester);
     await tester.pump(const Duration(milliseconds: 400));
 
-    // 没切会话 → 结果必须正常显示
-    expect(find.textContaining('写入了'), findsOneWidget);
+    // 没切会话 → 结果必须正常显示（2026-12-08：已完成的单步文件写入工具行收起为「修改了文件」或「编辑了」）
+    expect(
+      find.textContaining('修改了文件').evaluate().isNotEmpty ||
+          find.textContaining('编辑了').evaluate().isNotEmpty ||
+          find.textContaining('写入了').evaluate().isNotEmpty,
+      isTrue,
+      reason: '未切会话时工具调用结果必须照常渲染',
+    );
     expect(find.text('【A 的最终回答】'), findsOneWidget);
     expect(inputEnabled(tester), isTrue);
   });

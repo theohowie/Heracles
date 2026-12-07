@@ -53,6 +53,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/github_auth.dart';
 import '../services/github_config.dart';
 import '../theme/app_theme.dart';
+import 'h_ui/h_button.dart';
 import '../theme/cupertino_kit.dart';
 import '../widgets/bw_approval.dart';
 
@@ -247,7 +248,7 @@ class _GitHubConnectSheetState extends State<_GitHubConnectSheet> {
       case _Phase.failed:
         return [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(CupertinoIcons.exclamationmark_circle_fill,
+            Icon(CupertinoIcons.exclamationmark_circle,
                 size: 19, color: HColors.errorOn(h.dark)),
             const SizedBox(width: HSpace.sm),
             Expanded(
@@ -258,19 +259,27 @@ class _GitHubConnectSheetState extends State<_GitHubConnectSheet> {
             ),
           ]),
           const SizedBox(height: HSpace.md),
-          FilledButton(
-            onPressed: () {
-              setState(() {
-                _phase = _Phase.requesting;
-                _error = null;
-                _ticker?.cancel();
-              });
-              unawaited(_start());
-            },
-            child: const Text('重试'),
+          HButtonRow(
+            children: [
+              HButton(
+                label: '关闭',
+                variant: HButtonVariant.secondary,
+                onPressed: () => Navigator.of(context).pop(false),
+              ),
+              HButton(
+                label: '重试',
+                variant: HButtonVariant.primary,
+                onPressed: () {
+                  setState(() {
+                    _phase = _Phase.requesting;
+                    _error = null;
+                    _ticker?.cancel();
+                  });
+                  unawaited(_start());
+                },
+              ),
+            ],
           ),
-          const SizedBox(height: HSpace.xs),
-          _cancelButton(h, label: '关闭'),
         ];
 
       // ---------------------------------------------------------------
@@ -279,7 +288,7 @@ class _GitHubConnectSheetState extends State<_GitHubConnectSheet> {
       case _Phase.done:
         return [
           Row(children: [
-            Icon(CupertinoIcons.checkmark_circle_fill,
+            Icon(CupertinoIcons.checkmark_circle,
                 size: 19, color: HColors.successOn(h.dark)),
             const SizedBox(width: HSpace.sm),
             Text('已连接 Github',
@@ -364,9 +373,19 @@ class _GitHubConnectSheetState extends State<_GitHubConnectSheet> {
           const SizedBox(height: HSpace.md),
 
           // ---- 主按钮：用户确认看清了才跳浏览器（教训 1）----
-          FilledButton(
-            onPressed: info == null ? null : () => unawaited(_openBrowser()),
-            child: const Text('打开 GitHub 授权页'),
+          HButtonRow(
+            children: [
+              HButton(
+                label: '取消',
+                variant: HButtonVariant.secondary,
+                onPressed: () => Navigator.of(context).pop(false),
+              ),
+              HButton(
+                label: '打开 GitHub 授权页',
+                variant: HButtonVariant.primary,
+                onPressed: info == null ? null : () => unawaited(_openBrowser()),
+              ),
+            ],
           ),
           // 内联提示（替代气泡弹窗，2026-10-28 用户要求）
           if (_hint != null) ...[
@@ -430,16 +449,9 @@ class _GitHubConnectSheetState extends State<_GitHubConnectSheet> {
             ),
           ),
           const SizedBox(height: HSpace.sm),
-          _cancelButton(h),
         ];
     }
   }
-
-  Widget _cancelButton(Hue h, {String label = '取消'}) => TextButton(
-        onPressed: () => Navigator.of(context).pop(false),
-        child: Text(label,
-            style: TextStyle(color: h.textDim, fontSize: kBodySize)),
-      );
 }
 
 enum _Phase { requesting, waiting, done, failed }

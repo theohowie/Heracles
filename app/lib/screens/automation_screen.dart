@@ -16,7 +16,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/cupertino.dart' show CupertinoButton;
 import 'package:flutter/material.dart';
 
 import '../services/agent_bridge.dart';
@@ -27,6 +26,7 @@ import '../models/settings.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../theme/elastic_switch.dart';
+import '../widgets/h_ui/h_button.dart';
 
 import 'package:heracles/i18n/l10n.dart';
 
@@ -190,10 +190,14 @@ class _AutomationScreenState extends State<AutomationScreen> {
           onPressed: () => Navigator.of(context).pop(),
         ),
         actions: [
-          IconButton(
-            key: const Key('automation-add'),
-            icon: const Icon(Icons.add),
-            onPressed: _busy ? null : () => unawaited(_openTaskForm()),
+          Padding(
+            padding: const EdgeInsets.only(right: HSpace.sm),
+            child: HIconButton(
+              key: const Key('automation-add'),
+              icon: AppIcons.add,
+              tooltip: tr('新建任务'),
+              onPressed: _busy ? null : () => unawaited(_openTaskForm()),
+            ),
           ),
         ],
       ),
@@ -232,20 +236,10 @@ class _AutomationScreenState extends State<AutomationScreen> {
                   Text(tr('还没有自动化任务'),
                       style: TextStyle(fontSize: kBodySize, color: h.textDim)),
                   const SizedBox(height: HSpace.md),
-                  CupertinoButton(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 10),
-                    color: h.text,
-                    borderRadius: BorderRadius.circular(HRadius.md),
+                  HButton(
+                    label: tr('新建任务'),
+                    compact: true,
                     onPressed: _busy ? null : () => unawaited(_openTaskForm()),
-                    child: Text(
-                      tr('新建任务'),
-                      style: TextStyle(
-                        fontSize: kBodySize,
-                        fontWeight: FontWeight.w600,
-                        color: h.bg,
-                      ),
-                    ),
                   ),
                 ],
               ),

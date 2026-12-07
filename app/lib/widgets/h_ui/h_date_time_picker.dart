@@ -1,0 +1,760 @@
+// Copyright (C) 2026 The Heracles Authors
+// SPDX-License-Identifier: GPL-3.0
+//
+// **统一日期 & 时间选择器父组件**：
+// · 日期：[HDatePicker] / [showHDatePicker] / [HDateField]
+// · 时间：[HTimePicker] / [showHTimePicker] / [HTimeField]
+//
+// 均封装在统一上拉抽屉 [HSheet] 中，底部配并排等宽「取消 / 确定」[HButtonRow]，
+// 严守黑白/主题色板与两级字号（kTitleSize / kBodySize）。
+
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/material.dart';
+
+import '../../theme/app_theme.dart';
+import '../../theme/cupertino_kit.dart';
+import '../h_text_field.dart';
+import 'h_button.dart';
+import 'h_sheet.dart';
+
+/// 格式化日期为 `YYYY-MM-DD`。
+String formatHDate(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-'
+    '${date.month.toString().padLeft(2, '0')}-'
+    '${date.day.toString().padLeft(2, '0')}';
+
+/// 格式化时间为 `HH:mm`。
+String formatHTime(TimeOfDay time) =>
+    '${time.hour.toString().padLeft(2, '0')}:'
+    '${time.minute.toString().padLeft(2, '0')}';
+
+/// 解析 `YYYY-MM-DD` 字符串，不合法返回 null。
+DateTime? tryParseHDate(String raw) {
+  final m = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})$').firstMatch(raw.trim());
+  if (m == null) return null;
+  final y = int.parse(m.group(1)!);
+  final mo = int.parse(m.group(2)!);
+  final d = int.parse(m.group(3)!);
+  final dt = DateTime(y, mo, d);
+  if (dt.year != y || dt.month != mo || dt.day != d) return null;
+  return dt;
+}
+
+/// 解析 `HH:mm` 字符串，不合法返回 null。
+TimeOfDay? tryParseHTime(String raw) {
+  final m = RegExp(r'^([01]?\d|2[0-3]):([0-5]\d)$').firstMatch(raw.trim());
+  if (m == null) return null;
+  return TimeOfDay(
+    hour: int.parse(m.group(1)!),
+    minute: int.parse(m.group(2)!),
+  );
+}
+
+// ============================================================================
+// 日期选择器
+// ============================================================================
+
+/// 嵌入式日历日期选择器。
+class HDatePicker extends StatefulWidget {
+  const HDatePicker({
+    super.key,
+    required this.selectedDate,
+    required this.onChanged,
+    this.firstDate,
+    this.lastDate,
+  });
+
+  final DateTime selectedDate;
+  final ValueChanged<DateTime> onChanged;
+  final DateTime? firstDate;
+  final DateTime? lastDate;
+
+  @override
+  State<HDatePicker> createState() => _HDatePickerState();
+}
+
+class _HDatePickerState extends State<HDatePicker> {
+  late DateTime _month;
+
+  @override
+  void initState() {
+    super.initState();
+    _month = DateTime(widget.selectedDate.year, widget.selectedDate.month);
+  }
+
+  @override
+  void didUpdateWidget(HDatePicker old) {
+    super.didUpdateWidget(old);
+    if (old.selectedDate.year != widget.selectedDate.year ||
+        old.selectedDate.month != widget.selectedDate.month) {
+      _month = DateTime(widget.selectedDate.year, widget.selectedDate.month);
+    }
+  }
+
+  bool _isAllowed(DateTime d) {
+    final day = DateTime(d.year, d.month, d.day);
+    if (widget.firstDate != null) {
+      final minDay = DateTime(
+          widget.firstDate!.year, widget.firstDate!.month, widget.firstDate!.day);
+      if (day.isBefore(minDay)) return false;
+    }
+    if (widget.lastDate != null) {
+      final maxDay = DateTime(
+          widget.lastDate!.year, widget.lastDate!.month, widget.lastDate!.day);
+      if (day.isAfter(maxDay)) return false;
+    }
+    return true;
+  }
+
+  void _stepMonth(int delta) {
+    setState(() {
+      _month = DateTime(_month.year, _month.month + delta);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    final now = DateTime.now();
+    final firstOfMonth = DateTime(_month.year, _month.month, 1);
+    final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
+    // 周一 = 0 … 周日 = 6
+    final leadingBlanks = (firstOfMonth.weekday - 1) % 7;
+    final totalCells = leadingBlanks + daysInMonth;
+    final rows = (totalCells / 7).ceil();
+    const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // 月份导航行
+        Row(
+          children: [
+            HIconButton(
+              key: const Key('h-date-prev-month'),
+              icon: AppIcons.back,
+              variant: HIconButtonVariant.tinted,
+              size: 36,
+              iconSize: 18,
+              onPressed: () => _stepMonth(-1),
+            ),
+            Expanded(
+              child: Text(
+                '${_month.year} 年 ${_month.month.toString().padLeft(2, '0')} 月',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: kBodySize,
+                  fontWeight: FontWeight.w600,
+                  color: h.text,
+                ),
+              ),
+            ),
+            HIconButton(
+              key: const Key('h-date-next-month'),
+              icon: AppIcons.chevronRight,
+              variant: HIconButtonVariant.tinted,
+              size: 36,
+              iconSize: 18,
+              onPressed: () => _stepMonth(1),
+            ),
+          ],
+        ),
+        const SizedBox(height: HSpace.md),
+        // 星期头
+        Row(
+          children: [
+            for (final w in weekdays)
+              Expanded(
+                child: Center(
+                  child: Text(
+                    w,
+                    style: TextStyle(
+                      fontSize: kBodySize,
+                      fontWeight: FontWeight.w500,
+                      color: h.textFaint,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: HSpace.sm),
+        // 日期网格
+        for (var r = 0; r < rows; r++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(
+              children: [
+                for (var c = 0; c < 7; c++)
+                  Expanded(
+                    child: Builder(
+                      builder: (_) {
+                        final idx = r * 7 + c;
+                        final dayNum = idx - leadingBlanks + 1;
+                        if (dayNum < 1 || dayNum > daysInMonth) {
+                          return const SizedBox(height: 40);
+                        }
+                        final date = DateTime(_month.year, _month.month, dayNum);
+                        final allowed = _isAllowed(date);
+                        final isSelected =
+                            date.year == widget.selectedDate.year &&
+                                date.month == widget.selectedDate.month &&
+                                date.day == widget.selectedDate.day;
+                        final isToday = date.year == now.year &&
+                            date.month == now.month &&
+                            date.day == now.day;
+                        return Center(
+                          child: HPressable(
+                            enabled: allowed,
+                            borderRadius: BorderRadius.circular(HRadius.pill),
+                            child: GestureDetector(
+                              key: Key('h-date-day-$dayNum'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap:
+                                  allowed ? () => widget.onChanged(date) : null,
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 160),
+                                width: 38,
+                                height: 38,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: isSelected ? h.text : Colors.transparent,
+                                  shape: BoxShape.circle,
+                                  border: isToday && !isSelected
+                                      ? Border.all(color: h.text, width: 1.5)
+                                      : null,
+                                ),
+                                child: Text(
+                                  '$dayNum',
+                                  style: TextStyle(
+                                    fontSize: kBodySize,
+                                    fontWeight: isSelected || isToday
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                    color: !allowed
+                                        ? h.textFaint.withValues(alpha: 0.4)
+                                        : (isSelected ? h.bg : h.text),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// 弹出统一日期选择抽屉。
+Future<DateTime?> showHDatePicker(
+  BuildContext context, {
+  DateTime? initialDate,
+  DateTime? firstDate,
+  DateTime? lastDate,
+  String title = '选择日期',
+  String cancelLabel = '取消',
+  String confirmLabel = '确定',
+}) {
+  final init = initialDate ?? DateTime.now();
+  return showModalBottomSheet<DateTime>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    barrierColor: HSheet.defaultBarrierColor,
+    isScrollControlled: true,
+    enableDrag: false,
+    sheetAnimationStyle: HSheet.routeAnimationStyle,
+    shape: const RoundedRectangleBorder(),
+    builder: (sheetCtx) => _HDatePickerSheet(
+      title: title,
+      initialDate: init,
+      firstDate: firstDate,
+      lastDate: lastDate,
+      cancelLabel: cancelLabel,
+      confirmLabel: confirmLabel,
+    ),
+  );
+}
+
+class _HDatePickerSheet extends StatefulWidget {
+  const _HDatePickerSheet({
+    required this.title,
+    required this.initialDate,
+    required this.firstDate,
+    required this.lastDate,
+    required this.cancelLabel,
+    required this.confirmLabel,
+  });
+
+  final String title;
+  final DateTime initialDate;
+  final DateTime? firstDate;
+  final DateTime? lastDate;
+  final String cancelLabel;
+  final String confirmLabel;
+
+  @override
+  State<_HDatePickerSheet> createState() => _HDatePickerSheetState();
+}
+
+class _HDatePickerSheetState extends State<_HDatePickerSheet> {
+  late DateTime _picked = widget.initialDate;
+
+  @override
+  Widget build(BuildContext context) {
+    return HSheet(
+      title: widget.title,
+      maxHeightFactor: 0.78,
+      footer: HButtonRow(
+        children: [
+          HButton(
+            label: widget.cancelLabel,
+            variant: HButtonVariant.secondary,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          HButton(
+            label: widget.confirmLabel,
+            variant: HButtonVariant.primary,
+            onPressed: () => Navigator.of(context).pop(_picked),
+          ),
+        ],
+      ),
+      child: HDatePicker(
+        selectedDate: _picked,
+        firstDate: widget.firstDate,
+        lastDate: widget.lastDate,
+        onChanged: (d) => setState(() => _picked = d),
+      ),
+    );
+  }
+}
+
+/// 日期选择输入框（外观与 [HTextField] 统一，点按弹出 [showHDatePicker]）。
+class HDateField extends StatelessWidget {
+  const HDateField({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.label,
+    this.hint = '选择日期',
+    this.firstDate,
+    this.lastDate,
+    this.clearable = false,
+    this.enabled = true,
+  });
+
+  final DateTime? value;
+  final ValueChanged<DateTime?> onChanged;
+  final String? label;
+  final String hint;
+  final DateTime? firstDate;
+  final DateTime? lastDate;
+  final bool clearable;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    final radius = BorderRadius.circular(HRadius.md);
+    final box = HPressable(
+      borderRadius: radius,
+      enabled: enabled,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled
+            ? () async {
+                final picked = await showHDatePicker(
+                  context,
+                  initialDate: value ?? DateTime.now(),
+                  firstDate: firstDate,
+                  lastDate: lastDate,
+                  title: label ?? '选择日期',
+                );
+                if (picked != null) onChanged(picked);
+              }
+            : null,
+        child: Container(
+          height: kHFieldHeight,
+          padding: const EdgeInsets.symmetric(horizontal: HSpace.md),
+          decoration: BoxDecoration(
+            color: enabled ? h.surface : h.surfaceAlt,
+            borderRadius: radius,
+            border: Border.all(color: h.border),
+          ),
+          child: Row(
+            children: [
+              Icon(CupertinoIcons.calendar, size: 18, color: h.textDim),
+              const SizedBox(width: HSpace.sm),
+              Expanded(
+                child: Text(
+                  value != null ? formatHDate(value!) : hint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: kBodySize,
+                    color: value != null ? h.text : h.textFaint,
+                  ),
+                ),
+              ),
+              if (clearable && value != null && enabled)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onChanged(null),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(AppIcons.close, size: 16, color: h.textFaint),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (label == null || label!.trim().isEmpty) return box;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 6),
+          child: Text(
+            label!,
+            style: TextStyle(
+              fontSize: kBodySize,
+              fontWeight: FontWeight.w500,
+              color: enabled ? h.textDim : h.textFaint,
+            ),
+          ),
+        ),
+        box,
+      ],
+    );
+  }
+}
+
+// ============================================================================
+// 时间选择器
+// ============================================================================
+
+/// 嵌入式 24 小时滚轮时间选择器。
+class HTimePicker extends StatefulWidget {
+  const HTimePicker({
+    super.key,
+    required this.selectedTime,
+    required this.onChanged,
+    this.minuteInterval = 1,
+  }) : assert(minuteInterval >= 1 && 60 % minuteInterval == 0);
+
+  final TimeOfDay selectedTime;
+  final ValueChanged<TimeOfDay> onChanged;
+  final int minuteInterval;
+
+  @override
+  State<HTimePicker> createState() => _HTimePickerState();
+}
+
+class _HTimePickerState extends State<HTimePicker> {
+  late FixedExtentScrollController _hourCtrl;
+  late FixedExtentScrollController _minCtrl;
+  late int _hour;
+  late int _minIdx;
+
+  int get _minCount => 60 ~/ widget.minuteInterval;
+
+  @override
+  void initState() {
+    super.initState();
+    _hour = widget.selectedTime.hour.clamp(0, 23);
+    _minIdx = (widget.selectedTime.minute ~/ widget.minuteInterval)
+        .clamp(0, _minCount - 1);
+    _hourCtrl = FixedExtentScrollController(initialItem: _hour);
+    _minCtrl = FixedExtentScrollController(initialItem: _minIdx);
+  }
+
+  @override
+  void dispose() {
+    _hourCtrl.dispose();
+    _minCtrl.dispose();
+    super.dispose();
+  }
+
+  void _emit() {
+    widget.onChanged(
+      TimeOfDay(hour: _hour, minute: _minIdx * widget.minuteInterval),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    const itemExtent = 44.0;
+    return SizedBox(
+      height: itemExtent * 5,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // 中央选中高亮带
+          IgnorePointer(
+            child: Container(
+              height: itemExtent,
+              decoration: BoxDecoration(
+                color: h.bg,
+                borderRadius: BorderRadius.circular(HRadius.md),
+                border: Border.all(color: h.border),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: ListWheelScrollView.useDelegate(
+                  key: const Key('h-time-hour-wheel'),
+                  controller: _hourCtrl,
+                  itemExtent: itemExtent,
+                  perspective: 0.003,
+                  diameterRatio: 1.5,
+                  physics: const FixedExtentScrollPhysics(),
+                  onSelectedItemChanged: (idx) {
+                    setState(() => _hour = idx);
+                    _emit();
+                  },
+                  childDelegate: ListWheelChildBuilderDelegate(
+                    childCount: 24,
+                    builder: (_, idx) {
+                      final active = idx == _hour;
+                      return Center(
+                        child: Text(
+                          idx.toString().padLeft(2, '0'),
+                          style: TextStyle(
+                            fontSize: active ? kTitleSize : kBodySize,
+                            fontWeight:
+                                active ? FontWeight.w700 : FontWeight.w400,
+                            color: active ? h.text : h.textFaint,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              Text(
+                ':',
+                style: TextStyle(
+                  fontSize: kTitleSize,
+                  fontWeight: FontWeight.w700,
+                  color: h.text,
+                ),
+              ),
+              Expanded(
+                child: ListWheelScrollView.useDelegate(
+                  key: const Key('h-time-minute-wheel'),
+                  controller: _minCtrl,
+                  itemExtent: itemExtent,
+                  perspective: 0.003,
+                  diameterRatio: 1.5,
+                  physics: const FixedExtentScrollPhysics(),
+                  onSelectedItemChanged: (idx) {
+                    setState(() => _minIdx = idx);
+                    _emit();
+                  },
+                  childDelegate: ListWheelChildBuilderDelegate(
+                    childCount: _minCount,
+                    builder: (_, idx) {
+                      final active = idx == _minIdx;
+                      final minute = idx * widget.minuteInterval;
+                      return Center(
+                        child: Text(
+                          minute.toString().padLeft(2, '0'),
+                          style: TextStyle(
+                            fontSize: active ? kTitleSize : kBodySize,
+                            fontWeight:
+                                active ? FontWeight.w700 : FontWeight.w400,
+                            color: active ? h.text : h.textFaint,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 弹出统一时间选择抽屉。
+Future<TimeOfDay?> showHTimePicker(
+  BuildContext context, {
+  TimeOfDay? initialTime,
+  int minuteInterval = 1,
+  String title = '选择时间',
+  String cancelLabel = '取消',
+  String confirmLabel = '确定',
+}) {
+  final init = initialTime ?? TimeOfDay.now();
+  return showModalBottomSheet<TimeOfDay>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    barrierColor: HSheet.defaultBarrierColor,
+    isScrollControlled: true,
+    enableDrag: false,
+    sheetAnimationStyle: HSheet.routeAnimationStyle,
+    shape: const RoundedRectangleBorder(),
+    builder: (sheetCtx) => _HTimePickerSheet(
+      title: title,
+      initialTime: init,
+      minuteInterval: minuteInterval,
+      cancelLabel: cancelLabel,
+      confirmLabel: confirmLabel,
+    ),
+  );
+}
+
+class _HTimePickerSheet extends StatefulWidget {
+  const _HTimePickerSheet({
+    required this.title,
+    required this.initialTime,
+    required this.minuteInterval,
+    required this.cancelLabel,
+    required this.confirmLabel,
+  });
+
+  final String title;
+  final TimeOfDay initialTime;
+  final int minuteInterval;
+  final String cancelLabel;
+  final String confirmLabel;
+
+  @override
+  State<_HTimePickerSheet> createState() => _HTimePickerSheetState();
+}
+
+class _HTimePickerSheetState extends State<_HTimePickerSheet> {
+  late TimeOfDay _picked = widget.initialTime;
+
+  @override
+  Widget build(BuildContext context) {
+    return HSheet(
+      title: widget.title,
+      footer: HButtonRow(
+        children: [
+          HButton(
+            label: widget.cancelLabel,
+            variant: HButtonVariant.secondary,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          HButton(
+            label: widget.confirmLabel,
+            variant: HButtonVariant.primary,
+            onPressed: () => Navigator.of(context).pop(_picked),
+          ),
+        ],
+      ),
+      child: HTimePicker(
+        selectedTime: _picked,
+        minuteInterval: widget.minuteInterval,
+        onChanged: (t) => setState(() => _picked = t),
+      ),
+    );
+  }
+}
+
+/// 时间选择输入框（外观与 [HTextField] 统一，点按弹出 [showHTimePicker]）。
+class HTimeField extends StatelessWidget {
+  const HTimeField({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.label,
+    this.hint = '选择时间',
+    this.minuteInterval = 1,
+    this.enabled = true,
+  });
+
+  final TimeOfDay? value;
+  final ValueChanged<TimeOfDay> onChanged;
+  final String? label;
+  final String hint;
+  final int minuteInterval;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    final radius = BorderRadius.circular(HRadius.md);
+    final box = HPressable(
+      borderRadius: radius,
+      enabled: enabled,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled
+            ? () async {
+                final picked = await showHTimePicker(
+                  context,
+                  initialTime: value ?? const TimeOfDay(hour: 9, minute: 0),
+                  minuteInterval: minuteInterval,
+                  title: label ?? '选择时间',
+                );
+                if (picked != null) onChanged(picked);
+              }
+            : null,
+        child: Container(
+          height: kHFieldHeight,
+          padding: const EdgeInsets.symmetric(horizontal: HSpace.md),
+          decoration: BoxDecoration(
+            color: enabled ? h.surface : h.surfaceAlt,
+            borderRadius: radius,
+            border: Border.all(color: h.border),
+          ),
+          child: Row(
+            children: [
+              Icon(AppIcons.clock, size: 18, color: h.textDim),
+              const SizedBox(width: HSpace.sm),
+              Expanded(
+                child: Text(
+                  value != null ? formatHTime(value!) : hint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: kBodySize,
+                    color: value != null ? h.text : h.textFaint,
+                  ),
+                ),
+              ),
+              Icon(AppIcons.chevronDown, size: 17, color: h.textDim),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (label == null || label!.trim().isEmpty) return box;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 6),
+          child: Text(
+            label!,
+            style: TextStyle(
+              fontSize: kBodySize,
+              fontWeight: FontWeight.w500,
+              color: enabled ? h.textDim : h.textFaint,
+            ),
+          ),
+        ),
+        box,
+      ],
+    );
+  }
+}

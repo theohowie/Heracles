@@ -58,51 +58,29 @@ Future<void> showModelSheet(
       .toList();
 
   await showModalBottomSheet<void>(
-      enableDrag: false,
+    enableDrag: false,
     context: context,
     backgroundColor: Colors.transparent,
+    barrierColor: HSheet.defaultBarrierColor,
     isScrollControlled: true,
+    sheetAnimationStyle: HSheet.routeAnimationStyle,
     shape: const RoundedRectangleBorder(),
     builder: (sheetCtx) => BwSheetShell(
+      title: '模型',
       onDismissRequest: () => Navigator.of(sheetCtx).pop(),
       child: SafeArea(
-      child: SingleChildScrollView(
+        top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+          padding: const EdgeInsets.fromLTRB(
+            HSheet.horizontalPadding,
+            0,
+            HSheet.horizontalPadding,
+            20,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      '模型',
-                      style: TextStyle(
-                        fontSize: kTitleSize,
-                        fontWeight: FontWeight.w700,
-                        color: h.text,
-                      ),
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () => Navigator.of(sheetCtx).pop(),
-                    behavior: HitTestBehavior.opaque,
-                    child: Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: h.surface,
-                        shape: BoxShape.circle,
-                      ),
-                      child:
-                          Icon(AppIcons.close, size: 13, color: h.textDim),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
               for (var i = 0; i < visible.length; i++) ...[
                 if (i > 0) const SizedBox(height: 8),
                 BwOptionCard(
@@ -188,7 +166,7 @@ Future<void> showModelSheet(
           ),
         ),
       ),
-    )),
+    ),
   );
 }
 

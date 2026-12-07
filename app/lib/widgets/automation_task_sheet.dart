@@ -15,7 +15,6 @@
 // 本组件**不碰通道**，方便 widget 测试。
 library;
 
-import 'package:flutter/cupertino.dart' show CupertinoButton;
 import 'package:flutter/material.dart';
 
 import '../i18n/l10n.dart';
@@ -24,7 +23,7 @@ import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../theme/elastic_switch.dart';
 import '../widgets/bw_approval.dart';
-import '../widgets/h_text_field.dart';
+import '../widgets/h_ui/h_ui.dart';
 import '../widgets/settings_kit.dart';
 
 /// 执行时间的重复方式。
@@ -364,6 +363,24 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
                     controller: _timeOfDay,
                     label: tr('时间'),
                     hint: tr('09:30（24 小时制）'),
+                    suffix: HIconButton(
+                      key: const Key('automation-time-picker'),
+                      icon: AppIcons.clock,
+                      size: 34,
+                      iconSize: 18,
+                      onPressed: () async {
+                        final cur = tryParseHTime(_timeOfDay.text) ??
+                            const TimeOfDay(hour: 9, minute: 0);
+                        final picked = await showHTimePicker(
+                          context,
+                          initialTime: cur,
+                          title: tr('执行时间'),
+                        );
+                        if (picked != null && mounted) {
+                          setState(() => _timeOfDay.text = formatHTime(picked));
+                        }
+                      },
+                    ),
                   ),
                   if (_repeat == AutomationRepeat.weekly) ...[
                     const SizedBox(height: HSpace.sm),
@@ -391,6 +408,25 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
                       controller: _startDate,
                       label: tr('开始日期'),
                       hint: tr('2026-12-01'),
+                      suffix: HIconButton(
+                        key: const Key('automation-start-date-picker'),
+                        icon: AppIcons.clock,
+                        size: 34,
+                        iconSize: 18,
+                        onPressed: () async {
+                          final cur = tryParseHDate(_startDate.text) ??
+                              DateTime.now();
+                          final picked = await showHDatePicker(
+                            context,
+                            initialDate: cur,
+                            title: tr('开始日期'),
+                          );
+                          if (picked != null && mounted) {
+                            setState(
+                                () => _startDate.text = formatHDate(picked));
+                          }
+                        },
+                      ),
                     ),
                     const SizedBox(height: HSpace.sm),
                     HTextField(
@@ -398,6 +434,25 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
                       controller: _endDate,
                       label: tr('结束日期'),
                       hint: tr('2027-01-31'),
+                      suffix: HIconButton(
+                        key: const Key('automation-end-date-picker'),
+                        icon: AppIcons.clock,
+                        size: 34,
+                        iconSize: 18,
+                        onPressed: () async {
+                          final cur = tryParseHDate(_endDate.text) ??
+                              tryParseHDate(_startDate.text) ??
+                              DateTime.now();
+                          final picked = await showHDatePicker(
+                            context,
+                            initialDate: cur,
+                            title: tr('结束日期'),
+                          );
+                          if (picked != null && mounted) {
+                            setState(() => _endDate.text = formatHDate(picked));
+                          }
+                        },
+                      ),
                     ),
                   ]),
                 ),
@@ -431,24 +486,11 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
                     ),
                   ),
                 const SizedBox(height: HSpace.lg),
-                SizedBox(
-                  height: 50,
-                  width: double.infinity,
-                  child: CupertinoButton(
-                    key: const Key('automation-save'),
-                    padding: EdgeInsets.zero,
-                    color: h.text,
-                    borderRadius: BorderRadius.circular(HRadius.md + 4),
-                    onPressed: _submit,
-                    child: Text(
-                      tr('保存'),
-                      style: TextStyle(
-                        fontSize: kBodySize,
-                        fontWeight: FontWeight.w600,
-                        color: h.bg,
-                      ),
-                    ),
-                  ),
+                HButton(
+                  key: const Key('automation-save'),
+                  label: tr('保存'),
+                  expand: true,
+                  onPressed: _submit,
                 ),
               ],
             ),
@@ -510,15 +552,15 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final w in widget.workspaces)
-                SettingsRow(
+              for (final w in widget.workspaces) ...[
+                HRadioOptionCard(
                   key: Key('automation-ws-${w['path']}'),
-                  icon: w['path'] == _workspacePath
-                      ? AppIcons.check
-                      : AppIcons.folder,
+                  selected: w['path'] == _workspacePath,
                   title: (w['name'] as String?) ?? (w['path'] as String? ?? ''),
                   onTap: () => Navigator.of(ctx).pop(w),
                 ),
+                const SizedBox(height: HSpace.sm),
+              ],
             ],
           ),
         ),
@@ -544,14 +586,16 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final p in widget.providers)
-                SettingsRow(
+              for (final p in widget.providers) ...[
+                HRadioOptionCard(
                   key: Key('automation-provider-${p.id}'),
-                  icon: p.id == _providerId ? AppIcons.check : AppIcons.settings,
+                  selected: p.id == _providerId,
                   title: p.name,
                   subtitle: p.model,
                   onTap: () => Navigator.of(ctx).pop(p),
                 ),
+                const SizedBox(height: HSpace.sm),
+              ],
             ],
           ),
         ),

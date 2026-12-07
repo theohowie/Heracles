@@ -196,11 +196,11 @@ class _SandboxEnvSectionState extends State<SandboxEnvSection> {
                 Text(
                   tr('安装环境'),
                   style: TextStyle(
-                      fontSize: kBodySize,
+                      fontSize: kTitleSize,
                       fontWeight: FontWeight.w700,
                       color: h.text),
                 ),
-                const SizedBox(height: HSpace.sm),
+                const SizedBox(height: HSpace.md),
                 if (names.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: HSpace.sm),
@@ -211,31 +211,16 @@ class _SandboxEnvSectionState extends State<SandboxEnvSection> {
                     ),
                   )
                 else
-                  for (final name in names)
-                    GestureDetector(
-                      key: Key('sandbox-env-install-$name'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => Navigator.of(ctx).pop(name),
-                      child: Padding(
-                        padding:
-                            const EdgeInsets.symmetric(vertical: HSpace.sm),
-                        child: Row(
-                          children: [
-                            Icon(AppIcons.terminal,
-                                size: 16, color: h.textDim),
-                            const SizedBox(width: HSpace.md),
-                            Expanded(
-                              child: Text(name,
-                                  style: TextStyle(
-                                      fontSize: kBodySize, color: h.text)),
-                            ),
-                            Text(tr('安装'),
-                                style: TextStyle(
-                                    fontSize: kBodySize, color: h.accent)),
-                          ],
-                        ),
-                      ),
+                  for (var i = 0; i < names.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    BwActionCard(
+                      key: Key('sandbox-env-install-${names[i]}'),
+                      h: h,
+                      icon: AppIcons.terminal,
+                      label: names[i],
+                      onTap: () => Navigator.of(ctx).pop(names[i]),
                     ),
+                  ],
               ],
             ),
           ),

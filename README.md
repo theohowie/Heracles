@@ -6,14 +6,14 @@
 接上内置沙箱或设备工具链之后，它还能**直接在这台手机上**编译、重打包、签名并安装 APK。
 模型用**你自己的 API Key**（BYOK）跑在云端，手机上不加载聊天模型；本地只跑语音识别与（可选的）JEV 小模型文件。
 
-> **版本 v0.3.2**（2026-10-30 发布；源码含 2026-10-31 未发版修复） · **Android 12（API 31）+** · **arm64** · **GPL-3.0** · 内核 `backend/` 为纯 Dart（424 项单测）
+> **版本 v1.0.8-beta**（2026-12-08 进入 Beta 阶段） · **Android 12（API 31）+** · **arm64** · **GPL-3.0** · 内核 `backend/` 为纯 Dart（876 项单测）
 >
 > 📖 图文简介与快速开始：**https://theohowie.github.io/Heracles/**
 > ｜ ⬇️ [**Releases（APK 下载）**](https://github.com/theohowie/Heracles/releases)
 > ｜ 🇨🇳 Gitee 镜像：[theohowie/heracles](https://gitee.com/theohowie/heracles)（只保留 `master`，国内 clone 更快）
 > ｜ 📄 接口契约：[docs/INTERFACE.md](docs/INTERFACE.md) · [docs/接口.md](docs/接口.md) · 设计语言：[docs/DESIGN.md](docs/DESIGN.md)
 >
-> **alpha 阶段**：接口、UI、工具面都还会变。能用的与还不能用的，见 [已知限制与未验证](#10-已知限制与未验证)。
+> **beta 阶段**：核心对话、工具执行、审批门禁、沙箱、内置浏览器、文件预览、多模态视觉验收与多端机器人接入已进入公开测试与稳定性打磨期。已知边界见 [已知限制与未验证](#10-已知限制与未验证)。
 
 ---
 
@@ -518,7 +518,7 @@ SenseVoice（整段识别，约 231 MB）是可选项，适合长句高精度。
 ```bash
 # 1) 内核（编排 / 工具 / 契约 / 记忆 / 提示词）—— 纯 Dart，最快最稳
 cd backend
-dart test                      # 424 项（当前主线实测全绿）
+dart test                      # 876 项（当前主线实测全绿）
 
 # 2) App 静态检查
 cd ../app
@@ -544,9 +544,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 > - 判构建成败必须三件套：退出码 + 产物 mtime/sha256 + `√ Built …`（包装进程退出码会骗人）。
 > - 改了 Kotlin 必须真编一次 `flutter build apk --debug`，`flutter analyze` 只看 Dart。
 
-**本轮集成门禁（2026-10-31 实跑）**：`backend` **424/424** 全绿；`flutter analyze` **No issues found!**；
-本轮新增的语音真卸载/重装、流式草稿、长会话翻页、用量恢复、灵动岛 4s 消失、关于页、模型抽屉、T2 卸载等回归逐文件全绿（本侧复核 9 文件 53 条；前端自报 14 文件 96 条）。
-`flutter test` 全量仍受本机多文件并发加载与历史 mock 死传输文件影响，按 AGENTS 约定逐文件跑。
+**本轮 Beta 集成门禁（2026-12-08 实跑）**：`backend` `dart analyze` 零问题、**876/876** 全绿；`app` `flutter analyze` **No issues found!**；20 组核心 Flutter 门禁/回归测试（含字号守卫、流式渲染、会话守卫、推理与最大轮次、内置浏览器、统一文件预览、多模态图像工具、机器人默认工作区等）**20/20 全绿**；`flutter build apk --release --target-platform android-arm64`（`1.0.8+48`）构建通过。
 
 ---
 
@@ -562,7 +560,7 @@ Heracles/
 │   ├── lib/src/guard/      护栏：shell 禁令、SSRF、注入包裹、预算
 │   ├── lib/src/prompt/     人设/系统提示/技能/记忆渲染
 │   ├── lib/src/tools/      33 个工具的实现与 schema
-│   ├── test/               424 项单测
+│   ├── test/               876 项单测
 │   └── tool/               Headless CLI 与评测跑分器
 ├── app/                    Flutter App
 │   ├── lib/screens|widgets|theme   UI（前端线）

@@ -1,21 +1,9 @@
 // Copyright (C) 2026 The Heracles Authors
 // SPDX-License-Identifier: GPL-3.0
 //
-// **MCP 服务器页**（2026-11-27 重做）。
-//
-// 上一版是**摆设**：表单骨架 + 提交时硬编码「接口未接通，未保存」+ 一大段
-// 校验规则小字。实际上宿主 `mcpList/mcpSave/mcpDelete` 与 App 侧 `McpService`
-// （list/save/delete/testConnection）全都就绪 —— 只是界面没接。
-//
-// 现在：
-// · 列出宿主里真实的服务器配置；新增/编辑/删除都真的落盘；
-// · 连接测试走 `McpService.testConnection`（backend 真探活，如实四态）；
-// · 输入框用统一的 [HTextField]（有边框 + 聚焦动效）；
-// · **不写任何说明性文案**（AGENTS.md 设计铁律）—— 校验失败/连接失败的
-//   人话由服务层给出，界面只如实显示，不预先铺一段说明书。
+// **MCP 服务器页**（2026-11-27 重做；2026-12-07 新增/编辑改为统一上拉抽屉 [showHSheet]）。
 
-import 'package:flutter/cupertino.dart'
-    show CupertinoActivityIndicator, CupertinoButton;
+import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
 
 import '../services/mcp_service.dart';
@@ -24,6 +12,8 @@ import '../theme/cupertino_kit.dart';
 import '../theme/elastic_switch.dart';
 import '../theme/stretch_segmented.dart';
 import '../widgets/h_text_field.dart';
+import '../widgets/h_ui/h_button.dart';
+import '../widgets/h_ui/h_sheet.dart';
 import '../widgets/settings_kit.dart';
 
 import 'package:heracles/i18n/l10n.dart';
@@ -46,9 +36,6 @@ class _McpScreenState extends State<McpScreen> {
   List<McpServerConfig> _servers = const <McpServerConfig>[];
   bool _loading = true;
   String? _error;
-
-  /// null = 不在编辑；非 null = 正在编辑（新配置或已有配置）。
-  _McpDraft? _draft;
 
   /// 连接测试结果（按服务器名索引）。
   final Map<String, String> _testResults = <String, String>{};
@@ -79,32 +66,21 @@ class _McpScreenState extends State<McpScreen> {
     }
   }
 
-  void _startEdit([McpServerConfig? cfg]) {
-    setState(() {
-      _draft = _McpDraft.from(cfg);
-      _error = null;
-    });
-  }
-
-  void _cancelEdit() {
-    if (mounted) setState(() => _draft = null);
-  }
-
-  Future<void> _save() async {
-    final d = _draft;
-    if (d == null) return;
-    final cfg = d.toConfig();
-    final r = await _service.saveServer(cfg);
-    if (!mounted) return;
-    if (!r.ok) {
-      setState(() => _error = r.error ?? tr('保存失败'));
-      return;
+  Future<void> _openEditorSheet([McpServerConfig? cfg]) async {
+    final saved = await showHSheet<bool>(
+      context,
+      title: cfg == null ? tr('添加 MCP 服务器') : tr('编辑 MCP 服务器'),
+      maxHeightFactor: 0.85,
+      builder: (sheetCtx) => _McpEditorSheetBody(
+        service: _service,
+        initial: cfg,
+        onSaved: () => Navigator.of(sheetCtx).pop(true),
+        onCancel: () => Navigator.of(sheetCtx).pop(false),
+      ),
+    );
+    if (saved == true && mounted) {
+      await _reload();
     }
-    setState(() {
-      _draft = null;
-      _error = null;
-    });
-    await _reload();
   }
 
   Future<void> _delete(McpServerConfig cfg) async {
@@ -132,68 +108,44 @@ class _McpScreenState extends State<McpScreen> {
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
-    // ★ 2026-11-27 用户报的 bug：「添加 mcp 返回上一级不是返回到 mcp 服务器」。
-    //
-    // 根因：新增/编辑表单是**同一页内的状态**（`_draft != null`），不是独立路由
-    // ⇒ 系统返回键 / 左上角返回直接把整个 McpScreen 弹掉（回到抽屉），
-    // 用户以为"返回上一级"应该是"回到 MCP 列表"。
-    //
-    // 修法：编辑中拦截返回 —— 先撤销草稿回列表；列表态才真正退出本页。
-    // 用 `PopScope`（与审批弹层同一形态），连点返回两次才离开本页。
-    return PopScope(
-      canPop: _draft == null,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        if (_draft != null) {
-          setState(() => _draft = null);
-        }
-      },
-      child: Scaffold(
-        backgroundColor: h.bg,
-        appBar: AppBar(
-          title: Text(tr('MCP 服务器')),
-          leading: IconButton(
-            key: const Key('mcp-back'),
-            icon: const Icon(AppIcons.back, size: 21),
-            // 编辑中：「返回」= 回列表（不退出本页），与系统返回键同一语义。
-            onPressed: () {
-              if (_draft != null) {
-                setState(() => _draft = null);
-              } else {
-                Navigator.of(context).pop();
-              }
-            },
-          ),
-          actions: [
-            if (_draft == null)
-              IconButton(
-                key: const Key('mcp-add'),
-                icon: const Icon(AppIcons.add, size: 22),
-                onPressed: () => _startEdit(),
-              ),
-          ],
+    return Scaffold(
+      backgroundColor: h.bg,
+      appBar: AppBar(
+        title: Text(tr('MCP 服务器')),
+        leading: IconButton(
+          key: const Key('mcp-back'),
+          icon: const Icon(AppIcons.back, size: 21),
+          onPressed: () => Navigator.of(context).pop(),
         ),
-        body: _loading
-            ? Center(child: CupertinoActivityIndicator(color: h.accent))
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(
-                    HSpace.lg, HSpace.md, HSpace.lg, HSpace.xl),
-                children: [
-                  if (_error != null) ...[
-                    Text(
-                      _error!,
-                      key: const Key('mcp-error'),
-                      style: TextStyle(fontSize: kBodySize, color: h.accent),
-                    ),
-                    const SizedBox(height: HSpace.md),
-                  ],
-                  if (_draft != null)
-                    _buildEditor(h, _draft!)
-                  else
-                    _buildList(h),
-                ],
-              ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: HSpace.sm),
+            child: HIconButton(
+              key: const Key('mcp-add'),
+              icon: AppIcons.add,
+              tooltip: tr('添加 MCP 服务器'),
+              onPressed: () => _openEditorSheet(),
+            ),
+          ),
+        ],
       ),
+      body: _loading
+          ? Center(child: CupertinoActivityIndicator(color: h.accent))
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(
+                  HSpace.lg, HSpace.md, HSpace.lg, HSpace.xl),
+              children: [
+                if (_error != null) ...[
+                  Text(
+                    _error!,
+                    key: const Key('mcp-error'),
+                    style: TextStyle(fontSize: kBodySize, color: h.accent),
+                  ),
+                  const SizedBox(height: HSpace.md),
+                ],
+                _buildList(h),
+              ],
+            ),
     );
   }
 
@@ -210,8 +162,7 @@ class _McpScreenState extends State<McpScreen> {
     }
     return SettingsGroupCard(
       children: [
-        for (final cfg in _servers)
-          _serverRow(h, cfg),
+        for (final cfg in _servers) _serverRow(h, cfg),
       ],
     );
   }
@@ -247,7 +198,7 @@ class _McpScreenState extends State<McpScreen> {
               ),
             ],
           ),
-          onTap: () => _startEdit(cfg),
+          onTap: () => _openEditorSheet(cfg),
         ),
         if (test != null)
           Padding(
@@ -261,45 +212,110 @@ class _McpScreenState extends State<McpScreen> {
       ],
     );
   }
+}
 
-  Widget _buildEditor(Hue h, _McpDraft d) {
+/// 添加 / 编辑 MCP 服务器上拉抽屉表单。
+class _McpEditorSheetBody extends StatefulWidget {
+  const _McpEditorSheetBody({
+    required this.service,
+    required this.onSaved,
+    required this.onCancel,
+    this.initial,
+  });
+
+  final McpService service;
+  final McpServerConfig? initial;
+  final VoidCallback onSaved;
+  final VoidCallback onCancel;
+
+  @override
+  State<_McpEditorSheetBody> createState() => _McpEditorSheetBodyState();
+}
+
+class _McpEditorSheetBodyState extends State<_McpEditorSheetBody> {
+  late final _McpDraft _d;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _d = _McpDraft.from(widget.initial);
+  }
+
+  @override
+  void dispose() {
+    _d.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final r = await widget.service.saveServer(_d.toConfig());
+    if (!mounted) return;
+    if (!r.ok) {
+      setState(() {
+        _saving = false;
+        _error = r.error ?? tr('保存失败');
+      });
+      return;
+    }
+    widget.onSaved();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
+        if (_error != null) ...[
+          Text(
+            _error!,
+            key: const Key('mcp-error'),
+            style: TextStyle(fontSize: kBodySize, color: h.accent),
+          ),
+          const SizedBox(height: HSpace.sm),
+        ],
         HTextField(
           key: const Key('mcp-name'),
-          controller: d.name,
+          controller: _d.name,
           label: tr('名称'),
           hint: tr('例如 demo-mcp'),
         ),
         const SizedBox(height: HSpace.sm),
         HTextField(
           key: const Key('mcp-command'),
-          controller: d.command,
+          controller: _d.command,
           label: 'command（stdio）',
           hint: tr('可执行命令'),
-          enabled: d.transport == ContractMcp.transportStdio,
+          enabled: _d.transport == ContractMcp.transportStdio,
         ),
         const SizedBox(height: HSpace.sm),
         HTextField(
           key: const Key('mcp-url'),
-          controller: d.url,
+          controller: _d.url,
           label: 'url（http）',
           hint: 'https://',
           keyboardType: TextInputType.url,
-          enabled: d.transport == ContractMcp.transportHttp,
+          enabled: _d.transport == ContractMcp.transportHttp,
         ),
         const SizedBox(height: HSpace.sm),
         HTextField(
           key: const Key('mcp-args'),
-          controller: d.args,
+          controller: _d.args,
           label: tr('参数'),
           hint: tr('空格分隔'),
         ),
         const SizedBox(height: HSpace.sm),
         HTextField(
           key: const Key('mcp-env'),
-          controller: d.env,
+          controller: _d.env,
           label: tr('环境变量'),
           hint: 'KEY=VALUE',
           maxLines: 3,
@@ -308,9 +324,9 @@ class _McpScreenState extends State<McpScreen> {
         StretchSegmented(
           key: const Key('mcp-transport'),
           labels: const ['stdio', 'http'],
-          selected: d.transport == ContractMcp.transportStdio ? 0 : 1,
+          selected: _d.transport == ContractMcp.transportStdio ? 0 : 1,
           onSelected: (i) => setState(() {
-            d.transport = i == 0
+            _d.transport = i == 0
                 ? ContractMcp.transportStdio
                 : ContractMcp.transportHttp;
           }),
@@ -328,39 +344,26 @@ class _McpScreenState extends State<McpScreen> {
             ),
             ElasticSwitch(
               key: const Key('mcp-enabled'),
-              value: d.enabled,
-              onChanged: (v) => setState(() => d.enabled = v),
+              value: _d.enabled,
+              onChanged: (v) => setState(() => _d.enabled = v),
             ),
           ],
         ),
         const SizedBox(height: HSpace.lg),
-        Row(
+        HButtonRow(
           children: [
-            Expanded(
-              child: CupertinoButton(
-                key: const Key('mcp-cancel'),
-                padding: EdgeInsets.zero,
-                color: h.surface,
-                borderRadius: BorderRadius.circular(HRadius.md + 4),
-                onPressed: _cancelEdit,
-                child: Text(tr('取消'),
-                    style: TextStyle(fontSize: kBodySize, color: h.text)),
-              ),
+            HButton(
+              key: const Key('mcp-cancel'),
+              label: tr('取消'),
+              variant: HButtonVariant.secondary,
+              onPressed: _saving ? null : widget.onCancel,
             ),
-            const SizedBox(width: HSpace.md),
-            Expanded(
-              child: CupertinoButton(
-                key: const Key('mcp-save'),
-                padding: EdgeInsets.zero,
-                color: h.text,
-                borderRadius: BorderRadius.circular(HRadius.md + 4),
-                onPressed: _save,
-                child: Text(tr('保存'),
-                    style: TextStyle(
-                        fontSize: kBodySize,
-                        fontWeight: FontWeight.w600,
-                        color: h.bg)),
-              ),
+            HButton(
+              key: const Key('mcp-save'),
+              label: tr('保存'),
+              variant: HButtonVariant.primary,
+              busy: _saving,
+              onPressed: _save,
             ),
           ],
         ),
@@ -403,6 +406,14 @@ class _McpDraft {
   final TextEditingController env;
   String transport;
   bool enabled;
+
+  void dispose() {
+    name.dispose();
+    command.dispose();
+    url.dispose();
+    args.dispose();
+    env.dispose();
+  }
 
   McpServerConfig toConfig() {
     final envMap = <String, String>{};

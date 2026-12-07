@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart' show CupertinoButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +5,7 @@ import 'package:heracles/models/settings.dart';
 import 'package:heracles/screens/onboarding_wizard.dart';
 import 'package:heracles/services/settings_controller.dart';
 import 'package:heracles/theme/app_theme.dart';
+import 'package:heracles/widgets/h_ui/h_button.dart';
 import 'package:heracles/theme/theme_reveal.dart';
 import 'package:heracles/widgets/settings_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -139,7 +139,7 @@ void main() {
     for (var i = 0; i < 8; i++) {
       if (find.text(title).evaluate().isNotEmpty) return;
       final next = find.byKey(const Key('onboarding-next'));
-      final w = tester.widget<CupertinoButton>(next);
+      final w = tester.widget<HButton>(next);
       if (w.onPressed == null) {
         fail('「下一步」在这一页是禁用的，走不到 $title');
       }
@@ -157,7 +157,7 @@ void main() {
     expect(find.text('跳过'), findsNothing,
         reason: '第一步是必做项，不许跳过');
     // 未激活 ⇒ 下一步按钮存在但被禁用（CupertinoButton.onPressed == null）。
-    final next = tester.widget<CupertinoButton>(
+    final next = tester.widget<HButton>(
       find.byKey(const Key('onboarding-next')),
     );
     expect(next.onPressed, isNull, reason: '沙箱没激活就不许进下一步');
@@ -281,7 +281,7 @@ void main() {
     await pumpWizard(tester, sandboxInstalled: true, calls: calls);
 
     // 第 1 步：上一步禁用
-    var back = tester.widget<CupertinoButton>(
+    var back = tester.widget<HButton>(
       find.byKey(const Key('onboarding-back')),
     );
     expect(back.onPressed, isNull, reason: '第一步没有上一步，按钮必须置灰');

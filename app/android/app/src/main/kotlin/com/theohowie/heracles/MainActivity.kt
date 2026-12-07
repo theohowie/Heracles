@@ -24,6 +24,7 @@ import com.theohowie.heracles.agent.AgentTaskStore
 import com.theohowie.heracles.agent.AgentWatchdog
 import com.theohowie.heracles.agent.AgentTaskEventBus
 import com.theohowie.heracles.bridge.HtmlPreviewFactory
+import com.theohowie.heracles.bridge.InAppBrowserFactory
 import com.theohowie.heracles.bridge.AgentChatService
 import com.theohowie.heracles.bridge.ApprovalNotifier
 import com.theohowie.heracles.bridge.BatteryExemption
@@ -317,6 +318,10 @@ class MainActivity : FlutterActivity() {
         flutterEngine.platformViewsController.registry.registerViewFactory(
             "heracles/html_preview",
             HtmlPreviewFactory(),
+        )
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "heracles/in_app_browser",
+            InAppBrowserFactory(flutterEngine.dartExecutor.binaryMessenger),
         )
 
         // ★ 2026-12-02：新引擎 ⇒ 旧引擎的 EventChannel sink 已失效

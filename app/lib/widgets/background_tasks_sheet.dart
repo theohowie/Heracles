@@ -25,7 +25,6 @@ import 'bw_approval.dart';
 
 import '../services/agent_background_client.dart';
 import '../theme/app_theme.dart';
-import '../theme/cupertino_kit.dart';
 
 /// 状态 → 人话（纯函数，可单测）。未知状态**原样显示**，不编。
 String backgroundTaskStatusLabel(String status) {
@@ -154,32 +153,16 @@ class _BackgroundTasksSheetState extends State<_BackgroundTasksSheet> {
     final visible = sorted.take(12).toList();
 
     return BwSheetShell(
+      title: '后台任务',
       onDismissRequest: widget.onClose,
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-              HSpace.xl, HSpace.md, HSpace.xl, HSpace.lg),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, HSpace.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('后台任务',
-                        style: TextStyle(
-                            fontSize: kTitleSize,
-                            fontWeight: FontWeight.w600,
-                            color: h.text)),
-                  ),
-                  IosTap(
-                    onTap: widget.onClose,
-                    child: Icon(AppIcons.close, size: 20, color: h.textDim),
-                  ),
-                ],
-              ),
-              const SizedBox(height: HSpace.md),
               if (_loading)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: HSpace.lg),

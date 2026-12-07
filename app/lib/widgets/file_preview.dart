@@ -25,8 +25,10 @@ import '../services/device_capabilities.dart';
 import '../services/link_target.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
+import 'bw_approval.dart';
+import 'file_preview_body.dart';
 import 'html_preview_view.dart';
-import 'image_viewer.dart';
+import 'in_app_browser_sheet.dart';
 
 /// 测试缝：把「打开外部链接」换掉（生产默认走 `url_launcher` 的系统浏览器）。
 ///
@@ -60,11 +62,18 @@ bool looksLikeImagePath(String path) {
   return _imageExtensions.contains(name.substring(dot + 1));
 }
 
-/// 打开**外部链接**（http/https/mailto/tel）。
+/// 打开**外部链接**（http/https 默认在 App 内置浏览器打开；mailto/tel 交系统处理）。
 Future<void> openExternalLink(BuildContext context, String target) async {
   final uri = Uri.tryParse(target.trim());
   if (uri == null || uri.scheme.isEmpty) {
     if (context.mounted) showIosToast(context, '链接格式不对');
+    return;
+  }
+  final scheme = uri.scheme.toLowerCase();
+  if ((scheme == 'http' || scheme == 'https') &&
+      externalLinkOpenerOverride == null) {
+    if (!context.mounted) return;
+    await showInAppBrowserSheet(context, initialUrl: uri.toString());
     return;
   }
   var opened = false;
@@ -125,15 +134,93 @@ Future<void> showFilePreview(
   final shownName = (name == null || name.trim().isEmpty)
       ? fileBasename(path)
       : name.trim();
-  if (looksLikeImagePath(path)) {
-    showImageViewer(context, path, name: shownName);
-    return;
-  }
-  await Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => FilePreviewPage(path: path, name: shownName),
+  await showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    barrierColor: HSheet.defaultBarrierColor,
+    isScrollControlled: true,
+    enableDrag: false,
+    sheetAnimationStyle: HSheet.routeAnimationStyle,
+    shape: const RoundedRectangleBorder(),
+    builder: (sheetCtx) => _FilePreviewBottomSheet(
+      path: path,
+      name: shownName,
+      onClose: () => Navigator.of(sheetCtx).pop(),
     ),
   );
+}
+
+/// 输出流点击文件名呼出的统一全格式预览抽屉（与浏览文件抽屉共用同一套预览引擎与全屏展开）。
+class _FilePreviewBottomSheet extends StatefulWidget {
+  const _FilePreviewBottomSheet({
+    required this.path,
+    required this.name,
+    required this.onClose,
+  });
+
+  final String path;
+  final String name;
+  final VoidCallback onClose;
+
+  @override
+  State<_FilePreviewBottomSheet> createState() =>
+      _FilePreviewBottomSheetState();
+}
+
+class _FilePreviewBottomSheetState extends State<_FilePreviewBottomSheet> {
+  final DeviceChannelClient _ch = const DeviceChannelClient();
+  FilePreviewData? _data;
+  bool _loading = true;
+  bool _showCode = false;
+  bool _fullscreen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final data = await loadFilePreviewData(_ch, widget.path);
+    if (!mounted) return;
+    setState(() {
+      _data = data;
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kind = _data?.kind ?? classifyPreviewFile(widget.path);
+    return BwSheetShell(
+      title: widget.name,
+      fullscreen: _fullscreen,
+      trailing: FilePreviewHeaderActions(
+        showModeToggle: supportsPreviewCodeToggle(kind),
+        showCode: _showCode,
+        onToggleMode: (code) => setState(() => _showCode = code),
+        fullscreen: _fullscreen,
+        onToggleFullscreen: () => setState(() => _fullscreen = !_fullscreen),
+      ),
+      onDismissRequest: widget.onClose,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, HSpace.lg),
+          child: _loading || _data == null
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 32),
+                  child: Center(child: CupertinoActivityIndicator()),
+                )
+              : FilePreviewBody(
+                  data: _data!,
+                  showCode: _showCode,
+                  fullscreen: _fullscreen,
+                ),
+        ),
+      ),
+    );
+  }
 }
 
 /// **一个链接目标**：外部 URL ⇒ 浏览器；本地文件 ⇒ App 内预览。

@@ -200,6 +200,17 @@ abstract class WorkspaceCapability {
     List<int> bytes, {
     int maxBytes = 20 * 1024 * 1024,
   }) async => const CapabilityFailure('宿主不支持二进制写入（writeBytes 未实现）');
+
+  /// 将工作区内的 HTML 文件离屏渲染为 PNG/JPG 图片（非手机截屏）。
+  Future<CapabilityResult> renderHtmlToImage({
+    required String htmlPath,
+    required String outputPath,
+    int width = 1080,
+    int height = 1920,
+    bool fullPage = true,
+    int delayMs = 600,
+  }) async =>
+      const CapabilityFailure('当前环境不支持将 HTML 渲染为图片（renderHtmlToImage 未实现）');
 }
 
 /// **进程执行能力**。

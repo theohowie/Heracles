@@ -7,6 +7,7 @@ import '../widgets/sandbox_env_section.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../widgets/bw_approval.dart';
+import '../widgets/h_ui/h_button.dart';
 
 import 'package:heracles/i18n/l10n.dart';
 
@@ -505,25 +506,11 @@ class _SandboxScreenState extends State<SandboxScreen> {
                         )
                       // ★ 用**真按钮**而不是整行手势（2026-10-29 真机：整行 tap 不响应）
                       //   415 MB 的动作本来也该是个明确按钮，用户要有「按下去」的确定感。
-                      : FilledButton(
+                      : HButton(
+                          label: tr('下载'),
+                          compact: true,
+                          pill: true,
                           onPressed: _activateSuite,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: h.text,
-                            foregroundColor: h.bg,
-                            minimumSize: const Size(76, 36),
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                          ),
-                          child: Text(
-                            tr('下载'),
-                            style: TextStyle(
-                              fontSize: kBodySize,
-                              fontWeight: FontWeight.w600,
-                              color: h.bg,
-                            ),
-                          ),
                         ),
               ],
             ),
@@ -548,36 +535,13 @@ class _SandboxScreenState extends State<SandboxScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              OutlinedButton(
+              HButton(
+                label: tr('卸载编译环境'),
+                variant: HButtonVariant.dangerOutlined,
+                compact: true,
+                pill: true,
+                busy: _resettingSuite,
                 onPressed: _resettingSuite ? null : _uninstallSuite,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: HColors.errorOn(h.dark),
-                  side: BorderSide(
-                    color: HColors.errorOn(h.dark).withValues(alpha: 0.55),
-                  ),
-                  minimumSize: const Size(0, 38),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(19),
-                  ),
-                ),
-                child: _resettingSuite
-                    ? SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: HColors.errorOn(h.dark),
-                        ),
-                      )
-                    : Text(
-                        tr('卸载编译环境'),
-                        style: TextStyle(
-                          fontSize: kBodySize,
-                          fontWeight: FontWeight.w600,
-                          color: HColors.errorOn(h.dark),
-                        ),
-                      ),
               ),
             ],
             if (_activatingSuite) ...[

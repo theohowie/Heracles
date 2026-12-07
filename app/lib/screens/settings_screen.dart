@@ -18,7 +18,7 @@ import '../services/settings_controller.dart';
 import '../services/voice_service.dart';
 import '../services/wireless_adb_service.dart';
 import '../theme/app_theme.dart';
-import '../widgets/h_text_field.dart';
+import '../widgets/h_ui/h_ui.dart';
 import '../widgets/provider_test_button.dart';
 import '../theme/cupertino_kit.dart';
 import '../theme/elastic_switch.dart';
@@ -173,7 +173,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   _HomeRow(
                     title: tr('机器人接入'),
-                    subtitle: tr('飞书 · QQ(OneBot) · 微信官方'),
+                    subtitle: tr('飞书 · QQ · 微信 ClawBot'),
                     onTap: () => _push(context, const RobotAccessScreen()),
                   ),
                   // ★ 2026-11-02：技能 / MCP / 自动化三行**移出设置页**
@@ -1985,8 +1985,11 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      barrierColor: HSheet.defaultBarrierColor,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
       shape: const RoundedRectangleBorder(),
       builder: (sheetCtx) => BwSheetShell(
+        title: entry == null ? tr('添加记忆') : tr('编辑记忆'),
         onDismissRequest: () => Navigator.of(sheetCtx).pop(),
         child: _MemoryEditorSheet(source: _src, scope: scope, entry: entry),
       ),
@@ -2191,11 +2194,13 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
                 onTap: _busy ? null : () => _confirmClear(scope),
               ),
             if (ok)
-              _scopeAction(
+              HIconButton(
                 key: ValueKey('memory_add_${scope.name}'),
-                label: tr('添加'),
-                color: h.textDim,
-                onTap: _busy ? null : () => _openEditor(scope: scope),
+                icon: AppIcons.add,
+                tooltip: tr('添加'),
+                size: 34,
+                iconSize: 19,
+                onPressed: _busy ? null : () => _openEditor(scope: scope),
               ),
           ],
         ),
@@ -2560,28 +2565,13 @@ class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          HSpace.lg,
-          HSpace.md,
-          HSpace.lg,
-          HSpace.lg,
-        ),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
         child: SafeArea(
           top: false,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: HSpace.md),
-              Text(
-                _isEdit ? tr('编辑记忆') : '添加记忆',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: h.text,
-                ),
-              ),
-              const SizedBox(height: HSpace.md),
               HTextField(
                 controller: _ctrl,
                 autofocus: true,
@@ -2859,7 +2849,21 @@ class ModelSettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final h = Hue.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('模型')), leading: _iosBackLeading(context)),
+      appBar: AppBar(
+        title: Text(tr('模型')),
+        leading: _iosBackLeading(context),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: HSpace.sm),
+            child: HIconButton(
+              key: const Key('model-add-provider'),
+              icon: AppIcons.add,
+              tooltip: tr('添加模型提供商'),
+              onPressed: () => _add(context),
+            ),
+          ),
+        ],
+      ),
       body: ValueListenableBuilder<AppSettings>(
         valueListenable: controller,
         builder: (context, s, _) => ListView(
@@ -2890,8 +2894,7 @@ class ModelSettingsPage extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: HSpace.sm),
-            _AddProviderButton(onTap: () => _add(context)),
+
           ],
         ),
       ),
@@ -2983,14 +2986,14 @@ class _ProviderCard extends StatelessWidget {
                 ),
                 BwActionCard(
                   h: h,
-                  icon: CupertinoIcons.square_pencil_fill,
+                  icon: CupertinoIcons.square_pencil,
                   label: tr('编辑'),
                   onTap: () => Navigator.of(sheetCtx).pop(false),
                 ),
                 const SizedBox(height: 8),
                 BwActionCard(
                   h: h,
-                  icon: CupertinoIcons.trash_fill,
+                  icon: CupertinoIcons.trash,
                   label: tr('删除'),
                   danger: true,
                   onTap: () => Navigator.of(sheetCtx).pop(true),
@@ -3266,38 +3269,6 @@ class _JevCardState extends State<_JevCard> {
           ),
         );
       },
-    );
-  }
-}
-
-class _AddProviderButton extends StatelessWidget {
-  const _AddProviderButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final h = Hue.of(context);
-    return IosTap(
-      onTap: onTap,
-      child: Container(
-        height: 52,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(HRadius.lg),
-          border: Border.all(color: h.border, style: BorderStyle.solid),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(AppIcons.add, size: 19, color: h.textDim),
-            SizedBox(width: HSpace.sm),
-            Text(
-              tr('添加模型提供商'),
-              style: TextStyle(fontSize: kBodySize, color: h.textDim),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -4265,78 +4236,12 @@ class _AboutPageState extends State<AboutPage> {
             ],
           ),
           const SizedBox(height: 20),
-          Text(
-            tr(
-              'Heracles 是一个装在手机里的开发智能体：一句话说清需求，'
-              '它就在你的手机上读文件、改代码、跑命令，把 App 构建、解包、'
-              '重打包成能直接安装的成品——从想法到装上手机，一台手机全搞定。',
-            ),
-            style: TextStyle(fontSize: 15, height: 1.65, color: h.text),
-          ),
-          const SizedBox(height: 24),
-          _AboutSection(
-            title: tr('它能做什么'),
-            children: [
-              _AboutFeature(
-                icon: CupertinoIcons.hammer_fill,
-                title: tr('在手机上开发'),
-                body:
-                    '把项目文件夹设为工作区，它读代码、改文件、跑命令；'
-                    '改动先以 diff 呈现，你确认后才落盘。',
-              ),
-              _AboutFeature(
-                icon: CupertinoIcons.cube_box_fill,
-                title: tr('本机构建与改包'),
-                body:
-                    '无需电脑和 Gradle，在手机上完成编译、打包、签名，'
-                    '产出可安装的 APK；也能解包、修改、重打包现有应用。',
-              ),
-              _AboutFeature(
-                icon: CupertinoIcons.list_bullet,
-                title: tr('任务计划看得见'),
-                body:
-                    '复杂任务自动拆成步骤，进度挂在屏幕顶部的灵动岛上，'
-                    '走到哪一步、还剩什么，随时可看可调整。',
-              ),
-              _AboutFeature(
-                icon: CupertinoIcons.doc_text_fill,
-                title: tr('记得住你的习惯'),
-                body:
-                    '偏好、背景与项目约定会被结构化记住，新会话自动带上；'
-                    '所有记忆都可查、可改、可删。',
-              ),
-              _AboutFeature(
-                icon: CupertinoIcons.link,
-                title: tr('接入你自己的模型'),
-                body:
-                    '自带 API Key 接入云端大模型，支持 OpenAI 兼容与 '
-                    'Anthropic 两种协议，思考等级可调。',
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
           _AboutSection(
             title: tr('安全与隐私'),
             children: [
-              _AboutFeature(
-                icon: CupertinoIcons.lock_fill,
-                title: tr('Key 只存在这台手机上'),
-                body: '你的 API Key 只保存在本机，不经过任何中转服务器。',
-              ),
-              _AboutFeature(
-                icon: CupertinoIcons.checkmark_shield_fill,
-                title: tr('危险操作先经你确认'),
-                body:
-                    '删除文件、执行命令等操作默认先弹窗征得同意；'
-                    '三档权限模式，放行程度由你决定。',
-              ),
-              _AboutFeature(
-                icon: CupertinoIcons.eye_fill,
-                title: tr('数据去向透明'),
-                body:
-                    'Heracles 没有自己的服务器，不收集你的数据；'
-                    '代码只会发送给你自己配置的模型服务商。',
-              ),
+              _CardRow(title: tr('Key 仅本机保存'), value: tr('不经中转')),
+              _CardRow(title: tr('高风险操作'), value: tr('先经确认')),
+              _CardRow(title: tr('数据去向'), value: tr('直连模型')),
             ],
           ),
           const SizedBox(height: 20),
@@ -4414,66 +4319,6 @@ class _AboutSection extends StatelessWidget {
           child: Column(children: children),
         ),
       ],
-    );
-  }
-}
-
-/// 关于页的功能行：图标砖 + 标题 + 一句说明。
-class _AboutFeature extends StatelessWidget {
-  const _AboutFeature({
-    required this.icon,
-    required this.title,
-    required this.body,
-  });
-
-  final IconData icon;
-  final String title;
-  final String body;
-
-  @override
-  Widget build(BuildContext context) {
-    final h = Hue.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: h.bg,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, size: 19, color: h.text),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: h.text,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  body,
-                  style: TextStyle(
-                    fontSize: kBodySize,
-                    height: 1.5,
-                    color: h.textDim,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -4742,7 +4587,7 @@ class _SettingsCard extends StatelessWidget {
 /// 与全局预览全部由 controller 的同一个 fontSize 值驱动，拖动时
 /// 每一帧同源更新，节奏天然一致（系统 CupertinoSlider 轨道短、
 /// 滑钮与读数各走各的节奏，用户嫌不连贯）。拖动中滑钮微微放大。
-class _FontSlider extends StatefulWidget {
+class _FontSlider extends StatelessWidget {
   const _FontSlider({
     required this.h,
     required this.value,
@@ -4754,98 +4599,15 @@ class _FontSlider extends StatefulWidget {
   final ValueChanged<double> onChanged;
 
   @override
-  State<_FontSlider> createState() => _FontSliderState();
-}
-
-class _FontSliderState extends State<_FontSlider> {
-  bool _dragging = false;
-  static const _thumbR = 13.5;
-
-  void _seek(double dx, double w) {
-    final t = ((dx - _thumbR) / (w - 2 * _thumbR)).clamp(0.0, 1.0);
-    widget.onChanged(12 + t * 8);
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final h = widget.h;
-    return LayoutBuilder(
-      builder: (context, c) {
-        final w = c.maxWidth;
-        final t = ((widget.value - 12) / 8).clamp(0.0, 1.0);
-        final cx = _thumbR + t * (w - 2 * _thumbR);
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onHorizontalDragStart: (d) {
-            setState(() => _dragging = true);
-            _seek(d.localPosition.dx, w);
-          },
-          onHorizontalDragUpdate: (d) => _seek(d.localPosition.dx, w),
-          onHorizontalDragEnd: (_) => setState(() => _dragging = false),
-          onHorizontalDragCancel: () => setState(() => _dragging = false),
-          onTapDown: (d) => _seek(d.localPosition.dx, w),
-          child: SizedBox(
-            height: 34,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: (34 - 5) / 2,
-                  child: Container(
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: h.border,
-                      borderRadius: BorderRadius.circular(HRadius.pill),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  top: (34 - 5) / 2,
-                  child: Container(
-                    width: cx,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: h.text,
-                      borderRadius: BorderRadius.circular(HRadius.pill),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: cx - _thumbR,
-                  top: 17 - _thumbR,
-                  child: AnimatedScale(
-                    scale: _dragging ? 1.12 : 1.0,
-                    duration: const Duration(milliseconds: 150),
-                    child: Container(
-                      width: 27,
-                      height: 27,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: h.border),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.18),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+    return HSlider(
+      value: value,
+      min: 12,
+      max: 20,
+      onChanged: onChanged,
     );
   }
 }
-
 class _SegControl<T> extends StatelessWidget {
   const _SegControl({
     required this.value,
@@ -4898,7 +4660,7 @@ class _CardWarnNote extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            CupertinoIcons.exclamationmark_shield_fill,
+            CupertinoIcons.exclamationmark_shield,
             size: 16,
             color: HColors.warnOn(h.dark),
           ),

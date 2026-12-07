@@ -441,13 +441,13 @@ class _WorkspaceDrawerBody extends StatelessWidget {
               ),
               _DrawerNavRow(
                 key: const Key('drawer-nav-skills'),
-                icon: AppIcons.think,
+                icon: AppIcons.skill,
                 label: 'Skill技能',
                 onTap: onOpenSkills,
               ),
               _DrawerNavRow(
                 key: const Key('drawer-nav-mcp'),
-                icon: AppIcons.globe,
+                icon: AppIcons.mcp,
                 label: 'MCP 服务器',
                 onTap: onOpenMcp,
               ),
@@ -784,31 +784,24 @@ class _WorkspaceDrawerBody extends StatelessWidget {
       enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
+      barrierColor: HSheet.defaultBarrierColor,
       isScrollControlled: true,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
       shape: const RoundedRectangleBorder(),
       builder: (ctx) => BwSheetShell(
+        title: '已选 $n 个会话',
         onDismissRequest: () => Navigator.of(ctx).pop(),
         child: SafeArea(
+        top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                child: Text(
-                  '已选 $n 个会话',
-                  style: TextStyle(
-                      fontSize: kBodySize,
-                      fontWeight: FontWeight.w600,
-                      color: h.text),
-                ),
-              ),
               _bwMenuRow(
                 h,
-                icon: CupertinoIcons.archivebox_fill,
+                icon: CupertinoIcons.archivebox,
                 label: '归档',
                 onTap: () {
                   Navigator.of(ctx).pop();
@@ -817,7 +810,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
               ),
               _bwMenuRow(
                 h,
-                icon: CupertinoIcons.trash_fill,
+                icon: CupertinoIcons.trash,
                 label: '删除',
                 danger: true,
                 onTap: () {
@@ -918,7 +911,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(CupertinoIcons.house_fill, size: 18, color: h.accent),
+                      Icon(CupertinoIcons.house, size: 18, color: h.accent),
                       const SizedBox(width: HSpace.sm),
                       Text('使用默认工作区',
                           style: TextStyle(fontSize: kBodySize, color: h.accent)),
@@ -1036,31 +1029,22 @@ class _WorkspaceDrawerBody extends StatelessWidget {
       enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
+      barrierColor: HSheet.defaultBarrierColor,
       isScrollControlled: true,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
       shape: const RoundedRectangleBorder(),
       builder: (sheetCtx) => BwSheetShell(
+        title: '选择工作区',
         onDismissRequest: () => Navigator.of(sheetCtx).pop(),
         child: SafeArea(
+          top: false,
           child: SingleChildScrollView(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '在哪个工作区新建会话？',
-                    style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: h.text),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '当前没有选中的会话，所以不替你挑工作区',
-                    style: TextStyle(fontSize: kBodySize, color: h.textFaint),
-                  ),
-                  const SizedBox(height: 12),
                   for (final w in usable) ...[
                     BwOptionCard(
                       h: h,
@@ -1113,16 +1097,20 @@ class _WorkspaceDrawerBody extends StatelessWidget {
       enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
+      barrierColor: HSheet.defaultBarrierColor,
       isScrollControlled: true,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
       shape: const RoundedRectangleBorder(),
       builder: (ctx) => BwSheetShell(
+        title: '视图选项',
         onDismissRequest: () => Navigator.of(ctx).pop(),
         child: StatefulBuilder(
         builder: (ctx, setSheet) {
           return SafeArea(
+            top: false,
             child: SingleChildScrollView(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1246,20 +1234,23 @@ void _sessionMenu(
   void Function(String workspaceId, String sessionId) onDelete,
 ) {
   showModalBottomSheet<void>(
-      enableDrag: false,
+    enableDrag: false,
     context: context,
     backgroundColor: Colors.transparent,
+    barrierColor: HSheet.defaultBarrierColor,
     isScrollControlled: true,
+    sheetAnimationStyle: HSheet.routeAnimationStyle,
     shape: const RoundedRectangleBorder(),
     builder: (ctx) => BwSheetShell(
+      title: s.title.trim().isNotEmpty ? s.title.trim() : '会话操作',
       onDismissRequest: () => Navigator.of(ctx).pop(),
       child: SafeArea(
+      top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(height: 8),
             _bwMenuRow(
               h,
               icon: AppIcons.star,
@@ -1272,7 +1263,7 @@ void _sessionMenu(
             ),
             _bwMenuRow(
               h,
-              icon: CupertinoIcons.square_pencil_fill,
+              icon: CupertinoIcons.square_pencil,
               label: '重命名',
               onTap: () {
                 Navigator.of(ctx).pop();
@@ -1281,7 +1272,7 @@ void _sessionMenu(
             ),
             _bwMenuRow(
               h,
-              icon: CupertinoIcons.archivebox_fill,
+              icon: CupertinoIcons.archivebox,
               label: s.archived ? '取消归档' : '归档',
               onTap: () {
                 Navigator.of(ctx).pop();
@@ -1290,7 +1281,7 @@ void _sessionMenu(
             ),
             _bwMenuRow(
               h,
-              icon: CupertinoIcons.trash_fill,
+              icon: CupertinoIcons.trash,
               label: '删除',
               danger: true,
               onTap: () {
@@ -1621,7 +1612,7 @@ class _SectionHeaderState extends State<_SectionHeader>
               child: Padding(
                 padding: const EdgeInsets.all(4),
                 child: Icon(
-                  CupertinoIcons.xmark_circle_fill,
+                  CupertinoIcons.xmark_circle,
                   size: 16,
                   color: h.textFaint,
                 ),
@@ -1685,21 +1676,24 @@ class _AddWorkspaceMenu extends StatelessWidget {
       enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
+      barrierColor: HSheet.defaultBarrierColor,
       isScrollControlled: true,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
       shape: const RoundedRectangleBorder(),
       builder: (ctx) => BwSheetShell(
+        title: '添加工作区',
         onDismissRequest: () => Navigator.of(ctx).pop(),
         child: SafeArea(
+          top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 8),
                 _bwMenuRow(
                   h,
-                  icon: CupertinoIcons.folder_fill,
+                  icon: CupertinoIcons.folder,
                   label: '选择文件夹',
                   onTap: () {
                     Navigator.of(ctx).pop();
@@ -1708,7 +1702,7 @@ class _AddWorkspaceMenu extends StatelessWidget {
                 ),
                 _bwMenuRow(
                   h,
-                  icon: CupertinoIcons.house_fill,
+                  icon: CupertinoIcons.house,
                   label: '默认工作区',
                   onTap: () {
                     Navigator.of(ctx).pop();
@@ -1830,7 +1824,7 @@ class _WorkspaceGroup extends StatelessWidget {
                 ),
                 const SizedBox(width: 2),
                 Icon(
-                  CupertinoIcons.folder_fill,
+                  CupertinoIcons.folder,
                   size: 19,
                   color: isCurrent ? h.text : h.textDim,
                 ),
@@ -1964,17 +1958,20 @@ class _WorkspaceGroup extends StatelessWidget {
       enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
+      barrierColor: HSheet.defaultBarrierColor,
       isScrollControlled: true,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
       shape: const RoundedRectangleBorder(),
       builder: (ctx) => BwSheetShell(
+        title: workspace.name.trim().isNotEmpty ? workspace.name.trim() : '工作区',
         onDismissRequest: () => Navigator.of(ctx).pop(),
         child: SafeArea(
+        top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox(height: 8),
               // 路径行：点按 → 在系统文件管理里打开这个文件夹
               // （宿主 fs.openFolder；打不开时外层 toast 如实提示）
               InkWell(
@@ -1990,7 +1987,7 @@ class _WorkspaceGroup extends StatelessWidget {
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   child: Row(
                     children: [
-                      Icon(CupertinoIcons.folder_fill,
+                      Icon(CupertinoIcons.folder,
                           size: 20, color: h.textDim),
                       const SizedBox(width: 12),
                       Expanded(
@@ -2054,7 +2051,7 @@ class _WorkspaceGroup extends StatelessWidget {
                 ),
               _bwMenuRow(
                 h,
-                icon: CupertinoIcons.minus_circle_fill,
+                icon: CupertinoIcons.minus_circle,
                 label: '从列表移除',
                 danger: true,
                 onTap: () {

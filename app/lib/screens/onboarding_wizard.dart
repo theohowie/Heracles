@@ -33,6 +33,7 @@ import '../theme/cupertino_kit.dart';
 import '../theme/theme_reveal.dart';
 import '../widgets/bw_approval.dart';
 import '../widgets/h_text_field.dart';
+import '../widgets/h_ui/h_button.dart';
 import '../widgets/provider_test_button.dart';
 import '../widgets/settings_kit.dart';
 import 'tutorial_screen.dart' show TutorialSeenStore;
@@ -357,53 +358,55 @@ class _OnboardingWizardState extends State<OnboardingWizard>
   /// 打开「选择模型」弹层：目录里的模型点选即填进模型框；
   /// 目录空/不全时可在弹层里「获取可用模型」。
   Future<void> _openModelPicker() async {
+    final searchCtrl = TextEditingController();
+    var query = '';
     final picked = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
+      barrierColor: HSheet.defaultBarrierColor,
       isScrollControlled: true,
+      enableDrag: false,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
+      shape: const RoundedRectangleBorder(),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) {
           final h = Hue.of(ctx);
+          final filtered = query.isEmpty
+              ? _modelChoices
+              : _modelChoices
+                  .where((m) => m.toLowerCase().contains(query))
+                  .toList(growable: false);
+          final fetchTrailing = _fetchingModels
+              ? SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: h.accent),
+                )
+              : IosTap(
+                  key: const Key('onboarding-model-fetch'),
+                  onTap: () => unawaited(_fetchModels(setSheet, ctx)),
+                  child: Text(
+                    tr('获取可用模型'),
+                    style: TextStyle(fontSize: kBodySize, color: h.accent),
+                  ),
+                );
           return BwSheetShell(
+            title: tr('选择模型'),
+            trailing: fetchTrailing,
             onDismissRequest: () => Navigator.of(ctx).pop(),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  HSpace.lg, HSpace.sm, HSpace.lg, HSpace.lg),
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Text(
-                        tr('选择模型'),
-                        style: TextStyle(
-                            fontSize: kTitleSize,
-                            fontWeight: FontWeight.w700,
-                            color: h.text),
-                      ),
-                      const Spacer(),
-                      if (_fetchingModels)
-                        SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: h.accent),
-                        )
-                      else
-                        IosTap(
-                          key: const Key('onboarding-model-fetch'),
-                          onTap: () =>
-                              unawaited(_fetchModels(setSheet, ctx)),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: HSpace.sm),
-                            child: Text(tr('获取可用模型'),
-                                style: TextStyle(
-                                    fontSize: kBodySize, color: h.accent)),
-                          ),
-                        ),
-                    ],
+                  HSheetSearchField(
+                    key: const Key('onboarding-model-search'),
+                    controller: searchCtrl,
+                    hint: tr('搜索模型'),
+                    onChanged: (v) =>
+                        setSheet(() => query = v.trim().toLowerCase()),
                   ),
                   if (_modelsError != null)
                     Padding(
@@ -416,10 +419,11 @@ class _OnboardingWizardState extends State<OnboardingWizard>
                       ),
                     ),
                   const SizedBox(height: HSpace.sm),
-                  if (_modelChoices.isEmpty)
+                  if (filtered.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: HSpace.sm),
-                      child: Text('还没有可选模型',
+                      child: Text(
+                          query.isEmpty ? '还没有可选模型' : tr('未找到匹配模型'),
                           key: const Key('onboarding-model-empty'),
                           style: TextStyle(
                               fontSize: kBodySize, color: h.textFaint)),
@@ -430,7 +434,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            for (final id in _modelChoices)
+                            for (final id in filtered)
                               SettingsRow(
                                 key: Key('onboarding-model-option-$id'),
                                 icon: id == _modelCtrl.text.trim()
@@ -450,6 +454,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
         },
       ),
     );
+    searchCtrl.dispose();
     if (picked == null || !mounted) return;
     setState(() => _modelCtrl.text = picked);
   }
@@ -665,83 +670,36 @@ class _OnboardingWizardState extends State<OnboardingWizard>
             Padding(
               padding: const EdgeInsets.fromLTRB(
                   HSpace.xl, HSpace.lg, HSpace.xl, HSpace.md),
-              // ★ 2026-11-26（用户要求）：**上一步**与**下一步**并排。
-              //   第 1 步没有上一步 ⇒ 按钮置灰（不隐藏，避免下一步忽然变宽）。
-              child: Row(
+              // ★ 上一步与下一步并排等宽（HButtonRow）。
+              child: HButtonRow(
                 children: [
-                  Expanded(
-                    flex: 2,
-                    child: SizedBox(
-                      height: 50,
-                      child: CupertinoButton(
-                        key: const Key('onboarding-back'),
-                        padding: EdgeInsets.zero,
-                        color: h.surface,
-                        disabledColor: h.surface,
-                        borderRadius: BorderRadius.circular(HRadius.md + 4),
-                        onPressed: i == 0 ? null : _back,
-                        child: Text(
-                          tr('上一步'),
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w500,
-                            color: i == 0 ? h.textFaint : h.text,
-                          ),
-                        ),
-                      ),
-                    ),
+                  HButton(
+                    key: const Key('onboarding-back'),
+                    label: tr('上一步'),
+                    variant: HButtonVariant.secondary,
+                    onPressed: i == 0 ? null : _back,
                   ),
-                  const SizedBox(width: HSpace.md),
-                  Expanded(
-                    flex: 3,
-                    child: SizedBox(
-                      height: 50,
-                      child: CupertinoButton(
-                        key: const Key('onboarding-next'),
-                        padding: EdgeInsets.zero,
-                        color: _canGoNext ? h.text : h.border,
-                        borderRadius: BorderRadius.circular(HRadius.md + 4),
-                        onPressed: _canGoNext ? _next : null,
-                        child: Text(
-                          i == OnboardingStep.values.length - 1
-                              ? tr('进入 Heracles')
-                              : tr('下一步'),
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: _canGoNext ? h.bg : h.textDim,
-                          ),
-                        ),
-                      ),
-                    ),
+                  HButton(
+                    key: const Key('onboarding-next'),
+                    label: i == OnboardingStep.values.length - 1
+                        ? tr('进入 Heracles')
+                        : tr('下一步'),
+                    variant: HButtonVariant.primary,
+                    onPressed: _canGoNext ? _next : null,
                   ),
                 ],
               ),
             ),
-            // ★ 幽灵按钮区（主按钮正下方）：可跳过时是「跳过」。
-            //   第 1 步（必做）**什么都不放** —— 2026-11-26 用户裁定：
-            //   「避免不必要的辅助标语和说明……加这些说明纯粹是画蛇添足，
-            //    反而让界面密密麻麻，不干净，不整洁，像说明书」。
-            //   不可跳过这件事由**按钮态**（置灰/不存在）+ 步骤指示表达，不用文字解释。
             if (_canSkip)
-              SizedBox(
-                height: 40,
-                child: TextButton(
-                  key: const Key('onboarding-skip'),
-                  onPressed: _skip,
-                  style: TextButton.styleFrom(
-                    foregroundColor: h.textDim,
-                    minimumSize: const Size(120, 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  child: Text(
-                    tr('跳过'),
-                    style: TextStyle(fontSize: kBodySize, color: h.textDim),
-                  ),
-                ),
+              HButton(
+                key: const Key('onboarding-skip'),
+                label: tr('跳过'),
+                variant: HButtonVariant.ghost,
+                compact: true,
+                onPressed: _skip,
               )
             else
-              const SizedBox(height: 40),
+              const SizedBox(height: 38),
             const SizedBox(height: HSpace.sm),
           ],
         ),

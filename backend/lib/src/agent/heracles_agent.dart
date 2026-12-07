@@ -59,6 +59,7 @@ import 'tools/apk_tools.dart';
 import 'tools/git_tools.dart';
 import 'tools/file_manage_tools.dart';
 import 'tools/file_tools.dart';
+import 'tools/image_tools.dart';
 import 'tools/info_tools.dart';
 import 'tools/interaction_tools.dart';
 import 'tools/shell_tools.dart';
@@ -819,6 +820,7 @@ class HeraclesAgent {
   /// 读类工具清单（P1 门禁放行用）：只看不改的都算。
   static bool _isReadTool(String tool) => const {
         'read_file',
+        'view_image',
         'list_files',
         'find_files',
         'grep_files',
@@ -962,6 +964,7 @@ class HeraclesAgent {
   List<Tool> _buildTools({
     Future<String> Function()? verify,
     bool outboundAuthorizedByCommand = false,
+    void Function(PendingViewedImage item)? onImageLoaded,
   }) {
     final factory = ToolFactory(_caps);
     // ★ H3/K2（2026-10-25）：verifyCommand 配置后，写/编辑成功自动跑
@@ -990,6 +993,8 @@ class HeraclesAgent {
       ...buildV4Tools(factory, _caps),
       // ★ V0.4 T1-4（2026-11-02）：read_document（docx/xlsx/pptx/pdf 文本提取）
       ...buildDocumentTools(factory, _caps),
+      // ★ 2026-12-07：view_image（查看工作区图片/前端截图，注入多模态视觉上下文）
+      ...buildImageTools(factory, _caps, onImageLoaded: onImageLoaded),
       // ★ 1.0 DATA-01（2026-11-17）：analyze_table（CSV/TSV/XLSX 确定性统计）
       ...buildDataTools(factory, _caps),
       // ★ 1.0 RESEARCH-01（2026-11-17）：write_research_report（来源绑定报告）
@@ -1634,6 +1639,9 @@ class HeraclesAgent {
       userRequest: userRequest,
       approvalsWaived: approvalsWaived,
     );
+    final pendingViewedImages = <PendingViewedImage>[];
+    final viewImageHook = _ViewImageInjectionHook(pendingViewedImages);
+
     var agent = StatefulAgent(
       name: 'heracles',
       client: client,
@@ -1645,6 +1653,7 @@ class HeraclesAgent {
       tools: _buildTools(
         verify: verify,
         outboundAuthorizedByCommand: outboundAuthorizedByCommand,
+        onImageLoaded: pendingViewedImages.add,
       ),
       controller: controller,
       compressor: compressor,
@@ -1657,6 +1666,7 @@ class HeraclesAgent {
           _SteerHook(_options.takeSteerMessage!),
         budgetHook,
         approvalHook,
+        viewImageHook,
         // ★ 2026-11-04：只思考不动手 ⇒ 不许沉默收尾（真机"反复说继续"事故）
         _ThoughtOnlyGateHook(),
 
@@ -2707,6 +2717,8 @@ class _ApprovalHook extends AgentHook {
     'write_file', 'edit', 'apply_patch', 'mkdir',
     // 1.0 DOC-01（2026-11-17）：生成 DOCX 是写操作 ⇒ 与 write_file 同级审批。
     'write_document',
+    // 2026-12-07：HTML 离屏渲染为 PNG/JPG，属于工作区内写文件。
+    'render_html_to_image',
     // 1.0 RESEARCH-01（2026-11-17）：写调研报告同样是写操作。
     'write_research_report',
     // 1.0 DOC-01（2026-11-17）：生成 PPT 同样是写操作。
@@ -2777,7 +2789,7 @@ class _ApprovalHook extends AgentHook {
   ///    它能调任意外部工具，是本表里最危险的一个，必须逐次审批。
   static const _readOnly = {
     // 文件读
-    'read_file', 'list_files', 'find_files', 'grep_files',
+    'read_file', 'view_image', 'list_files', 'find_files', 'grep_files',
     // 文档 / 表格的**纯读**（2026-11-17）：只读字节并解析，不写任何状态。
     // ⚠️ 曾经漏登记 ⇒ manual/workspaceAuto 下读文档/分析表格会弹审批，
     //    与"读取/分析可自动执行"的产品裁定冲突（fail-closed 默认把未知工具
@@ -3547,4 +3559,31 @@ final class HeraclesFinished extends HeraclesEvent {
 final class HeraclesFailed extends HeraclesEvent {
   const HeraclesFailed(this.reason);
   final String reason;
+}
+
+/// `view_image` 视觉注入钩子：把工具加载的图像以 `UserMessage(ImagePart)` 注入后续上下文。
+class _ViewImageInjectionHook extends AgentHook {
+  _ViewImageInjectionHook(this._queue);
+
+  final List<PendingViewedImage> _queue;
+
+  @override
+  ToolResultHookResult afterToolCall(ToolResultHookContext context) {
+    final name = context.result.name;
+    if ((name != 'view_image' && name != 'render_html_to_image') ||
+        context.result.isError ||
+        _queue.isEmpty) {
+      return ToolResultHookResult.proceed(result: context.result);
+    }
+    final item = _queue.removeAt(0);
+    return ToolResultHookResult.proceed(
+      result: context.result,
+      injectedMessages: [
+        UserMessage([
+          TextPart('[$name] 以下是工作区图像 `${item.path}` 的画面内容，请结合画面细节进行检查：'),
+          ImagePart(item.image.base64Data, item.image.mimeType),
+        ]),
+      ],
+    );
+  }
 }

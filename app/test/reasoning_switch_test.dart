@@ -312,9 +312,9 @@ void main() {
       );
     });
 
-    testWidgets('★★ 三档的说明各不相同（真的支持分档）', (tester) async {
-      // 2026-10-12 底部弹层形态：说明文字**随当前档位**显示一行
-      // （旧锚点菜单是三行并排）。这里驱动切档，断言三档说明**互不相同**。
+    testWidgets('★★ 三档选项齐全且枚举说明各不相同（真的支持分档）', (tester) async {
+      // 2026-12-06 界面精简后抽屉不展示多余辅助说明文案，
+      // 这里验证抽屉三档（Low/High/Max）均可选且对应枚举说明互不相同。
       final seen = <String, String>{};
       for (final v in [
         ReasoningLevel.low,
@@ -328,9 +328,8 @@ void main() {
         await tester.pump();
         await tester.tap(find.text('m'));
         await tester.pumpAndSettle();
-        final t = find.text(v.description);
-        expect(t, findsOneWidget,
-            reason: '${v.label} 应当显示它自己的说明');
+        expect(find.text(v.label), findsWidgets,
+            reason: '${v.label} 档位必须在模型抽屉里可选');
         seen[v.label] = v.description;
         await tester.tapAt(const Offset(5, 5));
         await tester.pumpAndSettle();
@@ -558,18 +557,16 @@ void main() {
       expect(c.value.maxTurns, 0, reason: '默认 = 自动（0）');
     });
 
-    testWidgets('★★ 必须有**人话提示**：自动跟随后端 + 更久 + 更贵',
+    testWidgets('★★ 最大轮次档位可直观切换且不堆砌说明文案（2026-12-06 设计约束）',
         (tester) async {
-      await openGeneral(tester);
+      final c = await openGeneral(tester);
 
-      // 三个事实缺一不可：自动到底是多少 / 更久 / 更贵
-      // ★ 2026-10-19：本地后端已删除 ⇒ 提示里只保留"云端 40"（不再有"本地 8"）
-      expect(find.textContaining('云端 40'), findsWidgets,
-          reason: '"自动"必须说清它跟的是哪个数 —— 否则用户不知道自动=多少');
-      expect(find.textContaining('更久'), findsWidgets,
-          reason: '加大轮次会让单次任务跑更久 —— 这是用户能感知的代价');
-      expect(find.textContaining('花费'), findsWidgets,
-          reason: '云端按轮计费 ⇒ 必须提示花钱更多，不能只让用户看到"更多轮次"');
+      expect(find.text('最大轮次'), findsOneWidget);
+      // 选「40」档并确认实时更新设置值
+      await tester.tap(find.text('40').first);
+      await tester.pumpAndSettle();
+      expect(c.value.maxTurns, 40,
+          reason: '点选 40 档必须立即写入 maxTurns');
     });
 
     /// 点某个轮次**分段选项**（现实现是通用设置页的 _SegControl）。

@@ -97,7 +97,7 @@ class PlanChecklist extends StatelessWidget {
                     reachedGoal == false
                         ? AppIcons.error
                         : (allDone
-                            ? CupertinoIcons.checkmark_circle_fill
+                            ? CupertinoIcons.checkmark_circle
                             : CupertinoIcons.list_bullet),
                     size: 16,
                     color: reachedGoal == false

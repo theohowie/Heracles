@@ -8,6 +8,11 @@ import '../models/settings.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import 'h_text_field.dart';
+import 'h_ui/h_button.dart';
+import 'h_ui/h_option_list.dart';
+import 'h_ui/h_sheet.dart';
+export 'h_ui/h_sheet.dart'
+    show HSheet, HSheetHandle, HSheetSearchField, showHSheet;
 
 /// 审批相关弹层（2026-10-24 黑白改版；2026-10-25 按原型 10/11 重做）。
 ///
@@ -41,28 +46,12 @@ import 'h_text_field.dart';
 class BwSheetHandle extends StatelessWidget {
   const BwSheetHandle({super.key});
 
-  /// 抓手尺寸（用户定版，别改）
-  static const double width = 36;
-  static const double height = 4;
+  /// 抓手尺寸（与 [HSheetHandle] 统一）
+  static const double width = HSheetHandle.width;
+  static const double height = HSheetHandle.height;
 
   @override
-  Widget build(BuildContext context) {
-    final h = Hue.of(context);
-    return Padding(
-      // 顶部/底部间距统一（此前各抽屉 8/10/12/14 混用）
-      padding: const EdgeInsets.only(top: 10, bottom: 12),
-      child: Center(
-        child: Container(
-          width: width,
-          height: height,
-          decoration: BoxDecoration(
-            color: h.border,
-            borderRadius: BorderRadius.circular(HRadius.pill),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const HSheetHandle();
 }
 
 /// **抽屉外壳**（所有上拉式抽屉的唯一实现）。
@@ -84,30 +73,32 @@ class BwSheetShell extends StatelessWidget {
     super.key,
     required this.onDismissRequest,
     required this.child,
+    this.title,
+    this.onBack,
+    this.trailing,
+    this.pageKey,
+    this.fullscreen = false,
     this.allowDrag = true,
     this.showHandle = true,
     this.maxHeightFactor = defaultMaxHeightFactor,
   });
 
   final VoidCallback onDismissRequest;
+  final String? title;
+  final VoidCallback? onBack;
+  final Widget? trailing;
+  final Object? pageKey;
+  final bool fullscreen;
 
   /// **已废弃**：抽屉不再可拖高/拖低（2026-11-27 用户裁定）。
-  /// 仅为不破坏既有调用点而保留；传什么都不影响高度。
+  /// 仅为不破坏既有调用点而保留；安全抽屉传 `false` 禁用下滑/关闭按钮。
   final bool allowDrag;
 
-  /// 是否渲染统一抓手（默认 true）。只有**自己已有更合适头部**的极少数
-  /// 抽屉才允许关掉 —— 关之前先确认不是"忘了删本地抓手"。
+  /// 是否渲染统一抓手（默认 true）。
   final bool showHandle;
 
   final Widget child;
 
-  /// 抽屉高度上限占可用高度的比例。
-  ///
-  /// **默认 0.66**（2026-11-27 用户两次追问后定：先是「25 个模型也不会说让
-  /// 这个上拉式抽屉非常高」，再是「72% 太高了，最多 66%」）。
-  /// 列表类抽屉最多占屏高 66%，再多就**在里面滚动** —— 上面仍能看见约
-  /// 三分之一页面，不会有「抽屉顶到天花板」的观感。个别需要更高的抽屉
-  /// 可以通过构造参数覆盖。
   static const double defaultMaxHeightFactor = 0.66;
 
   /// 本实例的高度上限比例（默认 [defaultMaxHeightFactor]）。
@@ -115,36 +106,21 @@ class BwSheetShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final h = Hue.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final maxH = constraints.maxHeight * maxHeightFactor;
-        return ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxH),
-          child: Container(
-            decoration: BoxDecoration(
-              color: h.surfaceAlt,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            clipBehavior: Clip.antiAlias,
-            // Column(min) + Flexible(SingleChildScrollView)：
-            // · 内容少 ⇒ 盒子矮到刚好包住内容（不高、不留白）；
-            // · 内容多 ⇒ 顶到 maxH，超出的部分**在里面滚动**。
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (showHandle) const BwSheetHandle(),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: child,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+    return HSheet(
+      title: title,
+      onBack: onBack,
+      trailing: trailing,
+      pageKey: pageKey,
+      fullscreen: fullscreen,
+      showHandle: showHandle,
+      showCloseButton: true,
+      dismissible: allowDrag,
+      onDismissRequest: onDismissRequest,
+      handleWidget: const BwSheetHandle(),
+      maxHeightFactor: maxHeightFactor,
+      contentPadding: EdgeInsets.zero,
+      useSafeArea: false,
+      child: child,
     );
   }
 }
@@ -154,13 +130,17 @@ Future<bool> showFullAccessConfirmSheet(BuildContext context) async {
   final confirmed = await showModalBottomSheet<bool>(
     context: context,
     backgroundColor: Colors.transparent,
+    barrierColor: HSheet.defaultBarrierColor,
     // 安全语义不变：必须显式选择，点遮罩/下滑都不算确认
     isDismissible: false,
     enableDrag: false,
     // 矮屏（小屏/横屏/分屏）下内容可滚，不溢出
     isScrollControlled: true,
+    sheetAnimationStyle: HSheet.routeAnimationStyle,
     shape: const RoundedRectangleBorder(),
     builder: (sheetCtx) => BwSheetShell(
+      title: tr('开启完全访问？'),
+      onBack: () => Navigator.of(sheetCtx).pop(false),
       onDismissRequest: () => Navigator.of(sheetCtx).pop(false),
       allowDrag: false,
       child: _FullAccessConfirmSheet(h: h),
@@ -186,18 +166,14 @@ class _FullAccessConfirmSheetState extends State<_FullAccessConfirmSheet> {
   Widget build(BuildContext context) {
     final h = widget.h;
     return SafeArea(
+      top: false,
       child: SingleChildScrollView(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
           child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              tr('开启完全访问？'),
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 2),
             Text(
               tr('这是最后一道确认'),
               style: TextStyle(fontSize: kBodySize, color: h.textFaint),
@@ -257,37 +233,19 @@ class _FullAccessConfirmSheetState extends State<_FullAccessConfirmSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            Row(
+            HButtonRow(
               children: [
-                Expanded(
-                  child: CupertinoButton(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    onPressed: () => Navigator.of(context).pop(false),
-                    child: Text(tr('取消'),
-                        style: TextStyle(fontSize: 15, color: h.textDim)),
-                  ),
+                HButton(
+                  label: tr('取消'),
+                  variant: HButtonVariant.secondary,
+                  onPressed: () => Navigator.of(context).pop(false),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: CupertinoButton(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    color: _checked ? h.text : h.border,
-                    onPressed: _checked
-                        ? () => Navigator.of(context).pop(true)
-                        : null,
-                    child: Text(
-                      tr('确认选择'),
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: _checked
-                            ? (h.dark
-                                ? const Color(0xFF0A0A0B)
-                                : Colors.white)
-                            : h.textFaint,
-                      ),
-                    ),
-                  ),
+                HButton(
+                  label: tr('确认选择'),
+                  variant: HButtonVariant.primary,
+                  onPressed: _checked
+                      ? () => Navigator.of(context).pop(true)
+                      : null,
                 ),
               ],
             ),
@@ -326,42 +284,30 @@ Future<void> showApprovalModeSheet(
     PermissionMode.fullAccess: '所有操作直接执行，不再询问。',
   };
   final picked = await showModalBottomSheet<PermissionMode>(
-      enableDrag: false,
+    enableDrag: false,
     context: context,
     backgroundColor: Colors.transparent,
+    barrierColor: HSheet.defaultBarrierColor,
     isScrollControlled: true,
+    sheetAnimationStyle: HSheet.routeAnimationStyle,
     shape: const RoundedRectangleBorder(),
     builder: (sheetCtx) => BwSheetShell(
+      title: tr('审批模式'),
       onDismissRequest: () => Navigator.of(sheetCtx).pop(),
       child: SafeArea(
-      child: ConstrainedBox(
-        // 矮屏上三档卡片放不下时内部滚动，不溢出（单选卡改高后
-        // 600 高的测试面溢出过 16px —— 小屏真机同理）
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.88,
-        ),
+        top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+          padding: const EdgeInsets.fromLTRB(
+            HSheet.horizontalPadding,
+            0,
+            HSheet.horizontalPadding,
+            20,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-            Text(
-              tr('审批模式'),
-              style: TextStyle(
-                fontSize: kTitleSize,
-                fontWeight: FontWeight.w700,
-                color: h.text,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Flexible(
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-            for (final mode in PermissionMode.values) ...[
+              for (final mode in PermissionMode.values) ...[
               _ApprovalModeRow(
                 h: h,
                 mode: mode,
@@ -383,15 +329,11 @@ Future<void> showApprovalModeSheet(
               ),
               const SizedBox(height: 8),
             ],
-                  ],
-                ),
-              ),
-            ),
             ],
           ),
         ),
       ),
-    )),
+    ),
   );
   if (picked != null && picked != current) {
     onPicked(picked);
@@ -417,28 +359,31 @@ Future<T?> showBwRadioSheet<T>(
       enableDrag: false,
     context: context,
     backgroundColor: Colors.transparent,
+    barrierColor: HSheet.defaultBarrierColor,
     isScrollControlled: true,
+    sheetAnimationStyle: HSheet.routeAnimationStyle,
     shape: const RoundedRectangleBorder(),
     builder: (sheetCtx) => BwSheetShell(
+      title: title,
       onDismissRequest: () => Navigator.of(sheetCtx).pop(),
       child: SafeArea(
+        top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+          padding: const EdgeInsets.fromLTRB(
+            HSheet.horizontalPadding,
+            0,
+            HSheet.horizontalPadding,
+            20,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title,
-                  style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: h.text)),
               if (subtitle != null) ...[
-                const SizedBox(height: 2),
                 Text(subtitle,
                     style: TextStyle(fontSize: kBodySize, color: h.textFaint)),
+                const SizedBox(height: 12),
               ],
-              const SizedBox(height: 12),
               for (final o in options) ...[
                 BwOptionCard(
                   h: h,
@@ -482,83 +427,12 @@ class BwOptionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return HRadioOptionCard(
+      selected: selected,
+      title: title,
+      subtitle: subtitle,
+      trailing: trailing,
       onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: selected ? h.bg : Colors.transparent,
-          border: Border.all(
-            color: selected ? h.text : h.border,
-            width: 2,
-          ),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Row(
-          crossAxisAlignment: subtitle != null
-              ? CrossAxisAlignment.start
-              : CrossAxisAlignment.center,
-          children: [
-            Container(
-              width: 22,
-              height: 22,
-              margin: EdgeInsets.only(top: subtitle != null ? 1 : 0),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: selected ? h.text : h.border,
-                  width: 2,
-                ),
-              ),
-              child: selected
-                  ? Center(
-                      child: Container(
-                        width: 11,
-                        height: 11,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: h.text,
-                        ),
-                      ),
-                    )
-                  : null,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: h.text,
-                    ),
-                  ),
-                  if (subtitle != null && subtitle!.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: kBodySize, color: h.textFaint),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (trailing != null) ...[
-              const SizedBox(width: 10),
-              trailing!,
-            ],
-          ],
-        ),
-      ),
     );
   }
 }
@@ -782,9 +656,11 @@ Future<ApprovalDecision?> showApprovalRequestSheet(
   return showModalBottomSheet<ApprovalDecision>(
     context: context,
     backgroundColor: Colors.transparent,
+    barrierColor: HSheet.defaultBarrierColor,
     isDismissible: false,
     enableDrag: false,
     isScrollControlled: true,
+    sheetAnimationStyle: HSheet.routeAnimationStyle,
     shape: const RoundedRectangleBorder(),
     builder: (sheetCtx) => PopScope(
       // ★ canPop:false ⇒ 系统返回键先经过我们，而不是直接 pop 掉弹层。
@@ -793,20 +669,17 @@ Future<ApprovalDecision?> showApprovalRequestSheet(
         if (didPop) return;
         unawaited(_onApprovalBackPressed(sheetCtx, bodyKey));
       },
-      child: BwSheetShell(
-        onDismissRequest: () => Navigator.of(sheetCtx).pop(),
-        allowDrag: false,
-        child: _ApprovalRequestBody(
-          key: bodyKey,
-          h: h,
-          tool: tool,
-          argsPreview: argsPreview,
-          hasArgs: hasArgs,
-          risk: risk,
-          note: note,
-          workspaceInside: workspaceInside,
-          allowStop: allowStop,
-        ),
+      child: _ApprovalRequestBody(
+        key: bodyKey,
+        h: h,
+        tool: tool,
+        argsPreview: argsPreview,
+        hasArgs: hasArgs,
+        risk: risk,
+        note: note,
+        workspaceInside: workspaceInside,
+        allowStop: allowStop,
+        onRequestClose: () => unawaited(_onApprovalBackPressed(sheetCtx, bodyKey)),
       ),
     ),
   );
@@ -870,6 +743,7 @@ class _ApprovalRequestBody extends StatefulWidget {
     required this.note,
     required this.workspaceInside,
     required this.allowStop,
+    required this.onRequestClose,
   });
 
   final Hue h;
@@ -880,6 +754,7 @@ class _ApprovalRequestBody extends StatefulWidget {
   final String? note;
   final bool workspaceInside;
   final bool allowStop;
+  final VoidCallback onRequestClose;
 
   @override
   State<_ApprovalRequestBody> createState() => _ApprovalRequestBodyState();
@@ -889,9 +764,6 @@ class _ApprovalRequestBodyState extends State<_ApprovalRequestBody> {
   int _step = 0;
 
   /// 当前在第几步（0 = 批准请求，1 = 「始终允许」二次确认）。
-  ///
-  /// 系统返回键要据此判断"退一步"还是"二次确认关层"（见
-  /// [_onApprovalBackPressed]）。
   int get step => _step;
 
   /// 返回键在第 2 步时**先回第 1 步** —— 不弹确认、更不关层。
@@ -901,66 +773,17 @@ class _ApprovalRequestBodyState extends State<_ApprovalRequestBody> {
 
   @override
   Widget build(BuildContext context) {
-    // final h = widget.h;  // 2026-10-31: 抓手已由 BwSheetShell 统一渲染，本 build 不再用 h
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.88,
-        ),
+    return BwSheetShell(
+      title: _step == 0 ? tr('需要批准') : tr('始终允许'),
+      onBack: _step == 1 ? backToStep0 : null,
+      pageKey: _step,
+      allowDrag: false,
+      onDismissRequest: widget.onRequestClose,
+      child: SafeArea(
+        top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Flexible(
-                child: SingleChildScrollView(
-                  child: AnimatedSize(
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.easeInOutCubic,
-                    alignment: Alignment.topCenter,
-                    // ★ 2026-10-27 真机 bug「审批抽屉整片空白」：
-                    //   旧实现用 LayoutBuilder + OverflowBox 把两步横排
-                    //   再位移 —— OverflowBox 在滚动视图里拿到**无界高**，
-                    //   布局直接断言失败，release 下整片内容不渲染、
-                    //   只剩一张空抽屉。改 AnimatedSwitcher 横滑：
-                    //   第 2 步从右滑入、返回时第 1 步从左滑入，
-                    //   布局始终有界。回归测试 approval_sheet_render_test。
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 300),
-                      switchInCurve: Curves.easeInOutCubic,
-                      switchOutCurve: Curves.easeInOutCubic,
-                      layoutBuilder: (currentChild, previousChildren) =>
-                          Stack(
-                        alignment: Alignment.topCenter,
-                        children: <Widget>[
-                          ...previousChildren,
-                          ?currentChild,
-                        ],
-                      ),
-                      transitionBuilder: (child, animation) {
-                        final fromRight = child.key == const ValueKey<int>(1);
-                        return ClipRect(
-                          child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: Offset(fromRight ? 1 : -1, 0),
-                              end: Offset.zero,
-                            ).animate(animation),
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: KeyedSubtree(
-                        key: ValueKey<int>(_step),
-                        child:
-                            _step == 0 ? _step0(context) : _step1(context),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+          child: _step == 0 ? _step0(context) : _step1(context),
         ),
       ),
     );
@@ -972,36 +795,22 @@ class _ApprovalRequestBodyState extends State<_ApprovalRequestBody> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(CupertinoIcons.exclamationmark_shield_fill,
-                size: 21, color: h.text),
-            const SizedBox(width: 8),
-            Text(
-              tr('需要你的批准'),
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
         Text(
           widget.tool,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-        if (widget.risk != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            widget.risk!,
-            style: TextStyle(fontSize: kBodySize, height: 1.55, color: h.textDim),
+          style: TextStyle(
+            fontSize: kBodySize,
+            fontWeight: FontWeight.w600,
+            color: h.text,
           ),
-        ],
-        if (widget.note != null &&
-            widget.note!.isNotEmpty &&
-            !widget.hasArgs) ...[
-          const SizedBox(height: 8),
+        ),
+        if (!widget.workspaceInside) ...[
+          const SizedBox(height: 6),
           Text(
-            widget.note!,
-            style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.textDim),
+            tr('超出工作区范围'),
+            style: TextStyle(
+              fontSize: kBodySize,
+              color: HColors.errorOn(h.dark),
+            ),
           ),
         ],
         if (widget.hasArgs) ...[
@@ -1020,7 +829,7 @@ class _ApprovalRequestBodyState extends State<_ApprovalRequestBody> {
                   widget.argsPreview,
                   style: TextStyle(
                     fontSize: kBodySize,
-                    height: 1.55,
+                    height: 1.5,
                     fontFamily: kMonoFontFamily,
                     fontFamilyFallback: kMonoFallback,
                     color: h.bg,
@@ -1029,26 +838,19 @@ class _ApprovalRequestBodyState extends State<_ApprovalRequestBody> {
               ),
             ),
           ),
+        ] else if (widget.risk != null && widget.risk!.trim().isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            widget.risk!,
+            style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.textDim),
+          ),
         ],
-        const SizedBox(height: 10),
-        Text(
-          widget.workspaceInside ? tr('在工作区内操作') : tr('超出工作区范围'),
-          style: TextStyle(fontSize: kBodySize, color: h.textFaint),
-        ),
         const SizedBox(height: 16),
-        // ★ 2026-11-25（复刻 dsh-go 的 ALLOW_APP_FOR_TASK）：整轮豁免。
-        //   与「允许一次」（只放这一次）和「始终允许」（持久化、按工具记）不同，
-        //   它只在**本次任务**内生效，任务结束就恢复询问。
         SizedBox(
           width: double.infinity,
           child: _approvalButton(
               context, h, tr('本轮允许'), ApprovalDecision.task,
               filled: false),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          tr('本轮允许 = 本次任务内不再询问，任务结束后恢复'),
-          style: TextStyle(fontSize: kBodySize, color: h.textFaint),
         ),
         const SizedBox(height: 10),
         Row(
@@ -1070,12 +872,11 @@ class _ApprovalRequestBodyState extends State<_ApprovalRequestBody> {
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 color: h.text,
                 borderRadius: BorderRadius.circular(14),
-                // ★ 分步：点它只滑到第 2 步确认，不直接生效
                 onPressed: () => setState(() => _step = 1),
                 child: Text(
                   tr('始终允许'),
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: kBodySize,
                     fontWeight: FontWeight.w600,
                     color: h.bg,
                   ),
@@ -1109,67 +910,34 @@ class _ApprovalRequestBodyState extends State<_ApprovalRequestBody> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(CupertinoIcons.checkmark_shield_fill,
-                size: 21, color: h.text),
-            const SizedBox(width: 8),
-            Text(
-              tr('始终允许这个工具？'),
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
         Text(
           widget.tool,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          style: TextStyle(
+            fontSize: kBodySize,
+            fontWeight: FontWeight.w600,
+            color: h.text,
+          ),
         ),
         const SizedBox(height: 8),
-        // ★ 2026-10-29（第 10 条 P3）：说清**范围**与**可撤销**。
-        //   用户原话：「『始终允许』到底允许了什么？换个参数还算不算？」
-        //   —— 旧文案「之后再调用这个工具时会直接执行」没写参数范围，
-        //   容易被读成"只记住这次这条命令"。现在明确"不论参数"。
         Text(
-          tr('之后调用 {tool}（不论参数）都会直接执行、不再询问你。'
-              '可随时在「通用设置 · 已始终允许的工具」里撤销。',
+          tr('之后调用 {tool}（不论参数）都会直接执行，可在设置中撤销。',
               args: {'tool': widget.tool}),
-          style: TextStyle(fontSize: kBodySize, height: 1.55, color: h.textDim),
+          style: TextStyle(fontSize: kBodySize, height: 1.5, color: h.textDim),
         ),
-        if (widget.hasArgs) ...[
-          const SizedBox(height: 10),
-          Text(
-            tr('本次参数：{args}', args: {'args': widget.argsPreview}),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: kBodySize,
-              fontFamily: kMonoFontFamily,
-              fontFamilyFallback: kMonoFallback,
-              color: h.textFaint,
-            ),
-          ),
-        ],
         const SizedBox(height: 16),
-        Row(
+        HButtonRow(
           children: [
-            Expanded(
-              child: CupertinoButton(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                color: h.surface,
-                borderRadius: BorderRadius.circular(14),
-                onPressed: () => setState(() => _step = 0),
-                child: Text(
-                  tr('返回'),
-                  style: TextStyle(fontSize: 15, color: h.text),
-                ),
-              ),
+            HButton(
+              label: tr('返回'),
+              variant: HButtonVariant.secondary,
+              onPressed: backToStep0,
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _approvalButton(
-                  context, h, tr('确认始终允许'), ApprovalDecision.always,
-                  filled: true),
+            _approvalButton(
+              context,
+              h,
+              tr('确认始终允许'),
+              ApprovalDecision.always,
+              filled: true,
             ),
           ],
         ),
@@ -1178,7 +946,7 @@ class _ApprovalRequestBodyState extends State<_ApprovalRequestBody> {
   }
 }
 
-/// 审批抽屉的按钮（灰 / 黑两式，圆角 14 与参数黑块呼应）
+/// 审批抽屉的按钮（统一委托 [HButton]）
 Widget _approvalButton(
   BuildContext ctx,
   Hue h,
@@ -1186,19 +954,10 @@ Widget _approvalButton(
   ApprovalDecision decision, {
   required bool filled,
 }) {
-  return CupertinoButton(
-    padding: const EdgeInsets.symmetric(vertical: 12),
-    color: filled ? h.text : h.surface,
-    borderRadius: BorderRadius.circular(14),
+  return HButton(
+    label: label,
+    variant: filled ? HButtonVariant.primary : HButtonVariant.secondary,
     onPressed: () => Navigator.of(ctx).pop(decision),
-    child: Text(
-      label,
-      style: TextStyle(
-        fontSize: 15,
-        fontWeight: filled ? FontWeight.w600 : FontWeight.w400,
-        color: filled ? h.bg : h.text,
-      ),
-    ),
   );
 }
 
@@ -1241,37 +1000,20 @@ Future<bool> showBwConfirmSheet(
               ),
             ],
             const SizedBox(height: 18),
-            Row(
+            HButtonRow(
               children: [
-                if (cancelLabel != null) ...[
-                  Expanded(
-                    child: CupertinoButton(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      onPressed: () => Navigator.of(sheetCtx).pop(false),
-                      child: Text(tr(cancelLabel),
-                          style: TextStyle(fontSize: 15, color: h.textDim)),
-                    ),
+                if (cancelLabel != null)
+                  HButton(
+                    label: tr(cancelLabel),
+                    variant: HButtonVariant.secondary,
+                    onPressed: () => Navigator.of(sheetCtx).pop(false),
                   ),
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: CupertinoButton(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    color: destructive ? HColors.errorOn(h.dark) : h.text,
-                    onPressed: () => Navigator.of(sheetCtx).pop(true),
-                    child: Text(
-                      tr(confirmLabel),
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: destructive
-                            ? Colors.white
-                            : (h.dark
-                                ? const Color(0xFF0A0A0B)
-                                : Colors.white),
-                      ),
-                    ),
-                  ),
+                HButton(
+                  label: tr(confirmLabel),
+                  variant: destructive
+                      ? HButtonVariant.danger
+                      : HButtonVariant.primary,
+                  onPressed: () => Navigator.of(sheetCtx).pop(true),
                 ),
               ],
             ),
@@ -1349,7 +1091,6 @@ class _BwTextInputSheetState extends State<_BwTextInputSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final h = widget.h;
     return Padding(
       padding: EdgeInsets.only(
         bottom: MediaQuery.viewInsetsOf(context).bottom,
@@ -1375,43 +1116,23 @@ class _BwTextInputSheetState extends State<_BwTextInputSheet> {
                 onSubmitted: (_) => _submit(),
               ),
               const SizedBox(height: 14),
-              Row(
+              HButtonRow(
                 children: [
-                  if (widget.clearLabel != null) ...[
-                    CupertinoButton(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 12),
+                  if (widget.clearLabel != null)
+                    HButton(
+                      label: tr(widget.clearLabel!),
+                      variant: HButtonVariant.outlined,
                       onPressed: () => Navigator.of(context).pop(''),
-                      child: Text(tr(widget.clearLabel!),
-                          style: TextStyle(fontSize: 15, color: h.textDim)),
                     ),
-                    const SizedBox(width: 4),
-                  ],
-                  Expanded(
-                    child: CupertinoButton(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: Text(tr('取消'),
-                          style: TextStyle(fontSize: 15, color: h.textDim)),
-                    ),
+                  HButton(
+                    label: tr('取消'),
+                    variant: HButtonVariant.secondary,
+                    onPressed: () => Navigator.of(context).pop(),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: CupertinoButton(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      color: h.text,
-                      onPressed: _submit,
-                      child: Text(
-                        tr(widget.confirmLabel),
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: h.dark
-                              ? const Color(0xFF0A0A0B)
-                              : Colors.white,
-                        ),
-                      ),
-                    ),
+                  HButton(
+                    label: tr(widget.confirmLabel),
+                    variant: HButtonVariant.primary,
+                    onPressed: _submit,
                   ),
                 ],
               ),
@@ -1553,11 +1274,13 @@ Future<AskSheetResult?> showAskGateSheet(
   //   · `PopScope(canPop: false)` —— 系统返回键先走 [_onAskBackPressed] 的
   //     二次确认，确认后才以 null 关闭并给一句轻提示。
   final result = await showModalBottomSheet<AskSheetResult>(
-      enableDrag: false,
+    enableDrag: false,
     context: context,
     backgroundColor: Colors.transparent,
+    barrierColor: HSheet.defaultBarrierColor,
     isScrollControlled: true,
     isDismissible: false,
+    sheetAnimationStyle: HSheet.routeAnimationStyle,
     shape: const RoundedRectangleBorder(),
     builder: (sheetCtx) => PopScope(
       canPop: false,
@@ -1565,11 +1288,7 @@ Future<AskSheetResult?> showAskGateSheet(
         if (didPop) return;
         unawaited(_onAskBackPressed(sheetCtx, snapshot));
       },
-      child: BwSheetShell(
-        // 下拉关闭 = 收起（不提交，保留草稿给常驻气泡重新呼出）
-        onDismissRequest: () => Navigator.of(sheetCtx)
-            .pop(AskSheetResult(answers: null, draft: snapshot())),
-        child: StatefulBuilder(
+      child: StatefulBuilder(
         builder: (ctx, setDlgState) {
           final q = questions[page];
           final id = (q['id'] as String?) ?? 'q${page + 1}';
@@ -1601,13 +1320,9 @@ Future<AskSheetResult?> showAskGateSheet(
           }
 
           /// ★「其他…」：选中后展开自填框。
-          ///
-          /// · 单选：与普通选项互斥；**不自动跳题**（用户还没填）
-          /// · 多选：只切换自己，普通选项保持不变
           void toggleCustom() {
             setDlgState(() {
               if (customOn.remove(id)) {
-                // 取消选中 ⇒ 清空已填内容（否则隐藏的文本会被一起提交）
                 customCtl[id]?.clear();
               } else {
                 customOn.add(id);
@@ -1617,46 +1332,40 @@ Future<AskSheetResult?> showAskGateSheet(
             });
           }
 
-          return SafeArea(
-            child: Padding(
-              // 键盘弹起时抽屉整体上移（自填框 autofocus 会拉键盘）
-              padding: EdgeInsets.fromLTRB(
-                20,
-                10,
-                20,
-                16 + MediaQuery.viewInsetsOf(ctx).bottom,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(CupertinoIcons.question_circle_fill,
-                          size: 20, color: h.text),
-                      const SizedBox(width: HSpace.sm),
-                      Expanded(
-                        child: Text(tr('模型需要你的回答'),
-                            style: TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.w700)),
-                      ),
-                      // 进度：多题时必须让用户知道还有几题
-                      if (total > 1)
-                        Text('${page + 1}/$total',
-                            style:
-                                TextStyle(fontSize: kBodySize, color: h.textFaint)),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  // 题目 + 选项：随内容长高，超限内部滚动
-                  Flexible(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(title,
-                              style: TextStyle(
+          return BwSheetShell(
+            title: tr('向你提问'),
+            trailing: total > 1
+                ? Text(
+                    '${page + 1}/$total',
+                    style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                  )
+                : null,
+            // 关闭/下拉 = 收起（不提交，保留草稿给常驻气泡重新呼出）
+            onDismissRequest: () => Navigator.of(sheetCtx)
+                .pop(AskSheetResult(answers: null, draft: snapshot())),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                // 键盘弹起时抽屉整体上移（自填框 autofocus 会拉键盘）
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  0,
+                  24,
+                  20 + MediaQuery.viewInsetsOf(ctx).bottom,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // 题目 + 选项：随内容长高，超限内部滚动
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(title,
+                                style: TextStyle(
                                   fontSize: 15, height: 1.5, color: h.text)),
                           const SizedBox(height: HSpace.xs),
                           Text(
@@ -1776,9 +1485,9 @@ Future<AskSheetResult?> showAskGateSheet(
                 ],
               ),
             ),
-          );
+          ),
+        );
         },
-        ),
       ),
     ),
   );

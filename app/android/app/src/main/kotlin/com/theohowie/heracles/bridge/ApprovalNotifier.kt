@@ -4,9 +4,12 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.os.Build
+import com.theohowie.heracles.MainActivity
 
 /**
  * **审批/提问提醒通知**（2026-11-26，用户裁定）。
@@ -28,6 +31,9 @@ import android.os.Build
 object ApprovalNotifier {
 
     const val CHANNEL_ID = "heracles_approval"
+    const val ACTION_DECISION = "com.theohowie.heracles.APPROVAL_DECISION"
+    const val EXTRA_CALL_ID = "callId"
+    const val EXTRA_DECISION = "decision"
 
     /** 固定通知 id：同一时刻只该有一条待审批提醒（新审批覆盖旧的）。 */
     private const val NOTIFY_ID = 3101
@@ -73,6 +79,31 @@ object ApprovalNotifier {
                 },
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
+            fun actionIntent(decision: String, reqCode: Int): PendingIntent {
+                val intent = Intent(ctx, ApprovalActionReceiver::class.java).apply {
+                    action = ACTION_DECISION
+                    putExtra(EXTRA_CALL_ID, callId)
+                    putExtra(EXTRA_DECISION, decision)
+                }
+                return PendingIntent.getBroadcast(
+                    ctx,
+                    reqCode,
+                    intent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+            }
+
+            val allowAction = Notification.Action.Builder(
+                Icon.createWithResource(ctx, android.R.drawable.ic_menu_send),
+                "允许一次",
+                actionIntent("once", callId.hashCode() * 31 + 1),
+            ).build()
+            val denyAction = Notification.Action.Builder(
+                Icon.createWithResource(ctx, android.R.drawable.ic_menu_close_clear_cancel),
+                "拒绝",
+                actionIntent("deny", callId.hashCode() * 31 + 2),
+            ).build()
+
             val n = Notification.Builder(ctx, CHANNEL_ID)
                 .setContentTitle(title)
                 .setContentText(body)
@@ -81,6 +112,8 @@ object ApprovalNotifier {
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .setCategory(Notification.CATEGORY_REMINDER)
+                .addAction(allowAction)
+                .addAction(denyAction)
                 .build()
             nm.notify(NOTIFY_ID, n)
             true
@@ -94,6 +127,29 @@ object ApprovalNotifier {
                 as? NotificationManager ?: return
             nm.cancel(NOTIFY_ID)
         }
+    }
+}
+
+/**
+ * 通知栏快捷审批按钮接收器（允许一次 / 拒绝）。
+ *
+ * 用户在微信或其他应用里直接点通知栏按钮即可完成审批，无需切回 App；
+ * 决策经 [MainActivity.dispatchIslandAction] 走现有 `gateDecision` 通道回传 Dart。
+ */
+class ApprovalActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action != ApprovalNotifier.ACTION_DECISION) return
+        val callId = intent.getStringExtra(ApprovalNotifier.EXTRA_CALL_ID)?.trim().orEmpty()
+        val decision = intent.getStringExtra(ApprovalNotifier.EXTRA_DECISION)?.trim().orEmpty()
+        ApprovalNotifier.clear(context)
+        if (callId.isEmpty() || decision.isEmpty()) return
+        MainActivity.dispatchIslandAction(
+            mapOf(
+                "action" to "gateDecision",
+                "gateId" to callId,
+                "value" to decision,
+            ),
+        )
     }
 }
 

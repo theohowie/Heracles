@@ -15,6 +15,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/cupertino_kit.dart';
 
 /// 单行输入框的统一高度（dp）。
 ///
@@ -42,6 +43,10 @@ class HTextField extends StatefulWidget {
     this.suffix,
     this.prefixIcon,
     this.autofocus = false,
+    this.readOnly = false,
+    this.onTap,
+    this.errorText,
+    this.showClearButton = false,
     this.radius = HRadius.md,
   });
 
@@ -67,6 +72,14 @@ class HTextField extends StatefulWidget {
   final Widget? suffix;
   final Widget? prefixIcon;
   final bool autofocus;
+  final bool readOnly;
+  final VoidCallback? onTap;
+
+  /// 可选校验错误文案（非空时边框变语义红并在下方显示错误）。
+  final String? errorText;
+
+  /// 为 true 且内容非空时，自动在右侧展示清空按钮。
+  final bool showClearButton;
 
   /// 圆角半径（搜索框常用 [HRadius.pill]，表单用 [HRadius.md]）。
   final double radius;
@@ -102,9 +115,11 @@ class _HTextFieldState extends State<HTextField> {
     final controller = widget.controller ?? _ownController;
     final singleLine = widget.maxLines == 1;
     final label = widget.label;
+    final hasError = widget.errorText != null && widget.errorText!.isNotEmpty;
+    final errColor = HColors.errorOn(h.dark);
 
     // ★ 动效：聚焦时边框变主色、宽度 1→1.6、加一层柔和光晕，180ms 过渡；
-    //   禁用态降对比度，不给"好像能填"的错觉。
+    //   校验失败时切语义红描边；禁用态降对比度。
     final box = AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOut,
@@ -123,13 +138,15 @@ class _HTextFieldState extends State<HTextField> {
         color: widget.enabled ? h.surface : h.surfaceAlt,
         borderRadius: BorderRadius.circular(widget.radius),
         border: Border.all(
-          color: !widget.enabled ? h.border : (focused ? h.text : h.border),
-          width: focused ? 1.6 : 1,
+          color: !widget.enabled
+              ? h.border
+              : (hasError ? errColor : (focused ? h.text : h.border)),
+          width: focused || hasError ? 1.6 : 1,
         ),
         boxShadow: focused && widget.enabled
             ? [
                 BoxShadow(
-                  color: h.text.withValues(alpha: 0.07),
+                  color: (hasError ? errColor : h.text).withValues(alpha: 0.07),
                   blurRadius: 14,
                   spreadRadius: 1,
                 ),
@@ -149,12 +166,17 @@ class _HTextFieldState extends State<HTextField> {
               focusNode: _focus,
               controller: controller,
               enabled: widget.enabled,
+              readOnly: widget.readOnly,
+              onTap: widget.onTap,
               obscureText: widget.obscureText,
               maxLines: widget.maxLines,
               keyboardType: widget.keyboardType,
               textInputAction: widget.textInputAction,
               autofocus: widget.autofocus,
-              onChanged: widget.onChanged,
+              onChanged: (v) {
+                if (widget.showClearButton && mounted) setState(() {});
+                widget.onChanged?.call(v);
+              },
               onSubmitted: widget.onSubmitted,
               style: TextStyle(
                 fontSize: kBodySize,
@@ -175,6 +197,23 @@ class _HTextFieldState extends State<HTextField> {
               ),
             ),
           ),
+          if (widget.showClearButton &&
+              widget.enabled &&
+              controller.text.isNotEmpty) ...[
+            const SizedBox(width: HSpace.xs),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                controller.clear();
+                setState(() {});
+                widget.onChanged?.call('');
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Icon(AppIcons.close, size: 16, color: h.textFaint),
+              ),
+            ),
+          ],
           if (widget.suffix != null) ...[
             const SizedBox(width: HSpace.sm),
             widget.suffix!,
@@ -183,25 +222,34 @@ class _HTextFieldState extends State<HTextField> {
       ),
     );
 
-    if (label == null || label.trim().isEmpty) return box;
+    if ((label == null || label.trim().isEmpty) && !hasError) return box;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        // ★ 标题在输入框**上方**（固定标题，不随聚焦浮动）。
-        Padding(
-          padding: const EdgeInsets.only(left: 2, bottom: 6),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: kBodySize,
-              fontWeight: FontWeight.w500,
-              color: widget.enabled ? h.textDim : h.textFaint,
+        if (label != null && label.trim().isNotEmpty)
+          // ★ 标题在输入框**上方**（固定标题，不随聚焦浮动）。
+          Padding(
+            padding: const EdgeInsets.only(left: 2, bottom: 6),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: kBodySize,
+                fontWeight: FontWeight.w500,
+                color: widget.enabled ? h.textDim : h.textFaint,
+              ),
             ),
           ),
-        ),
         box,
+        if (hasError)
+          Padding(
+            padding: const EdgeInsets.only(left: 2, top: 6),
+            child: Text(
+              widget.errorText!,
+              style: TextStyle(fontSize: kBodySize, color: errColor),
+            ),
+          ),
       ],
     );
   }

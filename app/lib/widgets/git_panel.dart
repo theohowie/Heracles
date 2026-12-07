@@ -34,6 +34,7 @@ import '../services/github_auth.dart';
 import '../services/github_config.dart';
 import '../theme/app_theme.dart';
 import 'h_text_field.dart';
+import 'h_ui/h_button.dart';
 import '../widgets/bw_approval.dart';
 
 /// 弹出 git 面板。
@@ -378,15 +379,19 @@ class _GitPanelState extends State<_GitPanel> {
                   hint: '例如 feature/login',
                 ),
                 const SizedBox(height: HSpace.md),
-                FilledButton(
-                  onPressed: () => Navigator.of(sheetCtx).pop(true),
-                  child: const Text('创建并切换'),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.of(sheetCtx).pop(false),
-                  child: Text('取消',
-                      style: TextStyle(
-                          color: widget.h.textDim, fontSize: kBodySize)),
+                HButtonRow(
+                  children: [
+                    HButton(
+                      label: '取消',
+                      variant: HButtonVariant.secondary,
+                      onPressed: () => Navigator.of(sheetCtx).pop(false),
+                    ),
+                    HButton(
+                      label: '创建并切换',
+                      variant: HButtonVariant.primary,
+                      onPressed: () => Navigator.of(sheetCtx).pop(true),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -498,8 +503,8 @@ class _GitPanelState extends State<_GitPanel> {
                   children: [
                     Icon(
                       _noticeError
-                          ? CupertinoIcons.exclamationmark_circle_fill
-                          : CupertinoIcons.checkmark_circle_fill,
+                          ? CupertinoIcons.exclamationmark_circle
+                          : CupertinoIcons.checkmark_circle,
                       size: 14,
                       color: _noticeError
                           ? HColors.errorOn(h.dark)
@@ -556,7 +561,7 @@ class _GitPanelState extends State<_GitPanel> {
   Widget _errorRow(Hue h, String msg) => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(CupertinoIcons.exclamationmark_circle_fill,
+          Icon(CupertinoIcons.exclamationmark_circle,
               size: 18, color: HColors.errorOn(h.dark)),
           const SizedBox(width: HSpace.sm),
           Expanded(
@@ -617,11 +622,6 @@ class _GitPanelState extends State<_GitPanel> {
             style: TextStyle(
                 fontSize: kBodySize, fontWeight: FontWeight.w600, color: h.text),
           ),
-          const SizedBox(height: HSpace.xs),
-          Text(
-            '下面是它在 GitHub 上的分支（只读）。下载到手机之后才能切换、提交、推送。',
-            style: TextStyle(fontSize: kBodySize, color: h.textDim, height: 1.5),
-          ),
           const SizedBox(height: HSpace.sm),
 
           // ---- 远端分支列表（下载前也能看）----
@@ -681,21 +681,12 @@ class _GitPanelState extends State<_GitPanel> {
           const SizedBox(height: HSpace.md),
 
           // ---- 下载入口（唯一能把上面的"远端"变成可操作的按钮）----
-          FilledButton.icon(
+          HButton(
+            label: _downloading ? '正在下载…' : '下载到手机',
+            icon: CupertinoIcons.arrow_down_circle,
+            busy: _downloading,
+            expand: true,
             onPressed: _downloading ? null : () => unawaited(_download()),
-            icon: _downloading
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(CupertinoIcons.arrow_down_circle, size: 17),
-            label: Text(_downloading ? '正在下载…' : '下载到手机'),
-          ),
-          const SizedBox(height: HSpace.xs),
-          Text(
-            'git 必须在手机上的真实文件上操作，所以要先下载一次。',
-            style: TextStyle(fontSize: kBodySize, color: h.textFaint),
           ),
         ],
       );
@@ -704,14 +695,14 @@ class _GitPanelState extends State<_GitPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '这个工作区还不是 git 仓库。初始化之后，你就能把每次改动提交成'
-            '可回滚的检查点。',
-            style: TextStyle(fontSize: kBodySize, color: h.textDim, height: 1.6),
+            '还不是 git 仓库',
+            style: TextStyle(fontSize: kBodySize, color: h.textDim, height: 1.5),
           ),
           const SizedBox(height: HSpace.md),
-          FilledButton(
+          HButton(
+            label: '初始化 git 仓库',
+            expand: true,
             onPressed: _busy ? null : _init,
-            child: const Text('初始化 git 仓库'),
           ),
         ],
       );
@@ -747,14 +738,11 @@ class _GitPanelState extends State<_GitPanel> {
             hint: '这次改了什么',
           ),
           const SizedBox(height: HSpace.sm),
-          Row(children: [
-            Expanded(
-              child: FilledButton(
-                onPressed: _busy ? null : _commit,
-                child: const Text('提交全部改动'),
-              ),
-            ),
-          ]),
+          HButton(
+            label: '提交全部改动',
+            expand: true,
+            onPressed: _busy ? null : _commit,
+          ),
           const SizedBox(height: HSpace.md),
         ] else
           Text('没有未提交的改动。',
@@ -762,14 +750,14 @@ class _GitPanelState extends State<_GitPanel> {
 
         // ---- 分支（2026-10-28 用户要求：选定仓库后要能切分支）----
         const SizedBox(height: HSpace.md),
-        OutlinedButton.icon(
+        HButton(
+          label: _showBranches ? '收起分支' : '切换分支（${_branches.length} 个）',
+          icon: CupertinoIcons.arrow_branch,
+          variant: HButtonVariant.outlined,
+          expand: true,
           onPressed: _busy
               ? null
               : () => setState(() => _showBranches = !_showBranches),
-          icon: const Icon(CupertinoIcons.arrow_branch, size: 16),
-          label: Text(
-            _showBranches ? '收起分支' : '切换分支（${_branches.length} 个）',
-          ),
         ),
         if (_showBranches) ...[
           const SizedBox(height: HSpace.sm),
@@ -857,23 +845,22 @@ class _GitPanelState extends State<_GitPanel> {
 
         // ---- 推送 ----
         const SizedBox(height: HSpace.md),
-        Row(children: [
-          Expanded(
-            child: OutlinedButton.icon(
+        HButtonRow(
+          children: [
+            HButton(
+              label: '拉取',
+              icon: CupertinoIcons.cloud_download,
+              variant: HButtonVariant.outlined,
               onPressed: _busy ? null : _pull,
-              icon: const Icon(CupertinoIcons.cloud_download, size: 16),
-              label: const Text('拉取'),
             ),
-          ),
-          const SizedBox(width: HSpace.sm),
-          Expanded(
-            child: OutlinedButton.icon(
+            HButton(
+              label: '推送',
+              icon: CupertinoIcons.cloud_upload,
+              variant: HButtonVariant.outlined,
               onPressed: _busy ? null : _push,
-              icon: const Icon(CupertinoIcons.cloud_upload, size: 16),
-              label: const Text('推送'),
             ),
-          ),
-        ]),
+          ],
+        ),
         const SizedBox(height: HSpace.xs),
         Text(
           '推送会把本地提交发到远端仓库。首次推送会自动把当前分支设为上游。',

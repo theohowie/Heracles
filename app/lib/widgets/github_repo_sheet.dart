@@ -312,7 +312,7 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
                   border: Border.all(color: HColors.errorOn(h.dark)),
                 ),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Icon(CupertinoIcons.exclamationmark_circle_fill,
+                  Icon(CupertinoIcons.exclamationmark_circle,
                       size: 15, color: HColors.errorOn(h.dark)),
                   const SizedBox(width: 6),
                   Expanded(
@@ -434,7 +434,7 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
             ? null
             : GestureDetector(
                 onTap: () => _searchCtrl.clear(),
-                child: Icon(CupertinoIcons.clear_circled_solid,
+                child: Icon(CupertinoIcons.xmark_circle,
                     size: 17, color: h.textFaint),
               ),
       );

@@ -13,11 +13,13 @@ import 'screens/onboarding_wizard.dart';
 import 'screens/splash_screen.dart';
 import 'services/agent_docs_service.dart';
 import 'services/automation_wiring.dart';
+import 'services/bot_service.dart';
 import 'services/sandbox_service.dart';
 import 'services/agent_bridge.dart';
 import 'services/settings_controller.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_reveal.dart';
+import 'widgets/bw_approval.dart' show ApprovalDecision, showApprovalRequestSheet;
 
 /// **后台 Engine 的 AOT 入口**（Kotlin `AgentBackgroundEngine` 用这个名字）。
 ///
@@ -110,9 +112,10 @@ Future<void> main() async {
     unawaited(runBackgroundEngineSelfTest());
   }
   AutomationWiring.start();
+  BotService.instance.startLifecycle();
 }
 
-class HeraclesApp extends StatelessWidget {
+class HeraclesApp extends StatefulWidget {
   const HeraclesApp({super.key, required this.settings, required this.locale});
 
   final SettingsController settings;
@@ -122,10 +125,86 @@ class HeraclesApp extends StatelessWidget {
   final Locale locale;
 
   @override
+  State<HeraclesApp> createState() => _HeraclesAppState();
+}
+
+class _HeraclesAppState extends State<HeraclesApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  String? _showingBotApprovalId;
+  bool _botApprovalPoppedExternally = false;
+
+  @override
+  void initState() {
+    super.initState();
+    BotService.instance.pendingApproval.addListener(_onBotApprovalChanged);
+  }
+
+  @override
+  void dispose() {
+    BotService.instance.pendingApproval.removeListener(_onBotApprovalChanged);
+    super.dispose();
+  }
+
+  void _onBotApprovalChanged() {
+    final req = BotService.instance.pendingApproval.value;
+    if (req == null) {
+      // 已通过通知栏按钮答复或超时 ⇒ 自动关掉正在显示的 App 内审批抽屉
+      if (_showingBotApprovalId != null) {
+        _botApprovalPoppedExternally = true;
+        final nav = _navigatorKey.currentState;
+        if (nav != null && nav.canPop()) {
+          nav.pop();
+        }
+      }
+      return;
+    }
+    if (_showingBotApprovalId == req.callId) return;
+    _showingBotApprovalId = req.callId;
+    _botApprovalPoppedExternally = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_presentBotApprovalSheet(req));
+    });
+  }
+
+  Future<void> _presentBotApprovalSheet(BotApprovalRequest req) async {
+    final ctx = _navigatorKey.currentContext;
+    if (ctx == null || !mounted) {
+      _showingBotApprovalId = null;
+      return;
+    }
+    try {
+      final decision = await showApprovalRequestSheet(
+        ctx,
+        tool: '${req.channelLabel} · ${req.tool}',
+        argsPreview: req.argsPreview,
+        risk: req.risk,
+        note: req.note,
+        workspaceInside: req.workspaceInside,
+      );
+      if (_botApprovalPoppedExternally) return;
+      final wire = switch (decision) {
+        ApprovalDecision.once => 'once',
+        ApprovalDecision.always => 'always',
+        ApprovalDecision.task => 'task',
+        _ => 'deny',
+      };
+      await BotService.instance.replyPendingApproval(
+        callId: req.callId,
+        decision: wire,
+      );
+    } finally {
+      if (_showingBotApprovalId == req.callId) {
+        _showingBotApprovalId = null;
+      }
+      _botApprovalPoppedExternally = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     // ★ 设置是真实生效的：外观 / 强调色 / 字号 全部驱动主题重建
     return ValueListenableBuilder<AppSettings>(
-      valueListenable: settings,
+      valueListenable: widget.settings,
       builder: (context, s, _) {
         final dark = switch (s.appearance) {
           AppAppearance.dark => true,
@@ -135,11 +214,12 @@ class HeraclesApp extends StatelessWidget {
         };
 
         return MaterialApp(
+          navigatorKey: _navigatorKey,
           title: 'Heracles',
           debugShowCheckedModeBanner: false,
           // ★ v0.5.1：界面语言。`zh` 为默认；`en` 时所有走 `tr()` 的文案取英文，
           //   未翻译的条目自动回退中文（不会出现空白）。
-          locale: locale,
+          locale: widget.locale,
           supportedLocales: kSupportedLocales,
           localizationsDelegates: const <LocalizationsDelegate<Object>>[
             GlobalMaterialLocalizations.delegate,
@@ -178,7 +258,7 @@ class HeraclesApp extends StatelessWidget {
             ),
           ),
           ),
-          home: BootstrapGate(settings: settings),
+          home: BootstrapGate(settings: widget.settings),
         );
       },
     );

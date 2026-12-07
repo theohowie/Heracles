@@ -126,14 +126,32 @@ class MessageRow extends StatelessWidget {
     final previewPath = call.status == ToolStatus.failure
         ? null
         : _toolFilePath(call);
+    // ★ 2026-12-08（用户参考图）：编辑/写文件行展示「编辑了 虚线文件名 +N -M」，
+    //   点文件名打开统一预览抽屉，点「编辑了 / +N -M」弹出红绿 Diff 上拉抽屉。
+    if (!failed && !running && isFileWritingTool(call.tool) && previewPath != null) {
+      final fromRes = diffStatOf(call.result);
+      final stat = fromRes.isDiff ? fromRes : estimatedDiffStatOf(call.args);
+      return _FileEditToolRow(
+        call: call,
+        filePath: previewPath,
+        stat: stat,
+      );
+    }
     return PlainToolLine(
-      icon: call.tool == 'run_shell_command'
-          ? AppIcons.terminal
-          : AppIcons.file,
+      icon: call.tool == 'view_image'
+          ? AppIcons.eye
+          : (call.tool == 'render_html_to_image'
+              ? AppIcons.image
+              : (call.tool == 'run_shell_command'
+                  ? AppIcons.terminal
+                  : AppIcons.file)),
       summary: toolCallLabel(call.tool, call.args,
           running: running, failed: failed),
       detailLines: lines,
       initialExpanded: detail == StepDetail.fullyExpanded,
+      openOnRowTap: (call.tool == 'view_image' ||
+              call.tool == 'render_html_to_image') &&
+          previewPath != null,
       onOpen: previewPath == null
           ? null
           : () => showFilePreview(context, previewPath, name: previewPath),
@@ -142,6 +160,14 @@ class MessageRow extends StatelessWidget {
 
   /// 文件类工具的 `path`（没有就 null；只认会产出/读取真实文件的工具）。
   String? _toolFilePath(HToolCall call) {
+    if (call.tool == 'render_html_to_image') {
+      final out = (call.args['output_path'] ?? '').trim();
+      if (out.isNotEmpty) return out;
+      final html = (call.args['html_path'] ?? '').trim();
+      if (html.isEmpty) return null;
+      final dot = html.lastIndexOf('.');
+      return '${dot > 0 ? html.substring(0, dot) : html}.png';
+    }
     const fileTools = <String>{
       'read_file',
       'write_file',
@@ -152,6 +178,46 @@ class MessageRow extends StatelessWidget {
     if (!fileTools.contains(call.tool)) return null;
     final p = (call.args['path'] ?? call.args['file'] ?? '').trim();
     return p.isEmpty ? null : p;
+  }
+
+  static final RegExp _mdImgTagRe = RegExp(r'!\[[^\]]*\]\([^)\r\n]+\)');
+  static final RegExp _mentionedImgRe = RegExp(
+    r'(?<![A-Za-z0-9_./\\-])([A-Za-z0-9_./\\-]+\.(?:png|jpe?g|webp|gif))(?![A-Za-z0-9_./\\-])',
+    caseSensitive: false,
+  );
+
+  /// 扫描正文中提到但未用 `![...](...)` 嵌入的本地图片文件名，若文件真实存在于工作区则自动内联展示。
+  List<Widget> _autoInlineMentionedImages(BuildContext context, String text) {
+    final baseDir = MarkdownImageScope.maybeOf(context);
+    if ((baseDir ?? '').isEmpty && !text.contains('/')) return const [];
+    final alreadyShown = <String>{};
+    for (final m in _mdImgTagRe.allMatches(text)) {
+      final inner = m.group(0) ?? '';
+      final open = inner.indexOf('(');
+      final close = inner.lastIndexOf(')');
+      if (open > 0 && close > open) {
+        final raw = inner.substring(open + 1, close);
+        alreadyShown.add(resolveMarkdownImageSrc(raw, baseDir: baseDir));
+      }
+    }
+    final stripped = text.replaceAll(_mdImgTagRe, ' ');
+    final widgets = <Widget>[];
+    final seen = <String>{...alreadyShown};
+    for (final m in _mentionedImgRe.allMatches(stripped)) {
+      final raw = (m.group(1) ?? '').trim();
+      if (raw.isEmpty || raw.startsWith('http://') || raw.startsWith('https://')) {
+        continue;
+      }
+      final resolved = resolveMarkdownImageSrc(raw, baseDir: baseDir);
+      if (resolved.isEmpty || !seen.add(resolved)) continue;
+      if (!File(resolved).existsSync()) continue;
+      widgets.add(MarkdownInlineImage(
+        alt: raw,
+        rawSrc: raw,
+        baseDir: baseDir,
+      ));
+    }
+    return widgets;
   }
 
   /// **变更报告卡片**（2026-10-22，用户点名要参考界面那个"已编辑 N 个文件"）。
@@ -596,6 +662,7 @@ class MessageRow extends StatelessWidget {
           //   基准字号 **15**（2026-10-25 晚用户定：全对话字号统一，
           //   与步骤正文汇报、HTxt.body 同一号，层级靠字重/颜色区分）。
           MarkdownLite(text: text),
+          ..._autoInlineMentionedImages(context, text),
           // ★ 变更报告卡片（2026-10-22 用户指正位置）：
           //   总结正文**下面**、复制/点赞操作行**上面**。
           if (changes != null && changes.isNotEmpty) ...[
@@ -1043,5 +1110,311 @@ class _AnswerActionsState extends State<_AnswerActions> {
       ),
     );
   }
+}
+
+/// 文件编辑工具行（对齐参考图 1）：
+/// `[编辑图标] 编辑了 <虚线下划线文件名> +N -M`
+/// · 点击文件名 ⇒ 打开统一文件预览抽屉；
+/// · 点击「编辑了」或 `+N -M` ⇒ 打开红绿 Diff 上拉抽屉（对齐参考图 2）。
+class _FileEditToolRow extends StatelessWidget {
+  const _FileEditToolRow({
+    required this.call,
+    required this.filePath,
+    required this.stat,
+  });
+
+  final HToolCall call;
+  final String filePath;
+  final DiffStat stat;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    final green = HColors.successOn(h.dark);
+    final red = HColors.errorOn(h.dark);
+
+    void openDiff() => showFileDiffSheet(
+          context,
+          call: call,
+          filePath: filePath,
+          stat: stat,
+        );
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: openDiff,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: kMinTapTarget),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: HSpace.xs),
+          child: Row(
+            children: [
+              Icon(AppIcons.edit, size: 15, color: h.text),
+              const SizedBox(width: 8),
+              Text(
+                '编辑了 ',
+                style: TextStyle(
+                  fontSize: kBodySize,
+                  fontWeight: FontWeight.w600,
+                  color: h.text,
+                ),
+              ),
+              Flexible(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () =>
+                      showFilePreview(context, filePath, name: filePath),
+                  child: Text(
+                    filePath,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: kBodySize,
+                      fontWeight: FontWeight.w500,
+                      color: h.text,
+                      decoration: TextDecoration.underline,
+                      decorationStyle: TextDecorationStyle.dotted,
+                      decorationColor: h.textDim,
+                    ),
+                  ),
+                ),
+              ),
+              if (stat.isDiff && stat.hasChanges) ...[
+                if (stat.added > 0) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    '+${stat.added}',
+                    style: TextStyle(
+                      fontSize: kBodySize,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: kMonoFontFamily,
+                      fontFamilyFallback: kMonoFallback,
+                      color: green,
+                    ),
+                  ),
+                ],
+                if (stat.removed > 0) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    '-${stat.removed}',
+                    style: TextStyle(
+                      fontSize: kBodySize,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: kMonoFontFamily,
+                      fontFamilyFallback: kMonoFallback,
+                      color: red,
+                    ),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 弹出红绿 Diff 上拉抽屉（对齐参考图 2，复用统一 `BwSheetShell`）。
+Future<void> showFileDiffSheet(
+  BuildContext context, {
+  required HToolCall call,
+  required String filePath,
+  required DiffStat stat,
+}) {
+  final baseName = fileBasename(filePath);
+  final diffLines = _extractDiffLines(call);
+  return showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    barrierColor: HSheet.defaultBarrierColor,
+    isScrollControlled: true,
+    enableDrag: false,
+    sheetAnimationStyle: HSheet.routeAnimationStyle,
+    shape: const RoundedRectangleBorder(),
+    builder: (sheetCtx) {
+      final h = Hue.of(sheetCtx);
+      final green = HColors.successOn(h.dark);
+      final red = HColors.errorOn(h.dark);
+      final greenBg = green.withValues(alpha: h.dark ? 0.18 : 0.12);
+      final redBg = red.withValues(alpha: h.dark ? 0.18 : 0.12);
+      return BwSheetShell(
+        title: baseName.isEmpty ? filePath : baseName,
+        trailing: (stat.isDiff && stat.hasChanges)
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (stat.added > 0)
+                    Text(
+                      '+${stat.added}',
+                      style: TextStyle(
+                        fontSize: kBodySize,
+                        fontWeight: FontWeight.w600,
+                        fontFamily: kMonoFontFamily,
+                        fontFamilyFallback: kMonoFallback,
+                        color: green,
+                      ),
+                    ),
+                  if (stat.removed > 0) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      '-${stat.removed}',
+                      style: TextStyle(
+                        fontSize: kBodySize,
+                        fontWeight: FontWeight.w600,
+                        fontFamily: kMonoFontFamily,
+                        fontFamilyFallback: kMonoFallback,
+                        color: red,
+                      ),
+                    ),
+                  ],
+                ],
+              )
+            : null,
+        onDismissRequest: () => Navigator.of(sheetCtx).pop(),
+        child: SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.62,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+              child: Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: h.surface,
+                  borderRadius: BorderRadius.circular(HRadius.md),
+                  border: Border.all(color: h.border, width: 0.75),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: IntrinsicWidth(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                          child: Text(
+                            filePath,
+                            style: TextStyle(
+                              fontSize: kBodySize,
+                              fontFamily: kMonoFontFamily,
+                              fontFamilyFallback: kMonoFallback,
+                              color: h.textDim,
+                            ),
+                          ),
+                        ),
+                        Divider(height: 1, thickness: 0.5, color: h.border),
+                        if (diffLines.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Text(
+                              '无详细变更内容',
+                              style: TextStyle(
+                                fontSize: kBodySize,
+                                color: h.textDim,
+                              ),
+                            ),
+                          )
+                        else
+                          for (final line in diffLines)
+                            Container(
+                              color: line.kind == _DiffLineKind.added
+                                  ? greenBg
+                                  : (line.kind == _DiffLineKind.removed
+                                      ? redBg
+                                      : Colors.transparent),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 3,
+                              ),
+                              child: Text(
+                                line.text,
+                                style: TextStyle(
+                                  fontSize: kBodySize,
+                                  height: 1.45,
+                                  fontFamily: kMonoFontFamily,
+                                  fontFamilyFallback: kMonoFallback,
+                                  color: line.kind == _DiffLineKind.added
+                                      ? green
+                                      : (line.kind == _DiffLineKind.removed
+                                          ? red
+                                          : h.text),
+                                ),
+                              ),
+                            ),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+enum _DiffLineKind { context, added, removed }
+
+class _DiffLine {
+  const _DiffLine(this.kind, this.text);
+  final _DiffLineKind kind;
+  final String text;
+}
+
+List<_DiffLine> _extractDiffLines(HToolCall call) {
+  final out = <_DiffLine>[];
+  void parseUnified(String raw) {
+    for (final line in raw.split('\n')) {
+      if (line.startsWith('+++') || line.startsWith('---')) continue;
+      if (line.startsWith('+')) {
+        out.add(_DiffLine(_DiffLineKind.added, '+ ${line.substring(1)}'));
+      } else if (line.startsWith('-')) {
+        out.add(_DiffLine(_DiffLineKind.removed, '- ${line.substring(1)}'));
+      } else if (line.startsWith('@@')) {
+        out.add(_DiffLine(_DiffLineKind.context, line));
+      } else {
+        out.add(_DiffLine(_DiffLineKind.context, '  $line'));
+      }
+    }
+  }
+
+  final res = call.result;
+  if (res != null && diffStatOf(res).isDiff) {
+    parseUnified(res);
+    return out;
+  }
+  final patch = call.args['patch'] ?? call.args['diff'];
+  if (patch != null && patch.trim().isNotEmpty) {
+    parseUnified(patch);
+    return out;
+  }
+  final oldStr = call.args['old_string'] ?? call.args['old_text'] ?? '';
+  final newStr = call.args['new_string'] ?? call.args['new_text'] ?? '';
+  if (oldStr.isNotEmpty || newStr.isNotEmpty) {
+    if (oldStr.isNotEmpty) {
+      for (final l in oldStr.split('\n')) {
+        out.add(_DiffLine(_DiffLineKind.removed, '- $l'));
+      }
+    }
+    if (newStr.isNotEmpty) {
+      for (final l in newStr.split('\n')) {
+        out.add(_DiffLine(_DiffLineKind.added, '+ $l'));
+      }
+    }
+    return out;
+  }
+  final content = call.args['content'] ?? '';
+  if (content.isNotEmpty) {
+    for (final l in content.split('\n').take(200)) {
+      out.add(_DiffLine(_DiffLineKind.added, '+ $l'));
+    }
+  }
+  return out;
 }
 

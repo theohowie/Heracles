@@ -1121,6 +1121,20 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
       },
     );
   }
+
+  @override
+  Future<CapabilityResult> renderHtmlToImage({
+    required String htmlPath,
+    required String outputPath,
+    int width = 1080,
+    int height = 1920,
+    bool fullPage = true,
+    int delayMs = 600,
+  }) async {
+    return const CapabilityFailure(
+      '当前纯 Dart 本地工作区未挂载浏览器渲染引擎，无法离屏将 HTML 渲染为图片（仅 Android App 宿主支持）。',
+    );
+  }
 }
 
 // ============================================================================

@@ -25,7 +25,7 @@ import '../models/settings.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../theme/elastic_switch.dart';
-import '../theme/stretch_segmented.dart';
+import 'h_ui/h_segmented.dart';
 
 /// 分组标签（设置页 `_SectionLabel` 同款，字号提到正文级）。
 class SettingsSectionLabel extends StatelessWidget {
@@ -165,6 +165,7 @@ class SettingsRow extends StatelessWidget {
   const SettingsRow({
     super.key,
     this.icon,
+    this.leading,
     required this.title,
     this.subtitle,
     this.trailing,
@@ -172,6 +173,7 @@ class SettingsRow extends StatelessWidget {
   });
 
   final IconData? icon;
+  final Widget? leading;
   final String title;
   final String? subtitle;
   final Widget? trailing;
@@ -187,7 +189,10 @@ class SettingsRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
         child: Row(
           children: [
-            if (icon != null) ...[
+            if (leading != null) ...[
+              leading!,
+              const SizedBox(width: HSpace.md),
+            ] else if (icon != null) ...[
               Icon(icon, size: 18, color: h.textDim),
               const SizedBox(width: HSpace.md),
             ],
@@ -220,7 +225,7 @@ class SettingsRow extends StatelessWidget {
   }
 }
 
-/// 弹性的分段控件（设置页 `_SegControl` 同款，泛型化导出）。
+/// 弹性的分段控件（委托给统一父组件 [HSegmentedControl]）。
 class SettingsSegControl<T> extends StatelessWidget {
   const SettingsSegControl({
     super.key,
@@ -238,12 +243,11 @@ class SettingsSegControl<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
-    return StretchSegmented(
-      labels: [for (final o in options) labelOf(o)],
-      selected: options.indexOf(value),
-      onSelected: (i) {
-        if (options[i] != value) onChanged(options[i]);
-      },
+    return HSegmentedControl<T>(
+      value: value,
+      options: options,
+      labelOf: labelOf,
+      onChanged: onChanged,
       trackColor: h.surface,
       blockColor: h.text,
       selectedLabelColor: h.bg,

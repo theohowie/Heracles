@@ -1486,3 +1486,12 @@ Stellar / Shizuku 都不可用时，若无线 ADB 已配置 host+port，则兜�
   没有选工作区时全局两份仍可读可改。
 - App 启动时（`main()`）best-effort 调一次 `agent.root`，失败静默（老原生 /
   通道未挂上时下一轮 run 还会再试）。
+
+### `heracles/device` 与内核工具新增：视觉验收与离屏 HTML 渲染（2026-12-08，v1.0.8-beta）
+
+| 项 | 类型 | 参数 / 说明 |
+|---|---|---|
+| `view_image` | 内核工具 | `{path}`：读取工作区图片（PNG/JPEG/WebP/GIF，≤8 MB，按魔数校验），通过 `_ViewImageInjectionHook` 将真实 `ImagePart` 注入多模态上下文 |
+| `render_html_to_image` | 内核工具 | `{html_path, output_path?, width?, full_page?}`：调用宿主离屏渲染后自动读取成图并注入视觉上下文，不经手机截屏 |
+| `html.renderImage` | `heracles/device` 方法 | `{workspace, treeUri, htmlPath, outputPath, width, height, fullPage, delayMs}` → `{ok, path, width, height, bytes}`（Android `HtmlToImageRenderer` 软件层离屏 Chromium WebView 渲染） |
+| `heracles/in_app_browser` | Android PlatformView | 内置 Chromium 浏览器视图（支持导航、进度、缩放、Cookie/DOM Storage），供聊天链接与 `+` 菜单统一抽屉调用 |

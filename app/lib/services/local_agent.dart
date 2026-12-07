@@ -968,6 +968,7 @@ class LocalAgentExecutor {
     required this.settings,
     required this.sessionStore,
     this.askGate,
+    this.extraContextBlock = '',
     this.clientForTest,
     this.capabilitiesForTest,
     this.processKilledProbe,
@@ -977,6 +978,9 @@ class LocalAgentExecutor {
   final String workspacePath;
   final AppSettings settings;
   final SessionStore sessionStore;
+
+  /// 附加给模型的只读上下文提示（不落盘进用户消息；供微信等机器人通道注入能力说明）。
+  final String extraContextBlock;
 
   /// **上次 run 是否被系统停止**（V0.4 T0-2；宿主注入，`null` = 不检查）。
   ///
@@ -1738,6 +1742,7 @@ class LocalAgentExecutor {
     final turnContextBlock = [
       ?snapshotNote,
       ?ragNote,
+      if (extraContextBlock.trim().isNotEmpty) extraContextBlock.trim(),
     ].join('\n\n');
 
     // ---- 真正驱动（不 await，让 events 先被订阅）----

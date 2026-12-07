@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../i18n/l10n.dart';
 import '../theme/app_theme.dart';
-import '../theme/cupertino_kit.dart';
+import 'h_ui/h_dynamic_island.dart';
 
 
 /// 黑白界面的顶部组件：灵动岛、上下文圆环、纯文字工具行。
@@ -21,40 +21,7 @@ import '../theme/cupertino_kit.dart';
 /// 灵动岛形变曲线（2026-10-26，用户要水滴式流体感）：控制点 y
 /// 越过 1 产生约 5% 的尺寸过冲——胶囊展开像被轻轻撑开再稳住，
 /// 高阻尼、不弹跳。展开/收起与圆角变化共用这一条曲线才同步。
-const _kFluidCurve = Cubic(0.22, 1.18, 0.36, 1.0);
-
-/// **钳制版**流体曲线（2026-10-29 真机崩溃后加）。
-///
-/// ## 为什么要它（红屏复现）
-///
-/// 用户点开待办再收起时弹红屏：
-///
-/// ```
-/// BoxConstraints has a negative minimum width.
-/// The offending constraints were:
-/// BoxConstraints(-0.7<=w<=280.0, 0.0<=h<=Infinity; NOT NORMALIZED)
-/// ```
-///
-/// 根因：`_kFluidCurve` 的 y1=1.18 会**过冲到 1 以上**，而
-/// `AnimatedContainer` 会给 `constraints` 做 `BoxConstraints.lerp`。
-/// 收起时 `minWidth: 168 → 0`，在 t≈1.004 处插值出 `168 + (0-168)×1.004 ≈ -0.7`
-/// ⇒ 负 minWidth ⇒ 断言崩溃。`-0.7` 这个数字正好对得上过冲量。
-///
-/// 修法两层：
-/// 1. **`constraints` 里不再放 `minWidth`**（只留 `maxWidth`），从根上避免
-///    "会过冲的量" 参与 lerp；
-/// 2. 尺寸类动画（`AnimatedSize`）用这条**钳制到 [0,1]** 的曲线 ——
-///    视觉上的过冲只保留在圆角这类不会产生非法值的地方。
-///
-/// 圆角/内边距仍用原始 `_kFluidCurve`，流体手感不变。
-class _ClampedFluidCurve extends Curve {
-  const _ClampedFluidCurve();
-
-  @override
-  double transformInternal(double t) => _kFluidCurve.transform(t).clamp(0.0, 1.0);
-}
-
-const _kFluidSizeCurve = _ClampedFluidCurve();
+/// 灵动岛形变曲线由统一父组件 [HIslandShell] 提供。
 
 class DynamicIsland extends StatefulWidget {
   const DynamicIsland({
@@ -116,48 +83,11 @@ class _DynamicIslandState extends State<DynamicIsland>
     final bg = h.text;
     final fg = h.dark ? const Color(0xFF0A0A0B) : Colors.white;
     final dim = fg.withValues(alpha: 0.55);
-    return GestureDetector(
+    return HIslandShell(
+      collapsed: widget.collapsed,
       onTap: widget.onToggle,
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 520),
-        // ★ 钳制曲线：尺寸过冲到负值会直接崩（见 _ClampedFluidCurve 注释）
-        curve: _kFluidSizeCurve,
-        alignment: Alignment.topCenter,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 520),
-          curve: _kFluidCurve,
-          // 收起形态（2026-10-29 用户对图定）：此前宽度全靠内容
-          // 撑（只有「● 5/5」时短短一截，不好看）—— 给 168 的
-          // 最小宽度拉长，同时纵向内边距压到 6 让胶囊更扁，
-          // 不靠增高占地方。展开形态维持原尺寸。
-          //
-          // ⚠️ **minWidth 不许放这里**：它会参与 BoxConstraints.lerp，
-          //   而过冲曲线会把 168→0 的插值推成负数（真机 -0.7 直接红屏）。
-          //   最小宽度改由内层 ConstrainedBox 提供（见下方 child）。
-          constraints: const BoxConstraints(maxWidth: 280),
-          padding: EdgeInsets.symmetric(
-            horizontal: 13,
-            vertical: widget.collapsed ? 6 : 9,
-          ),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(widget.collapsed ? 999 : 24),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.25),
-                blurRadius: 22,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          // ★ 收起态的 168 最小宽度放在**这里**（不参与 BoxConstraints.lerp）：
-          //   外层的 AnimatedSize 仍会把尺寸变化做平滑过渡，
-          //   但不会再出现"插值出负 minWidth"的崩溃（2026-10-29 真机）。
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minWidth: widget.collapsed ? 168 : 0,
-            ),
-            child: Column(
+      backgroundColor: bg,
+      child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -319,9 +249,6 @@ class _DynamicIslandState extends State<DynamicIsland>
               ],
             ],
           ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -577,6 +504,8 @@ class PlainToolLine extends StatefulWidget {
     this.detailLines = const [],
     this.initialExpanded = false,
     this.onOpen,
+    this.openOnRowTap = false,
+    this.preview,
   });
 
   final IconData icon;
@@ -587,6 +516,12 @@ class PlainToolLine extends StatefulWidget {
   /// **打开这个工具碰过的文件**（2026-12-04，用户要求输出流里点文件名看预览）。
   /// null ⇒ 不画入口（非文件工具 / 失败 / 没有路径）。
   final VoidCallback? onOpen;
+
+  /// true ⇒ 点整行直接触发 [onOpen]（用于「查看了一张图像」，同时不重复画右侧眼睛图标）。
+  final bool openOnRowTap;
+
+  /// 可选内联预览组件（如 `render_html_to_image` 渲染成功后直接展示生成的图片）。
+  final Widget? preview;
 
   @override
   State<PlainToolLine> createState() => _PlainToolLineState();
@@ -600,7 +535,13 @@ class _PlainToolLineState extends State<PlainToolLine> {
     final h = Hue.of(context);
     final detailLines = widget.detailLines;
     return GestureDetector(
-      onTap: () => setState(() => _expanded = !_expanded),
+      onTap: () {
+        if (widget.openOnRowTap && widget.onOpen != null) {
+          widget.onOpen!();
+          return;
+        }
+        setState(() => _expanded = !_expanded);
+      },
       behavior: HitTestBehavior.opaque,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -630,23 +571,16 @@ class _PlainToolLineState extends State<PlainToolLine> {
                   ),
                 ),
               ),
-              // ★ 2026-12-04：文件类工具在行尾给一个查看入口（点开 App 内预览）。
-              //   仍是独立点击区（行为的 onTap 是展开/收起，两件事不能混）。
-              if (widget.onOpen != null)
-                GestureDetector(
-                  key: const Key('plain-tool-open'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: widget.onOpen,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Icon(AppIcons.eye, size: 15, color: h.textDim),
-                  ),
-                ),
-              // （行尾展开箭头已退役 —— 2026-10-26 用户令）
+              // （所有工具调用行右侧不画任何图标 —— 2026-12-07 用户定版）
             ],
               ),
             ),
           ),
+          if (widget.preview != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: widget.preview!,
+            ),
           AnimatedSize(
             duration: const Duration(milliseconds: 250),
             curve: Curves.easeOutCubic,
@@ -809,7 +743,8 @@ class _StepTrackState extends State<_StepTrack> {
 
     if (animate) {
       _ctrl.animateTo(target,
-          duration: const Duration(milliseconds: 320), curve: _kFluidSizeCurve);
+          duration: const Duration(milliseconds: 320),
+          curve: kIslandFluidSizeCurve);
     } else {
       _ctrl.jumpTo(target);
     }

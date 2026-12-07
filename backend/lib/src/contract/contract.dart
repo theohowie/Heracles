@@ -1088,8 +1088,41 @@ abstract final class ContractBot {
   /// 审计行里**不出现正文**；只记长度。超长元数据字段截断到这么多字符。
   static const int auditMaxChars = 300;
 
-  // ---- 会话绑定（QQ 会话 ↔ Heracles 会话） ----
+  // ---- 会话绑定（Bot 会话 ↔ Heracles 会话） ----
   /// 派生 id 前缀：`bot/qq-<chatType>-<peerId>`。**稳定且合法文件名字符**
   /// （重启可续），不做 hash —— 可读性即可运维性（审计里能认出是哪个会话）。
   static const String sessionPrefix = 'bot/qq';
+
+  // ---- 多通道标识（V0.6，2026-12-06：飞书 / QQ 官方 / 微信 ClawBot / OneBot） ----
+  static const String channelFeishu = 'feishu';
+  static const String channelQqOfficial = 'qq_official';
+  static const String channelWechatClaw = 'wechat_claw';
+  static const String channelQqOneBot = 'qq_onebot';
+
+  // ---- 飞书官方长连接（Feishu / Lark） ----
+  static const String feishuDefaultBaseUrl = 'https://open.feishu.cn';
+  static const int feishuDefaultPingIntervalSec = 120;
+
+  // ---- QQ 官方 Bot API v2 ----
+  static const String qqOfficialAuthUrl =
+      'https://bots.qq.com/app/getAppAccessToken';
+  static const String qqOfficialApiBaseUrl = 'https://api.sgroup.qq.com';
+  static const String qqOfficialSandboxApiBaseUrl =
+      'https://sandbox.api.sgroup.qq.com';
+
+  /// GROUP_AND_C2C_EVENT（单聊 C2C + 群聊 @ 机器人）。
+  static const int qqOfficialIntentsGroupAndC2c = 1 << 25;
+
+  // ---- 微信 ClawBot（iLink 协议） ----
+  static const String wechatClawDefaultBaseUrl = 'https://ilinkai.weixin.qq.com';
+  static const String wechatClawCdnBaseUrl = 'https://novac2c.cdn.weixin.qq.com/c2c';
+  static const int wechatClawBotType = 3;
+  static const String wechatClawChannelVersion = '0.1.0';
+  static const String wechatClawClientVersion = '65536';
+  static const int wechatClawErrSessionTimeout = -14;
+  static const int wechatClawPollTimeoutMs = 45000;
+  static const int wechatClawMediaMaxBytes = 20 * 1024 * 1024;
+
+  // ---- 令牌缓存提前刷新余量（秒） ----
+  static const int tokenRefreshLeadSeconds = 120;
 }

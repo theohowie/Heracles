@@ -607,6 +607,31 @@ class SessionStore {
     await _writeIndex(updated);
   }
 
+  /// 确保指定 [sessionId] 已登记在当前工作区的 `sessions.json` 索引中：
+  /// · 已存在 ⇒ 刷新 `updatedAt`；
+  /// · 不存在 ⇒ 以 [title] 新建索引项（用于机器人默认工作区任务窗口）。
+  Future<void> ensureSession(String sessionId, String title) async {
+    final cleanId = sessionId.trim();
+    if (cleanId.isEmpty) return;
+    await _ensureStorageDirs();
+    final list = await listSessions();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final exists = list.any((m) => m.id == cleanId);
+    final updated = exists
+        ? list
+            .map((m) => m.id == cleanId ? m.copyWith(updatedAt: now) : m)
+            .toList()
+        : <SessionMeta>[
+            ...list,
+            SessionMeta(
+              id: cleanId,
+              title: _titleOf(title),
+              updatedAt: now,
+            ),
+          ];
+    await _writeIndex(updated);
+  }
+
   /// 索引的读结果（内部用）。
   Future<_IndexRead> _readIndex() async {
     lastError = null;

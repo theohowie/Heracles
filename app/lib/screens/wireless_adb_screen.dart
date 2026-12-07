@@ -191,7 +191,14 @@ class _WirelessAdbScreenState extends State<WirelessAdbScreen>
   Widget build(BuildContext context) {
     final h = Hue.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('无线 ADB'))),
+      backgroundColor: h.bg,
+      appBar: AppBar(
+        title: Text(tr('无线 ADB')),
+        leading: IconButton(
+          icon: const Icon(AppIcons.back, size: 21),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ),
       body: _loading
           ? Center(child: CupertinoActivityIndicator(color: h.accent))
           // 引导页内容不长，用 SingleChildScrollView 一次建完：

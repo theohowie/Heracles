@@ -1796,7 +1796,15 @@ class AgentBridge {
     //  · 有附件 / 目标模式 / 测试替身时**不走**后台 —— 这些路径 UI 侧还有
     //    额外状态（附件快照、goal 续轮、多轮指标），后台适配未覆盖前不硬切；
     //  · 后台执行的事件只做"进度可见"（kTurnStarted），不伪造工具结果卡片。
+    // ★ 2026-12-07 修复「手动审批模式下无法审批」：
+    //   后台第二 Engine 是无 UI 隔离进程（askGate: null），任何需要审批的操作
+    //   都会被 fail-closed 直接拒掉并报「没有可用的审批通道（无 UI）」。
+    //   只要权限档位不是「完全访问」（manual / workspaceAuto），一律留在主引擎运行
+    //   （主引擎自带前台服务保活 + App 内审批抽屉 + 通知栏快捷审批 + 灵动岛审批）。
+    final needsInteractiveApproval =
+        settings.permission != PermissionMode.fullAccess;
     if (backgroundChatRunEnabled &&
+        !needsInteractiveApproval &&
         attachments.isEmpty &&
         executorFactoryForTest == null &&
         Platform.isAndroid) {
@@ -1852,7 +1860,11 @@ class AgentBridge {
     askGate.seedAllowed(await alwaysAllowedTools());
     // ★ 2026-11-25（对齐 dsh-go ConfirmMode）：把设置里的三档「确认方式」交给门禁。
     //   门禁是"要不要问"的唯一事实来源，backend 只读它的 approvalsWaived。
-    askGate.confirmMode = settings.confirmMode;
+    //   ★ 2026-12-07：若用户显式选了「手动审批（PermissionMode.manual）」，
+    //   强制按 ConfirmMode.ask 逐次弹窗，不被「手机操控」的始终免确认静默绕过。
+    askGate.confirmMode = settings.permission == PermissionMode.manual
+        ? ConfirmMode.ask
+        : settings.confirmMode;
     askGate.onAlwaysAllow = _rememberAlwaysAllow;
     // ★ 2026-11-26：新一轮开始 ⇒ 令牌前进，让上一轮迟到的 hide 失效。
     _islandToken++;
@@ -1948,9 +1960,11 @@ class AgentBridge {
     islandActionSub = AgentBridge.islandActions.listen(
       (payload) => unawaited(handleIslandAction(payload)),
     );
-    final pendingIslandAction = await AgentBridge.consumePendingIslandAction();
-    if (pendingIslandAction != null) {
-      await handleIslandAction(pendingIslandAction);
+    if (!useTestExecutor && Platform.isAndroid) {
+      final pendingIslandAction = await AgentBridge.consumePendingIslandAction();
+      if (pendingIslandAction != null) {
+        await handleIslandAction(pendingIslandAction);
+      }
     }
 
     Future<bool> handleForegroundTimeout(Map<String, dynamic> payload) async {
@@ -2183,7 +2197,9 @@ class AgentBridge {
       }
       if (chatServiceStarted) await chatRunStop();
       _currentHandle = null;
-      await islandActionSub.cancel();
+      // 与上方 pump.cancel() 同理：broadcast 流 cancel() 调用即刻摘除订阅，
+      // 不 await 避免 fake-async / 平台收尾时序阻塞 run() 返回。
+      unawaited(islandActionSub.cancel());
       // ★ 2026-11-26（用户要做 openclaw 式记忆文件）：
       //   run 收尾把**工作区记忆**导出成人类可读的 `MEMORY.md`（失败静默）。
       //   放在接线收尾之后、不 await 阻塞返回（导出慢不该拖住 UI）。

@@ -521,6 +521,32 @@ class DeviceChannel(
                 reply(result, mapOf("ok" to true))
             }
 
+            // ★ 2026-12-07：离屏 Chromium HTML → PNG/JPG 渲染（非截屏）
+            "html.renderImage" -> {
+                val htmlPath = call.stringArg("htmlPath")?.trim().orEmpty()
+                val outputPath = call.stringArg("outputPath")?.trim().orEmpty()
+                val width = call.argument<Number>("width")?.toInt() ?: 1080
+                val height = call.argument<Number>("height")?.toInt() ?: 1920
+                val fullPage = call.argument<Boolean>("fullPage") ?: true
+                val delayMs = call.argument<Number>("delayMs")?.toLong() ?: 600L
+                if (htmlPath.isEmpty() || outputPath.isEmpty()) {
+                    reply(result, mapOf("ok" to false, "error" to "缺少 htmlPath 或 outputPath"))
+                } else {
+                    scope.launch {
+                        val out = HtmlToImageRenderer.renderToImage(
+                            context = context,
+                            htmlPath = htmlPath,
+                            outputPath = outputPath,
+                            widthPx = width,
+                            heightPx = height,
+                            fullPage = fullPage,
+                            delayMs = delayMs,
+                        )
+                        reply(result, out)
+                    }
+                }
+            }
+
             // ★ 2026-11-26：电池优化白名单（本地通知/后台保活的前提）。
             //   `action` 告知前端到底拉起了哪个页（申请页 or 总列表），**不假装成功**。
             "battery.status" -> reply(

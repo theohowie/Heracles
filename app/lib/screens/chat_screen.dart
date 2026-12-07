@@ -48,6 +48,8 @@ import '../services/github_auth.dart';
 import '../services/git_service.dart';
 import '../services/github_config.dart';
 import '../widgets/bw_approval.dart';
+import '../widgets/chat_plus_sheet.dart';
+import '../widgets/in_app_browser_sheet.dart';
 import '../widgets/run_stop_banner.dart';
 import '../widgets/themed_background.dart';
 import '../widgets/input_bar.dart';
@@ -57,9 +59,8 @@ import '../widgets/input_mention_menu.dart';
 import '../widgets/message_row.dart';
 import '../widgets/tool_call_card.dart'
     show
-        CommandSheetTitle,
+        MarkdownImageScope,
         ToolGroupRow,
-        commandExitCodeOf,
         friendlyToolName,
         kStepRowHPad;
 import '../widgets/workspace_files_sheet.dart';
@@ -1121,6 +1122,8 @@ class _ChatScreenState extends State<ChatScreen> {
   /// **所有流式/新消息路径都必须走 [_followBottomIfNeeded]**，不得直接调
   /// [_scrollToBottom] —— 否则这条规则又会被绕过去。
   bool _stickToBottom = true;
+  double _lastKeyboardInset = 0;
+  bool _keyboardStickLock = false;
 
   /// 不跟随时是否**确实**来了新内容 —— 只影响「回到底部」按钮的文案。
   ///
@@ -2076,6 +2079,8 @@ class _ChatScreenState extends State<ChatScreen> {
           _usageBySession.remove(sessionId);
         }
         _loadingHistory = false;
+        _stickToBottom = true;
+        _hasNewContent = false;
       });
 
       // ★ T1-1（2026-10-31）：会话加载完成立刻刷新上下文占用 ——
@@ -2103,8 +2108,8 @@ class _ChatScreenState extends State<ChatScreen> {
         });
       }
 
-      // 切会话 = 显式动作：直接贴底（不与用户手势/动画协商）
-      _scrollToBottom(force: true);
+      // 切会话 = 显式动作：多帧校准贴底（ListView.builder 懒加载首帧估算 maxScrollExtent 偏小）
+      _scrollToBottom(force: true, settle: true);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -2718,50 +2723,43 @@ class _ChatScreenState extends State<ChatScreen> {
   // ------------------------------------------------------------ 附件
 
   Future<void> _pickAttachment() async {
-    final h = Hue.of(context);
-    final source = await showModalBottomSheet<String>(
-      enableDrag: false,
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(),
-      builder: (ctx) => BwSheetShell(
-        onDismissRequest: () => Navigator.of(ctx).pop(),
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // ★ 抓手必须有（2026-10-29 用户实报图 6：这张抽屉
-                // 漏了抓手，看着不像上拉抽屉 —— 其余 bw 抽屉都有）。
-                // 顺序：相机在照片上面（2026-10-29 用户指定）。
-                _sheetPickRow(
-                  h,
-                  icon: AppIcons.camera,
-                  label: tr('相机'),
-                  onTap: () => Navigator.of(ctx).pop('camera'),
-                ),
-                _sheetPickRow(
-                  h,
-                  icon: AppIcons.image,
-                  label: tr('照片'),
-                  onTap: () => Navigator.of(ctx).pop('image'),
-                ),
-                _sheetPickRow(
-                  h,
-                  icon: AppIcons.folder,
-                  label: tr('文件'),
-                  onTap: () => Navigator.of(ctx).pop('file'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    final action = await showChatPlusSheet(
+      context,
+      workspacePath: _activeWorkspace?.path ?? '',
+      workspaceName: _workspaceName,
+      permission: widget.settings.value.permission,
+      onPermissionChanged: _onPermissionChanged,
     );
-    if (source == null || !mounted) return;
+    if (action == null || !mounted) return;
+
+    if (action.openBrowser) {
+      await showInAppBrowserSheet(context);
+      return;
+    }
+
+    if (action.skillName != null) {
+      final prefix = _inputCtrl.text.trim().isEmpty
+          ? ''
+          : '${_inputCtrl.text.trimRight()} ';
+      _inputCtrl.text = '$prefix/${action.skillName} ';
+      _inputCtrl.selection = TextSelection.collapsed(
+        offset: _inputCtrl.text.length,
+      );
+      return;
+    }
+    if (action.mcpName != null) {
+      final prefix = _inputCtrl.text.trim().isEmpty
+          ? ''
+          : '${_inputCtrl.text.trimRight()}\n';
+      _inputCtrl.text = '$prefix使用 MCP ${action.mcpName}：';
+      _inputCtrl.selection = TextSelection.collapsed(
+        offset: _inputCtrl.text.length,
+      );
+      return;
+    }
+
+    final source = action.mediaSource;
+    if (source == null) return;
 
     try {
       if (source == 'camera') {
@@ -3078,8 +3076,11 @@ class _ChatScreenState extends State<ChatScreen> {
   void _onScroll() {
     if (!_scroll.hasClients) return;
     final pos = _scroll.position;
+    if (pos.userScrollDirection != ScrollDirection.idle) {
+      _keyboardStickLock = false;
+    }
     final away = pos.maxScrollExtent - pos.pixels;
-    final stick = away <= _followBottomSlack;
+    final stick = away <= _followBottomSlack || _keyboardStickLock;
 
     if (stick != _stickToBottom) {
       setState(() {
@@ -4265,8 +4266,12 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 之前 `_stopLive()` 散在 `_selectSession` / `_newSession` 里，
   /// 而**换工作区**和**删当前会话**这两条路径漏了 —— 那正是
   /// "结果串会话"能发生的缝隙。集中成一个方法，新增路径时只需调它。
+  final Set<int> _expandedToolGroups = <int>{};
+
   void _switchContext() {
     _ctxGen++;
+    _scrollSettleGen++;
+    _expandedToolGroups.clear();
     _stopLive();
     // ★ 2026-10-23：换上下文后会话列表缓存一律作废。
     //   切会话/新建/换工作区/删会话/分支都汇聚到这里 —— 侧边栏下一次
@@ -6221,23 +6226,50 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 用户明确要求回到底部，即使列表还在惯性滚动也要执行；
   /// 跟随路径（[_followBottomIfNeeded]）保持 false —— 用户手指在途时
   /// 不许抢滚动权（见下面的说明）。
-  void _scrollToBottom({bool force = false}) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final pos = _scroll.position;
-      // ★ 用户手指正按着 / 列表还在惯性滚动 ⇒ **不抢滚动权**。
-      //   `jumpTo` 内部会 `goIdle()` 打断当前活动（拖拽控制器会被 dispose），
-      //   手指就"滑不动"了 —— 那比"被拽回底部"更难受。
-      //   `isScrollingNotifier` 在"用户拖动"与"惯性滚动"期间都是 true；
-      //   `userScrollDirection` 再兜一道（活动结束但方向未复位的边界）。
-      //   `jumpTo` 自己会把两者复位，所以下一次新内容到达仍能正常跟随。
-      if (!force &&
-          (pos.isScrollingNotifier.value ||
-              pos.userScrollDirection != ScrollDirection.idle)) {
-        return;
-      }
-      pos.jumpTo(pos.maxScrollExtent);
-    });
+  int _scrollSettleGen = 0;
+
+  void _scrollToBottom({bool force = false, bool settle = false}) {
+    final gen = ++_scrollSettleGen;
+    if (force) {
+      _stickToBottom = true;
+      _hasNewContent = false;
+    }
+
+    void step(int remaining, double? prevMax, int stableFrames) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || gen != _scrollSettleGen) return;
+        if (!_scroll.hasClients) {
+          if (settle && remaining > 0) {
+            step(remaining - 1, prevMax, 0);
+          }
+          return;
+        }
+        final pos = _scroll.position;
+        final isFirstPass = prevMax == null;
+        // ★ 用户手指正按着 / 列表还在惯性滚动 ⇒ **不抢滚动权**。
+        //   首次显式 force 允许打断惯性；后续 settle 帧若检测到用户介入立即放手。
+        final userBusy = pos.isScrollingNotifier.value ||
+            pos.userScrollDirection != ScrollDirection.idle;
+        if ((!force || !isFirstPass) && userBusy) {
+          return;
+        }
+        final maxExt = pos.maxScrollExtent;
+        if ((maxExt - pos.pixels).abs() > 0.5) {
+          pos.jumpTo(maxExt);
+        }
+        if (!settle || remaining <= 0) return;
+
+        final unchanged = prevMax != null && (maxExt - prevMax).abs() < 1.0;
+        final nextStable = unchanged ? stableFrames + 1 : 0;
+        // 连续两帧 maxScrollExtent 不再增长且已贴底 ⇒ 懒加载估算已完全收敛
+        if (nextStable >= 2 && (pos.maxScrollExtent - pos.pixels).abs() <= 1.0) {
+          return;
+        }
+        step(remaining - 1, maxExt, nextStable);
+      });
+    }
+
+    step(settle ? 8 : 0, null, 0);
   }
 
   @override
@@ -6306,6 +6338,18 @@ class _ChatScreenState extends State<ChatScreen> {
   }
   @override
   Widget build(BuildContext context) {
+    // ★ 2026-12-07：内容在最底部时呼出键盘，让消息列表随键盘同步上推，不被键盘挡住。
+    final kbInset = MediaQuery.viewInsetsOf(context).bottom;
+    if (kbInset != _lastKeyboardInset) {
+      final growing = kbInset > _lastKeyboardInset;
+      if (growing && (_stickToBottom || _keyboardStickLock)) {
+        _keyboardStickLock = true;
+        _scrollToBottom(force: true);
+      } else if (kbInset == 0) {
+        _keyboardStickLock = false;
+      }
+      _lastKeyboardInset = kbInset;
+    }
     // ★ 2026-11-27：任何新错误都用**红色气泡通知**提示（顶部红条已移除）。
     _bubbleErrorIfNeeded();
     final h = Hue.of(context);
@@ -6575,15 +6619,18 @@ class _ChatScreenState extends State<ChatScreen> {
                             // ★ `ListView.builder` = **惰性构建**：视口外的条目根本
                             //   不会被创建。逐字场景下这很重要 —— 一轮可能生成几百个
                             //   步骤片段，全部构建会让滚动直接掉帧（`docs/25` §7 第 1 条）。
-                            : ListView.builder(
-                                controller: _scroll,
-                                padding: const EdgeInsets.fromLTRB(
-                                    HSpace.lg, HSpace.lg, HSpace.lg, HSpace.sm),
-                                // ★ 2026-10-23：不再直接遍历 `_messages` —— 中间插了一层
-                                //   **折叠**（连续工具行合并成一行，用户要求见 `_displayRows`）。
-                                itemCount: _displayRows.length,
-                                itemBuilder: (_, i) =>
-                                    _buildDisplayRow(_displayRows[i], h),
+                            : MarkdownImageScope(
+                                baseDir: _activeWorkspace?.path,
+                                child: ListView.builder(
+                                  controller: _scroll,
+                                  padding: const EdgeInsets.fromLTRB(
+                                      HSpace.lg, HSpace.lg, HSpace.lg, HSpace.sm),
+                                  // ★ 2026-10-23：不再直接遍历 `_messages` —— 中间插了一层
+                                  //   **折叠**（连续工具行合并成一行，用户要求见 `_displayRows`）。
+                                  itemCount: _displayRows.length,
+                                  itemBuilder: (_, i) =>
+                                      _buildDisplayRow(_displayRows[i], h),
+                                ),
                               ),
                       ),
                     ],
@@ -6874,22 +6921,46 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     }
 
+    bool isCollapsibleThinking(HMessage msg) {
+      if (msg is! HStepStream || !msg.finished) return false;
+      final body = msg.text.trim();
+      return body.isEmpty || (body.length >= 12 && answerTexts.contains(body));
+    }
+
     var i = 0;
     while (i < _messages.length) {
       flushNotes(i);
       final m = _messages[i];
-      if (m is HToolCall) {
+      if (m is HToolCall || isCollapsibleThinking(m)) {
         var j = i;
-        while (j < _messages.length && _messages[j] is HToolCall) {
+        while (j < _messages.length &&
+            (_messages[j] is HToolCall || isCollapsibleThinking(_messages[j]))) {
           j++;
         }
-        final run = _messages.sublist(i, j).cast<HToolCall>();
-        if (run.length >= 2) {
-          // key 用"这一组第一条在 `_messages` 里的下标"：会话是 append-only 的，
-          // 这个下标在同一个会话里稳定（重进会话时展开态本来就该重置）。
-          out.add(_ToolGroupRow(anchor: i, calls: run));
+        final visibleItems = <HMessage>[];
+        final toolCalls = <HToolCall>[];
+        for (var k = i; k < j; k++) {
+          final item = _messages[k];
+          if (item is HToolCall) {
+            if (item.tool == 'render_html_to_image') continue;
+            visibleItems.add(item);
+            toolCalls.add(item);
+          } else if (item is HStepStream) {
+            if (item.reasoning.trim().isNotEmpty) {
+              visibleItems.add(item);
+            }
+          }
+        }
+        if (toolCalls.isNotEmpty && visibleItems.length >= 2) {
+          out.add(_ToolGroupRow(
+            anchor: i,
+            items: visibleItems,
+            calls: toolCalls,
+          ));
         } else {
-          out.add(_SingleRow(run.single));
+          for (final item in visibleItems) {
+            out.add(_SingleRow(item));
+          }
         }
         i = j;
       } else {
@@ -6950,84 +7021,43 @@ class _ChatScreenState extends State<ChatScreen> {
     switch (row) {
       case _SingleRow(:final message):
         return _messageRow(message);
-      case _ToolGroupRow(:final anchor, :final calls):
-        // 2026-11-08：不再内联展开 —— 详情走 `_showToolGroupSheet`（上拉抽屉）。
-        // 这里保留 `anchor` 只为分组定位，不再需要 expanded 状态。
+      case _ToolGroupRow(:final anchor, :final items, :final calls):
         assert(anchor >= 0);
+        final isExpanded = _expandedToolGroups.contains(anchor);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // ★ 2026-11-08（用户要求）：**点击呼出上拉抽屉**看详情，
-            //   不再在下方内联展开 —— 内联展开会把对话流顶得很长，而且
-            //   展开区在列表里滑动容易和侧边栏手势打架。
             ToolGroupRow(
               tools: [for (final c in calls) c.tool],
-              expanded: false,
-              // 组里只要有一条失败，整行按失败色 —— 合并视图不许把失败藏起来
+              expanded: isExpanded,
               failed: calls.any((c) => c.status == ToolStatus.failure),
-              onToggle: () => _showToolGroupSheet(calls),
+              onToggle: () => setState(() {
+                if (isExpanded) {
+                  _expandedToolGroups.remove(anchor);
+                } else {
+                  _expandedToolGroups.add(anchor);
+                }
+              }),
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: isExpanded
+                  ? Padding(
+                      padding: const EdgeInsets.only(left: 12, top: 2),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [for (final item in items) _messageRow(item)],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
             ),
           ],
         );
       case _ContextCompressedRow(:final note):
         return _contextCompressedRow(h, note);
     }
-  }
-
-  /// **工具/命令卡片的详情抽屉**（2026-11-08 用户要求）。
-  ///
-  /// 与其它上拉抽屉同一套壳（`BwSheetShell`：统一抓手 + 同一圆角/底色），
-  /// 但 `allowDrag: false` —— 用户明确要求**这个抽屉不能被拉高**，
-  /// 内容超出就在抽屉内部滚动，别把整屏变成一层白。
-  void _showToolGroupSheet(List<HToolCall> calls) {
-    showCupertinoModalPopup<void>(
-      context: context,
-      builder: (sheetCtx) {
-        return BwSheetShell(
-          onDismissRequest: () => Navigator.of(sheetCtx).pop(),
-          allowDrag: false,
-          // 2026-11-08 真机修复：Cupertino 路由**没有 Material 祖先**，
-          // 卡片里的 InkWell 会抛「No Material widget found」⇒ 套透明 Material。
-          child: Material(
-            type: MaterialType.transparency,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.62,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  CommandSheetTitle(
-                    title: '工具调用 · ${calls.length} 条',
-                    exitCode: () {
-                      for (final c0 in calls.reversed) {
-                        final e = commandExitCodeOf(c0);
-                        if (e != null) return e;
-                      }
-                      return null;
-                    }(),
-                    onCopy: null,
-                  ),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.5,
-                    ),
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.only(bottom: 18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [for (final c in calls) _messageRow(c)],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
   }
 
   /// **「上下文已压缩」轻量提示行**（2026-10-23，用户要求压缩机制可见）。
@@ -7185,7 +7215,7 @@ class _ChatScreenState extends State<ChatScreen> {
         // 「知道了」= 明确提交空答案；「暂时收起」= 只留气泡（可再看题干）。
         final acknowledged = await showBwConfirmSheet(
           context,
-          title: tr('模型需要你的回答'),
+          title: tr('向你提问'),
           message: fallbackText.isEmpty
               ? tr('（模型提了一个问题，但内容为空）')
               : fallbackText,
@@ -7486,82 +7516,110 @@ class _ChatScreenState extends State<ChatScreen> {
     if (p.modelCatalog.isEmpty) return;
 
     final h = Hue.of(context);
+    final searchCtrl = TextEditingController();
+    var query = '';
     final picked = await showModalBottomSheet<String>(
       enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
+      barrierColor: HSheet.defaultBarrierColor,
       isScrollControlled: true,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
       shape: const RoundedRectangleBorder(),
-      builder: (sheetCtx) => BwSheetShell(
-        onDismissRequest: () => Navigator.of(sheetCtx).pop(),
-        child: SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: HSpace.sm),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: HSpace.lg),
-                child: Row(
-                  children: [
-                    Text('${p.name} 的模型',
-                        style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: h.text)),
-                    const Spacer(),
-                    Text('${p.modelCatalog.length}',
-                        style: TextStyle(fontSize: kBodySize, color: h.textFaint)),
-                  ],
-                ),
-              ),
-              const SizedBox(height: HSpace.xs),
-              // ★ 可滚动 + 限高 —— 目录可能几十项（中转站的常态）；
-              //   限高用 ConstrainedBox 而不是 Flexible：抽屉壳按自然
-              //   高度测量，无界高度里 Flexible 会触发断言。
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.45,
-                ),
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: p.modelCatalog.length,
-                  itemBuilder: (_, i) {
-                    final id = p.modelCatalog[i];
-                    // ★ T2-6（2026-10-31）：判"当前"与设置页/输入框胶囊**同一口径**
-                    //   —— 用户没显式点过 provider 时 `activeProviderId` 是 null，
-                    //   而 `effectiveProvider` 已自动选中一个（models/settings.dart
-                    //   :733-749）⇒ 旧判据会让目录里一条 ✓ 都没有。不要在这里
-                    //   重算选择顺序：直接用 effectiveProvider。
-                    final current = widget.settings.value.effectiveProvider;
-                    final isCurrent = p.id == current?.id && id == p.model;
-                    return InkWell(
-                      onTap: () => Navigator.of(sheetCtx).pop(id),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: HSpace.lg, vertical: 10),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(id,
-                                  style: TextStyle(
-                                      fontSize: kBodySize, color: h.text)),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (sheetCtx, setSheet) {
+          final filtered = query.isEmpty
+              ? p.modelCatalog
+              : p.modelCatalog
+                  .where((m) => m.toLowerCase().contains(query))
+                  .toList(growable: false);
+          return BwSheetShell(
+            title: '${p.name} 的模型',
+            onBack: () => Navigator.of(sheetCtx).pop(),
+            trailing: Text(
+              '${filtered.length}',
+              style: TextStyle(fontSize: kBodySize, color: h.textFaint),
+            ),
+            onDismissRequest: () => Navigator.of(sheetCtx).pop(),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      HSheet.horizontalPadding,
+                      0,
+                      HSheet.horizontalPadding,
+                      12,
+                    ),
+                    child: HSheetSearchField(
+                      key: const Key('model-catalog-search'),
+                      controller: searchCtrl,
+                      hint: tr('搜索模型'),
+                      onChanged: (v) =>
+                          setSheet(() => query = v.trim().toLowerCase()),
+                    ),
+                  ),
+                  // ★ 可滚动 + 限高 —— 目录可能几十项（中转站的常态）；
+                  //   限高用 ConstrainedBox 而不是 Flexible：抽屉壳按自然
+                  //   高度测量，无界高度里 Flexible 会触发断言。
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.45,
+                    ),
+                    child: filtered.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 24),
+                            child: Text(
+                              tr('未找到匹配模型'),
+                              style: TextStyle(
+                                  fontSize: kBodySize, color: h.textDim),
                             ),
-                            if (isCurrent)
-                              Icon(AppIcons.check,
-                                  size: 18, color: h.accent),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                          )
+                        : ListView.builder(
+                            shrinkWrap: true,
+                            itemCount: filtered.length,
+                            itemBuilder: (_, i) {
+                              final id = filtered[i];
+                              final current =
+                                  widget.settings.value.effectiveProvider;
+                              final isCurrent =
+                                  p.id == current?.id && id == p.model;
+                              return InkWell(
+                                onTap: () => Navigator.of(sheetCtx).pop(id),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: HSheet.horizontalPadding,
+                                    vertical: 10,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(id,
+                                            style: TextStyle(
+                                                fontSize: kBodySize,
+                                                color: h.text)),
+                                      ),
+                                      if (isCurrent)
+                                        Icon(AppIcons.check,
+                                            size: 18, color: h.accent),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                  const SizedBox(height: HSpace.sm),
+                ],
               ),
-              const SizedBox(height: HSpace.sm),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
+    searchCtrl.dispose();
     if (picked == null) return;
     await widget.settings.setProviderModel(providerId, picked);
   }
@@ -7627,7 +7685,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (_workspaces.isEmpty) {
       return _Hint(
         h: h,
-        icon: CupertinoIcons.folder_fill,
+        icon: CupertinoIcons.folder,
         title: tr('先选一个工作区'),
         body: tr('选择一个项目文件夹开始'),
         actionLabel: tr('选择文件夹'),
@@ -7712,28 +7770,6 @@ class _NewContentButton extends StatelessWidget {
       ),
     );
   }
-}
-
-/// 抽屉里的动作行（附件来源等短菜单用）= 边框动作卡
-/// （BwActionCard，2026-10-29 用户定版：灰边框、无单选圆圈，
-/// 按下时边框变主文本色）。卡片自带 8 的下间距。
-Widget _sheetPickRow(
-  Hue h, {
-  required IconData icon,
-  required String label,
-  String? subtitle,
-  required VoidCallback onTap,
-}) {
-  return Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: BwActionCard(
-      h: h,
-      icon: icon,
-      label: label,
-      subtitle: subtitle,
-      onTap: onTap,
-    ),
-  );
 }
 
 /// 一条**排队待发**的消息（2026-10-13）。
@@ -8212,11 +8248,11 @@ const String kWelcomeGreeting =
 
 /// 首屏建议：覆盖 看项目 / 写脚本 / 搭工具 / 修 bug / 写文档，并保留一条 Android 示例。
 const List<(IconData, String)> kWelcomeSuggestions = <(IconData, String)>[
-  (CupertinoIcons.folder_fill, '快速看懂这个项目'),
+  (CupertinoIcons.folder, '快速看懂这个项目'),
   (CupertinoIcons.chevron_left_slash_chevron_right, '帮我写个脚本'),
-  (CupertinoIcons.hammer_fill, '帮我搭个小工具'),
-  (CupertinoIcons.wrench_fill, '帮我修一个 bug'),
-  (CupertinoIcons.doc_text_fill, '帮我写一份文档'),
+  (CupertinoIcons.hammer, '帮我搭个小工具'),
+  (CupertinoIcons.wrench, '帮我修一个 bug'),
+  (CupertinoIcons.doc_text, '帮我写一份文档'),
   (CupertinoIcons.device_phone_portrait, '做个 Android 小工具'),
 ];
 /// 左上顶格两行大字问候，下面一列描边建议胶囊（填充式图标），
@@ -8568,11 +8604,19 @@ class _SingleRow extends _DisplayRow {
 
 /// 一组连续工具调用（≥2 条）压缩成一行，点击展开。
 class _ToolGroupRow extends _DisplayRow {
-  const _ToolGroupRow({required this.anchor, required this.calls});
+  const _ToolGroupRow({
+    required this.anchor,
+    required this.items,
+    required this.calls,
+  });
 
   /// 该组第一条消息在 `_messages` 里的下标（展开态的 key）。
   final int anchor;
 
+  /// 按发生顺序排列的全部组内条目（含思考步骤与工具调用）。
+  final List<HMessage> items;
+
+  /// 组内工具调用列表（用于生成收起态摘要，不含思考）。
   final List<HToolCall> calls;
 }
 

@@ -85,13 +85,7 @@ class _StreamStepViewState extends State<StreamStepView> {
 
   /// 思考区自己的开关（2026-10-28，用户拍板）：思考不做卡片，
   /// 点「思考」两个字展开、再点一次收起。null = 没点过 →
-  /// 流式中默认展开（看它逐字出），结束后默认收起。
-  bool? _reasoningUserExpanded;
-
   final ScrollController _reasoningScroll = ScrollController();
-
-  bool get _reasoningExpanded =>
-      _reasoningUserExpanded ?? !widget.step.finished;
 
   @override
   void dispose() {
@@ -209,10 +203,18 @@ class _StreamStepViewState extends State<StreamStepView> {
           // 这条纪律就是第 1 条：**思考原文只属于这一块**，正文区（`_body`）
           // 只画 `step.text` 通道，绝不把 `step.reasoning` 再拼进去 ——
           // 两个通道粘在一起就再也分不开，用户会看到同一段话出现两遍。
-          if (_expanded && step.reasoning.isNotEmpty) ...[
-            const SizedBox(height: HSpace.sm),
-            _reasoning(h),
-          ],
+          // ---- 思考：点「思考完成 / 分析完成」直接向下展开思考原文，不再套第二层「思考」开关 ----
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _expanded && step.reasoning.isNotEmpty
+                ? Padding(
+                    padding: const EdgeInsets.only(top: HSpace.xs),
+                    child: _reasoning(h),
+                  )
+                : const SizedBox.shrink(),
+          ),
 
           // ---- 正文汇报：**这一轮结束后**才显示（第 6 条）----
           if (showBody) ...[
@@ -422,7 +424,7 @@ class _StreamStepViewState extends State<StreamStepView> {
                           ? AppIcons.error
                           : (isOutput
                               ? AppIcons.file
-                              : CupertinoIcons.lightbulb_fill),
+                              : CupertinoIcons.lightbulb),
                       size: 15,
                       color: step.isError
                           ? HColors.errorOn(h.dark)
@@ -479,10 +481,9 @@ class _StreamStepViewState extends State<StreamStepView> {
   /// ⚠️ 不做 Markdown：思考内容里常出现 `*`、`#`、`` ` ``，
   /// 逐字过程中把它们渲染成格式会让文字**跳来跳去**。
   Widget _reasoning(Hue h) {
-    final expanded = _reasoningExpanded;
     // 流式中贴底跟随：用户没滚开时，新出的思考自动跟上；
     // 用户已经往上滚了就不抢（差值 >60 视为在回看）。
-    if (expanded && !widget.step.finished) {
+    if (!widget.step.finished) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_reasoningScroll.hasClients) return;
         final pos = _reasoningScroll.position;
@@ -494,60 +495,26 @@ class _StreamStepViewState extends State<StreamStepView> {
     return Padding(
       // 缩进到标题行标签起点（23），与工具行明细同一左线
       padding: const EdgeInsets.only(left: 23),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 开关就是「思考」两个字本身（用户拍板：无卡片、无收起按钮）
-          GestureDetector(
-            onTap: () =>
-                setState(() => _reasoningUserExpanded = !expanded),
-            behavior: HitTestBehavior.opaque,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(AppIcons.think, size: 13, color: h.textFaint),
-                  const SizedBox(width: HSpace.xs + 1),
-                  Text(
-                    '思考',
-                    style: TextStyle(
-                      fontSize: kBodySize,
-                      fontWeight: FontWeight.w500,
-                      color: h.textDim,
-                    ),
-                  ),
-                ],
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 240),
+        child: Scrollbar(
+          controller: _reasoningScroll,
+          thickness: 3,
+          radius: const Radius.circular(2),
+          child: SingleChildScrollView(
+            controller: _reasoningScroll,
+            child: Text(
+              widget.step.reasoning,
+              // **只做轻量装饰，不做 Markdown**：思考是过程，不是成品
+              style: TextStyle(
+                fontSize: kBodySize,
+                height: 1.55,
+                fontStyle: FontStyle.italic,
+                color: h.textDim,
               ),
             ),
           ),
-          if (expanded) ...[
-            const SizedBox(height: HSpace.xs),
-            // 限高内滚：上限不标注、不显示数字；手指在思考区
-            // 滚思考，滚到头才带动会话（嵌套滚动竞技场天然如此）。
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 240),
-              child: Scrollbar(
-                controller: _reasoningScroll,
-                thickness: 3,
-                radius: const Radius.circular(2),
-                child: SingleChildScrollView(
-                  controller: _reasoningScroll,
-                  child: Text(
-                    widget.step.reasoning,
-                    // **只做轻量装饰，不做 Markdown**：思考是过程，不是成品
-                    style: TextStyle(
-                      fontSize: kBodySize,
-                      height: 1.55,
-                      fontStyle: FontStyle.italic,
-                      color: h.textDim,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }

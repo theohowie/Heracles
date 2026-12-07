@@ -7,6 +7,7 @@ import 'package:heracles/screens/sandbox_screen.dart';
 import 'package:heracles/screens/settings_screen.dart';
 import 'package:heracles/services/settings_controller.dart';
 import 'package:heracles/theme/app_theme.dart';
+import 'package:heracles/widgets/h_ui/h_button.dart';
 import 'package:heracles/widgets/bw_approval.dart';
 
 import 'support/secure_storage_mock.dart';
@@ -250,7 +251,7 @@ void main() {
       expect(find.text("编译环境 · 未安装"), findsOneWidget);
       // 关键：必须能找到一个**按钮**，而不是靠点整行
       expect(
-        find.widgetWithText(FilledButton, "下载"),
+        find.widgetWithText(HButton, "下载"),
         findsOneWidget,
         reason: "真机整行 tap 不响应，必须给明确按钮",
       );
@@ -264,7 +265,7 @@ void main() {
       await tester.pumpWidget(wrap(const SandboxScreen()));
       await tester.pump();
 
-      await tester.tap(find.widgetWithText(FilledButton, "下载"));
+      await tester.tap(find.widgetWithText(HButton, "下载"));
       await tester.pumpAndSettle();
 
       expect(find.text("下载编译环境？"), findsOneWidget);
@@ -282,7 +283,7 @@ void main() {
       await tester.pumpWidget(wrap(const SandboxScreen()));
       await tester.pump();
 
-      await tester.tap(find.widgetWithText(FilledButton, "下载"));
+      await tester.tap(find.widgetWithText(HButton, "下载"));
       await tester.pumpAndSettle();
       // 抽屉里的确认按钮（与卡片按钮同文案，取最后一个）
       await tester.tap(find.text("下载").last);
@@ -293,7 +294,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text("编译环境 · 已就绪"), findsOneWidget);
       expect(
-        find.widgetWithText(FilledButton, "下载"),
+        find.widgetWithText(HButton, "下载"),
         findsNothing,
         reason: "已就绪后不该再显示下载按钮",
       );

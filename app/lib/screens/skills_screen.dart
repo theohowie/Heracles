@@ -22,6 +22,7 @@ import '../services/skills_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../theme/elastic_switch.dart';
+import '../widgets/h_ui/h_button.dart';
 
 import 'package:heracles/i18n/l10n.dart';
 
@@ -224,6 +225,18 @@ class _SkillsScreenState extends State<SkillsScreen> {
           icon: const Icon(AppIcons.back, size: 21),
           onPressed: () => Navigator.of(context).pop(),
         ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: HSpace.sm),
+            child: HIconButton(
+              key: const Key('skills-install'),
+              icon: AppIcons.add,
+              tooltip: tr('安装技能'),
+              busy: _installing,
+              onPressed: _installing ? null : _installFromFiles,
+            ),
+          ),
+        ],
       ),
       body: _loading
           ? Center(child: CupertinoActivityIndicator(color: h.accent))
@@ -321,30 +334,8 @@ class _SkillsScreenState extends State<SkillsScreen> {
                       ),
                   ],
                 ],
-                const SizedBox(height: HSpace.md),
-                // ---- 安装技能（2026-11-27 落地）----
-                // 支持电脑 agent 技能的真实形态：SKILL.md / skill.yaml+skill.md /
-                // 带脚本的 zip 包。点一下选文件，选完立刻解析+落盘+重读列表。
-                SizedBox(
-                  height: 50,
-                  child: CupertinoButton(
-                    key: const Key('skills-install'),
-                    padding: EdgeInsets.zero,
-                    color: h.text,
-                    borderRadius: BorderRadius.circular(HRadius.md + 4),
-                    onPressed: _installing ? null : _installFromFiles,
-                    child: Text(
-                      _installing ? tr('正在安装…') : tr('安装技能'),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: h.bg,
-                      ),
-                    ),
-                  ),
-                ),
                 if (_installMsg != null) ...[
-                  const SizedBox(height: HSpace.sm),
+                  const SizedBox(height: HSpace.md),
                   Text(
                     _installMsg!,
                     key: const Key('skills-install-msg'),

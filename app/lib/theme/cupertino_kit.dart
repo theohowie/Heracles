@@ -64,9 +64,9 @@ library;
 import 'package:flutter/cupertino.dart';
 
 import '../widgets/h_bubble_notice.dart';
-import 'pressable.dart';
+import '../widgets/h_ui/h_button.dart';
 import 'package:flutter/material.dart'
-    show NoSplash, Widget, BuildContext, Color;
+    show NoSplash, Widget, BuildContext, Color, Icons;
 
 // ============================================================================
 // 图标对照（唯一映射源）
@@ -97,9 +97,9 @@ abstract final class AppIcons {
 
   // ---- 回答操作行 ----
   static const copy = CupertinoIcons.doc_on_doc;
-  static const thumbUp = CupertinoIcons.hand_thumbsup_fill;
+  static const thumbUp = CupertinoIcons.hand_thumbsup;
   static const thumbUpOutline = CupertinoIcons.hand_thumbsup;
-  static const thumbDown = CupertinoIcons.hand_thumbsdown_fill;
+  static const thumbDown = CupertinoIcons.hand_thumbsdown;
   static const thumbDownOutline = CupertinoIcons.hand_thumbsdown;
   // （branch 曾用 arrowshape_turn_up_right —— 与分享箭头分不清，
   //   2026-10-27 退役；分支图标改用 brand_icons 的 GitBranchIcon）
@@ -114,19 +114,21 @@ abstract final class AppIcons {
   // ---- 输入区 ----
   static const add = CupertinoIcons.add;
   static const send = CupertinoIcons.arrow_up;
-  static const mic = CupertinoIcons.mic_solid;
-  static const stop = CupertinoIcons.stop_fill;
+  static const mic = CupertinoIcons.mic;
+  static const stop = CupertinoIcons.stop;
   static const attach = CupertinoIcons.paperclip;
   static const camera = CupertinoIcons.camera;
 
   // ---- 内容类型 ----
   static const code = CupertinoIcons.chevron_left_slash_chevron_right;
   static const think = CupertinoIcons.lightbulb;
+  static const skill = CupertinoIcons.lightbulb;
+  static const mcp = CupertinoIcons.link;
   static const shield = CupertinoIcons.lock_shield;
-  static const star = CupertinoIcons.star_fill;
+  static const star = CupertinoIcons.star;
   static const folder = CupertinoIcons.folder;
   static const file = CupertinoIcons.doc_text;
-  static const image = CupertinoIcons.photo;
+  static const image = Icons.photo_library_outlined;
   static const search = CupertinoIcons.search;
   static const settings = CupertinoIcons.gear;
   static const trash = CupertinoIcons.trash;
@@ -135,7 +137,7 @@ abstract final class AppIcons {
   static const clock = CupertinoIcons.clock;
   static const bolt = CupertinoIcons.bolt;
   static const terminal = CupertinoIcons.command;
-  static const sandbox = CupertinoIcons.cube_box_fill;
+  static const sandbox = CupertinoIcons.cube_box;
   static const globe = CupertinoIcons.globe;
   static const wifi = CupertinoIcons.wifi;
   static const battery = CupertinoIcons.battery_100;
@@ -266,65 +268,15 @@ class IosButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = CupertinoTheme.of(context).primaryColor;
-    // 填充按钮的文字色按底色明度取：深色主题下 accent 是近白色，
-    // 旧版文字恒白 → 白底白字看不见（2026-10-26 真机报：
-    // 抽屉/引导页「选择文件夹」）。浅底用黑字、深底用白字。
-    final fillColor = color ?? scheme;
-    final onFill = fillColor.computeLuminance() > 0.5
-        ? CupertinoColors.black
-        : CupertinoColors.white;
-    // 全局按压反馈（2026-10-26 用户定）：0.96 微缩 + 内阴影 + 回弹
-    return Pressable(
-      borderRadius: BorderRadius.circular(dense ? 15 : 19),
-      enabled: !busy && onPressed != null,
-      child: CupertinoButton(
-      padding: EdgeInsets.zero,
-      onPressed: busy ? null : onPressed,
-      child: Container(
-        height: dense ? 30 : 38,
-        alignment: Alignment.center,
-        padding: EdgeInsets.symmetric(horizontal: dense ? 14 : 20),
-        decoration: BoxDecoration(
-          color: filled
-              ? (onPressed == null || busy
-                  ? fillColor.withValues(alpha: 0.3)
-                  : fillColor)
-              : null,
-          borderRadius: BorderRadius.circular(dense ? 15 : 19),
-          border: filled ? null : Border.all(color: (color ?? scheme)),
-        ),
-        child: busy
-            ? CupertinoActivityIndicator(
-                radius: 7,
-                color: filled ? onFill : fillColor,
-              )
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (leading != null) ...[
-                    leading!,
-                    const SizedBox(width: 6),
-                  ],
-                  // ★ 长文案必须可缩：裸 Text 在 MainAxisSize.min 的
-                  //   Row 里按固有宽度测量，超宽直接溢出报错（真机
-                  //   实测「重新向 Shizuku 申请授权…」溢出 1.3px）。
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: dense ? 13 : 15,
-                        fontWeight: FontWeight.w600,
-                        color: filled ? onFill : fillColor,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-      ),
-    ),
+    return HButton(
+      label: label,
+      onPressed: onPressed,
+      variant: filled ? HButtonVariant.primary : HButtonVariant.outlined,
+      color: color,
+      compact: dense,
+      pill: true,
+      busy: busy,
+      leading: leading,
     );
   }
 }

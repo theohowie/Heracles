@@ -17,7 +17,7 @@ import 'package:heracles_backend/heracles_backend.dart';
 import 'package:test/test.dart';
 
 void main() {
-  test('★★ 工具定义总开销受控（描述+Schema ≤ 31000 字符，≤ 80 个工具）', () {
+  test('★★ 工具定义总开销受控（描述+Schema ≤ 31800 字符，≤ 82 个工具）', () {
     final agent = HeraclesAgent(
       config: const BackendConfig(
         apiKey: 'test-not-used',
@@ -49,10 +49,12 @@ void main() {
     //    有意代价，删/改它属于产品决策（要不要继续向模型暴露别名），不在本轮范围；
     // 3) 因此把上限上调 1,000 字符，同时保留"≤80 工具""单工具描述 ≤900""别名描述 ≤60"三条约束。
     //    下一次再加工具必须继续先裁描述，或先做别名层收敛的决策。
-    expect(total, lessThanOrEqualTo(31000),
-        reason: '工具表已占 $total 字符（上限 31,000；2026-11-17 显式放宽，理由见上）；'
+    // ★ 2026-12-08 显式放宽：31,000 → 31,800、80 → 82 工具（新增 view_image 与
+    //    render_html_to_image 多模态视觉验收工具，并已先压缩其描述与参数文案）。
+    expect(total, lessThanOrEqualTo(31800),
+        reason: '工具表已占 $total 字符（上限 31,800；2026-12-08 显式放宽，理由见上）；'
             '继续增长请先裁描述或做别名层收敛');
-    expect(tools.length, lessThanOrEqualTo(80),
+    expect(tools.length, lessThanOrEqualTo(82),
         reason: '工具数量 ${tools.length}（含别名）—— 别名膨胀要有上限');
     expect(maxDesc, lessThanOrEqualTo(900),
         reason: '单个工具描述 $maxDesc 字符（$maxDescTool）过长，模型难以快速判断用途');

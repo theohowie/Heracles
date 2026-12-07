@@ -85,3 +85,82 @@ class _GitBranchPainter extends CustomPainter {
   bool shouldRepaint(_GitBranchPainter oldDelegate) =>
       oldDelegate.color != color;
 }
+
+/// **微信线性品牌图标**（经典双对话气泡描边，无大面积实心黑块）。
+class WeChatIcon extends StatelessWidget {
+  const WeChatIcon({super.key, required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  static const _svg = '''
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M9.5 4C5.36 4 2 6.8 2 10.25c0 1.95 1.08 3.7 2.77 4.85L4 17.8l2.9-1.2c.82.22 1.69.34 2.6.34"/>
+  <circle cx="7" cy="9.4" r="0.7" fill="currentColor" stroke="none"/>
+  <circle cx="11.6" cy="9.4" r="0.7" fill="currentColor" stroke="none"/>
+  <path d="M15.2 9.8c3.76 0 6.8 2.48 6.8 5.55 0 1.72-.95 3.26-2.44 4.28l.68 2.37-2.58-1.06a8.1 8.1 0 0 1-2.46.38c-3.76 0-6.8-2.48-6.8-5.55 0-3.3 3.04-5.97 6.8-5.97z"/>
+  <circle cx="13" cy="14.6" r="0.7" fill="currentColor" stroke="none"/>
+  <circle cx="17.3" cy="14.6" r="0.7" fill="currentColor" stroke="none"/>
+</svg>''';
+
+  @override
+  Widget build(BuildContext context) {
+    return SvgPicture.string(
+      _svg,
+      width: size,
+      height: size,
+      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+    );
+  }
+}
+
+/// **飞书线性品牌图标**（经典折纸飞翼描边，无大面积实心黑块）。
+class FeishuIcon extends StatelessWidget {
+  const FeishuIcon({super.key, required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  static const _svg = '''
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M4.5 5.2L15.8 9.4L20 5.5L13.6 19.2C12.7 20.8 10.6 21.1 9.3 19.9L4.5 15.2V5.2Z"/>
+  <path d="M4.5 10.2L12.6 13.4L20 5.5"/>
+  <path d="M12.6 13.4L10.8 19.8"/>
+</svg>''';
+
+  @override
+  Widget build(BuildContext context) {
+    return SvgPicture.string(
+      _svg,
+      width: size,
+      height: size,
+      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+    );
+  }
+}
+
+/// **QQ 线性品牌图标**（经典小企鹅轮廓描边，无大面积实心黑块）。
+class QqIcon extends StatelessWidget {
+  const QqIcon({super.key, required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  static const _svg = '''
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M12 3c-3.1 0-5.4 2.4-5.4 5.7v1.1c-1.4 1.3-2.4 3.3-2.2 5.2.1.7.7.9 1.2.4l1.1-1.2c.4 1.8 1.4 3.2 2.9 3.9-.8.4-1.4 1-1.3 1.6.1.7 1.3 1.1 2.7.9.4-.1.7-.3 1-.5.3.2.6.4 1 .5 1.4.2 2.6-.2 2.7-.9.1-.6-.5-1.2-1.3-1.6 1.5-.7 2.5-2.1 2.9-3.9l1.1 1.2c.5.5 1.1.3 1.2-.4.2-1.9-.8-3.9-2.2-5.2V8.7C17.4 5.4 15.1 3 12 3Z"/>
+  <path d="M7.6 11.4c1.3.9 3 1.3 4.4 1.3s3.1-.4 4.4-1.3"/>
+  <circle cx="10.2" cy="8.2" r="0.65" fill="currentColor" stroke="none"/>
+  <circle cx="13.8" cy="8.2" r="0.65" fill="currentColor" stroke="none"/>
+</svg>''';
+
+  @override
+  Widget build(BuildContext context) {
+    return SvgPicture.string(
+      _svg,
+      width: size,
+      height: size,
+      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+    );
+  }
+}

@@ -1,0 +1,179 @@
+// Copyright (C) 2026 The Heracles Authors
+// SPDX-License-Identifier: GPL-3.0
+//
+// **统一弹性开关父组件**：[HSwitch]。
+//
+// 50×30 圆角轨道 + 26 圆钮，切换时滑块沿运动方向拉长成果冻再落位；
+// 支持点击与横向拖拽；支持 `optimistic`（默认 true；权限页传 false 等真值对齐）。
+// 关态轨道用 `h.border`（深浅主题与 surfaceAlt 卡面均有清晰对比），开态用 `h.text`。
+
+import 'package:flutter/material.dart';
+
+import '../../theme/app_theme.dart';
+
+/// 统一弹性开关。
+class HSwitch extends StatefulWidget {
+  const HSwitch({
+    super.key,
+    required this.value,
+    this.onChanged,
+    this.optimistic = true,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final bool optimistic;
+
+  @override
+  State<HSwitch> createState() => _HSwitchState();
+}
+
+class _HSwitchState extends State<HSwitch> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 460),
+  );
+
+  double _from = 0;
+  double _to = 0;
+  double? _dragPos;
+
+  @override
+  void initState() {
+    super.initState();
+    _from = _to = widget.value ? 1 : 0;
+    _c.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(HSwitch old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value) {
+      _animateTo(widget.value ? 1 : 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  double get _pos {
+    if (_dragPos != null) return _dragPos!;
+    final t = Curves.easeOutCubic.transform(_c.value);
+    return _from + (_to - _from) * t;
+  }
+
+  double get _stretch {
+    if (_dragPos != null || !_c.isAnimating) return 0;
+    return 0.38 *
+        (1 - (2 * _c.value - 1).abs()).clamp(0.0, 1.0) *
+        (1 - _c.value * 0.15);
+  }
+
+  void _animateTo(double target) {
+    _from = _pos;
+    _to = target;
+    _c.forward(from: 0);
+  }
+
+  void _toggle() {
+    final target = widget.value ? 0.0 : 1.0;
+    if (widget.optimistic) _animateTo(target);
+    widget.onChanged?.call(target == 1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    final enabled = widget.onChanged != null;
+    return Semantics(
+      toggled: widget.value,
+      button: true,
+      enabled: enabled,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? _toggle : null,
+        onHorizontalDragStart: enabled
+            ? (_) {
+                _c.stop();
+                _dragPos = _pos;
+              }
+            : null,
+        onHorizontalDragUpdate: enabled
+            ? (d) {
+                setState(() {
+                  _dragPos =
+                      ((_dragPos ?? _pos) + d.delta.dx / 20).clamp(0.0, 1.0);
+                });
+              }
+            : null,
+        onHorizontalDragEnd: enabled
+            ? (_) {
+                final pos = _dragPos ?? _pos;
+                _dragPos = null;
+                final target = pos > 0.5 ? 1.0 : 0.0;
+                if (widget.optimistic) {
+                  _animateTo(target);
+                } else {
+                  setState(() {});
+                }
+                if ((target == 1) != widget.value) {
+                  widget.onChanged?.call(target == 1);
+                }
+              }
+            : null,
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (context, _) {
+            final pos = _pos;
+            final track = Color.lerp(h.border, h.text, pos)!;
+            final knobColor = Color.lerp(h.surface, h.bg, pos)!;
+            final knobW = 26 * (1 + _stretch);
+            final cx = 15 + 20 * pos;
+            return Opacity(
+              opacity: enabled ? 1 : 0.45,
+              child: SizedBox(
+                width: 50,
+                height: 30,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: track,
+                          borderRadius: BorderRadius.circular(HRadius.pill),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: cx - knobW / 2,
+                      top: 2,
+                      child: Container(
+                        width: knobW,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: knobColor,
+                          borderRadius: BorderRadius.circular(HRadius.pill),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.22),
+                              blurRadius: 5,
+                              offset: const Offset(0, 1.5),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

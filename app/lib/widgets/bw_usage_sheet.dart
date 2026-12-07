@@ -20,23 +20,31 @@ Future<void> showUsageSheet(
   ContextUsage contextUsage,
 ) {
   return showModalBottomSheet<void>(
-      enableDrag: false,
+    enableDrag: false,
     context: context,
     backgroundColor: Colors.transparent,
+    barrierColor: HSheet.defaultBarrierColor,
     isScrollControlled: true,
+    sheetAnimationStyle: HSheet.routeAnimationStyle,
     shape: const RoundedRectangleBorder(),
-    builder: (sheetCtx) => BwSheetShell(
-      onDismissRequest: () => Navigator.of(sheetCtx).pop(),
-      child: _UsageSheet(usage: usage, contextUsage: contextUsage),
+    builder: (sheetCtx) => _UsageSheet(
+      usage: usage,
+      contextUsage: contextUsage,
+      onClose: () => Navigator.of(sheetCtx).pop(),
     ),
   );
 }
 
 class _UsageSheet extends StatefulWidget {
-  const _UsageSheet({required this.usage, required this.contextUsage});
+  const _UsageSheet({
+    required this.usage,
+    required this.contextUsage,
+    required this.onClose,
+  });
 
   final SessionUsage usage;
   final ContextUsage contextUsage;
+  final VoidCallback onClose;
 
   @override
   State<_UsageSheet> createState() => _UsageSheetState();
@@ -55,76 +63,55 @@ class _UsageSheetState extends State<_UsageSheet> {
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
-    return SafeArea(
-      // ★ 2026-11-09（用户反馈）：抽屉被**拉高**时，底部提示行（"左滑查看缓存命中"
-      //   /"右滑返回上下文占用"）会跟着浮在半空 —— 因为原来写死 `height: 屏高×0.62`，
-      //   抽屉变高后内容仍按 62% 顶部对齐。
-      //   改成：拿到有限高度就**铺满**当前抽屉；无界测量（抽屉壳先量自然高度）
-      //   才回落到 62%。这样提示行永远贴着抽屉底部。
-      child: LayoutBuilder(builder: (ctx, cons) {
-        final hAvail = cons.maxHeight.isFinite && cons.maxHeight > 240
-            ? cons.maxHeight
-            : MediaQuery.sizeOf(ctx).height * 0.62;
-        return SizedBox(
-          height: hAvail,
-          child: Column(
-          children: [
-            const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 8, 4),
-              child: Row(
-                children: [
-                  Text(
-                    _index == 0 ? '上下文占用' : '缓存命中',
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const Spacer(),
-                  // 页点：当前页黑圆点，其余灰点（可点击切换）
-                  for (var i = 0; i < 2; i++)
-                    GestureDetector(
-                      onTap: () => _page.animateToPage(
-                        i,
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOut,
-                      ),
-                      behavior: HitTestBehavior.opaque,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 4, vertical: 8),
-                        child: Container(
-                          width: _index == i ? 7 : 5,
-                          height: _index == i ? 7 : 5,
-                          decoration: BoxDecoration(
-                            color: _index == i ? h.text : h.textFaint,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                    ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.close, size: 20, color: h.textDim),
-                  ),
-                ],
+    final dots = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < 2; i++)
+          GestureDetector(
+            onTap: () => _page.animateToPage(
+              i,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut,
+            ),
+            behavior: HitTestBehavior.opaque,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+              child: Container(
+                width: _index == i ? 7 : 5,
+                height: _index == i ? 7 : 5,
+                decoration: BoxDecoration(
+                  color: _index == i ? h.text : h.textFaint,
+                  shape: BoxShape.circle,
+                ),
               ),
             ),
-            Expanded(
-              child: PageView(
-                controller: _page,
-                onPageChanged: (i) => setState(() => _index = i),
-                children: [
-                  _ContextPage(contextUsage: widget.contextUsage),
-                  _CachePage(usage: widget.usage),
-                ],
-              ),
-            ),
-          ],
           ),
-        );
-      }),
+      ],
+    );
+
+    return BwSheetShell(
+      title: _index == 0 ? '上下文占用' : '缓存命中',
+      trailing: dots,
+      onDismissRequest: widget.onClose,
+      child: SafeArea(
+        top: false,
+        child: LayoutBuilder(builder: (ctx, cons) {
+          final hAvail = cons.maxHeight.isFinite && cons.maxHeight > 240
+              ? cons.maxHeight
+              : MediaQuery.sizeOf(ctx).height * 0.54;
+          return SizedBox(
+            height: hAvail,
+            child: PageView(
+              controller: _page,
+              onPageChanged: (i) => setState(() => _index = i),
+              children: [
+                _ContextPage(contextUsage: widget.contextUsage),
+                _CachePage(usage: widget.usage),
+              ],
+            ),
+          );
+        }),
+      ),
     );
   }
 }

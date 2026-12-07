@@ -53,8 +53,8 @@ void main() {
     final deco = tester.widget<Container>(handleContainer).decoration
         as BoxDecoration;
     expect(deco.color, hue.border, reason: '抓手颜色 = h.border');
-    expect(deco.borderRadius, BorderRadius.circular(HRadius.pill),
-        reason: 'pill 圆角');
+    expect(deco.borderRadius, BorderRadius.circular(2),
+        reason: '抓手圆角 2');
   });
 
   testWidgets('★ showHandle:false ⇒ 不渲染抓手（仅极少数自带头部的抽屉）',

@@ -22,14 +22,16 @@ class HtmlPreviewFactory : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
         @Suppress("UNCHECKED_CAST")
         val map = args as? Map<String, Any?> ?: emptyMap()
         val html = (map["html"] as? String).orEmpty()
+        val baseUrl = (map["baseUrl"] as? String)?.trim()
         val dark = map["dark"] == true
-        return HtmlPreviewPlatformView(context, html, dark)
+        return HtmlPreviewPlatformView(context, html, baseUrl, dark)
     }
 }
 
 private class HtmlPreviewPlatformView(
     context: Context,
     html: String,
+    baseUrl: String?,
     dark: Boolean,
 ) : PlatformView {
 
@@ -42,11 +44,11 @@ private class HtmlPreviewPlatformView(
         settings.useWideViewPort = true
         settings.builtInZoomControls = true
         settings.displayZoomControls = false
-        settings.allowFileAccess = false
-        settings.allowContentAccess = false
+        settings.allowFileAccess = true
+        settings.allowContentAccess = true
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         webViewClient = WebViewClient()
-        loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+        loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", null)
     }
 
     override fun getView(): View = webView

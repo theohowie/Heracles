@@ -873,6 +873,50 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
       return CapabilityFailure('写入二进制失败：${e.message ?? e.code}');
     }
   }
+
+  @override
+  Future<CapabilityResult> renderHtmlToImage({
+    required String htmlPath,
+    required String outputPath,
+    int width = 1080,
+    int height = 1920,
+    bool fullPage = true,
+    int delayMs = 600,
+  }) async {
+    final absHtml = resolve(htmlPath);
+    final absOut = resolve(outputPath);
+    if (absHtml == null || absOut == null) return _fail();
+    try {
+      final raw = await _ch.call('html.renderImage', <String, Object?>{
+        'htmlPath': absHtml,
+        'outputPath': absOut,
+        'width': width,
+        'height': height,
+        'fullPage': fullPage,
+        'delayMs': delayMs,
+      });
+      final err = errorOf(raw);
+      if (err != null) return CapabilityFailure(err);
+      final w = (raw['width'] as num?)?.toInt() ?? width;
+      final h = (raw['height'] as num?)?.toInt() ?? height;
+      final bytes = (raw['bytes'] as num?)?.toInt() ?? 0;
+      final fmt = (raw['format'] as String?) ?? 'png';
+      return CapabilitySuccess(
+        '已将 $htmlPath 渲染为 $outputPath（$w×$h，${fmt.toUpperCase()}，$bytes 字节）。',
+        metadata: <String, dynamic>{
+          'path': outputPath,
+          'width': w,
+          'height': h,
+          'bytes': bytes,
+          'format': fmt,
+        },
+      );
+    } on MissingPluginException {
+      return const CapabilityFailure('当前环境不支持 HTML 渲染为图片（通道缺失）');
+    } on PlatformException catch (e) {
+      return CapabilityFailure('HTML 渲染为图片失败：${e.message ?? e.code}');
+    }
+  }
   // ------------------------------------------------------------------ write
 
   @override

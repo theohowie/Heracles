@@ -1,17 +1,20 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/cupertino.dart' show showCupertinoModalPopup;
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/message.dart';
 import '../models/settings.dart';
+import '../services/device_capabilities.dart';
 import '../services/link_target.dart';
 import '../theme/app_theme.dart';
 import 'bw_approval.dart';
 import 'file_preview.dart';
+import 'image_viewer.dart';
 import 'v04_tool_card.dart';
 import '../theme/cupertino_kit.dart';
 
@@ -148,9 +151,16 @@ const double kStepRowVPad = 2.0;
       'apk_recompile' => (run: '正在重打包', done: '重打包了', summary: '重打包了 APK'),
       'apk_sign' => (run: '正在签名', done: '签名了', summary: '签名了 APK'),
       'install_apk' => (run: '正在安装', done: '安装了', summary: '安装了 APK'),
-      // 前向兼容：图片读取工具（旧 Kotlin 层有 `view_image`，当前 backend 没有）。
-      // 留着是为了"工具面回补"那天折叠行能直接说人话，而不是"调用了 view_image"。
-      'view_image' => (run: '正在读取图片', done: '读取了图片', summary: '读取了图片'),
+      'view_image' => (
+          run: '正在查看一张图像',
+          done: '查看了一张图像',
+          summary: '查看了一张图像'
+        ),
+      'render_html_to_image' => (
+          run: '正在渲染网页图片',
+          done: '渲染了网页图片',
+          summary: '渲染了网页图片'
+        ),
       _ => (run: '正在调用 $tool', done: '调用了 $tool', summary: '调用了 $tool'),
     };
 
@@ -179,7 +189,7 @@ String toolGroupSummary(List<String> tools) {
   }
   if (phrases.length == 1) return phrases.first;
   if (phrases.length == 2) return '${phrases[0]}并${phrases[1]}';
-  return '${phrases[0]}、${phrases[1]} 等 ${tools.length} 项';
+  return '${phrases[0]}，${phrases[1]}，${phrases[2]}等';
 }
 
 /// **一组连续工具调用的折叠行**（2026-10-23，用户要求"默认合并"）。
@@ -247,7 +257,11 @@ class ToolGroupRow extends StatelessWidget {
           child: Row(
             children: [
               Icon(
-                AppIcons.terminal,
+                expanded
+                    ? CupertinoIcons.chevron_up
+                    : (tools.isNotEmpty && tools.every((t) => t == 'view_image')
+                        ? AppIcons.eye
+                        : AppIcons.terminal),
                 size: kStepRowStatusSize,
                 color: failed ? tone : h.textDim,
               ),
@@ -260,25 +274,6 @@ class ToolGroupRow extends StatelessWidget {
                     fontSize: kBodySize,
                     fontWeight: FontWeight.w500,
                     color: tone,
-                  ),
-                ),
-              ),
-              const SizedBox(width: HSpace.xs),
-              // 次数徽标：一眼看出"这几条被合并了"
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: h.surfaceAlt,
-                  borderRadius: BorderRadius.circular(HRadius.pill),
-                  border: Border.all(color: h.border),
-                ),
-                child: Text(
-                  '${tools.length}',
-                  style: TextStyle(
-                    fontFamily: kMonoFontFamily,
-                    fontFamilyFallback: kMonoFallback,
-                    fontSize: kBodySize,
-                    color: h.textDim,
                   ),
                 ),
               ),
@@ -311,6 +306,9 @@ String toolCallLabel(String tool, Map<String, String> args,
     {required bool running, required bool failed}) {
   final v = toolVerbs(tool);
   final verb = running ? v.run : v.done;
+  if (tool == 'view_image') {
+    return failed ? '$verb（失败）' : verb;
+  }
 
   // 目标：优先路径，其次命令/描述/模式
   final raw = (args['path'] ??
@@ -354,6 +352,8 @@ String friendlyToolName(String tool) => switch (tool) {
       'search_tools' => '查找可用工具',
       'web_search' => '联网搜索',
       'read_document' => '读取文档',
+      'view_image' => '查看图像',
+      'render_html_to_image' => '网页转图片',
       'notify_user' => '发送通知',
       'scaffold_android' => '生成 Android 工程',
       'build_apk' => '构建 APK',
@@ -791,6 +791,7 @@ class ToolCallCard extends StatefulWidget {
     this.stepDetail = StepDetail.standard,
     this.forceExpanded = false,
     this.hideFloatingActions = false,
+    this.onOpenDetail,
   });
 
   /// 隐藏卡片自带的「退出码 + 复制」悬浮药丸（2026-11-09）。
@@ -800,6 +801,9 @@ class ToolCallCard extends StatefulWidget {
 
   /// 强制展开明细（抽屉里用：抽屉本身只承载"明细"，不需要再点一次）。
   final bool forceExpanded;
+
+  /// 在外层抽屉内使用时拦截点击，在同一 `HSheet` 中以二级抽屉过渡展示明细。
+  final VoidCallback? onOpenDetail;
 
   final HToolCall call;
 
@@ -864,11 +868,18 @@ class _ToolCallCardState extends State<ToolCallCard> {
     final detail = widget.stepDetail;
     final call = widget.call;
 
-    final (color, icon) = switch (call.status) {
+    final (color, rawIcon) = switch (call.status) {
       ToolStatus.running => (HColors.infoOn(h.dark), AppIcons.refresh),
       ToolStatus.success => (HColors.successOn(h.dark), AppIcons.check),
       ToolStatus.failure => (HColors.errorOn(h.dark), AppIcons.close),
     };
+    final icon = call.status != ToolStatus.failure &&
+            call.tool == 'view_image'
+        ? AppIcons.eye
+        : (call.status != ToolStatus.failure &&
+                call.tool == 'render_html_to_image'
+            ? AppIcons.image
+            : rawIcon);
     // 状态词已并入标题（`正在读取…` / `读取了…` / `…（失败）`）——
     // 参考界面就不单独摆一个"成功"字样，靠动词时态与图标颜色表达。
 
@@ -912,7 +923,15 @@ class _ToolCallCardState extends State<ToolCallCard> {
           InkWell(
             // ★ 2026-11-08（用户要求）：点卡片**呼出上拉抽屉**看明细，
             //   不再在原地展开 —— 内联展开会把对话流顶长，还容易和侧栏手势打架。
-            onTap: hasBody ? () => _openDetailSheet(h, hasBody) : null,
+            onTap: hasBody
+                ? () {
+                    if (widget.onOpenDetail != null) {
+                      widget.onOpenDetail!();
+                    } else {
+                      _openDetailSheet(h, hasBody);
+                    }
+                  }
+                : null,
             borderRadius: BorderRadius.circular(HRadius.sm),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: kStepRowMinHeight),
@@ -948,11 +967,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
                               ),
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          // ★ 2026-10-22：工具行字号**小于正文**（12 vs 15），
-                          //   让"模型说的话"与"工具日志"一眼分开。
-                          // ★ 2026-10-29 规格：命令卡标题行字号 **14**
-                          //   （`.docs/命令卡片要求-提示词.md`：标题字号 14）。
-                          fontSize: surface != null ? 14 : 12,
+                          fontSize: kBodySize,
                           fontWeight: FontWeight.w500,
                           color: call.status == ToolStatus.failure
                               ? HColors.errorOn(h.dark)
@@ -1105,44 +1120,36 @@ class _ToolCallCardState extends State<ToolCallCard> {
   /// `allowDrag: false` ⇒ **不可拉高**；内容超高在抽屉内部滚动。
   /// 抽屉里放的是**同一张卡片**（`forceExpanded: true`），样式零改动。
   void _openDetailSheet(Hue h, bool hasBody) {
-    showCupertinoModalPopup<void>(
+    showModalBottomSheet<void>(
       context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: HSheet.defaultBarrierColor,
+      isScrollControlled: true,
+      enableDrag: false,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
+      shape: const RoundedRectangleBorder(),
       builder: (ctx) => BwSheetShell(
+        title: toolDetailSheetTitle(widget.call),
+        trailing: CommandSheetTrailing(
+          exitCode: commandExitCodeOf(widget.call),
+          showExitCode: commandSurfaceOf(widget.call) != null,
+          onCopy: () => copyToolCallCommand(ctx, widget.call),
+        ),
         onDismissRequest: () => Navigator.of(ctx).pop(),
-        allowDrag: false,
-        // ★ 2026-11-08 真机修复：`showCupertinoModalPopup` 路由里**没有 Material 祖先**，
-        //   卡片内部的 InkWell 会直接抛「No Material widget found」。套一层透明 Material。
-        child: Material(
-          type: MaterialType.transparency,
+        child: SafeArea(
+          top: false,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(ctx).height * 0.62,
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.58,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                CommandSheetTitle(
-                  title:
-                      '${widget.call.tool} · ${widget.call.status == ToolStatus.failure ? '失败' : (widget.call.status == ToolStatus.running ? '执行中' : '完成')}',
-                  exitCode: commandExitCodeOf(widget.call),
-                  onCopy: () => _copyCommand(widget.call),
-                ),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(context).height * 0.5,
-                  ),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: ToolCallCard(
-                      call: widget.call,
-                      stepDetail: widget.stepDetail,
-                      forceExpanded: true,
-                      hideFloatingActions: true,
-                    ),
-                  ),
-                ),
-              ],
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+              child: ToolCallCard(
+                call: widget.call,
+                stepDetail: widget.stepDetail,
+                forceExpanded: true,
+                hideFloatingActions: true,
+              ),
             ),
           ),
         ),
@@ -1270,18 +1277,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
     );
   }
 
-  void _copyCommand(HToolCall call) {
-    final command = call.args['command'] ?? '';
-    // ★ 2026-10-29 规格：「复制」= 命令全文 + **清洗后**的结果全文。
-    //   结果里给模型的边界标记（【命令输出开始/结束】）与「（执行面：xxx）」
-    //   前缀都不能粘进剪贴板 —— 用户复制出来是要直接用的。
-    final result = call.result == null || call.result!.isEmpty
-        ? ''
-        : cleanCommandOutput(call.result!);
-    final text = result.isEmpty ? command : '$command\n$result';
-    Clipboard.setData(ClipboardData(text: text));
-    showIosToast(context, '已复制');
-  }
+  void _copyCommand(HToolCall call) => copyToolCallCommand(context, call);
 
   /// 命令层：逐行 = 前缀（首行状态点+执行面名 / 其余行号）+ 命令。
   /// 纵向限高 168、横向不换行滚动；末尾让位见 [kCommandEndClearance]。
@@ -1816,12 +1812,31 @@ class _ToolCallCardState extends State<ToolCallCard> {
 /// · 样式全部取自 [Hue] —— 深浅两色自动适配
 /// · 行内**没有**标记时返回普通 `Text` 而不是 `RichText`：既是渲染捷径，
 ///   也保证 `find.text(...)` 这类测试查找器对无标记文本仍然有效
+/// 向子树内所有 [MarkdownLite] 提供相对图片路径的默认解析根目录（当前工作区路径）。
+class MarkdownImageScope extends InheritedWidget {
+  const MarkdownImageScope({
+    super.key,
+    required this.baseDir,
+    required super.child,
+  });
+
+  final String? baseDir;
+
+  static String? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MarkdownImageScope>()?.baseDir;
+
+  @override
+  bool updateShouldNotify(covariant MarkdownImageScope oldWidget) =>
+      baseDir != oldWidget.baseDir;
+}
+
 class MarkdownLite extends StatelessWidget {
   const MarkdownLite({
     super.key,
     required this.text,
     this.fontSize = 15,
     this.color,
+    this.imageBaseDir,
   });
 
   final String text;
@@ -1833,6 +1848,13 @@ class MarkdownLite extends StatelessWidget {
 
   /// 正文墨色；`null` = 跟随主题（[Hue.text]）。错误态正文传错误色。
   final Color? color;
+
+  /// 相对图片路径的基准目录；未传时自动读取祖先 [MarkdownImageScope]。
+  final String? imageBaseDir;
+
+  /// 匹配标准 Markdown 图片语法：`![alt](src)`。
+  static final RegExp _imgPattern =
+      RegExp(r'!\[([^\]]*)\]\(([^)\r\n]+)\)');
 
   /// 正文 / 标题 / 列表的墨色（[color] 优先）。
   Color _ink(Hue h) => color ?? h.text;
@@ -1898,6 +1920,32 @@ class MarkdownLite extends StatelessWidget {
       // ---- 引用 ----
       if (t.startsWith('> ')) {
         spans.add(_quote(h, t.substring(2)));
+        i++;
+        continue;
+      }
+
+      // ---- 内联图片 `![alt](src)` ----
+      if (_imgPattern.hasMatch(line)) {
+        final baseDir = imageBaseDir ?? MarkdownImageScope.maybeOf(context);
+        var pos = 0;
+        for (final m in _imgPattern.allMatches(line)) {
+          if (m.start > pos) {
+            final before = line.substring(pos, m.start).trim();
+            if (before.isNotEmpty) spans.add(_line(h, before));
+          }
+          final alt = (m.group(1) ?? '').trim();
+          final rawSrc = (m.group(2) ?? '').trim();
+          spans.add(MarkdownInlineImage(
+            alt: alt,
+            rawSrc: rawSrc,
+            baseDir: baseDir,
+          ));
+          pos = m.end;
+        }
+        if (pos < line.length) {
+          final after = line.substring(pos).trim();
+          if (after.isNotEmpty) spans.add(_line(h, after));
+        }
         i++;
         continue;
       }
@@ -2261,6 +2309,98 @@ class _ClaimHorizontalDrag extends StatelessWidget {
 /// · **复制**：黑底白字胶囊。
 ///
 /// 单条工具抽屉与分组抽屉共用，保证两处样式一字不差。
+/// 单条命令/工具详情抽屉标题（单条直开与工具组二级抽屉共用）。
+String toolDetailSheetTitle(HToolCall call) {
+  final surface = commandSurfaceOf(call);
+  return surface != null
+      ? commandRowTitle(surface, call.status)
+      : friendlyToolName(call.tool);
+}
+
+/// 复制命令全文 + 清洗后的输出结果到剪贴板并弹轻提示。
+void copyToolCallCommand(BuildContext context, HToolCall call) {
+  final command = call.args['command'] ?? '';
+  final result = call.result == null || call.result!.isEmpty
+      ? ''
+      : cleanCommandOutput(call.result!);
+  final text = result.isEmpty ? command : '$command\n$result';
+  Clipboard.setData(ClipboardData(text: text));
+  showIosToast(context, '已复制');
+}
+
+/// 命令/工具详情抽屉标题栏右侧操作组（与 `HSheet` 的 32×32 关闭按钮同一行对齐）：
+/// `[退出码胶囊]` + `[复制胶囊（可选）]`。
+class CommandSheetTrailing extends StatelessWidget {
+  const CommandSheetTrailing({
+    super.key,
+    this.exitCode,
+    this.showExitCode = true,
+    this.onCopy,
+  });
+
+  final int? exitCode;
+  final bool showExitCode;
+  final VoidCallback? onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    final ok = exitCode == 0;
+    final codeColor = exitCode == null
+        ? h.textFaint
+        : (ok ? HColors.successOn(h.dark) : HColors.errorOn(h.dark));
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (showExitCode)
+          Container(
+            height: HSheet.closeButtonSize,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: h.surface,
+              borderRadius: BorderRadius.circular(HRadius.pill),
+              border: Border.all(color: h.border, width: 0.75),
+            ),
+            child: Text(
+              exitCode == null ? '退出码 未知' : '退出码 $exitCode',
+              style: TextStyle(
+                fontSize: kBodySize,
+                fontWeight: FontWeight.w500,
+                color: codeColor,
+              ),
+            ),
+          ),
+        if (onCopy != null) ...[
+          if (showExitCode) const SizedBox(width: 8),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onCopy,
+            child: Container(
+              height: HSheet.closeButtonSize,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: h.text,
+                borderRadius: BorderRadius.circular(HRadius.pill),
+              ),
+              child: Text(
+                '复制',
+                style: TextStyle(
+                  fontSize: kBodySize,
+                  fontWeight: FontWeight.w600,
+                  color: h.bg,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// 命令/工具详情抽屉的标题栏（保留向后兼容，内部复用 [CommandSheetTrailing]）。
 class CommandSheetTitle extends StatelessWidget {
   const CommandSheetTitle({
     super.key,
@@ -2339,6 +2479,192 @@ class CommandSheetTitle extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// 解析 Markdown 图片链接中的真实路径（剥离尖括号与可选标题）。
+String resolveMarkdownImageSrc(String rawSrc, {String? baseDir}) {
+  var s = rawSrc.trim();
+  if (s.startsWith('<') && s.endsWith('>') && s.length >= 2) {
+    s = s.substring(1, s.length - 1).trim();
+  } else {
+    // 去掉末尾可选 title，例如 `img/a.png "首页"`
+    final qIdx = s.indexOf(' "');
+    if (qIdx > 0) s = s.substring(0, qIdx).trim();
+  }
+  if (s.startsWith('http://') || s.startsWith('https://')) {
+    return s;
+  }
+  if (s.startsWith('file://')) {
+    return Uri.decodeFull(s.substring('file://'.length));
+  }
+  if (s.startsWith('/')) return s;
+  if (s.startsWith('./')) s = s.substring(2);
+  final root = (baseDir ?? '').trim();
+  if (root.isEmpty) return s;
+  final cleanRoot = root.endsWith('/') ? root.substring(0, root.length - 1) : root;
+  return '$cleanRoot/$s';
+}
+
+/// 输出流内联图片块（支持本地工作区路径、设备通道回退读取、网络图与点击全屏查看）。
+class MarkdownInlineImage extends StatefulWidget {
+  const MarkdownInlineImage({
+    super.key,
+    required this.alt,
+    required this.rawSrc,
+    this.baseDir,
+  });
+
+  final String alt;
+  final String rawSrc;
+  final String? baseDir;
+
+  @override
+  State<MarkdownInlineImage> createState() => _MarkdownInlineImageState();
+}
+
+class _MarkdownInlineImageState extends State<MarkdownInlineImage> {
+  Future<Uint8List?>? _channelBytesFuture;
+
+  String get _resolved =>
+      resolveMarkdownImageSrc(widget.rawSrc, baseDir: widget.baseDir);
+
+  bool get _isNetwork =>
+      _resolved.startsWith('http://') || _resolved.startsWith('https://');
+
+  @override
+  void initState() {
+    super.initState();
+    _initFallbackIfNeeded();
+  }
+
+  @override
+  void didUpdateWidget(covariant MarkdownInlineImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.rawSrc != widget.rawSrc ||
+        oldWidget.baseDir != widget.baseDir) {
+      _channelBytesFuture = null;
+      _initFallbackIfNeeded();
+    }
+  }
+
+  void _initFallbackIfNeeded() {
+    if (_isNetwork) return;
+    final path = _resolved;
+    if (path.isEmpty) return;
+    if (!File(path).existsSync()) {
+      _channelBytesFuture = _loadViaChannel(path);
+    }
+  }
+
+  Future<Uint8List?> _loadViaChannel(String path) async {
+    try {
+      final raw = await const DeviceChannelClient()
+          .call('fs.readBytes', <String, Object?>{'path': path});
+      if (raw['ok'] != true) return null;
+      final b = raw['bytes'];
+      if (b is Uint8List) return b;
+      if (b is List) return Uint8List.fromList(b.cast<int>());
+    } catch (_) {}
+    return null;
+  }
+
+  Widget _frame(Hue h, Widget child, {VoidCallback? onTap}) {
+    final card = ClipRRect(
+      borderRadius: BorderRadius.circular(HRadius.md),
+      child: Container(
+        constraints: const BoxConstraints(maxHeight: 360),
+        decoration: BoxDecoration(
+          color: h.surfaceAlt,
+          borderRadius: BorderRadius.circular(HRadius.md),
+          border: Border.all(color: h.border, width: 0.75),
+        ),
+        child: child,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: HSpace.sm),
+      child: onTap == null
+          ? card
+          : GestureDetector(onTap: onTap, child: card),
+    );
+  }
+
+  Widget _fallback(Hue h) {
+    final label = widget.alt.isNotEmpty
+        ? widget.alt
+        : _resolved.split('/').where((e) => e.isNotEmpty).lastOrNull ??
+            widget.rawSrc;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(AppIcons.image, size: 18, color: h.textDim),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: kBodySize, color: h.textDim),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    final resolved = _resolved;
+    if (resolved.isEmpty) return const SizedBox.shrink();
+
+    if (_isNetwork) {
+      return _frame(
+        h,
+        Image.network(
+          resolved,
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => _fallback(h),
+        ),
+      );
+    }
+
+    final file = File(resolved);
+    if (file.existsSync()) {
+      final displayName = widget.alt.isNotEmpty
+          ? widget.alt
+          : resolved.split('/').where((e) => e.isNotEmpty).lastOrNull;
+      return _frame(
+        h,
+        Image.file(
+          file,
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => _fallback(h),
+        ),
+        onTap: () => showImageViewer(context, resolved, name: displayName),
+      );
+    }
+
+    return FutureBuilder<Uint8List?>(
+      future: _channelBytesFuture,
+      builder: (context, snap) {
+        final bytes = snap.data;
+        if (bytes != null && bytes.isNotEmpty) {
+          return _frame(
+            h,
+            Image.memory(
+              bytes,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => _fallback(h),
+            ),
+          );
+        }
+        return _frame(h, _fallback(h));
+      },
     );
   }
 }

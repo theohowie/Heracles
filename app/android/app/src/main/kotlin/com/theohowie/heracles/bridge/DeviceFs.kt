@@ -460,39 +460,44 @@ class DeviceFs(
             var pos = len
             raf.seek(len - 1)
             if (raf.read() == '\n'.code) pos = len - 1
+            if (pos <= 0L) return emptyList()
 
-            val chunks = ArrayDeque<String>()
+            // 阶段 1：反向扫字节，定位第 want 个换行后的起始偏移。
+            // 只找单字节 0x0A（UTF-8 多字节后续字节永不为 0x0A），既避免跨 8KB
+            // 块边界截断中文，也彻底修复旧实现中 cut=i 误丢所有后续行的 bug。
             val buf = ByteArray(8 * 1024)
             var newlines = 0
             var readTo = pos
+            var startOffset = 0L
 
-            while (readTo > 0) {
+            scan@ while (readTo > 0L) {
                 val chunkLen = minOf(buf.size.toLong(), readTo).toInt()
                 val start = readTo - chunkLen
                 raf.seek(start)
                 raf.readFully(buf, 0, chunkLen)
 
-                // 从块尾往前扫，数换行
                 var i = chunkLen - 1
-                var cut = chunkLen
                 while (i >= 0) {
                     if (buf[i] == '\n'.code.toByte()) {
                         newlines++
-                        if (newlines > want) {
-                            // 已经数够 ⇒ 这一行之后的部分就是尾巴
-                            val piece = String(buf, i + 1, cut - (i + 1), Charsets.UTF_8)
-                            if (piece.isNotEmpty()) chunks.addFirst(piece)
-                            return chunks.toList()
+                        if (newlines >= want) {
+                            startOffset = start + i + 1
+                            break@scan
                         }
-                        cut = i
                     }
                     i--
                 }
-                val piece = String(buf, 0, cut, Charsets.UTF_8)
-                if (piece.isNotEmpty()) chunks.addFirst(piece)
                 readTo = start
             }
-            return chunks.toList()
+
+            // 阶段 2：从 startOffset 顺序读到 pos，整段按 UTF-8 解码再按行切分
+            val byteCount = (pos - startOffset).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val outBytes = ByteArray(byteCount)
+            raf.seek(startOffset)
+            raf.readFully(outBytes)
+            return String(outBytes, Charsets.UTF_8)
+                .split('\n')
+                .map { it.trimEnd('\r') }
         }
     }
 
