@@ -1006,30 +1006,11 @@ function init() {
     }
   });
 
-  // Dual-mirror download modal from Header Download button
-  const dlModal = document.getElementById('download-modal');
-  const closeDlModal = () => {
-    dlModal?.classList.add('hidden');
-    document.body.style.overflow = '';
-    lenisInstance?.start();
-  };
-  document.getElementById('header-download-btn')?.addEventListener('click', () => {
-    dlModal?.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
-    lenisInstance?.stop();
-  });
-  document.getElementById('close-download-modal')?.addEventListener('click', closeDlModal);
-  dlModal?.addEventListener('click', (e) => {
-    if (e.target.id === 'download-modal') closeDlModal();
-  });
-
   window.addEventListener('keydown', (e) => {
     const lightboxOpen = !document.getElementById('lightbox-modal').classList.contains('hidden');
     const galleryOpen = !document.getElementById('gallery-modal').classList.contains('hidden');
-    const dlOpen = dlModal && !dlModal.classList.contains('hidden');
     if (e.key === 'Escape') {
       if (lightboxOpen) closeLightbox();
-      else if (dlOpen) closeDlModal();
       else if (galleryOpen) closeGallery();
     } else if (lightboxOpen && e.key === 'ArrowLeft') {
       activeLightboxIdx = (activeLightboxIdx - 1 + SPIRAL_SHOTS.length) % SPIRAL_SHOTS.length;
