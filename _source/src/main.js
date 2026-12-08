@@ -841,6 +841,8 @@ function init() {
           duration: 1.1,
           onComplete: replayHeroCardsFan,
         });
+      } else if (target === '#download-mirrors') {
+        lenisInstance.scrollTo(target, { duration: 1.2, offset: -96 });
       } else {
         lenisInstance.scrollTo(target, { duration: 1.2 });
       }
