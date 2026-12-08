@@ -26,6 +26,7 @@ let lenisInstance = null;
 let ctaTl = null;
 let aboutTl = null;
 let aboutHighlightTween = null;
+let archTriggers = [];
 let lastFeaturedProgress = 0;
 let activeLightboxIdx = 0;
 
@@ -420,30 +421,85 @@ function renderGuideSteps() {
   });
 }
 
+function bindArchitectureAnimations() {
+  archTriggers.forEach((st) => st.kill());
+  archTriggers = [];
+
+  gsap.utils.toArray('.exp-entry').forEach((entry) => {
+    const indexEl = entry.querySelector('.exp-index');
+    const leftMeta = entry.querySelectorAll('.exp-left-stagger');
+    const rightItems = entry.querySelectorAll('.exp-right-stagger');
+
+    const tl = gsap.timeline({
+      scrollTrigger: {
+        trigger: entry,
+        start: 'top 92%',
+        end: 'bottom 8%',
+        scrub: 0.7,
+      },
+    });
+
+    // Phase 1: Staggered fade-in entrance (not all at once!)
+    tl.fromTo(
+      indexEl,
+      { opacity: 0, x: -38, y: 18 },
+      { opacity: 1, x: 0, y: 0, duration: 0.24, ease: 'power2.out' },
+      0
+    )
+      .fromTo(
+        leftMeta,
+        { opacity: 0, y: 34 },
+        { opacity: 1, y: 0, duration: 0.24, stagger: 0.04, ease: 'power2.out' },
+        0.04
+      )
+      .fromTo(
+        rightItems,
+        { opacity: 0, y: 32 },
+        { opacity: 1, y: 0, duration: 0.26, stagger: 0.045, ease: 'power2.out' },
+        0.08
+      )
+      // Phase 2: Hold crisp & readable in viewport center
+      .to(entry, { duration: 0.34 })
+      // Phase 3: Smooth fade-out exit as row leaves the top of viewport
+      .to(
+        indexEl,
+        { opacity: 0, x: -24, y: -24, duration: 0.24, ease: 'power2.in' },
+        0.74
+      )
+      .to(
+        [...leftMeta, ...rightItems],
+        { opacity: 0, y: -32, duration: 0.24, stagger: 0.02, ease: 'power2.in' },
+        0.75
+      );
+
+    if (tl.scrollTrigger) archTriggers.push(tl.scrollTrigger);
+  });
+}
+
 function renderArchitecture() {
   const list = document.getElementById('architecture-list');
   list.innerHTML = ARCHITECTURE_ROWS.map(
     (row) => `
-      <article class="exp-entry grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 border-t border-gray-200 py-14 md:py-20">
+      <article class="exp-entry grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 border-t border-gray-200 py-16 md:py-24">
         <div class="md:col-span-5 flex flex-col justify-between gap-6">
           <div>
             <div class="exp-index text-7xl md:text-8xl font-bold text-gray-100 leading-none select-none font-display">
               ${row.index}
             </div>
-            <div class="mt-4">
+            <div class="exp-left-stagger mt-4">
               <span class="inline-block border border-gray-300 px-3 py-1 text-[11px] font-mono tracking-[0.18em] text-gray-600">
                 ${row.pill[currentLang]}
               </span>
             </div>
-            <h3 class="mt-4 text-2xl md:text-3xl font-display font-medium text-black tracking-tight">
+            <h3 class="exp-left-stagger mt-4 text-2xl md:text-3xl font-display font-medium text-black tracking-tight">
               ${row.title[currentLang]}
             </h3>
-            <p class="mt-1.5 text-sm text-gray-500">${row.subtitle[currentLang]}</p>
+            <p class="exp-left-stagger mt-1.5 text-sm text-gray-500">${row.subtitle[currentLang]}</p>
           </div>
         </div>
 
         <div class="md:col-span-7 flex flex-col justify-between gap-6">
-          <p class="text-base md:text-lg text-[#363636] leading-relaxed">
+          <p class="exp-right-stagger text-base md:text-lg text-[#363636] leading-relaxed">
             ${row.summary[currentLang]}
           </p>
 
@@ -451,7 +507,7 @@ function renderArchitecture() {
             ${row.bullets[currentLang]
               .map(
                 (b) => `
-                <li class="flex items-start gap-3">
+                <li class="exp-right-stagger flex items-start gap-3">
                   <span class="mt-2 w-1.5 h-1.5 bg-[#990900] shrink-0"></span>
                   <span>${b}</span>
                 </li>`
@@ -459,7 +515,7 @@ function renderArchitecture() {
               .join('')}
           </ul>
 
-          <div class="flex flex-wrap gap-2 pt-1">
+          <div class="exp-right-stagger flex flex-wrap gap-2 pt-1">
             ${row.tech
               .map(
                 (tech) =>
@@ -468,7 +524,7 @@ function renderArchitecture() {
               .join('')}
           </div>
 
-          <div class="pt-2">
+          <div class="exp-right-stagger pt-2">
             <a
               href="${row.linkUrl}"
               target="_blank"
@@ -748,6 +804,7 @@ function switchLanguage(lang) {
   renderBentoFeatures();
   renderGuideSteps();
   renderArchitecture();
+  bindArchitectureAnimations();
   renderFaq();
   rebuildCtaChars();
 
@@ -787,6 +844,7 @@ function init() {
   renderBentoFeatures();
   renderGuideSteps();
   renderArchitecture();
+  bindArchitectureAnimations();
   renderFaq();
 
   document.querySelectorAll('.lang-btn').forEach((btn) => {
@@ -1146,45 +1204,8 @@ function init() {
     },
   });
 
-  // 10. 4-Row Editorial Timeline ScrollTrigger
-  gsap.utils.toArray('.exp-entry').forEach((entry) => {
-    const indexEl = entry.querySelector('.exp-index');
-
-    gsap.fromTo(
-      entry,
-      { opacity: 0, y: 50 },
-      {
-        opacity: 1,
-        y: 0,
-        duration: 0.9,
-        ease: 'power3.out',
-        scrollTrigger: {
-          trigger: entry,
-          start: 'top 82%',
-          once: true,
-        },
-      }
-    );
-
-    if (indexEl) {
-      gsap.fromTo(
-        indexEl,
-        { opacity: 0, x: -16 },
-        {
-          opacity: 1,
-          x: 0,
-          duration: 0.6,
-          delay: 0.15,
-          ease: 'power2.out',
-          scrollTrigger: {
-            trigger: entry,
-            start: 'top 82%',
-            once: true,
-          },
-        }
-      );
-    }
-  });
+  // 10. 4-Row Editorial Timeline — Bidirectional Staggered Fade-In & Fade-Out Exit
+  bindArchitectureAnimations();
 
   // 11. FAQ Stagger Reveal
   gsap.fromTo(
