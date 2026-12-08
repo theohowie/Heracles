@@ -21,16 +21,15 @@
    Exact Typography Scales from anujmagar.com.np
    ========================================================================== */
 .hero-title {
-  font-size: max(3.4rem, 7cqi);
+  font-size: max(3.1rem, 6.6cqi);
   font-weight: 500;
-  line-height: 1;
-  text-transform: uppercase;
+  line-height: 1.06;
 }
 
 .about-headline {
   font-size: max(1.85rem, 3cqi);
   font-weight: 500;
-  line-height: 1.25;
+  line-height: 1.3;
 }
 
 /* Word & Line reveal masks */
@@ -43,16 +42,6 @@
 .word-inner {
   display: inline-block;
   will-change: transform, opacity;
-}
-
-.line-mask {
-  display: block;
-  overflow: hidden;
-}
-
-.line-inner {
-  display: block;
-  will-change: transform;
 }
 
 .cta-char {
@@ -122,28 +111,34 @@
   background: linear-gradient(356deg, rgba(255, 255, 255, 0), #ffffff 4%, #bdbde4 50%, #ffffff 96%, #ffffff 100%);
 }
 
-/* Orbital Featured Card */
+/* Orbital Featured Card (Clickable to inspect) */
 .featured-item {
   position: absolute;
   width: 280px;
-  height: 400px;
+  height: 410px;
   border-radius: 1.5rem;
   border: 1px solid rgba(0, 0, 0, 0.08);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.12);
   overflow: hidden;
   will-change: transform;
   pointer-events: auto;
+  cursor: zoom-in;
+  transition: box-shadow 0.25s ease;
+}
+
+.featured-item:hover {
+  box-shadow: 0 32px 72px rgba(0, 0, 0, 0.22);
 }
 
 @media (min-width: 768px) {
   .featured-item {
     width: 340px;
-    height: 470px;
+    height: 480px;
   }
 }
 
 /* ==========================================================================
-   3D Perspective Z-Axis Spiral Card Stack (Exact anujmagar.com.np Matrix)
+   3D Perspective Z-Axis Spiral Card Stack (Clickable to inspect)
    ========================================================================== */
 .spiral-perspective {
   perspective: 1000px;
@@ -161,9 +156,39 @@
   border-radius: 12px;
   overflow: hidden;
   background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  border: 1px solid rgba(0, 0, 0, 0.12);
   box-shadow: 0 24px 55px rgba(0, 0, 0, 0.14);
   transform-style: preserve-3d;
   will-change: transform, opacity;
   backface-visibility: hidden;
+  pointer-events: auto;
+  cursor: zoom-in;
+}
+
+.anim-card:hover {
+  border-color: #990900;
+}
+
+/* FAQ Accordion smooth panel */
+.faq-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.faq-item[data-open='true'] .faq-panel {
+  grid-template-rows: 1fr;
+}
+
+.faq-panel-inner {
+  overflow: hidden;
+}
+
+.faq-icon {
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.faq-item[data-open='true'] .faq-icon {
+  transform: rotate(45deg);
+  color: #990900;
 }
