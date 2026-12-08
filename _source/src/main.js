@@ -855,6 +855,8 @@ function init() {
   const arcPositions = computeHeroArcPositions(heroCards.length);
 
   gsap.set(heroCards, {
+    xPercent: -50,
+    yPercent: -50,
     x: 0,
     y: 260,
     rotation: -45,
@@ -1083,11 +1085,11 @@ function attachHeroToAboutFlip(cards, spreadX, spreadY, isMobile) {
     gsap.set(card, { x: 0, y: 0, rotation: 0, scale: 1 });
   });
 
-  // Immediately put Flip at progress(0) so cards sit at their EXACT Hero coordinates
+  // Reparent into About slot; top:50%/left:50% + xPercent:-50/yPercent:-50 stays constant in CSS/GSAP
+  // so Flip NEVER touches or clears top/left on progress(1) => guaranteed 0.0px scroll-up drift!
   const flipAnim = Flip.from(state, {
     duration: 1,
     ease: 'power2.inOut',
-    absolute: true,
     paused: true,
   });
   flipAnim.progress(0);

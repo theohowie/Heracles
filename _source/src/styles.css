@@ -53,6 +53,8 @@
    ========================================================================== */
 .stacked-card {
   position: absolute;
+  top: 50%;
+  left: 50%;
   width: 7.2rem;
   height: 7.2rem;
   will-change: transform, opacity;
