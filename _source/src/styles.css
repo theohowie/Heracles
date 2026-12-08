@@ -356,6 +356,131 @@
   z-index: 1;
 }
 
+/* ==========================================================================
+   Circular Ripple View Transitions + Dark Mode Theme (html.dark)
+   ========================================================================== */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+html.dark,
+html.dark body {
+  background-color: #0b0b0e;
+  color: #f4f4f6;
+}
+
+html.dark header {
+  background-color: rgba(11, 11, 14, 0.88) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html.dark section,
+html.dark main,
+html.dark footer {
+  background-color: #0b0b0e !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html.dark .text-black {
+  color: #f4f4f6 !important;
+}
+
+html.dark .text-\[\#363636\] {
+  color: #d4d4d8 !important;
+}
+
+html.dark .text-gray-800,
+html.dark .text-gray-700 {
+  color: #e4e4e7 !important;
+}
+
+html.dark .text-gray-600 {
+  color: #a1a1aa !important;
+}
+
+html.dark .text-gray-500 {
+  color: #9ca3af !important;
+}
+
+html.dark .text-gray-400,
+html.dark .text-gray-400\/90 {
+  color: #52525b !important;
+}
+
+html.dark .text-gray-200,
+html.dark .text-gray-100 {
+  color: #27272a !important;
+}
+
+html.dark .border-gray-100,
+html.dark .border-gray-200,
+html.dark .border-gray-300 {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+html.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html.dark .border-black {
+  border-color: #f4f4f6 !important;
+}
+
+html.dark .bg-white {
+  background-color: #141419 !important;
+}
+
+html.dark .bg-\[\#faf9f7\] {
+  background-color: #191920 !important;
+}
+
+html.dark .bento-card[data-tone='ink'] {
+  background-color: #1c1c24 !important;
+  border-color: rgba(167, 139, 250, 0.25) !important;
+}
+
+html.dark #install-card {
+  background-color: #16161d !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+html.dark header a.border-black:hover,
+html.dark .hover\:bg-black:hover {
+  background-color: #ffffff !important;
+  color: #0b0b0e !important;
+}
+
+html.dark .lang-btn.bg-black {
+  background-color: #ffffff !important;
+  color: #0b0b0e !important;
+}
+
+html.dark .lang-btn.bg-white {
+  background-color: #141419 !important;
+  color: #a1a1aa !important;
+}
+
+/* Keep Featured Work card text legible over their light/dark gradients */
+html.dark .featured-item .feat-title,
+html.dark .featured-item .feat-hint {
+  color: inherit !important;
+}
+
+/* Keep 3D misty pastel cards crisp in dark mode */
+html.dark .anim-card {
+  box-shadow: 0 28px 65px rgba(0, 0, 0, 0.45);
+}
+
 /* FAQ Accordion smooth panel */
 .faq-panel {
   display: grid;

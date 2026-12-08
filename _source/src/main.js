@@ -27,6 +27,7 @@ gsap.registerPlugin(ScrollTrigger, Flip, CustomEase, ExpoScaleEase, ScrollToPlug
 gsap.config({ force3D: true });
 
 let currentLang = localStorage.getItem('heracles_lang') === 'en' ? 'en' : 'zh';
+let currentTheme = localStorage.getItem('heracles_theme') === 'dark' ? 'dark' : 'light';
 let lenisInstance = null;
 let ctaTl = null;
 let aboutTl = null;
@@ -59,6 +60,8 @@ function applyStaticI18n() {
       el.textContent = val;
     }
   });
+
+  document.getElementById('theme-toggle')?.addEventListener('click', toggleThemeWithRipple);
 
   document.querySelectorAll('.lang-btn').forEach((btn) => {
     const isActive = btn.getAttribute('data-lang') === currentLang;
@@ -852,17 +855,70 @@ function syncFeaturedCta(progress) {
   });
 }
 
+function applyTheme(theme) {
+  currentTheme = theme;
+  const isDark = theme === 'dark';
+  document.documentElement.classList.toggle('dark', isDark);
+  localStorage.setItem('heracles_theme', theme);
+  document.getElementById('icon-sun')?.classList.toggle('hidden', isDark);
+  document.getElementById('icon-moon')?.classList.toggle('hidden', !isDark);
+
+  // Sync CTA scrubbed character target color (white in dark mode, black in light mode)
+  if (document.getElementById('featured-cta-text')) {
+    rebuildCtaChars();
+  }
+}
+
+function toggleThemeWithRipple(e) {
+  const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
+  const btn = document.getElementById('theme-toggle');
+  const rect = btn?.getBoundingClientRect();
+  const x = rect ? rect.left + rect.width / 2 : e.clientX;
+  const y = rect ? rect.top + rect.height / 2 : e.clientY;
+  const endRadius = Math.hypot(
+    Math.max(x, window.innerWidth - x),
+    Math.max(y, window.innerHeight - y)
+  );
+
+  if (!document.startViewTransition) {
+    applyTheme(nextTheme);
+    return;
+  }
+
+  const transition = document.startViewTransition(() => {
+    applyTheme(nextTheme);
+  });
+
+  transition.ready.then(() => {
+    document.documentElement.animate(
+      {
+        clipPath: [
+          `circle(0px at ${x}px ${y}px)`,
+          `circle(${endRadius}px at ${x}px ${y}px)`,
+        ],
+      },
+      {
+        duration: 560,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        pseudoElement: '::view-transition-new(root)',
+      }
+    );
+  });
+}
+
 function rebuildCtaChars() {
   const ctaEl = document.getElementById('featured-cta-text');
   ctaEl.textContent = t('features.ctaText');
   const ctaChars = splitChars(ctaEl);
-  gsap.set(ctaChars, { opacity: 0.14, color: '#d1d5db' });
+  const startColor = currentTheme === 'dark' ? '#3f3f46' : '#d1d5db';
+  const endColor = currentTheme === 'dark' ? '#f4f4f6' : '#000000';
+  gsap.set(ctaChars, { opacity: 0.14, color: startColor });
 
   ctaTl?.kill();
   ctaTl = gsap.timeline({ paused: true });
   ctaTl.to(ctaChars, {
     opacity: 1,
-    color: '#000000',
+    color: endColor,
     ease: 'power4.out',
     stagger: 0.03,
     duration: 0.5,
@@ -928,6 +984,7 @@ function switchLanguage(lang) {
   localStorage.setItem('heracles_lang', lang);
 
   applyStaticI18n();
+  applyTheme(currentTheme);
   renderHeroText();
   renderHeroCards(false);
   renderAboutContent();
@@ -970,6 +1027,7 @@ function switchLanguage(lang) {
    ========================================================================== */
 function init() {
   applyStaticI18n();
+  applyTheme(currentTheme);
   renderHeroText();
   renderHeroCards(true);
   renderAboutContent();
@@ -982,6 +1040,8 @@ function init() {
   renderFaq();
   renderStatusSection();
   renderManifestRows();
+
+  document.getElementById('theme-toggle')?.addEventListener('click', toggleThemeWithRipple);
 
   document.querySelectorAll('.lang-btn').forEach((btn) => {
     btn.addEventListener('click', () => {

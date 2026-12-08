@@ -16,8 +16,8 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="./assets/index-Dj3dvCIm.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CzVJVqAg.css">
+    <script type="module" crossorigin src="./assets/index-lEUn0HKY.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BZ5b6uYI.css">
   </head>
   <body class="bg-white text-black antialiased selection:bg-[#990900] selection:text-white">
     <!-- ================================================================
@@ -54,6 +54,25 @@
         </nav>
 
         <div class="flex items-center gap-3 text-xs tracking-widest shrink-0">
+          <!-- Linear Sun/Moon Theme Toggle (Circular Ripple Transition) -->
+          <button
+            id="theme-toggle"
+            type="button"
+            aria-label="切换深浅色模式"
+            title="切换深浅色模式"
+            class="inline-flex items-center justify-center w-[30px] h-[30px] text-gray-700 hover:text-black transition-colors"
+          >
+            <!-- Sun (shown in light mode) -->
+            <svg id="icon-sun" viewBox="0 0 24 24" class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+            </svg>
+            <!-- Moon (shown in dark mode) -->
+            <svg id="icon-moon" viewBox="0 0 24 24" class="w-[18px] h-[18px] hidden" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </button>
+
           <div
             class="inline-flex items-center border border-gray-300 text-[11px] font-mono select-none"
             role="group"
