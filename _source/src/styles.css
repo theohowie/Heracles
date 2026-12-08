@@ -1,0 +1,169 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: #ffffff;
+    color: #000000;
+    overflow-x: clip;
+  }
+
+  body {
+    font-family: 'Space Grotesk', 'Noto Sans SC', system-ui, sans-serif;
+    background-color: #ffffff;
+    color: #000000;
+    overflow-x: clip;
+  }
+}
+
+/* ==========================================================================
+   Exact Typography Scales from anujmagar.com.np
+   ========================================================================== */
+.hero-title {
+  font-size: max(3.4rem, 7cqi);
+  font-weight: 500;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.about-headline {
+  font-size: max(1.85rem, 3cqi);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+/* Word & Line reveal masks */
+.word-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.word-inner {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+.line-mask {
+  display: block;
+  overflow: hidden;
+}
+
+.line-inner {
+  display: block;
+  will-change: transform;
+}
+
+.cta-char {
+  display: inline-block;
+  will-change: opacity, color;
+}
+
+/* ==========================================================================
+   Hero / About Flip Capability Cards
+   ========================================================================== */
+.stacked-card {
+  position: absolute;
+  width: 7.5rem;
+  height: 7.5rem;
+  border-radius: 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 0.9rem;
+  color: #ffffff;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.14);
+  will-change: transform, opacity;
+  user-select: none;
+}
+
+@media (min-width: 768px) {
+  .stacked-card {
+    width: 9.5rem;
+    height: 9.5rem;
+    padding: 1.1rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .stacked-card {
+    width: 10.5rem;
+    height: 10.5rem;
+    padding: 1.2rem;
+  }
+}
+
+/* ==========================================================================
+   Exact 6 Featured Work Gradient Patterns from anujmagar.com.np
+   ========================================================================== */
+.bg-pattern-1 {
+  background: linear-gradient(357deg, rgba(255, 255, 255, 0), #ffffff 5%, #74a270 50%, #ffffff 95%, #ffffff 100%);
+}
+
+.bg-pattern-2 {
+  background: linear-gradient(356deg, #ffffff, #e6e6f2 4%, #5a5a5d 25%, #000000 50%, #5a5a5d 75%, #ffffff 96%, #ffffff 100%);
+}
+
+.bg-pattern-3 {
+  background: linear-gradient(356deg, rgba(255, 255, 255, 0), #ffffff 4%, #eab308 50%, #ffffff 96%, #ffffff 100%);
+}
+
+.bg-pattern-4 {
+  background: linear-gradient(356deg, rgba(255, 255, 255, 0), #ffffff 4%, #9f9f9f 50%, #ffffff 96%, #ffffff 100%);
+}
+
+.bg-pattern-5 {
+  background: linear-gradient(356deg, rgba(255, 255, 255, 0), #ffffff 4%, #c5c5c5 50%, #ffffff 96%, #ffffff 100%);
+}
+
+.bg-pattern-6 {
+  background: linear-gradient(356deg, rgba(255, 255, 255, 0), #ffffff 4%, #bdbde4 50%, #ffffff 96%, #ffffff 100%);
+}
+
+/* Orbital Featured Card */
+.featured-item {
+  position: absolute;
+  width: 280px;
+  height: 400px;
+  border-radius: 1.5rem;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+  will-change: transform;
+  pointer-events: auto;
+}
+
+@media (min-width: 768px) {
+  .featured-item {
+    width: 340px;
+    height: 470px;
+  }
+}
+
+/* ==========================================================================
+   3D Perspective Z-Axis Spiral Card Stack (Exact anujmagar.com.np Matrix)
+   ========================================================================== */
+.spiral-perspective {
+  perspective: 1000px;
+}
+
+.spiral-content {
+  transform-style: preserve-3d;
+  transform: rotate3d(1, 0, 0, -25deg) rotate3d(0, 1, 0, 50deg) rotate3d(0, 0, 1, 25deg);
+}
+
+.anim-card {
+  position: absolute;
+  aspect-ratio: 2 / 3;
+  width: clamp(170px, 22vw, 310px);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  box-shadow: 0 24px 55px rgba(0, 0, 0, 0.14);
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}

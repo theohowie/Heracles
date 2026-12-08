@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Heracles — Android AI Coding Agent · v1.0.9</title>
+    <meta
+      name="description"
+      content="Heracles — 把 Codex 做成安卓版。纯 Dart 智能体内核、PRoot Linux 沙箱、端侧离线语音与可验证审批门禁。"
+    />
+    <link rel="icon" type="image/png" href="./logo-96.png" />
+    <link rel="apple-touch-icon" href="./logo-180.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-white text-black antialiased selection:bg-[#990900] selection:text-white">
+    <!-- ================================================================
+         1. SPLIT-CURTAIN PRELOADER (1:1 anujmagar.com.np)
+         ================================================================ -->
+    <div id="preloader" class="fixed inset-0 z-50 pointer-events-auto" aria-hidden="true">
+      <div class="preloader-top fixed top-0 left-0 w-full h-1/2 bg-black"></div>
+      <div class="preloader-bottom fixed bottom-0 left-0 w-full h-1/2 bg-black"></div>
+      <div
+        class="preloader-counter fixed bottom-8 right-8 md:bottom-12 md:right-14 z-10 text-7xl md:text-9xl font-bold text-white tracking-tighter tabular-nums select-none"
+      >
+        10
+      </div>
+    </div>
+
+    <!-- ================================================================
+         MINIMAL EDITORIAL HEADER
+         ================================================================ -->
+    <header class="fixed top-0 left-0 right-0 z-30 bg-white/85 backdrop-blur-md border-b border-gray-100">
+      <div class="max-w-7xl mx-auto px-6 md:px-10 h-16 flex items-center justify-between">
+        <a href="#top" class="flex items-center gap-3 group" data-scroll-to="#top">
+          <img src="./logo-96.png" alt="Heracles" class="w-7 h-7 rounded-lg object-cover" />
+          <span class="text-sm font-bold tracking-widest uppercase">Heracles</span>
+        </a>
+
+        <nav class="hidden md:flex items-center gap-8 text-xs uppercase tracking-widest text-gray-500">
+          <a href="#about" class="hover:text-black transition-colors" data-scroll-to="#about">Overview</a>
+          <a href="#features" class="hover:text-black transition-colors" data-scroll-to="#features">Features</a>
+          <a href="#interfaces" class="hover:text-black transition-colors" data-scroll-to="#interfaces">Interfaces</a>
+          <a href="#architecture" class="hover:text-black transition-colors" data-scroll-to="#architecture">Architecture</a>
+        </nav>
+
+        <div class="flex items-center gap-4 text-xs uppercase tracking-widest">
+          <span class="hidden sm:inline text-gray-400 font-mono">v1.0.9</span>
+          <a
+            href="https://github.com/theohowie/Heracles/releases/tag/v1.0.9"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="border border-black px-3.5 py-1.5 font-medium hover:bg-black hover:text-white transition-colors"
+          >
+            Download
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" class="relative">
+      <!-- ================================================================
+           2 & 3. HERO SECTION + 5 ELASTIC ARC-FANNED CAPABILITY CARDS
+           ================================================================ -->
+      <section class="hero-section relative min-h-screen pt-28 md:pt-36 pb-16 px-6 md:px-10 flex flex-col justify-between overflow-x-clip">
+        <div class="max-w-7xl mx-auto w-full text-center">
+          <p class="hero-kicker text-xs md:text-sm uppercase tracking-[0.28em] text-gray-500 mb-6 font-mono">
+            ANDROID AI CODING AGENT · OPEN SOURCE · GPL-3.0
+          </p>
+
+          <h1 class="hero-title font-display font-medium uppercase tracking-tight text-black mx-auto">
+            <span class="block">HERACLES</span>
+            <span class="block">ANDROID AGENT</span>
+          </h1>
+
+          <p class="hero-subtitle mt-6 md:mt-8 max-w-2xl mx-auto text-base md:text-xl text-gray-600 leading-relaxed">
+            把 Codex 做成安卓版 — 纯 Dart 内核、PRoot 沙箱、离线流式语音与可验证门禁
+          </p>
+        </div>
+
+        <!-- Hero 5 Cards Stage (Exact Elastic Arc Fan -> GSAP Flip source) -->
+        <div class="hero-cards-stage relative w-full h-[260px] md:h-[320px] flex items-center justify-center mt-10 md:mt-14">
+          <div id="hero-cards-container" class="relative w-full h-full flex items-center justify-center">
+            <!-- Populated by main.js from data.js -->
+          </div>
+        </div>
+
+        <!-- Subtle scroll cue -->
+        <div class="max-w-7xl mx-auto w-full flex items-center justify-between text-[11px] uppercase tracking-[0.22em] text-gray-400 pt-4 border-t border-gray-100">
+          <span>ARM64 · 16KB PAGE ALIGNED</span>
+          <span class="font-mono">SCROLL TO EXPLORE ↓</span>
+          <span>ANDROID 12+ (API 31)</span>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           4. ABOUT SECTION (PINNED + GSAP FLIP MORPH + RED KEYWORD SCRUB)
+           ================================================================ -->
+      <section id="about" class="about-section relative min-h-screen w-full bg-white py-20 md:py-28 px-6 md:px-10 flex items-center overflow-x-clip">
+        <div class="max-w-7xl mx-auto w-full">
+          <div class="mb-10 md:mb-14">
+            <p class="text-xs uppercase tracking-[0.25em] text-gray-400 mb-4 font-mono">01 / PHILOSOPHY</p>
+            <h2 class="about-headline font-display font-medium text-black max-w-5xl">
+              Building
+              <span class="text-highlight">Autonomous</span>,
+              <span class="text-highlight">Verifiable</span>
+              &amp;
+              <span class="text-highlight">On-Device</span>
+              Developer Agents for Android.
+            </h2>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            <!-- Left: GSAP Flip Destination Slot for the 5 Capability Cards -->
+            <div class="lg:col-span-5 relative min-h-[240px] md:min-h-[340px] flex items-center justify-center lg:justify-start">
+              <div id="about-cards-slot" class="about-container relative w-full h-[240px] md:h-[320px] flex items-center justify-center lg:justify-start">
+                <!-- Cards Flip-reparent here on scroll -->
+              </div>
+            </div>
+
+            <!-- Right: Masked Line Reveal + Blur-to-Sharp Metadata -->
+            <div class="lg:col-span-7 space-y-6 text-[#363636] text-base md:text-lg leading-relaxed">
+              <p class="line-fade">
+                Heracles 将完整的开发智能体工作流装进安卓手机。它采用纯 Dart 编写的独立内核，坚持严格 Append-Only 会话上下文与工具白名单架构，不靠提示词赌博，而是用工程门禁保证每一次代码修改与命令执行都清晰可控。
+              </p>
+              <p class="line-fade">
+                通过 BYOK 直连 DeepSeek、Qwen 及任意 OpenAI 兼容大模型，结合端侧 PRoot Linux 沙箱、21 个 Kotlin 设备桥模块与离线 SenseVoice 流式语音，即使在通勤途中也能完成代码审阅、文件编辑、真机构建与定时自动化任务。
+              </p>
+              <p class="line-fade">
+                最新 v1.0.9 版本已完成 Android 17 16KB 内存页全量对齐（13/13 原生库 0 异常），重构六步引导与自动化任务表单，并附带 632 项纯 Dart 单元测试持续回归验证。
+              </p>
+
+              <div class="pt-4 flex flex-wrap gap-2.5">
+                <span class="fade-in border border-gray-200 px-3 py-1 text-xs font-mono uppercase tracking-wider text-gray-600">
+                  v1.0.9+49
+                </span>
+                <span class="fade-in border border-gray-200 px-3 py-1 text-xs font-mono uppercase tracking-wider text-gray-600">
+                  51.2 MiB ARM64
+                </span>
+                <span class="fade-in border border-gray-200 px-3 py-1 text-xs font-mono uppercase tracking-wider text-gray-600">
+                  16KB Page Aligned
+                </span>
+                <span class="fade-in border border-gray-200 px-3 py-1 text-xs font-mono uppercase tracking-wider text-gray-600">
+                  632 Kernel Tests
+                </span>
+                <span class="fade-in border border-gray-200 px-3 py-1 text-xs font-mono uppercase tracking-wider text-gray-600">
+                  BYOK Cloud API
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           5. FEATURED WORK — PINNED ORBITAL ARC + CHAR-BY-CHAR CTA SCRUB
+           ================================================================ -->
+      <section id="features" class="relative bg-white pt-16 md:pt-24">
+        <div class="max-w-7xl mx-auto px-6 md:px-10 mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <h2 class="text-5xl md:text-6xl lg:text-8xl font-bold uppercase text-gray-400 tracking-tight leading-none">
+            CORE FEATURES
+          </h2>
+          <p class="text-xs font-mono uppercase tracking-[0.22em] text-gray-500">
+            07 CAPABILITIES · ORBITAL SHOWCASE
+          </p>
+        </div>
+
+        <div class="featured-section relative w-full h-screen overflow-hidden flex items-center justify-center">
+          <!-- Centered Char-by-Char CTA revealed as orbital cards sweep out -->
+          <div class="featured-content relative z-0 max-w-4xl mx-auto px-6 text-center pointer-events-auto">
+            <p class="text-xs font-mono uppercase tracking-[0.28em] text-[#990900] mb-5">
+              HERACLES RELEASE v1.0.9
+            </p>
+            <h3
+              id="featured-cta-text"
+              class="text-3xl sm:text-5xl md:text-6xl font-display font-medium leading-[1.12] tracking-tight text-gray-300"
+            >
+              Ready to code from your phone? Put an autonomous agent in your pocket.
+            </h3>
+            <p class="mt-6 text-sm md:text-base text-gray-500 max-w-xl mx-auto">
+              开源免费 · 支持 DeepSeek / Qwen / 任意 OpenAI 兼容接口 · 16KB 原生对齐
+            </p>
+            <div class="mt-8 flex flex-wrap items-center justify-center gap-4">
+              <a
+                href="https://github.com/theohowie/Heracles/releases/download/v1.0.9/Heracles-v1.0.9-arm64.apk"
+                class="bg-black text-white px-7 py-3.5 text-xs uppercase tracking-[0.2em] font-medium hover:bg-[#990900] transition-colors"
+              >
+                Download APK · 51.2 MB
+              </a>
+              <a
+                href="https://github.com/theohowie/Heracles"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="border border-gray-300 text-black px-7 py-3.5 text-xs uppercase tracking-[0.2em] font-medium hover:border-black transition-colors"
+              >
+                View GitHub Repo ↗
+              </a>
+            </div>
+          </div>
+
+          <!-- 7 Orbital Arc Cards Layer (positioned & rotated by Ct(progress)) -->
+          <div
+            id="featured-orbit-layer"
+            class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
+          >
+            <!-- Populated by main.js from data.js -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           6. 3D PERSPECTIVE Z-AXIS SPIRAL CARD STACK ([data-stack-1])
+           ================================================================ -->
+      <section
+        id="interfaces"
+        data-stack-1
+        class="relative w-full min-h-[260vh] -mt-20 md:-mt-32 bg-white overflow-x-clip"
+      >
+        <!-- Sticky giant background title behind 3D cards -->
+        <div class="sticky top-0 h-screen flex items-center justify-center -z-0 pointer-events-none">
+          <div class="text-center px-6">
+            <p class="text-xs font-mono uppercase tracking-[0.3em] text-gray-400 mb-3">
+              REAL DEVICE CAPTURES · 15 SCREENS
+            </p>
+            <h2 class="text-6xl sm:text-7xl md:text-8xl lg:text-[9rem] font-bold uppercase text-gray-200 tracking-tighter leading-none select-none">
+              INTERFACES
+            </h2>
+          </div>
+        </div>
+
+        <!-- 3D Perspective Stage -->
+        <div class="wrap__inner absolute inset-0 pointer-events-none">
+          <div class="sticky top-0 h-screen w-full flex items-center justify-center overflow-hidden spiral-perspective">
+            <div id="spiral-content" class="spiral-content relative w-full h-full flex items-center justify-center">
+              <!-- 15 .anim-card real Heracles screenshots populated by main.js -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           7. 4-ROW EDITORIAL TIMELINE (ARCHITECTURE & MILESTONES)
+           ================================================================ -->
+      <section id="architecture" class="relative bg-white py-24 md:py-36 px-6 md:px-10">
+        <div class="max-w-7xl mx-auto">
+          <div class="mb-14 md:mb-20 flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <h2 class="text-5xl md:text-6xl lg:text-8xl font-bold uppercase text-gray-400 tracking-tight leading-none">
+              ARCHITECTURE
+            </h2>
+            <p class="text-xs font-mono uppercase tracking-[0.22em] text-gray-500">
+              FOUR LAYERS · ENGINEERED FOR RELIABILITY
+            </p>
+          </div>
+
+          <div id="architecture-list" class="border-b border-gray-200">
+            <!-- 4 editorial rows populated by main.js from data.js -->
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ================================================================
+         MINIMAL EDITORIAL FOOTER
+         ================================================================ -->
+    <footer class="bg-white border-t border-gray-200 pt-16 pb-12 px-6 md:px-10">
+      <div class="max-w-7xl mx-auto">
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-10 pb-14 border-b border-gray-100">
+          <div class="md:col-span-6">
+            <div class="flex items-center gap-3 mb-4">
+              <img src="./logo-96.png" alt="Heracles" class="w-8 h-8 rounded-lg" />
+              <span class="text-lg font-bold tracking-widest uppercase">Heracles</span>
+              <span class="text-xs font-mono text-gray-400 border border-gray-200 px-2 py-0.5">v1.0.9+49</span>
+            </div>
+            <p class="text-sm text-gray-600 max-w-md leading-relaxed">
+              把 Codex 做成安卓版。开源、极简黑白设计语言、纯 Dart 内核与真机验证的端侧开发智能体。
+            </p>
+          </div>
+
+          <div class="md:col-span-6 flex flex-col md:items-end justify-between gap-6">
+            <div class="flex flex-wrap gap-6 text-xs uppercase tracking-[0.2em] text-gray-600">
+              <a
+                href="https://github.com/theohowie/Heracles"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="hover:text-black underline underline-offset-4"
+              >
+                GitHub
+              </a>
+              <a
+                href="https://github.com/theohowie/Heracles/releases/tag/v1.0.9"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="hover:text-black underline underline-offset-4"
+              >
+                Release v1.0.9
+              </a>
+              <a
+                href="https://github.com/theohowie/Heracles/blob/master/README.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="hover:text-black underline underline-offset-4"
+              >
+                Documentation
+              </a>
+              <button
+                id="back-to-top"
+                type="button"
+                class="hover:text-[#990900] uppercase tracking-[0.2em] transition-colors"
+              >
+                Back to Top ↑
+              </button>
+            </div>
+
+            <div class="text-left md:text-right">
+              <p class="text-[11px] font-mono text-gray-400 uppercase tracking-wider mb-1">
+                APK SHA-256 (ARM64)
+              </p>
+              <button
+                id="copy-sha"
+                type="button"
+                title="点击复制 SHA-256"
+                class="text-[11px] font-mono text-gray-500 hover:text-black transition-colors break-all"
+              >
+                CACA39AE83FA5F227395B96E0939221F96ACCD5311815F514B8212BF5393F483
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-400 font-mono">
+          <span>© 2026 HERACLES · GPL-3.0 LICENSE</span>
+          <span>MOTION ARCHITECTURE INSPIRED BY ANUJ MAGAR · BUILT WITH GSAP + LENIS</span>
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
