@@ -17,7 +17,7 @@ export const I18N = {
       line1: 'HERACLES',
       line2: '手机上的开发智能体',
       subtitle: '把 Codex 做成安卓版 — 纯 Dart 内核、PRoot 沙箱、离线流式语音与可验证门禁',
-      metaLeft: 'ARM64 · 16KB 内存页对齐',
+      metaLeft: 'ARM64 · 免 Root 本地运行',
       metaCenter: '向下滚动探索 ↓',
       metaRight: 'Android 12+ (API 31)',
     },
@@ -35,9 +35,9 @@ export const I18N = {
       paragraphs: [
         'Heracles 将完整的开发智能体工作流装进安卓手机。它采用纯 Dart 编写的独立内核，坚持严格 append-only 会话上下文与工具白名单架构，不靠提示词赌博，而是用工程门禁保证每一次代码修改与命令执行都清晰可控。',
         '通过 BYOK 直连 DeepSeek、Qwen 及任意 OpenAI 兼容大模型，结合端侧 PRoot + Alpine Linux 沙箱、21 个 Kotlin 设备桥模块与内置 14M 离线中文流式语音模型，在手机上即可完成代码审阅、原地改文件与命令执行。',
-        '最新 v1.0.9 版本已完成 Android 17 16KB 内存页全量对齐（13/13 原生库零异常），重构六步引导与自动化任务表单，并附带 632 项纯 Dart 单元测试持续回归验证。',
+        '最新 v1.0.9 版本重构了设置同源的六步引导与自动化任务表单，内置 JEV 决策模式与 14M 本地流式语音，并附带 632 项纯 Dart 单元测试持续回归验证。',
       ],
-      badges: ['v1.0.9+49', '51.2 MiB ARM64', '16KB 内存页对齐', '632 项内核单测', 'BYOK 云端大模型'],
+      badges: ['v1.0.9+49', '51.2 MiB ARM64', '免 Root 沙箱', '632 项内核单测', 'BYOK 云端大模型'],
     },
     features: {
       title: '精选界面',
@@ -46,7 +46,7 @@ export const I18N = {
       cardHint: '点击查看大图',
       ctaEyebrow: 'HERACLES v1.0.9 正式版',
       ctaText: '准备好用手机写代码了吗？把自主开发智能体装进口袋。',
-      ctaSub: '开源免费 · 支持 DeepSeek / Qwen / 任意 OpenAI 兼容接口 · 16KB 原生对齐',
+      ctaSub: '开源免费 · 支持 DeepSeek / Qwen / 任意 OpenAI 兼容接口 · 免 Root 即装即用',
       downloadBtn: 'GitHub 下载 · 51.2 MB',
       giteeBtn: '码云 Gitee 下载（国内）',
       githubBtn: '访问 GitHub 仓库 ↗',
@@ -114,7 +114,7 @@ export const I18N = {
       line1: 'HERACLES',
       line2: 'ANDROID AGENT',
       subtitle: 'Codex reimagined for Android — pure Dart kernel, PRoot sandbox, offline streaming voice & verifiable guardrails.',
-      metaLeft: 'ARM64 · 16KB PAGE ALIGNED',
+      metaLeft: 'ARM64 · NON-ROOT ON-DEVICE',
       metaCenter: 'SCROLL TO EXPLORE ↓',
       metaRight: 'ANDROID 12+ (API 31)',
     },
@@ -132,9 +132,9 @@ export const I18N = {
       paragraphs: [
         'Heracles brings a full AI coding agent workflow directly to Android. Powered by an independent pure Dart kernel, it enforces strict append-only session logs and a tool allowlist — guaranteeing predictable code edits and command execution through architecture rather than prompt luck.',
         'Connect directly to DeepSeek, Qwen, or any OpenAI-compatible provider via BYOK. Paired with a non-root PRoot + Alpine Linux sandbox, 21 Kotlin device bridge modules, and a bundled 14M offline streaming speech model, you can review code, patch files, and run commands anywhere.',
-        'Release v1.0.9 achieves full Android 17 16KB memory page alignment (13/13 native libraries clean), unifies the 6-step onboarding wizard and automation task composer, and is backed by 632 passing pure Dart unit tests.',
+        'Release v1.0.9 unifies the 6-step onboarding wizard and automation task composer, bundles JEV decision mode and 14M offline streaming speech, and is backed by 632 passing pure Dart unit tests.',
       ],
-      badges: ['v1.0.9+49', '51.2 MiB ARM64', '16KB Page Aligned', '632 Kernel Tests', 'BYOK Cloud API'],
+      badges: ['v1.0.9+49', '51.2 MiB ARM64', 'Non-Root Sandbox', '632 Kernel Tests', 'BYOK Cloud API'],
     },
     features: {
       title: 'FEATURED SCREENS',
@@ -143,7 +143,7 @@ export const I18N = {
       cardHint: 'Click to inspect',
       ctaEyebrow: 'HERACLES RELEASE v1.0.9',
       ctaText: 'Ready to code from your phone? Put an autonomous agent in your pocket.',
-      ctaSub: 'Free & open source · DeepSeek / Qwen / any OpenAI-compatible endpoint · 16KB native aligned',
+      ctaSub: 'Free & open source · DeepSeek / Qwen / any OpenAI-compatible endpoint · Non-root ready',
       downloadBtn: 'GitHub APK · 51.2 MB',
       giteeBtn: 'Gitee Mirror (CN)',
       githubBtn: 'View GitHub Repo ↗',
@@ -233,13 +233,13 @@ export const HERO_CARDS = [
     icon: `<svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/></svg>`,
   },
   {
-    id: 'native',
+    id: 'jev',
     color: '#eab308',
     textColor: '#111111',
     tag: '05',
-    title: { zh: '16KB', en: '16KB' },
-    subtitle: { zh: '原生页对齐', en: 'Page Aligned' },
-    icon: `<svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>`,
+    title: { zh: 'JEV', en: 'JEV' },
+    subtitle: { zh: '决策引擎', en: 'Decision Mode' },
+    icon: `<svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`,
   },
 ];
 
@@ -599,12 +599,12 @@ export const TOOLKIT_CARDS = [
   },
   {
     index: '13',
-    cat: 'NATIVE',
+    cat: 'AUTO',
     tone: 'light',
-    name: 'elf_16kb',
-    sig: '13/13 .so · Android 17',
-    title: { zh: '16KB 内存页对齐', en: '16KB ELF Aligned' },
-    desc: { zh: '全量原生库通过新架构对齐校验', en: 'All 13 native libraries verified clean' },
+    name: 'auto_tasks',
+    sig: 'daily | weekly | interval',
+    title: { zh: '定时自动化任务', en: 'Scheduled Automations' },
+    desc: { zh: '支持四态周期调度，到点落盘待执行标记', en: '4 recurrence modes with honest pending queue' },
   },
   {
     index: '14',
@@ -715,8 +715,8 @@ export const GUIDE_STEPS = [
     tag: { zh: '安装与六步引导', en: 'INSTALL & ONBOARDING' },
     title: { zh: '下载安装包，完成初始引导', en: 'Install APK & Finish 6-Step Setup' },
     desc: {
-      zh: '通过码云 Gitee（国内直连）或 GitHub 下载 Heracles v1.0.9 安装包（ARM64，免 Root，全量 16KB 对齐）。首次打开按 6 步向导依次完成存储权限体检、离线语音与基础偏好配置。',
-      en: 'Download Heracles v1.0.9 (ARM64, non-root, 16KB page-aligned) from GitHub or Gitee. On first launch, follow the 6-step onboarding wizard to check permissions, offline voice, and defaults.',
+      zh: '通过码云 Gitee（国内直连）或 GitHub 下载 Heracles v1.0.9 安装包（ARM64，免 Root）。首次打开按 6 步向导依次完成存储权限体检、离线语音与基础偏好配置。',
+      en: 'Download Heracles v1.0.9 (ARM64, non-root) from GitHub or Gitee. On first launch, follow the 6-step onboarding wizard to check permissions, offline voice, and defaults.',
     },
     tips: {
       zh: ['Android 12+ (API 31) 免 Root 直接安装', '内置 14M 离线语音模型随包可用'],
@@ -802,8 +802,8 @@ export const ARCHITECTURE_ROWS = [
     pill: { zh: '安卓 · KOTLIN 设备桥', en: 'ANDROID · KOTLIN BRIDGE' },
     title: { zh: 'PRoot 沙箱与设备桥', en: 'PRoot Sandbox & Device Bridge' },
     subtitle: {
-      zh: '21 个 Kotlin 设备桥模块 · 16KB 内存页全量对齐',
-      en: '21 Kotlin bridge modules · Full 16KB memory page alignment',
+      zh: '21 个 Kotlin 设备桥模块 · 非 Root 容器运行',
+      en: '21 Kotlin bridge modules · Non-root sandbox execution',
     },
     summary: {
       zh: '通过 MethodChannel 与前台服务将安卓设备能力安全桥接给智能体：文件系统、Shell 执行、工作区注册、Shizuku 探测、健康度与温控保护一应俱全。',
@@ -811,17 +811,17 @@ export const ARCHITECTURE_ROWS = [
     },
     bullets: {
       zh: [
-        '全部 13 个原生 .so 动态库通过 Android 17 16KB ELF 对齐校验',
+        'PRoot + Alpine rootfs 独立文件系统，默认工作区直挂 /opt/ws-real',
         '44.0 °C 温度熔断自动暂停保护，防止真机构建过热降频',
         '进程内 ZipAligner 与自校验机制，不依赖外部 glibc 二进制',
       ],
       en: [
-        'All 13 native .so libraries pass Android 17 16KB ELF alignment verification.',
+        'Isolated PRoot + Alpine rootfs with default workspace mounted at /opt/ws-real.',
         '44.0 °C thermal circuit breaker automatically pauses builds to protect the device.',
         'In-process ZipAligner with self-verification — zero external glibc binary dependencies.',
       ],
     },
-    tech: ['Kotlin', 'Flutter', 'PRoot', 'Shizuku', '16KB ELF Aligned', 'Android 12+'],
+    tech: ['Kotlin', 'Flutter', 'PRoot', 'Shizuku', 'Alpine rootfs', 'Android 12+'],
     linkLabel: { zh: '在 GitHub 查看安卓桥接源码 ↗', en: 'Inspect Android Bridge ↗' },
     linkUrl: 'https://github.com/theohowie/Heracles/tree/master/app/android',
   },
@@ -902,8 +902,8 @@ export const FAQ_ITEMS = [
       en: 'What Android version and hardware are required? Is Root needed?',
     },
     a: {
-      zh: '最低要求 Android 12（API 31）及 ARM64（arm64-v8a）芯片，完全不需要 Root。从 v1.0.9 起，安装包内全部 13 个原生动态库已完成 Android 17 16KB 内存页对齐，新机型安装运行零兼容警告。',
-      en: 'Heracles requires Android 12 (API 31) or higher on ARM64 (arm64-v8a) devices and does NOT require root access. Starting in v1.0.9, all 13 native libraries are fully 16KB page-aligned for Android 15–17 compatibility.',
+      zh: '最低要求 Android 12（API 31）及 ARM64（arm64-v8a）芯片，完全不需要 Root。通过 PRoot 用户态容器与系统文件选择器授权即可在普通安卓手机上稳定运行。',
+      en: 'Heracles requires Android 12 (API 31) or higher on ARM64 (arm64-v8a) devices and does NOT require root access. It runs cleanly on stock Android via a user-space PRoot sandbox and SAF workspace grants.',
     },
   },
   {
