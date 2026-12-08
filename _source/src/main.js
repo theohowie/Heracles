@@ -13,6 +13,11 @@ import {
   BENTO_FEATURES,
   TOOLKIT_CARDS,
   GUIDE_STEPS,
+  STATUS_CHANGELOG,
+  STATUS_RUNS,
+  STATUS_WORKS,
+  STATUS_LIMITS,
+  BUILD_MANIFEST,
   SPIRAL_SHOTS,
   ARCHITECTURE_ROWS,
   FAQ_ITEMS,
@@ -549,6 +554,117 @@ function renderArchitecture() {
   ).join('');
 }
 
+function renderStatusSection() {
+  const container = document.getElementById('status-content');
+  if (!container) return;
+
+  container.innerHTML = `
+    <!-- Card 1: v1.0.9 Changelog -->
+    <article class="status-card status-card-neutral border border-gray-200 rounded-2xl p-6 sm:p-8 bg-white">
+      <div class="flex items-center justify-between mb-6 pb-4 border-b border-gray-100">
+        <div class="flex items-center gap-2.5">
+          <span class="w-2 h-2 rounded-full bg-[#990900]"></span>
+          <h3 class="text-sm sm:text-base font-bold text-black">${t('status.changelogTitle')}</h3>
+        </div>
+        <span class="text-xs font-mono text-gray-400">0${STATUS_CHANGELOG.length}</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-4">
+        ${STATUS_CHANGELOG.map(
+          (item, i) => `
+          <div class="flex items-start gap-3 text-sm text-[#363636] leading-relaxed">
+            <span class="text-xs font-mono text-gray-400 shrink-0 mt-0.5">0${i + 1}</span>
+            <span>${item[currentLang]}</span>
+          </div>`
+        ).join('')}
+      </div>
+    </article>
+
+    <!-- Card 2: Recent Verification Runs -->
+    <article class="status-card status-card-neutral border border-gray-200 rounded-2xl p-6 sm:p-8 bg-white">
+      <div class="flex items-center justify-between mb-5 pb-3 border-b border-gray-100">
+        <h3 class="text-sm sm:text-base font-bold text-black">${t('status.runsTitle')}</h3>
+        <span class="text-xs font-mono text-gray-400">LOG</span>
+      </div>
+      <div class="divide-y divide-gray-100">
+        ${STATUS_RUNS.map(
+          (r) => `
+          <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm">
+            <div class="flex items-start sm:items-center gap-4">
+              <span class="font-mono text-gray-400 shrink-0">${r.date}</span>
+              <span class="text-[#363636]">${r.text[currentLang]}</span>
+            </div>
+            <span class="self-start sm:self-auto shrink-0 font-mono text-[11px] px-2.5 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700">
+              ${r.tag[currentLang]}
+            </span>
+          </div>`
+        ).join('')}
+      </div>
+    </article>
+
+    <!-- Row 3: Verified vs Not Yet Verified -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <article class="status-card status-card-works border border-gray-200 rounded-2xl p-6 sm:p-8 bg-white flex flex-col justify-between gap-6">
+        <div>
+          <div class="flex items-center justify-between mb-5 pb-3 border-b border-gray-100">
+            <h3 class="text-sm sm:text-base font-bold text-emerald-700">✓ ${t('status.worksTitle')}</h3>
+            <span class="text-xs font-mono text-gray-400">${STATUS_WORKS.length}</span>
+          </div>
+          <ul class="space-y-2.5 text-xs sm:text-sm text-[#363636] leading-relaxed">
+            ${STATUS_WORKS.map(
+              (item) => `
+              <li class="flex items-start gap-2.5">
+                <span class="text-emerald-600 font-bold shrink-0">✓</span>
+                <span>${item[currentLang]}</span>
+              </li>`
+            ).join('')}
+          </ul>
+        </div>
+        <p class="text-xs text-gray-400 pt-3 border-t border-gray-100">${t('status.worksNote')}</p>
+      </article>
+
+      <article class="status-card status-card-limits border border-gray-200 rounded-2xl p-6 sm:p-8 bg-white flex flex-col justify-between gap-6">
+        <div>
+          <div class="flex items-center justify-between mb-5 pb-3 border-b border-gray-100">
+            <h3 class="text-sm sm:text-base font-bold text-amber-700">△ ${t('status.limitsTitle')}</h3>
+            <span class="text-xs font-mono text-gray-400">${STATUS_LIMITS.length}</span>
+          </div>
+          <ul class="space-y-2.5 text-xs sm:text-sm text-[#363636] leading-relaxed">
+            ${STATUS_LIMITS.map(
+              (item) => `
+              <li class="flex items-start gap-2.5">
+                <span class="text-amber-600 font-bold shrink-0">△</span>
+                <span>${item[currentLang]}</span>
+              </li>`
+            ).join('')}
+          </ul>
+        </div>
+        <p class="text-xs text-gray-400 pt-3 border-t border-gray-100">${t('status.limitsNote')}</p>
+      </article>
+    </div>
+  `;
+
+  container.querySelectorAll('.status-card').forEach((card) => {
+    card.addEventListener('pointermove', (e) => {
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+      card.style.setProperty('--my', `${e.clientY - rect.top}px`);
+    });
+  });
+}
+
+function renderManifestRows() {
+  const container = document.getElementById('manifest-rows');
+  if (!container) return;
+  container.innerHTML = BUILD_MANIFEST.map(
+    (row) => `
+      <div class="manifest-row py-3 flex items-center justify-between gap-4">
+        <span class="text-gray-400">${row.key[currentLang]}</span>
+        <span class="font-mono text-white text-right">${row.val}</span>
+      </div>
+    `
+  ).join('');
+}
+
 function renderFaq() {
   const list = document.getElementById('faq-list');
   list.innerHTML = FAQ_ITEMS.map(
@@ -822,6 +938,8 @@ function switchLanguage(lang) {
   renderArchitecture();
   bindArchitectureAnimations();
   renderFaq();
+  renderStatusSection();
+  renderManifestRows();
   rebuildCtaChars();
 
   if (!document.getElementById('lightbox-modal').classList.contains('hidden')) {
@@ -862,6 +980,8 @@ function init() {
   renderArchitecture();
   bindArchitectureAnimations();
   renderFaq();
+  renderStatusSection();
+  renderManifestRows();
 
   document.querySelectorAll('.lang-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1260,6 +1380,29 @@ function init() {
   // 10. 4-Row Editorial Timeline — Bidirectional Staggered Fade-In & Fade-Out Exit
   bindArchitectureAnimations();
 
+  // Install card cursor glow + SHA copy button
+  const installCard = document.getElementById('install-card');
+  installCard?.addEventListener('pointermove', (e) => {
+    const rect = installCard.getBoundingClientRect();
+    installCard.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+    installCard.style.setProperty('--my', `${e.clientY - rect.top}px`);
+  });
+
+  const manifestCopyBtn = document.getElementById('manifest-copy-sha');
+  manifestCopyBtn?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(
+        'CACA39AE83FA5F227395B96E0939221F96ACCD5311815F514B8212BF5393F483'
+      );
+      manifestCopyBtn.textContent = t('install.copiedBtn');
+      setTimeout(() => {
+        manifestCopyBtn.textContent = t('install.copyBtn');
+      }, 1600);
+    } catch {
+      // ignore
+    }
+  });
+
   // 11. FAQ Stagger Reveal
   gsap.fromTo(
     '.faq-item',
@@ -1273,6 +1416,59 @@ function init() {
       scrollTrigger: {
         trigger: '#faq-list',
         start: 'top 84%',
+        once: true,
+      },
+    }
+  );
+
+  // 12. Status Ledger Row-by-Row Spring Pop-In
+  gsap.set('.status-card', { opacity: 0, y: 48, scale: 0.96 });
+  ScrollTrigger.batch('.status-card', {
+    start: 'top 88%',
+    once: true,
+    onEnter: (batch) => {
+      gsap.to(batch, {
+        opacity: 1,
+        y: 0,
+        scale: 1,
+        duration: 0.72,
+        ease: 'back.out(1.35)',
+        stagger: 0.1,
+        overwrite: true,
+      });
+    },
+  });
+
+  // 13. Closing Dark Install Card Lift + Staggered Manifest Rows
+  gsap.fromTo(
+    '#install-card',
+    { opacity: 0, y: 60, scale: 0.96 },
+    {
+      opacity: 1,
+      y: 0,
+      scale: 1,
+      duration: 0.85,
+      ease: 'power3.out',
+      scrollTrigger: {
+        trigger: '#install-card',
+        start: 'top 86%',
+        once: true,
+      },
+    }
+  );
+
+  gsap.fromTo(
+    '.manifest-row',
+    { opacity: 0, x: 18 },
+    {
+      opacity: 1,
+      x: 0,
+      duration: 0.5,
+      stagger: 0.05,
+      ease: 'power2.out',
+      scrollTrigger: {
+        trigger: '#install-card',
+        start: 'top 82%',
         once: true,
       },
     }
