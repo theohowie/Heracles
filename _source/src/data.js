@@ -653,6 +653,11 @@ export const SPIRAL_SHOTS = [
     desc: { zh: '内置 14M 模型，边说边出字，录音不上传', en: 'Bundled 14M local model dictates live with zero audio upload.' },
   },
   {
+    src: './shots/attach-v3.webp',
+    title: { zh: '多模态附件入口', en: 'Attachment Picker' },
+    desc: { zh: '相机拍照、相册选图、选文件三种入口一列排开', en: 'Camera photo, gallery image, and file picker in one clean sheet.' },
+  },
+  {
     src: './shots/jev-v3.webp',
     title: { zh: 'JEV 决策结论', en: 'JEV Decision Verdict' },
     desc: { zh: '直接给出「推荐 / 不推荐 + 置信度」，不编理由', en: 'Returns Recommend / Not Recommend + confidence without fluff.' },

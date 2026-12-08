@@ -134,17 +134,20 @@ function renderFeaturedWorks(initial = false) {
   const hint = t('features.cardHint');
   if (initial) {
     layer.innerHTML = FEATURED_WORKS.map((item) => {
-      const shotIdx = SPIRAL_SHOTS.findIndex((s) => s.src === item.shot);
-      const safeIdx = shotIdx >= 0 ? shotIdx : 0;
+      const idx1 = Math.max(0, SPIRAL_SHOTS.findIndex((s) => s.src === item.shot));
+      const idx2 = Math.max(0, SPIRAL_SHOTS.findIndex((s) => s.src === item.shot2));
       return `
         <article
           class="featured-item ${item.pattern} flex flex-col justify-between p-5 sm:p-7 group"
-          data-shot-index="${safeIdx}"
+          data-shot-index="${idx1}"
           role="button"
           tabindex="0"
         >
           <div class="flex-1 flex items-center justify-center gap-4 sm:gap-6 min-h-0 py-1">
-            <div class="h-full max-h-[340px] sm:max-h-[370px] aspect-[9/19.5] rounded-2xl overflow-hidden border-2 border-black/15 shadow-2xl bg-white transition-transform duration-300 group-hover:-translate-y-1">
+            <div
+              class="feat-shot-trigger h-full max-h-[340px] sm:max-h-[370px] aspect-[9/19.5] rounded-2xl overflow-hidden border-2 border-black/15 shadow-2xl bg-white transition-transform duration-300 hover:-translate-y-1.5 hover:border-[#990900] cursor-zoom-in"
+              data-shot-index="${idx1}"
+            >
               <img
                 src="${item.shot}"
                 alt="${item.title[currentLang]}"
@@ -152,7 +155,10 @@ function renderFeaturedWorks(initial = false) {
                 class="w-full h-full object-cover object-top"
               />
             </div>
-            <div class="hidden sm:block h-[90%] max-h-[335px] aspect-[9/19.5] rounded-2xl overflow-hidden border-2 border-black/15 shadow-xl bg-white translate-y-3 transition-transform duration-300 group-hover:translate-y-1">
+            <div
+              class="feat-shot-trigger hidden sm:block h-[90%] max-h-[335px] aspect-[9/19.5] rounded-2xl overflow-hidden border-2 border-black/15 shadow-xl bg-white translate-y-3 transition-transform duration-300 hover:translate-y-0.5 hover:border-[#990900] cursor-zoom-in"
+              data-shot-index="${idx2}"
+            >
               <img
                 src="${item.shot2}"
                 alt="${item.title[currentLang]}"
@@ -173,6 +179,14 @@ function renderFeaturedWorks(initial = false) {
         </article>
       `;
     }).join('');
+
+    layer.querySelectorAll('.feat-shot-trigger').forEach((shotEl) => {
+      shotEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = Number(shotEl.getAttribute('data-shot-index') || 0);
+        openLightbox(idx);
+      });
+    });
 
     layer.querySelectorAll('.featured-item').forEach((card) => {
       card.addEventListener('click', () => {
