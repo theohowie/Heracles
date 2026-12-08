@@ -3,8 +3,9 @@ export const I18N = {
     pageTitle: 'Heracles — 手机上的开发智能体 · v1.0.9',
     nav: {
       overview: '概览',
-      features: '核心功能',
+      screens: '精选界面',
       interfaces: '界面预览',
+      capabilities: '核心功能',
       architecture: '系统架构',
       faq: '常见问题',
       download: '下载',
@@ -30,15 +31,15 @@ export const I18N = {
         { text: '的安卓开发智能体。', highlight: false },
       ],
       paragraphs: [
-        'Heracles 将完整的开发智能体工作流装进安卓手机。它采用纯 Dart 编写的独立内核，坚持严格 Append-Only 会话上下文与工具白名单架构，不靠提示词赌博，而是用工程门禁保证每一次代码修改与命令执行都清晰可控。',
-        '通过 BYOK 直连 DeepSeek、Qwen 及任意 OpenAI 兼容大模型，结合端侧 PRoot Linux 沙箱、21 个 Kotlin 设备桥模块与离线 SenseVoice 流式语音，即使在通勤途中也能完成代码审阅、文件编辑、真机构建与定时自动化任务。',
+        'Heracles 将完整的开发智能体工作流装进安卓手机。它采用纯 Dart 编写的独立内核，坚持严格 append-only 会话上下文与工具白名单架构，不靠提示词赌博，而是用工程门禁保证每一次代码修改与命令执行都清晰可控。',
+        '通过 BYOK 直连 DeepSeek、Qwen 及任意 OpenAI 兼容大模型，结合端侧 PRoot + Alpine Linux 沙箱、21 个 Kotlin 设备桥模块与内置 14M 离线中文流式语音模型，在手机上即可完成代码审阅、原地改文件与命令执行。',
         '最新 v1.0.9 版本已完成 Android 17 16KB 内存页全量对齐（13/13 原生库零异常），重构六步引导与自动化任务表单，并附带 632 项纯 Dart 单元测试持续回归验证。',
       ],
       badges: ['v1.0.9+49', '51.2 MiB ARM64', '16KB 内存页对齐', '632 项内核单测', 'BYOK 云端大模型'],
     },
     features: {
-      title: '核心功能',
-      subtitle: '07 项核心能力 · 点击任意卡片查看大图',
+      title: '精选界面',
+      subtitle: '07 组真机界面 · 点击任意卡片查看大图',
       cardHint: '点击查看大图',
       ctaEyebrow: 'HERACLES v1.0.9 正式版',
       ctaText: '准备好用手机写代码了吗？把自主开发智能体装进口袋。',
@@ -51,6 +52,10 @@ export const I18N = {
       title: '界面预览',
       hint: '点击任意浮动界面即可放大细看',
       browseAllBtn: '全部 15 张界面总览',
+    },
+    capabilities: {
+      title: '核心功能',
+      subtitle: '18 项真实工程机制 · 每一条都有代码与实测依据',
     },
     architecture: {
       title: '系统架构',
@@ -84,8 +89,9 @@ export const I18N = {
     pageTitle: 'Heracles — Android AI Coding Agent · v1.0.9',
     nav: {
       overview: 'Overview',
-      features: 'Features',
+      screens: 'Screens',
       interfaces: 'Interfaces',
+      capabilities: 'Features',
       architecture: 'Architecture',
       faq: 'FAQ',
       download: 'Download',
@@ -112,14 +118,14 @@ export const I18N = {
       ],
       paragraphs: [
         'Heracles brings a full AI coding agent workflow directly to Android. Powered by an independent pure Dart kernel, it enforces strict append-only session logs and a tool allowlist — guaranteeing predictable code edits and command execution through architecture rather than prompt luck.',
-        'Connect directly to DeepSeek, Qwen, or any OpenAI-compatible provider via BYOK. Paired with a non-root PRoot Linux sandbox, 21 Kotlin device bridge modules, and offline SenseVoice streaming speech recognition, you can review code, edit files, build on-device, and run scheduled automations anywhere.',
+        'Connect directly to DeepSeek, Qwen, or any OpenAI-compatible provider via BYOK. Paired with a non-root PRoot + Alpine Linux sandbox, 21 Kotlin device bridge modules, and a bundled 14M offline streaming speech model, you can review code, patch files, and run commands anywhere.',
         'Release v1.0.9 achieves full Android 17 16KB memory page alignment (13/13 native libraries clean), unifies the 6-step onboarding wizard and automation task composer, and is backed by 632 passing pure Dart unit tests.',
       ],
       badges: ['v1.0.9+49', '51.2 MiB ARM64', '16KB Page Aligned', '632 Kernel Tests', 'BYOK Cloud API'],
     },
     features: {
-      title: 'CORE FEATURES',
-      subtitle: '07 CAPABILITIES · CLICK ANY CARD TO INSPECT',
+      title: 'FEATURED SCREENS',
+      subtitle: '07 REAL INTERFACE PAIRS · CLICK ANY CARD TO INSPECT',
       cardHint: 'Click to inspect',
       ctaEyebrow: 'HERACLES RELEASE v1.0.9',
       ctaText: 'Ready to code from your phone? Put an autonomous agent in your pocket.',
@@ -132,6 +138,10 @@ export const I18N = {
       title: 'INTERFACES',
       hint: 'Click any floating screen to zoom & inspect',
       browseAllBtn: 'Browse All 15 Screens',
+    },
+    capabilities: {
+      title: 'CORE FEATURES',
+      subtitle: '18 VERIFIED MECHANISMS · BACKED BY CODE & REAL DEVICE TESTS',
     },
     architecture: {
       title: 'ARCHITECTURE',
@@ -197,7 +207,7 @@ export const HERO_CARDS = [
     textColor: '#ffffff',
     tag: '04',
     title: { zh: '语音', en: 'VOICE' },
-    subtitle: { zh: '离线 SenseVoice', en: 'Offline Speech' },
+    subtitle: { zh: '离线流式识别', en: 'Offline Speech' },
     icon: `<svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/></svg>`,
   },
   {
@@ -211,90 +221,248 @@ export const HERO_CARDS = [
   },
 ];
 
+/* 7 LARGE Featured Screen Showcase Cards (matching Image 4 wide showcase style) */
 export const FEATURED_WORKS = [
   {
     index: '01',
-    tag: { zh: '流式对话与计划', en: 'STREAMING AGENT & PLAN' },
-    title: { zh: '对话与计划', en: 'Chat & Task Planning' },
-    desc: {
-      zh: '流式思考链、Todo 任务拆解与长会话自动压缩',
-      en: 'Streaming reasoning chains, structured task lists, and automatic long-context compaction.',
-    },
+    title: { zh: '对话、工具卡与行级 Diff', en: 'Chat, Tool Drawer & Diff' },
     shot: './shots/chat-v3.webp',
+    shot2: './shots/tool-v3.webp',
     pattern: 'bg-pattern-1',
     darkText: true,
   },
   {
     index: '02',
-    tag: { zh: '三态安全门禁', en: 'FAIL-CLOSED APPROVAL' },
-    title: { zh: '审批门禁', en: 'Approval Guardrails' },
-    desc: {
-      zh: '三态权限判定，高危命令与写操作先审后行',
-      en: 'Three-state parameter gate — risky commands and file writes pause for explicit confirmation.',
-    },
+    title: { zh: '三态审批门禁与提问面板', en: 'Approval Gate & Ask Panel' },
     shot: './shots/approval-v3.webp',
+    shot2: './shots/ask-v3.webp',
     pattern: 'bg-pattern-2',
     darkText: false,
   },
   {
     index: '03',
-    tag: { zh: '代码工具与 Diff', en: 'TOOLS & LIVE DIFF' },
-    title: { zh: '工具与差异追踪', en: 'Tools & Diff Viewer' },
-    desc: {
-      zh: '文件读写、代码搜索与可视化逐行 Diff 审阅',
-      en: 'File read/write, codebase search, and inline line-by-line diff inspection.',
-    },
-    shot: './shots/tool-v3.webp',
+    title: { zh: 'JEV 决策模式与结论卡片', en: 'JEV Decision Mode & Card' },
+    shot: './shots/jev-v3.webp',
+    shot2: './shots/jevcard-v3.webp',
     pattern: 'bg-pattern-3',
     darkText: true,
   },
   {
     index: '04',
-    tag: { zh: '端侧 SenseVoice', en: 'ON-DEVICE SENSEVOICE' },
-    title: { zh: '离线流式语音', en: 'Offline Streaming Voice' },
-    desc: {
-      zh: '本地模型实时转写，无网环境照常下达开发指令',
-      en: 'Local on-device speech recognition — dictate coding tasks even completely offline.',
-    },
+    title: { zh: '本地流式语音与附件入口', en: 'Offline Voice & Attachments' },
     shot: './shots/voice-v3.webp',
+    shot2: './shots/attach-v3.webp',
     pattern: 'bg-pattern-4',
     darkText: true,
   },
   {
     index: '05',
-    tag: { zh: '决策引擎与自动化', en: 'AUTOMATION & JEV' },
-    title: { zh: '决策与自动化', en: 'Automation & Decision' },
-    desc: {
-      zh: '定时循环任务、起止日期调度与结构化决策卡片',
-      en: 'Scheduled recurring tasks, start/end date ranges, and structured decision cards.',
-    },
-    shot: './shots/jev-v3.webp',
+    title: { zh: '多模型配置与用量缓存', en: 'Multi-Provider & Cache Usage' },
+    shot: './shots/model-v3.webp',
+    shot2: './shots/usage-v3.webp',
     pattern: 'bg-pattern-5',
     darkText: true,
   },
   {
     index: '06',
-    tag: { zh: 'BYOK 多模型接入', en: 'MULTI-PROVIDER BYOK' },
-    title: { zh: '多模型自由切换', en: 'Multi-Provider BYOK' },
-    desc: {
-      zh: 'DeepSeek、Qwen 与任意 OpenAI 兼容服务商随切随用',
-      en: 'Bring your own API key for DeepSeek, Qwen, or any custom OpenAI-compatible endpoint.',
-    },
-    shot: './shots/model-v3.webp',
+    title: { zh: '上下文监控与任务排队', en: 'Context Ring & Task Queue' },
+    shot: './shots/context-v3.webp',
+    shot2: './shots/queue-v3.webp',
     pattern: 'bg-pattern-6',
     darkText: true,
   },
   {
     index: '07',
-    tag: { zh: '多工作区隔离', en: 'WORKSPACE ISOLATION' },
-    title: { zh: '工作区管理', en: 'Workspace Isolation' },
-    desc: {
-      zh: '独立工程目录、持久化历史会话与安全存储隔离',
-      en: 'Isolated project directories with persistent session history and sandboxed file scopes.',
-    },
+    title: { zh: '工作区抽屉与权限路由', en: 'Workspaces & Permission Route' },
     shot: './shots/workspace-v3.webp',
+    shot2: './shots/perms-v3.webp',
     pattern: 'bg-pattern-1',
     darkText: true,
+  },
+];
+
+/* 18 Authentic Bento Feature Cards (from gh-pages Image 6, full zh/en) */
+export const BENTO_FEATURES = [
+  {
+    span: 4,
+    tone: 'ink',
+    title: {
+      zh: '默认工作区挂进沙箱，改完命令就能读',
+      en: 'Default Workspace Mounted into Sandbox',
+    },
+    desc: {
+      zh: 'App 自建的默认工作区有物理路径，会挂到沙箱的 /opt/ws-real：文件工具改的东西，命令立刻读得到。SAF 授权的目录没有物理路径、挂不进去，那时沙箱只看得见它自己那份；清空重装只清 rootfs，工作区里的改动要你自己回滚。',
+      en: 'The app-created default workspace has a real physical path mounted to /opt/ws-real inside the sandbox: edits from file tools are immediately visible to shell commands. SAF-granted folders lack a physical path; wiping rootfs only resets the sandbox, leaving workspace files intact.',
+    },
+    code: [
+      '• app-workspace/  → 默认工作区 (App 私有)',
+      '• /opt/ws-real    → 沙箱里的挂载点',
+      '• cat pubspec.yaml ✓ 两端一致',
+    ],
+    spec: { zh: '真机已验证 · 写回后两侧一致', en: 'Device Verified · Instant Sync' },
+  },
+  {
+    span: 2,
+    tone: 'mark',
+    title: { zh: '抗幻觉靠架构', en: 'Anti-Hallucination by Architecture' },
+    desc: {
+      zh: '工具白名单 + 参数门禁三态（放行 / 需确认 / 拒绝）+ 解析失败绝不猜：不执行，如实回告。',
+      en: 'Tool allowlist + three-state parameter gate (Allow / Confirm / Deny) + zero guessing on parse failure: refuses execution and reports honestly.',
+    },
+    spec: { zh: '白名单 · Fail-Closed', en: 'Allowlist · Fail-Closed' },
+  },
+  {
+    span: 2,
+    title: { zh: '内联执行沙箱', en: 'Inline Execution Sandbox' },
+    desc: {
+      zh: '自带 PRoot + Alpine rootfs：命令在独立文件系统里跑，工作区按需挂进 /opt/ws-real；aapt2 / aidl / zipalign 随包，JDK 与 Gradle 按需下载。',
+      en: 'Bundled PRoot + Alpine rootfs runs commands in an isolated filesystem, mounting the workspace at /opt/ws-real with JDK & Gradle fetched on demand.',
+    },
+    spec: { zh: '独立 rootfs · 可回滚', en: 'Isolated rootfs · Rollback Ready' },
+  },
+  {
+    span: 2,
+    title: { zh: '真实工作区', en: 'Real Local Workspaces' },
+    desc: {
+      zh: '用系统文件选择器授权任意目录（含 /sdcard 上的项目）。列目录、读文件、局部补丁、按文件名与按内容搜索。',
+      en: 'Grant any directory via Android file picker (including projects on /sdcard). List, read, patch locally, and search by filename or content.',
+    },
+    spec: { zh: 'SAF · 原地读写', en: 'SAF · In-Place Read/Write' },
+  },
+  {
+    span: 2,
+    title: { zh: '执行过程看得见', en: 'Full Execution Visibility' },
+    desc: {
+      zh: '长任务收进灵动岛：收起是步骤数字轨道，展开是完整待办。该问就问、该批就批，每一次工具调用都落进 JSONL 可回查。',
+      en: 'Long runs collapse into a step-pill island showing numbered progress or the full todo list. Every tool call is persisted to JSONL for audit.',
+    },
+    spec: { zh: '步骤轨道 · 全量留痕', en: 'Step Track · JSONL Audit' },
+  },
+  {
+    span: 2,
+    title: { zh: 'BYOK，Key 不出手机', en: 'BYOK — Keys Never Leave Device' },
+    desc: {
+      zh: 'API Key 只存本地安全存储、只出现在请求头里，不进日志。任务随时可中断，也可以排队后再发。',
+      en: 'API keys live only in local secure storage and request headers — never in logs. Interrupt runs anytime or queue follow-up prompts.',
+    },
+    spec: { zh: '本地存储 · 不进日志', en: 'Keystore · Zero Log Leak' },
+  },
+  {
+    span: 2,
+    title: { zh: '语音识别在本地跑', en: 'On-Device Streaming Voice' },
+    desc: {
+      zh: '内置 14M 中文流式模型，随包带着、断网可用：点一下边说边出字，录音不上传。拍照直接进附件。',
+      en: 'Bundled 14M streaming speech model works completely offline: tap to dictate live without uploading audio. Snap photos straight into attachments.',
+    },
+    spec: { zh: '本地推理 · 断网可用', en: 'Local Inference · Offline Ready' },
+  },
+  {
+    span: 2,
+    title: { zh: 'JEV 决策模式', en: 'JEV Decision Mode' },
+    desc: {
+      zh: '纠结「该不该」时问一句：云端专用决策模型给「推荐 / 不推荐 + 置信度」。它只给结论、不编理由；答不上就直说。',
+      en: 'Torn on a choice? Ask JEV: a dedicated decision engine returns Recommend / Not Recommend + confidence score — no fabricated excuses.',
+    },
+    spec: { zh: '结论 + 置信度', en: 'Verdict + Confidence' },
+  },
+  {
+    span: 3,
+    title: { zh: '会话严格 append-only', en: 'Strict Append-Only Sessions' },
+    desc: {
+      zh: '从不改写历史消息，只往后追加。长会话的代价随轮次几乎不变，云端前缀缓存更稳，上下文压缩也更可预测。',
+      en: 'History is never mutated, only appended. Long-session cost stays flat across turns, keeping cloud prompt-cache hit rates steady and predictable.',
+    },
+    spec: { zh: '只追加 · 压缩可预测', en: 'Append-Only · Predictable Cache' },
+  },
+  {
+    span: 3,
+    title: { zh: '纯 Dart 内核 + Flutter 前端', en: 'Pure Dart Kernel + Flutter UI' },
+    desc: {
+      zh: 'backend/ 是纯 Dart 包，632 项单测不依赖 Flutter 与 Android；设备能力由 Kotlin 桥提供，界面层是 Flutter。',
+      en: 'backend/ is a pure Dart package running 632 unit tests without Flutter or Android; device bridges live in Kotlin and UI in Flutter.',
+    },
+    spec: { zh: 'backend/ 可 dart test', en: '632 Pure Dart Tests' },
+  },
+  {
+    span: 3,
+    title: {
+      zh: '工具卡点开是上拉抽屉，不再把对话挤长',
+      en: 'Tool Cards Open Clean Bottom Sheets',
+    },
+    desc: {
+      zh: '卡片上只留入口，点开才是抽屉：命令、输出、diff 都在里面各滚各的。抽屉标题行常驻退出码（0 绿、非 0 红，拿不到就写「未知」）和复制 —— 滑到哪儿都看得见，不用回卡里找。',
+      en: 'Cards stay compact in chat; tapping opens a bottom sheet with independently scrollable command, output, and diff panes — plus pinned exit code and copy button.',
+    },
+    spec: { zh: '上拉抽屉 · 常驻退出码与复制', en: 'Bottom Sheet · Pinned Exit Code' },
+  },
+  {
+    span: 3,
+    title: {
+      zh: '压缩改成一条流水线，到线才动历史',
+      en: 'Single-Threshold Compaction Pipeline',
+    },
+    desc: {
+      zh: '占用到 85% 才压，压一次走三步：微压缩先把历史中段的工具输出换成占位符 → 本地会话记忆 → API 结构化摘要。不到线一个字节都不动，所以前缀缓存不会被每轮改写打散。',
+      en: 'Compaction triggers only at 85% capacity in 3 stages: micro-compaction → local session memory → structured API summary. Untouched below threshold to preserve prompt cache.',
+    },
+    spec: { zh: '单阈值 85% · 三步流水线', en: '85% Threshold · 3-Stage Pipeline' },
+  },
+  {
+    span: 2,
+    title: { zh: '回车是换行，发送走右下按钮', en: 'Enter Inserts Newline by Default' },
+    desc: {
+      zh: '「使用独立发送按钮」默认开着：键盘回车插入换行，长提示可以慢慢写；想回到「回车即发送」，在通用设置里关掉即可。侧边栏只从左边缘拉出，卡片横滑不再把它误开。',
+      en: 'Dedicated send button is enabled by default so Enter inserts newlines for multi-line prompts; toggle back anytime in General Settings.',
+    },
+    spec: { zh: '默认开 · 通用设置可切回', en: 'Configurable in Settings' },
+  },
+  {
+    span: 2,
+    title: { zh: '花费不再被上限掐断', en: 'No Artificial Turn/Token Cutoff' },
+    desc: {
+      zh: '轮次与 token 预算默认不设上限，任务能一直跑到做完；该停的两件事另有护栏：模型反复发完全相同的调用、连续多轮没有任何进展。上下文环图中心的「已用」= 各分项之和。',
+      en: 'No default turn or token cap interrupts deep tasks. Guardrails stop only genuine loops or zero-progress stalls; context ring equals exact sum of parts.',
+    },
+    spec: { zh: '不设上限 · 环图取分项之和', en: 'Loop Guard · Exact Token Sum' },
+  },
+  {
+    span: 2,
+    title: { zh: '技能页接上真数据', en: 'Real Skill Registry State' },
+    desc: {
+      zh: '内置技能与用户技能一起列，每个都带来源与说明；开关调 setSkillEnabled，再按重读结果回显，不是前端乐观改色。写得不合规的技能文件会如实列进错误里。',
+      en: 'Built-in and user skills list together with source metadata. Toggles call setSkillEnabled and re-read true state; malformed skill files report exact errors.',
+    },
+    spec: { zh: '内置 + 用户 · 启停重读回显', en: 'Verified Read-Back State' },
+  },
+  {
+    span: 2,
+    title: { zh: '自动化任务：到点只写「待执行」', en: 'Honest Scheduled Automations' },
+    desc: {
+      zh: '保存后重新读回来再渲染，不靠乐观的成功提示。支持每日/每周/每月与固定间隔：到点写一条「待执行」标记，下次打开或回到 App 时执行 —— 不假装在后台一直偷跑。',
+      en: 'Re-reads persisted state after save. Supports daily, weekly, monthly, and interval schedules — marking tasks pending when due without faking background execution.',
+    },
+    spec: { zh: '四态周期 · 到点写标记', en: '4 Recurrence Modes · Honest Queue' },
+  },
+  {
+    span: 2,
+    title: { zh: '三条斜杠命令直接改上下文', en: 'Slash Commands for Context Control' },
+    desc: {
+      zh: '`/compact` 立即压一次；`/compact focus on …` 带上你关心的重点再压；`/autocompact 0.9` 直接改触发线（0.05–0.95）。阈值存在本地，重启也还在。',
+      en: '`/compact` compacts immediately; `/compact focus on …` preserves key focus; `/autocompact 0.9` tunes the auto threshold (0.05–0.95) persistently.',
+    },
+    spec: { zh: '/compact · /autocompact', en: '/compact · /autocompact' },
+  },
+  {
+    span: 2,
+    title: {
+      zh: 'MCP 与机器人接入：先如实说没接通',
+      en: 'MCP & Bot Channels: Honest Status',
+    },
+    desc: {
+      zh: 'MCP 的服务器表单与校验规则已经在包里（密钥不许进 env），机器人接入也只给到 OneBot 的字段。通道没落地，提交与连接测试会被拒并写明「未保存」—— 不画假开关，也不写假配置。',
+      en: 'MCP server forms and OneBot fields with validation rules are already bundled (keys blocked from env). Unwired channels explicitly show "Not saved" — zero fake switches.',
+    },
+    spec: { zh: '页面与校验就位 · 通道未接通', en: 'Schemas Ready · Transparent Status' },
   },
 ];
 
@@ -312,7 +480,7 @@ export const SPIRAL_SHOTS = [
   {
     src: './shots/approval-v3.webp',
     title: { zh: '操作审批门禁', en: 'Approval Gate' },
-    desc: { zh: '高危工具调用前强制弹出的人工确认卡片', en: 'Explicit human-in-the-loop confirmation before sensitive actions.' },
+    desc: { zh: '手动审批 / 工作区内修改 / 完全访问三档切换', en: 'Manual, workspace-only, or full-access approval tiers.' },
   },
   {
     src: './shots/tool-v3.webp',
@@ -321,18 +489,18 @@ export const SPIRAL_SHOTS = [
   },
   {
     src: './shots/voice-v3.webp',
-    title: { zh: '离线流式语音', en: 'Offline Streaming Voice' },
-    desc: { zh: '端侧 SenseVoice 模型实时转写输入', en: 'Real-time on-device transcription powered by SenseVoice.' },
+    title: { zh: '本地流式语音', en: 'On-Device Streaming Voice' },
+    desc: { zh: '内置 14M 模型，边说边出字，录音不上传', en: 'Bundled 14M local model dictates live with zero audio upload.' },
   },
   {
     src: './shots/jev-v3.webp',
-    title: { zh: '决策引擎视图', en: 'Decision Engine View' },
-    desc: { zh: '结构化多维评估与可执行方案对比', en: 'Structured multi-criteria evaluation and actionable comparisons.' },
+    title: { zh: 'JEV 决策结论', en: 'JEV Decision Verdict' },
+    desc: { zh: '直接给出「推荐 / 不推荐 + 置信度」，不编理由', en: 'Returns Recommend / Not Recommend + confidence without fluff.' },
   },
   {
     src: './shots/jevcard-v3.webp',
-    title: { zh: '结构化决策卡片', en: 'Structured Decision Card' },
-    desc: { zh: '对话内嵌高可读性卡片，一眼看清利弊', en: 'Inline decision cards designed for rapid mobile comprehension.' },
+    title: { zh: 'JEV 决策入口卡片', en: 'JEV Decision Entry Card' },
+    desc: { zh: '对话内一键唤醒决策引擎，快速拍板', en: 'One-tap entry into the structured decision engine inside chat.' },
   },
   {
     src: './shots/model-v3.webp',
@@ -347,32 +515,32 @@ export const SPIRAL_SHOTS = [
   {
     src: './shots/settings-v3.webp',
     title: { zh: '卡片化设置中心', en: 'Settings Center' },
-    desc: { zh: 'Cupertino 风格统一分组与二级导航', en: 'Clean Cupertino-inspired grouped preferences and controls.' },
+    desc: { zh: '通用 / 记忆 / 权限 / 模型 / 外观一屏看全', en: 'Clean grouped preferences for general, memory, permissions, models, and look.' },
   },
   {
     src: './shots/perms-v3.webp',
-    title: { zh: '设备权限体检', en: 'Device Permissions Check' },
-    desc: { zh: '六项关键权限状态实时检测与一键引导', en: 'Live status checks for 6 core Android permissions and setup guides.' },
+    title: { zh: '设备权限与路由', en: 'Permissions & Execution Route' },
+    desc: { zh: '六项关键权限状态实时检测与执行路由总览', en: 'Live status checks for 6 core Android permissions and execution routing.' },
   },
   {
     src: './shots/context-v3.webp',
     title: { zh: '上下文窗口监控', en: 'Context Window Monitor' },
-    desc: { zh: '实时可视化 Token 占用与一键压缩触发', en: 'Live token budget ring and one-tap context compaction.' },
+    desc: { zh: '按系统提示 / 工具定义 / 消息拆开看 Token 占用', en: 'Token breakdown across system prompt, tools, and messages.' },
   },
   {
     src: './shots/usage-v3.webp',
-    title: { zh: '用量与费用统计', en: 'Token Usage Analytics' },
-    desc: { zh: '按会话与模型维度透明统计 Token 消耗', en: 'Transparent token usage breakdown across sessions and models.' },
+    title: { zh: '用量与缓存命中', en: 'Token Usage & Cache Hit' },
+    desc: { zh: '命中 / 未命中 / 输出逐项可见，透明可复算', en: 'Transparent cache hit, miss, and output token telemetry.' },
   },
   {
-    src: './shots/appearance-v3.webp',
-    title: { zh: '外观与排版规范', en: 'Appearance & Typography' },
-    desc: { zh: '严格双字号体系与深浅色主题切换', en: 'Strict two-tier typography hierarchy with theme customization.' },
+    src: './shots/ask-v3.webp',
+    title: { zh: '主动反问面板', en: 'Interactive Ask Panel' },
+    desc: { zh: '拿不准就反问：给选项、给「其他」，不猜意图', en: 'Clarifies ambiguity with structured choices instead of guessing.' },
   },
   {
-    src: './shots/about-v3.webp',
-    title: { zh: '关于与版本校验', en: 'About & Version Info' },
-    desc: { zh: '版本号、开源协议与设备运行时信息', en: 'Build metadata, GPL-3.0 license, and runtime diagnostics.' },
+    src: './shots/queue-v3.webp',
+    title: { zh: '消息排队与插队', en: 'Message Queue & Interrupt' },
+    desc: { zh: '多条需求排队逐个处理，也能中途插队先发', en: 'Queue multiple follow-ups or jump the line mid-run.' },
   },
 ];
 
@@ -391,7 +559,7 @@ export const ARCHITECTURE_ROWS = [
     },
     bullets: {
       zh: [
-        '严格 Append-Only 会话日志，最大化云端 Prompt Cache 命中率',
+        '严格 append-only 会话日志，最大化云端 Prompt Cache 命中率',
         '结构化工具调用协议与解析失败零猜测原则',
         '632 项纯 Dart 单元测试持续回归，dart analyze 零告警',
       ],
@@ -435,29 +603,29 @@ export const ARCHITECTURE_ROWS = [
   },
   {
     index: '03',
-    pill: { zh: '端侧 AI · 自动化任务', en: 'EDGE AI · AUTOMATION' },
-    title: { zh: '离线语音与定时自动化', en: 'Offline Voice & Scheduled Tasks' },
+    pill: { zh: '端侧 AI · 决策与自动化', en: 'EDGE AI · JEV & AUTOMATION' },
+    title: { zh: '离线语音、JEV 决策与自动化', en: 'Offline Voice, JEV & Automation' },
     subtitle: {
-      zh: '端侧离线语音输入与可视化定时自动化',
-      en: 'On-device offline speech input and visual recurring automations',
+      zh: '内置 14M 本地流式语音 · 决策引擎 · 四态周期任务',
+      en: 'Bundled 14M local streaming voice · JEV engine · 4-mode schedules',
     },
     summary: {
-      zh: '内置轻量化离线语音模型，在地铁、弱网或纯内网场景下也能秒级语音转文字；配合全新的自动化任务卡片与四态重复周期，让智能体按计划静默值守。',
-      en: 'Built-in lightweight offline speech recognition works reliably in subways or air-gapped networks. Paired with the redesigned automation composer and 4-mode recurrence rules, your agent runs on schedule.',
+      zh: '内置轻量化离线语音模型，断网也能秒级语音转文字；遇到纠结问题可切入 JEV 决策模式获取「推荐 / 不推荐 + 置信度」；配合全新自动化任务表单，让日常检查按计划井然有序。',
+      en: 'Bundled offline speech recognition works without internet. Switch to JEV decision mode for clear verdicts with confidence scores, and schedule recurring tasks with the unified automation sheet.',
     },
     bullets: {
       zh: [
-        'SenseVoice 端侧推理，免上传隐私音频，即说即转',
+        '14M 端侧流式语音推理，免上传隐私音频，即说即转',
         '支持每日、每周、每月与自定义间隔的灵活定时调度',
         '六步设置同源引导向导，首次打开即可完成模型、语音与权限配置',
       ],
       en: [
-        'On-device SenseVoice inference keeps voice audio 100% private.',
+        '14M on-device streaming speech keeps voice audio 100% private.',
         'Flexible daily, weekly, monthly, and custom-interval task scheduling.',
         'Unified 6-step onboarding wizard mirrors settings pages for instant setup.',
       ],
     },
-    tech: ['SenseVoice ONNX', 'Stream Events', 'Cron Scheduler', 'Cupertino Minimal UI'],
+    tech: ['Local 14M Voice', 'JEV Decision', 'Stream Events', 'Cupertino Minimal UI'],
     linkLabel: { zh: '查看 v1.0.9 发布说明 ↗', en: 'View Release Notes v1.0.9 ↗' },
     linkUrl: 'https://github.com/theohowie/Heracles/releases/tag/v1.0.9',
   },
@@ -521,7 +689,7 @@ export const FAQ_ITEMS = [
       en: 'How does Heracles keep shell execution and file edits safe?',
     },
     a: {
-      zh: 'Heracles 不依赖提示词约束安全，而是由架构层强制执行「工具白名单 + 三态参数门禁（允许 / 需审批 / 拒绝）」。所有写文件必须先读后改，高危 Shell 命令会立即挂起并弹出审批卡片，只有你点击同意后才会执行。',
+      zh: 'Heracles 不依赖提示词约束安全，而是由架构层强制执行「工具白名单 + 三态参数门禁（放行 / 需确认 / 拒绝）」。所有写文件必须先读后改，高危 Shell 命令会立即挂起并弹出审批卡片，只有你点击同意后才会执行。',
       en: 'Safety is enforced at the architecture layer via a strict tool allowlist and a three-state parameter gate (Allow / NeedsApproval / Deny). File edits require read-before-write, and risky shell commands pause for your explicit tap approval.',
     },
   },
@@ -532,52 +700,52 @@ export const FAQ_ITEMS = [
       en: 'Does offline voice recognition require internet or upload audio?',
     },
     a: {
-      zh: '不需要联网，也不会上传任何音频。引导页或设置页下载轻量化 SenseVoice 模型（约 100 MB）后，全部语音转文字推理均在手机端侧完成，地铁、飞行模式或纯内网环境下均可秒级识别。',
-      en: 'No internet is required and no audio ever leaves your phone. Once you download the compact on-device SenseVoice model (~100 MB) in onboarding or settings, all speech-to-text inference runs locally.',
+      zh: '不需要联网，也不会上传任何音频。安装包内置 14M 中文流式语音模型，随包带着、断网可用：点一下边说边出字，全部推理在手机端侧完成，保护隐私的同时在地铁、飞行模式下也能照常使用。',
+      en: 'No internet is required and no audio ever leaves your phone. A compact 14M streaming speech model is bundled directly in the app for instant, private, offline dictation anywhere.',
     },
   },
   {
     index: '05',
     q: {
-      zh: '支持哪些大模型？可以接我自己部署的本地或第三方接口吗？',
+      zh: '支持哪些大模型？可以接我自己部署的第三方或本地接口吗？',
       en: 'Which AI models are supported? Can I use custom or self-hosted endpoints?',
     },
     a: {
-      zh: '内置 DeepSeek 与通义千问 Qwen 快捷模板，同时也支持在引导页或设置页一键添加「第三方服务商」，自定义 Base URL、模型名称与 API Key，兼容绝大多数 OpenAI 格式的云端中转与局域网自建服务。',
-      en: 'DeepSeek and Qwen presets are built in, and you can add any number of custom third-party providers with your own Base URL, model ID, and API key — supporting standard OpenAI-compatible cloud relays and self-hosted servers.',
+      zh: '内置 DeepSeek 与通义千问 Qwen 快捷配置，同时也支持在引导页或模型设置页一键添加「第三方服务商」，自定义 Base URL、模型名称与 API Key，兼容主流 OpenAI / Anthropic / Responses 协议接口。',
+      en: 'DeepSeek and Qwen presets are built in, and you can add any custom third-party provider with your own Base URL, model ID, and API key — supporting OpenAI-compatible, Anthropic, and Responses protocols.',
     },
   },
   {
     index: '06',
     q: {
-      zh: '没有 Root 权限，手机上是怎么跑 Linux 命令和开发工具链的？',
-      en: 'How do Linux commands and developer toolchains run without Root?',
+      zh: '我的项目代码、聊天记录和 API Key 安全吗？会上传到开发者服务器吗？',
+      en: 'Are my project code, chat history, and API keys private? Is there any relay server?',
     },
     a: {
-      zh: '应用通过 PRoot 用户态容器结合 bionic 工具链，在应用私有沙箱目录内模拟完整 Linux 文件系统挂载，再配合 21 个 Kotlin 设备桥模块管理工作区与前台保活服务，无需 Root 即可稳定运行开发命令。',
-      en: 'Heracles uses a user-space PRoot Linux sandbox paired with bionic toolchains inside the app directory, coordinated by 21 Kotlin device bridge modules and foreground services — no root privileges required.',
+      zh: '完全不经过开发者服务器。Heracles 是纯客户端直连架构：你的项目代码、JSONL 会话日志与本地记忆全部保存在手机本地；API Key 加密存放在 Android Keystore 中，只出现在直连你所选模型服务商的请求头里，绝不写入日志或崩溃堆栈，全部源码在 GitHub 公开可审计。',
+      en: 'Nothing passes through any developer server. Heracles connects directly from your phone to your chosen model API: project files, JSONL session logs, and memory stay strictly on-device, and API keys live in Android Keystore (request headers only, never logged). Full source code is auditable on GitHub.',
     },
   },
   {
     index: '07',
     q: {
-      zh: '在手机上跑长任务或编译构建，发烫了怎么办？',
-      en: 'What happens if my phone heats up during long builds or agent runs?',
+      zh: 'JEV 决策模式是什么？它和普通对话有什么区别？',
+      en: 'What is JEV Decision Mode, and how does it differ from normal chat?',
     },
     a: {
-      zh: '设备健康模块会实时监控电池与机身温度，当温度触及 44.0 °C 阈值时会触发温度熔断，自动暂停当前构建任务并提示降温，这是主动保护硬件的设计机制而非程序崩溃。',
-      en: 'The device health bridge monitors thermal telemetry continuously. If device temperature reaches 44.0 °C, a built-in thermal circuit breaker automatically pauses the build to protect your battery and hardware.',
+      zh: '普通对话倾向于「两头讨好、各打五十大板」；当你纠结「该不该做」「选 A 还是选 B」时，可以切入 JEV 决策模式。它会调用专用决策模型，直接输出结构化的「推荐 / 不推荐 + 量化置信度」决策卡片——只给明确结论、不编造牵强理由，信息不足答不上时也会如实直说。',
+      en: 'Standard chat often hedges with vague pros and cons. When you need a clear go/no-go call, JEV Decision Mode invokes a dedicated decision engine that returns a structured Recommend / Not Recommend card with a confidence score — no fabricated justifications, and honest refusal when evidence is insufficient.',
     },
   },
   {
     index: '08',
     q: {
-      zh: '我的 API Key 和项目代码隐私会泄漏吗？源码在哪里看？',
-      en: 'Are my API keys and code private? Where can I audit the source code?',
+      zh: '支持像 Claw 一样用聊天机器人（QQ / 微信 / OneBot）远程控制，或接入 MCP 吗？',
+      en: 'Does it support Claw-style bot control (OneBot) or MCP server integrations?',
     },
     a: {
-      zh: 'API Key 仅保存在 Android Keystore 加密存储中，只出现在发往你所选模型服务商的请求头里，绝不写入日志或崩溃堆栈。完整前后端源码均公开在 GitHub（theohowie/Heracles），欢迎随时审计与提交 Issue。',
-      en: 'API keys are stored exclusively in Android Keystore and sent only in request headers to your chosen model provider — never written to logs or crash traces. The complete source code is public at github.com/theohowie/Heracles for full auditability.',
+      zh: '目前我们坚持「如实透明、不画假开关」原则：包内已经内置了 MCP 服务器配置表单、密钥防泄漏校验规则（禁止密钥进 env）以及 OneBot 机器人接入字段，但远程机器人通道与 MCP 运行时链路尚未全量接通，提交测试会明确提示「未保存」。后续版本打通真机实测后会第一时间开放。',
+      en: 'We stay strictly transparent with zero fake switches: MCP server configuration forms, credential-safety validators (blocking secrets from env), and OneBot fields are already built into the app, while live remote Claw/bot channels and MCP runtime transport are still in progress and explicitly report "Not saved" until verified end-to-end.',
     },
   },
 ];

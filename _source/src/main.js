@@ -10,6 +10,7 @@ import {
   I18N,
   HERO_CARDS,
   FEATURED_WORKS,
+  BENTO_FEATURES,
   SPIRAL_SHOTS,
   ARCHITECTURE_ROWS,
   FAQ_ITEMS,
@@ -51,7 +52,6 @@ function applyStaticI18n() {
     }
   });
 
-  // Update switcher button styling
   document.querySelectorAll('.lang-btn').forEach((btn) => {
     const isActive = btn.getAttribute('data-lang') === currentLang;
     btn.classList.toggle('bg-black', isActive);
@@ -93,7 +93,6 @@ function renderHeroCards(initial = false) {
       `
     ).join('');
   } else {
-    // Cards may already have been Flip-reparented to #about-cards-slot; update in place!
     HERO_CARDS.forEach((card) => {
       const el = document.querySelector(`.stacked-card[data-card-id="${card.id}"]`);
       if (!el) return;
@@ -126,6 +125,7 @@ function renderAboutContent() {
     .join('');
 }
 
+/* Large Image-4-style Featured Screen Cards (2 side-by-side real screens + bold bottom title) */
 function renderFeaturedWorks(initial = false) {
   const layer = document.getElementById('featured-orbit-layer');
   const hint = t('features.cardHint');
@@ -135,23 +135,13 @@ function renderFeaturedWorks(initial = false) {
       const safeIdx = shotIdx >= 0 ? shotIdx : 0;
       return `
         <article
-          class="featured-item ${item.pattern} flex flex-col justify-between p-5 md:p-6 group"
+          class="featured-item ${item.pattern} flex flex-col justify-between p-5 sm:p-7 group"
           data-shot-index="${safeIdx}"
           role="button"
           tabindex="0"
         >
-          <div class="flex items-start justify-between ${item.darkText ? 'text-black' : 'text-white'}">
-            <div>
-              <p class="feat-tag text-[10px] font-mono tracking-[0.18em] opacity-75">${item.index} · ${item.tag[currentLang]}</p>
-              <h3 class="feat-title text-lg md:text-xl font-bold mt-1">${item.title[currentLang]}</h3>
-            </div>
-            <span class="feat-hint text-[10px] font-mono border ${item.darkText ? 'border-black/25' : 'border-white/35'} px-2 py-0.5 opacity-80 group-hover:opacity-100 transition-opacity">
-              ${hint}
-            </span>
-          </div>
-
-          <div class="my-3 flex-1 flex items-center justify-center overflow-hidden">
-            <div class="h-full max-h-[260px] md:max-h-[300px] aspect-[9/19.5] rounded-2xl overflow-hidden border-2 border-black/15 shadow-xl bg-white transition-transform duration-300 group-hover:scale-[1.03]">
+          <div class="flex-1 flex items-center justify-center gap-4 sm:gap-6 min-h-0 py-1">
+            <div class="h-full max-h-[340px] sm:max-h-[370px] aspect-[9/19.5] rounded-2xl overflow-hidden border-2 border-black/15 shadow-2xl bg-white transition-transform duration-300 group-hover:-translate-y-1">
               <img
                 src="${item.shot}"
                 alt="${item.title[currentLang]}"
@@ -159,11 +149,24 @@ function renderFeaturedWorks(initial = false) {
                 class="w-full h-full object-cover object-top"
               />
             </div>
+            <div class="hidden sm:block h-[90%] max-h-[335px] aspect-[9/19.5] rounded-2xl overflow-hidden border-2 border-black/15 shadow-xl bg-white translate-y-3 transition-transform duration-300 group-hover:translate-y-1">
+              <img
+                src="${item.shot2}"
+                alt="${item.title[currentLang]}"
+                loading="eager"
+                class="w-full h-full object-cover object-top"
+              />
+            </div>
           </div>
 
-          <p class="feat-desc text-xs md:text-[13px] leading-snug ${item.darkText ? 'text-gray-800' : 'text-gray-100'} font-medium">
-            ${item.desc[currentLang]}
-          </p>
+          <div class="pt-4 flex items-end justify-between gap-4 ${item.darkText ? 'text-black' : 'text-white'}">
+            <h3 class="feat-title text-xl sm:text-2xl font-bold tracking-tight leading-none">
+              ${item.title[currentLang]}
+            </h3>
+            <span class="feat-hint text-[11px] font-mono shrink-0 border ${item.darkText ? 'border-black/25' : 'border-white/35'} px-2.5 py-0.5 opacity-80 group-hover:opacity-100 transition-opacity">
+              ${hint}
+            </span>
+          </div>
         </article>
       `;
     }).join('');
@@ -179,14 +182,61 @@ function renderFeaturedWorks(initial = false) {
     cards.forEach((card, i) => {
       const item = FEATURED_WORKS[i];
       if (!item) return;
-      card.querySelector('.feat-tag').textContent = `${item.index} · ${item.tag[currentLang]}`;
       card.querySelector('.feat-title').textContent = item.title[currentLang];
       card.querySelector('.feat-hint').textContent = hint;
-      card.querySelector('.feat-desc').textContent = item.desc[currentLang];
-      const img = card.querySelector('img');
-      if (img) img.alt = item.title[currentLang];
+      card.querySelectorAll('img').forEach((img) => {
+        img.alt = item.title[currentLang];
+      });
     });
   }
+}
+
+function renderBentoFeatures() {
+  const grid = document.getElementById('bento-grid');
+  const spanClass = {
+    4: 'md:col-span-4',
+    3: 'md:col-span-3',
+    2: 'md:col-span-2',
+  };
+
+  grid.innerHTML = BENTO_FEATURES.map((f, idx) => {
+    const isInk = f.tone === 'ink';
+    const isMark = f.tone === 'mark';
+    const baseStyle = isInk
+      ? 'bg-[#111111] text-white border-[#111111]'
+      : isMark
+        ? 'bg-[#faf9f7] text-black border-gray-300'
+        : 'bg-white text-black border-gray-200 hover:border-gray-400';
+
+    return `
+      <article class="bento-card ${spanClass[f.span] || 'md:col-span-2'} ${baseStyle} border rounded-2xl p-6 flex flex-col justify-between gap-5 transition-colors">
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-[11px] font-mono ${isInk ? 'text-gray-400' : 'text-gray-400'}">
+              ${String(idx + 1).padStart(2, '0')}
+            </span>
+            ${isMark ? '<span class="w-2 h-2 rounded-full bg-[#990900]"></span>' : ''}
+          </div>
+          <h3 class="text-base md:text-lg font-bold leading-snug tracking-tight">
+            ${f.title[currentLang]}
+          </h3>
+          <p class="mt-2.5 text-sm leading-relaxed ${isInk ? 'text-gray-300' : 'text-gray-600'}">
+            ${f.desc[currentLang]}
+          </p>
+          ${
+            f.code
+              ? `<div class="mt-4 pt-3 border-t border-white/15 font-mono text-xs text-gray-300 space-y-1">
+                  ${f.code.map((line) => `<div>${line}</div>`).join('')}
+                </div>`
+              : ''
+          }
+        </div>
+        <div class="pt-3 border-t ${isInk ? 'border-white/10 text-gray-400' : 'border-gray-100 text-gray-400'} text-[11px] font-mono">
+          ${f.spec[currentLang]}
+        </div>
+      </article>
+    `;
+  }).join('');
 }
 
 function renderSpiralCards() {
@@ -406,7 +456,7 @@ function closeGallery() {
 }
 
 /* ==========================================================================
-   Text Splitters (Word & Character Splitting, CJK & Latin Safe)
+   Text Splitters
    ========================================================================== */
 function splitWords(element) {
   const words = [];
@@ -450,7 +500,6 @@ function splitChars(element) {
     if (/^\s+$/.test(tok)) {
       element.appendChild(document.createTextNode(' '));
     } else if (/^[A-Za-z0-9.,!?;:'"()\-]+$/.test(tok)) {
-      // Wrap Latin words so they never break mid-word across lines
       const wordWrap = document.createElement('span');
       wordWrap.className = 'inline-block whitespace-nowrap';
       for (const ch of tok) {
@@ -462,7 +511,6 @@ function splitChars(element) {
       }
       element.appendChild(wordWrap);
     } else {
-      // CJK / mixed tokens can wrap naturally per character
       for (const ch of tok) {
         const span = document.createElement('span');
         span.className = 'cta-char';
@@ -473,6 +521,30 @@ function splitChars(element) {
     }
   });
   return chars;
+}
+
+function syncFeaturedCta(progress) {
+  const ctaBox = document.getElementById('featured-content');
+  const heading = document.getElementById('featured-heading');
+
+  // Heading stays visible while cards orbit, fades out cleanly as Card 07 exits (0.68 -> 0.74)
+  if (heading) {
+    const headingOpacity = 1 - gsap.utils.clamp(0, 1, (progress - 0.68) / 0.06);
+    gsap.set(heading, { opacity: headingOpacity });
+  }
+
+  // CTA stays completely hidden while ANY card is on screen (0 -> 0.74)
+  if (ctaBox) {
+    const boxOpacity = gsap.utils.clamp(0, 1, (progress - 0.74) / 0.06);
+    gsap.set(ctaBox, {
+      opacity: boxOpacity,
+      pointerEvents: boxOpacity > 0.5 ? 'auto' : 'none',
+    });
+  }
+
+  // Characters turn from gray to pure black ONLY AFTER all 7 cards have completely exited (0.76 -> 0.98)
+  const ctaProgress = gsap.utils.clamp(0, 1, (progress - 0.76) / 0.22);
+  ctaTl?.progress(ctaProgress);
 }
 
 function rebuildCtaChars() {
@@ -491,22 +563,21 @@ function rebuildCtaChars() {
     duration: 0.5,
   });
 
-  const ctaProgress = gsap.utils.clamp(0, 1, (lastFeaturedProgress - 0.62) / 0.34);
-  ctaTl.progress(ctaProgress);
+  syncFeaturedCta(lastFeaturedProgress);
 }
 
 /* ==========================================================================
-   Exact Arc Fan Math (Kt) & Orbital Arc Math (Ct)
+   Exact Arc Fan Math (Kt) & Tight Large-Card Orbital Arc Math (Ct)
    ========================================================================== */
 function computeHeroArcPositions(totalItems) {
   const containerWidth =
     window.innerWidth < 640
       ? Math.min(window.innerWidth - 40, 380)
       : window.innerWidth < 1024
-        ? 600
-        : 850;
+        ? 580
+        : 800;
   const spacing = containerWidth / totalItems;
-  const arcHeight = window.innerWidth < 640 ? 45 : 75;
+  const arcHeight = window.innerWidth < 640 ? 40 : 62;
   const irregulars = [0, 0, 0, 4, -8, -12];
   const tiltAdjust = window.innerWidth < 640 ? 5 : 7;
   const center = (totalItems - 1) / 2;
@@ -520,18 +591,22 @@ function computeHeroArcPositions(totalItems) {
   });
 }
 
+/* Tight spacing matching Image 4; all 7 cards exit cleanly off-left by progress = 0.72 */
 function updateOrbitalArc(cards, progress) {
   const total = cards.length;
   const w = window.innerWidth;
-  const factor = w < 640 ? 6.2 : w < 1024 ? 4.4 : 3.0;
+  const factor = w < 640 ? 4.4 : w < 1024 ? 3.1 : 2.35;
   const radius = w * factor;
-  const arcSpan = Math.PI / 2.2;
+  // Tighter arcSpan so large 530px cards sit closely side-by-side like Image 4
+  const arcSpan = Math.PI / 1.45;
   const startAngle = Math.PI / 2 - arcSpan / 2;
-  const speedFactor = 1 + total / 5.5;
-  const u = (progress * speedFactor - 1) * 0.75;
+
+  // Sweep from entry (u = -0.58) to full exit of last card (u = 1.05) strictly over progress [0, 0.72]
+  const u = gsap.utils.mapRange(0, 0.72, -0.58, 1.05, progress);
 
   cards.forEach((card, c) => {
-    const f = (total - 1 - c) / total + u;
+    // Adjacent card step = 0.145 of arcSpan (~630px center-to-center for 530px cards => ~100px clean gap!)
+    const f = (total - 1 - c) * 0.145 + u;
     const angle = startAngle + arcSpan * f;
     const x = Math.cos(angle) * radius;
     const y = -Math.sin(angle) * radius + radius;
@@ -553,11 +628,11 @@ function switchLanguage(lang) {
   renderHeroCards(false);
   renderAboutContent();
   renderFeaturedWorks(false);
+  renderBentoFeatures();
   renderArchitecture();
   renderFaq();
   rebuildCtaChars();
 
-  // Keep spiral hover titles & active lightbox synced
   document.querySelectorAll('.anim-card').forEach((card, idx) => {
     const shot = SPIRAL_SHOTS[idx];
     if (!shot) return;
@@ -573,7 +648,6 @@ function switchLanguage(lang) {
     renderGalleryGrid();
   }
 
-  // Re-bind About red keyword highlight tween to the newly rendered spans
   if (aboutTl) {
     aboutHighlightTween?.kill();
     const prog = aboutTl.progress();
@@ -600,17 +674,16 @@ function init() {
   renderAboutContent();
   renderFeaturedWorks(true);
   renderSpiralCards();
+  renderBentoFeatures();
   renderArchitecture();
   renderFaq();
 
-  // Language switcher listeners
   document.querySelectorAll('.lang-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       switchLanguage(btn.getAttribute('data-lang'));
     });
   });
 
-  // Gallery & Lightbox listeners
   document.getElementById('open-gallery-btn')?.addEventListener('click', openGallery);
   document.getElementById('close-gallery-btn')?.addEventListener('click', closeGallery);
   document.getElementById('lightbox-close')?.addEventListener('click', closeLightbox);
@@ -655,7 +728,6 @@ function init() {
   });
   gsap.ticker.lagSmoothing(0);
 
-  // Smooth anchor navigation via Lenis
   document.querySelectorAll('[data-scroll-to]').forEach((el) => {
     el.addEventListener('click', (e) => {
       e.preventDefault();
@@ -668,7 +740,6 @@ function init() {
     lenisInstance.scrollTo(0, { duration: 1.4 });
   });
 
-  // Copy SHA-256 button
   const shaBtn = document.getElementById('copy-sha');
   if (shaBtn) {
     const original = shaBtn.textContent.trim();
@@ -685,7 +756,7 @@ function init() {
     });
   }
 
-  // 2. Split-Curtain Preloader (1:1 anujmagar.com.np)
+  // 2. Split-Curtain Preloader
   const preloader = document.getElementById('preloader');
   const counterEl = preloader.querySelector('.preloader-counter');
   const topCurtain = preloader.querySelector('.preloader-top');
@@ -753,13 +824,39 @@ function init() {
     opacity: 0,
   });
 
-  // 4. Hero 5 Capability Cards Elastic Arc Fan -> GSAP Flip to About Section
+  // 4. Create About Pin FIRST so its .pin-spacer exists BEFORE Flip.getState()!
+  //    This guarantees scrolling back UP to Hero returns cards to the EXACT pixel of Image 2.
   const heroCards = gsap.utils.toArray('.stacked-card');
+  const isMobile = window.innerWidth < 768;
+  const spreadX = isMobile ? 22 : 40;
+  const spreadY = isMobile ? 12 : 20;
+
+  aboutTl = gsap.timeline({
+    scrollTrigger: {
+      trigger: '.about-section',
+      start: 'top top',
+      end: isMobile ? '+=450' : '+=1000',
+      pin: true,
+      pinSpacing: true,
+      scrub: true,
+      refreshPriority: 10,
+    },
+  });
+
+  aboutHighlightTween = gsap.to('.text-highlight', {
+    color: '#990900',
+    stagger: 0.6,
+    duration: 0.8,
+    ease: 'none',
+  });
+  aboutTl.add(aboutHighlightTween, 0);
+
+  // 5. Hero 5 Capability Cards Elastic Arc Fan -> GSAP Flip to About Slot
   const arcPositions = computeHeroArcPositions(heroCards.length);
 
   gsap.set(heroCards, {
     x: 0,
-    y: 280,
+    y: 260,
     rotation: -45,
     scale: 1.1,
     opacity: 0,
@@ -767,7 +864,7 @@ function init() {
 
   const heroCardsTl = gsap.timeline({
     delay: 1.25,
-    onComplete: () => setupAboutFlipAndSpread(heroCards),
+    onComplete: () => attachHeroToAboutFlip(heroCards, spreadX, spreadY, isMobile),
   });
 
   heroCardsTl
@@ -801,7 +898,7 @@ function init() {
       '-=0.2'
     );
 
-  // 5. About Masked Paragraphs & Blur-to-Sharp Badges
+  // 6. About Paragraphs & Badges
   gsap.utils.toArray('.line-fade').forEach((p, idx) => {
     gsap.from(p, {
       y: 42,
@@ -835,7 +932,7 @@ function init() {
     }
   );
 
-  // 6. Featured Work Pinned Orbital Arc + Char-by-Char CTA Scrub
+  // 7. Featured Screens Pinned Large Orbital Arc + Delayed Char-by-Char CTA Scrub
   const orbitCards = gsap.utils.toArray('.featured-item');
   updateOrbitalArc(orbitCards, 0);
   rebuildCtaChars();
@@ -843,7 +940,7 @@ function init() {
   ScrollTrigger.create({
     trigger: '.featured-section',
     start: 'top top',
-    end: () => (window.innerWidth < 768 ? '+=2800' : '+=4800'),
+    end: () => (window.innerWidth < 768 ? '+=3200' : '+=5200'),
     pin: true,
     pinSpacing: true,
     scrub: true,
@@ -851,12 +948,11 @@ function init() {
     onUpdate: (self) => {
       lastFeaturedProgress = self.progress;
       updateOrbitalArc(orbitCards, self.progress);
-      const ctaProgress = gsap.utils.clamp(0, 1, (self.progress - 0.62) / 0.34);
-      ctaTl?.progress(ctaProgress);
+      syncFeaturedCta(self.progress);
     },
   });
 
-  // 7. 3D Perspective Z-Axis Spiral Card Stack ([data-stack-1])
+  // 8. 3D Perspective Z-Axis Spiral Card Stack ([data-stack-1])
   const spiralSection = document.querySelector('[data-stack-1]');
   const spiralCards = gsap.utils.toArray('.anim-card');
   const totalSpiral = spiralCards.length;
@@ -887,7 +983,25 @@ function init() {
     }
   );
 
-  // 8. 4-Row Editorial Timeline ScrollTrigger (start: "top 82%")
+  // 9. Bento Grid Reveal
+  gsap.fromTo(
+    '.bento-card',
+    { opacity: 0, y: 32 },
+    {
+      opacity: 1,
+      y: 0,
+      duration: 0.65,
+      stagger: 0.04,
+      ease: 'power3.out',
+      scrollTrigger: {
+        trigger: '#bento-grid',
+        start: 'top 85%',
+        once: true,
+      },
+    }
+  );
+
+  // 10. 4-Row Editorial Timeline ScrollTrigger
   gsap.utils.toArray('.exp-entry').forEach((entry) => {
     const indexEl = entry.querySelector('.exp-index');
 
@@ -927,7 +1041,7 @@ function init() {
     }
   });
 
-  // 9. FAQ Stagger Reveal
+  // 11. FAQ Stagger Reveal
   gsap.fromTo(
     '.faq-item',
     { opacity: 0, y: 28 },
@@ -945,7 +1059,6 @@ function init() {
     }
   );
 
-  // Resize handler
   let resizeTimer;
   window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
@@ -956,12 +1069,13 @@ function init() {
 }
 
 /* ==========================================================================
-   About Section Pin + GSAP Flip Card Morph & Spread + Red Keyword Scrub
+   Exact Hero -> About Card Morph (Zero Scroll-Up Drift!)
    ========================================================================== */
-function setupAboutFlipAndSpread(cards) {
+function attachHeroToAboutFlip(cards, spreadX, spreadY, isMobile) {
   const aboutSlot = document.getElementById('about-cards-slot');
   if (!aboutSlot || !cards.length) return;
 
+  // Capture Flip state AFTER .about-section pin-spacer is already in the DOM
   const state = Flip.getState(cards);
 
   cards.forEach((card) => {
@@ -969,62 +1083,40 @@ function setupAboutFlipAndSpread(cards) {
     gsap.set(card, { x: 0, y: 0, rotation: 0, scale: 1 });
   });
 
+  // Immediately put Flip at progress(0) so cards sit at their EXACT Hero coordinates
   const flipAnim = Flip.from(state, {
     duration: 1,
     ease: 'power2.inOut',
     absolute: true,
     paused: true,
   });
+  flipAnim.progress(0);
 
+  // Scrub Flip smoothly from Hero (scrollY = 0) down to About top
   ScrollTrigger.create({
     trigger: '.about-section',
-    start: 'top 90%',
-    end: 'top 15%',
-    scrub: 1,
+    start: 'top bottom',
+    end: 'top top',
+    scrub: 0.6,
     onUpdate: (self) => {
       flipAnim.progress(self.progress);
     },
   });
 
-  const isMobile = window.innerWidth < 768;
-  const spreadX = isMobile ? 22 : 40;
-  const spreadY = isMobile ? 12 : 20;
-
-  aboutTl = gsap.timeline({
-    scrollTrigger: {
-      trigger: '.about-section',
-      start: 'top top',
-      end: isMobile ? '+=450' : '+=1000',
-      pin: true,
-      pinSpacing: true,
-      scrub: true,
-      refreshPriority: 10,
+  // Spread cards inside the already-created pinned aboutTl
+  aboutTl.to(
+    cards,
+    {
+      x: (i) => (i - 2) * spreadX,
+      y: (i) => (i - 2) * spreadY,
+      rotation: (i) => (i - 2) * 5,
+      scale: isMobile ? 0.96 : 1.06,
+      ease: 'expoScale(0.5,7,none)',
+      duration: 1.4,
     },
-  });
+    0.1
+  );
 
-  aboutHighlightTween = gsap.to('.text-highlight', {
-    color: '#990900',
-    stagger: 0.6,
-    duration: 0.8,
-    ease: 'none',
-  });
-
-  aboutTl
-    .add(aboutHighlightTween, 0)
-    .to(
-      cards,
-      {
-        x: (i) => (i - 2) * spreadX,
-        y: (i) => (i - 2) * spreadY,
-        rotation: (i) => (i - 2) * 5,
-        scale: isMobile ? 0.96 : 1.06,
-        ease: 'expoScale(0.5,7,none)',
-        duration: 1.4,
-      },
-      0.1
-    );
-
-  ScrollTrigger.sort();
   ScrollTrigger.refresh();
 }
 

@@ -41,16 +41,16 @@
           <span class="text-sm font-bold tracking-widest uppercase">Heracles</span>
         </a>
 
-        <nav class="hidden lg:flex items-center gap-7 text-xs tracking-widest text-gray-500">
+        <nav class="hidden lg:flex items-center gap-6 text-xs tracking-widest text-gray-500">
           <a href="#about" class="hover:text-black transition-colors" data-scroll-to="#about" data-i18n="nav.overview">概览</a>
-          <a href="#features" class="hover:text-black transition-colors" data-scroll-to="#features" data-i18n="nav.features">核心功能</a>
+          <a href="#features" class="hover:text-black transition-colors" data-scroll-to="#features" data-i18n="nav.screens">精选界面</a>
           <a href="#interfaces" class="hover:text-black transition-colors" data-scroll-to="#interfaces" data-i18n="nav.interfaces">界面预览</a>
+          <a href="#capabilities" class="hover:text-black transition-colors" data-scroll-to="#capabilities" data-i18n="nav.capabilities">核心功能</a>
           <a href="#architecture" class="hover:text-black transition-colors" data-scroll-to="#architecture" data-i18n="nav.architecture">系统架构</a>
           <a href="#faq" class="hover:text-black transition-colors" data-scroll-to="#faq" data-i18n="nav.faq">常见问题</a>
         </nav>
 
         <div class="flex items-center gap-3 text-xs tracking-widest shrink-0">
-          <!-- Language Toggle (中 / EN) -->
           <div
             class="inline-flex items-center border border-gray-300 text-[11px] font-mono select-none"
             role="group"
@@ -92,10 +92,10 @@
       <!-- ================================================================
            2 & 3. HERO SECTION + 5 ELASTIC ARC-FANNED CAPABILITY CARDS
            ================================================================ -->
-      <section class="hero-section relative min-h-screen pt-28 md:pt-36 pb-16 px-6 md:px-10 flex flex-col justify-between overflow-x-clip">
+      <section class="hero-section relative min-h-screen pt-24 md:pt-28 pb-10 px-6 md:px-10 flex flex-col justify-between overflow-x-clip">
         <div class="max-w-7xl mx-auto w-full text-center">
           <p
-            class="hero-kicker text-xs md:text-sm tracking-[0.22em] text-gray-500 mb-6 font-mono"
+            class="hero-kicker text-xs md:text-sm tracking-[0.22em] text-gray-500 mb-5 font-mono"
             data-i18n="hero.kicker"
           >
             安卓开发智能体 · 开源免费 · GPL-3.0
@@ -108,14 +108,14 @@
 
           <p
             id="hero-subtitle"
-            class="hero-subtitle mt-6 md:mt-8 max-w-2xl mx-auto text-base md:text-xl text-gray-600 leading-relaxed"
+            class="hero-subtitle mt-5 md:mt-6 max-w-2xl mx-auto text-base md:text-lg text-gray-600 leading-relaxed"
           >
             把 Codex 做成安卓版 — 纯 Dart 内核、PRoot 沙箱、离线流式语音与可验证门禁
           </p>
         </div>
 
         <!-- Hero 5 Cards Stage (Exact Elastic Arc Fan -> GSAP Flip source) -->
-        <div class="hero-cards-stage relative w-full h-[260px] md:h-[320px] flex items-center justify-center mt-10 md:mt-14">
+        <div class="hero-cards-stage relative w-full h-[230px] md:h-[265px] flex items-center justify-center mt-6 md:mt-8">
           <div id="hero-cards-container" class="relative w-full h-full flex items-center justify-center">
             <!-- Populated by main.js -->
           </div>
@@ -165,24 +165,31 @@
       </section>
 
       <!-- ================================================================
-           5. FEATURED WORK — PINNED ORBITAL ARC + CHAR-BY-CHAR CTA SCRUB
+           5. FEATURED SCREENS — PINNED LARGE ORBITAL ARC + DELAYED CTA SCRUB
            ================================================================ -->
-      <section id="features" class="relative bg-white pt-16 md:pt-24">
-        <div class="max-w-7xl mx-auto px-6 md:px-10 mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <h2
-            class="text-5xl md:text-6xl lg:text-8xl font-bold text-gray-400 tracking-tight leading-none"
-            data-i18n="features.title"
-          >
-            核心功能
-          </h2>
-          <p class="text-xs font-mono tracking-[0.18em] text-gray-500" data-i18n="features.subtitle">
-            07 项核心能力 · 点击任意卡片查看大图
-          </p>
-        </div>
-
+      <section id="features" class="relative bg-white">
         <div class="featured-section relative w-full h-screen overflow-hidden flex items-center justify-center">
-          <!-- Centered Char-by-Char CTA revealed as orbital cards sweep out -->
-          <div class="featured-content relative z-0 max-w-4xl mx-auto px-6 text-center pointer-events-auto">
+          <!-- Giant Pinned Top-Left Heading (Just like anujmagar.com.np Image 4!) -->
+          <div
+            id="featured-heading"
+            class="absolute top-20 md:top-24 left-6 md:left-12 right-6 md:right-12 z-20 flex flex-col md:flex-row md:items-end justify-between gap-2 pointer-events-none"
+          >
+            <h2
+              class="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold text-gray-400/90 tracking-tight leading-none"
+              data-i18n="features.title"
+            >
+              精选界面
+            </h2>
+            <p class="text-xs font-mono tracking-[0.18em] text-gray-400" data-i18n="features.subtitle">
+              07 组真机界面 · 点击任意卡片查看大图
+            </p>
+          </div>
+
+          <!-- Centered Char-by-Char CTA: stays hidden until ALL 7 cards exit left -->
+          <div
+            id="featured-content"
+            class="featured-content relative z-0 max-w-4xl mx-auto px-6 text-center opacity-0 pointer-events-none"
+          >
             <p class="text-xs font-mono tracking-[0.24em] text-[#990900] mb-5" data-i18n="features.ctaEyebrow">
               HERACLES v1.0.9 正式版
             </p>
@@ -215,10 +222,10 @@
             </div>
           </div>
 
-          <!-- 7 Orbital Arc Cards Layer (clickable to open Lightbox!) -->
+          <!-- 7 Large Orbital Arc Cards Layer (clickable to open Lightbox!) -->
           <div
             id="featured-orbit-layer"
-            class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
+            class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center pt-16 md:pt-20"
           >
             <!-- Populated by main.js -->
           </div>
@@ -279,9 +286,32 @@
       </section>
 
       <!-- ================================================================
-           7. 4-ROW EDITORIAL TIMELINE (ARCHITECTURE)
+           7. CORE CAPABILITIES — 18-CARD AUTHENTIC BENTO FEATURE GRID (Image 6)
            ================================================================ -->
-      <section id="architecture" class="relative bg-white py-24 md:py-36 px-6 md:px-10">
+      <section id="capabilities" class="relative bg-white py-24 md:py-32 px-6 md:px-10 border-t border-gray-100">
+        <div class="max-w-7xl mx-auto">
+          <div class="mb-14 md:mb-20 flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <h2
+              class="text-5xl md:text-6xl lg:text-8xl font-bold text-gray-400 tracking-tight leading-none"
+              data-i18n="capabilities.title"
+            >
+              核心功能
+            </h2>
+            <p class="text-xs font-mono tracking-[0.18em] text-gray-500" data-i18n="capabilities.subtitle">
+              18 项真实工程机制 · 每一条都有代码与实测依据
+            </p>
+          </div>
+
+          <div id="bento-grid" class="grid grid-cols-1 md:grid-cols-6 gap-4 md:gap-5">
+            <!-- 18 Bento cards populated by main.js -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           8. 4-ROW EDITORIAL TIMELINE (ARCHITECTURE)
+           ================================================================ -->
+      <section id="architecture" class="relative bg-white py-24 md:py-32 px-6 md:px-10">
         <div class="max-w-7xl mx-auto">
           <div class="mb-14 md:mb-20 flex flex-col md:flex-row md:items-end justify-between gap-4">
             <h2
@@ -302,7 +332,7 @@
       </section>
 
       <!-- ================================================================
-           8. EDITORIAL FAQ ACCORDION SECTION
+           9. EDITORIAL FAQ ACCORDION SECTION
            ================================================================ -->
       <section id="faq" class="relative bg-white pb-24 md:pb-36 px-6 md:px-10">
         <div class="max-w-7xl mx-auto">
