@@ -144,9 +144,9 @@ function renderFeaturedWorks(initial = false) {
           role="button"
           tabindex="0"
         >
-          <div class="flex-1 flex items-center justify-center gap-4 sm:gap-6 min-h-0 py-1">
+          <div class="flex-1 flex items-center justify-center gap-5 sm:gap-7 min-h-0 py-1">
             <div
-              class="feat-shot-trigger h-full max-h-[340px] sm:max-h-[370px] aspect-[9/19.5] rounded-2xl overflow-hidden border-2 border-black/15 shadow-2xl bg-white transition-transform duration-300 hover:-translate-y-1.5 hover:border-[#990900] cursor-zoom-in"
+              class="feat-shot-trigger h-full max-h-[420px] sm:max-h-[490px] aspect-[9/19.5] rounded-2xl overflow-hidden border-2 border-black/15 shadow-2xl bg-white transition-transform duration-300 hover:-translate-y-1.5 hover:border-[#990900] cursor-zoom-in"
               data-shot-index="${idx1}"
             >
               <img
@@ -157,7 +157,7 @@ function renderFeaturedWorks(initial = false) {
               />
             </div>
             <div
-              class="feat-shot-trigger hidden sm:block h-[90%] max-h-[335px] aspect-[9/19.5] rounded-2xl overflow-hidden border-2 border-black/15 shadow-xl bg-white translate-y-3 transition-transform duration-300 hover:translate-y-0.5 hover:border-[#990900] cursor-zoom-in"
+              class="feat-shot-trigger hidden sm:block h-[90%] max-h-[450px] aspect-[9/19.5] rounded-2xl overflow-hidden border-2 border-black/15 shadow-xl bg-white translate-y-4 transition-transform duration-300 hover:translate-y-1 hover:border-[#990900] cursor-zoom-in"
               data-shot-index="${idx2}"
             >
               <img
@@ -772,10 +772,10 @@ function updateOrbitalArc(cards, progress) {
   const radius = w * factor;
   const arcSpan = Math.PI / 1.45;
   const startAngle = Math.PI / 2 - arcSpan / 2;
-  const step = w < 640 ? 0.13 : w < 1024 ? 0.11 : 0.098;
+  const step = w < 640 ? 0.15 : w < 1024 ? 0.135 : 0.118;
 
   // Sweep from entry to complete off-left exit of Card 07 strictly over progress [0, 0.72]
-  const u = gsap.utils.mapRange(0, 0.72, -0.32, 0.92, progress);
+  const u = gsap.utils.mapRange(0, 0.72, -0.38, 1.04, progress);
 
   cards.forEach((card, c) => {
     const f = (total - 1 - c) * step + u;
@@ -865,7 +865,9 @@ function init() {
     updateLightboxView();
   });
   document.getElementById('lightbox-modal')?.addEventListener('click', (e) => {
-    if (e.target.id === 'lightbox-modal') closeLightbox();
+    if (!e.target.closest('#lightbox-prev, #lightbox-next')) {
+      closeLightbox();
+    }
   });
 
   window.addEventListener('keydown', (e) => {
