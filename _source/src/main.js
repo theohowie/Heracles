@@ -226,7 +226,10 @@ function renderBentoFeatures() {
         : 'bg-white text-black border-gray-200 hover:border-gray-400';
 
     return `
-      <article class="bento-card ${spanClass[f.span] || 'md:col-span-2'} ${baseStyle} border rounded-2xl p-6 flex flex-col justify-between gap-5 transition-colors">
+      <article
+        class="bento-card ${spanClass[f.span] || 'md:col-span-2'} ${baseStyle} border rounded-2xl p-6 flex flex-col justify-between gap-5"
+        data-tone="${f.tone || 'light'}"
+      >
         <div>
           <div class="flex items-center justify-between mb-3">
             <span class="text-[11px] font-mono ${isInk ? 'text-gray-400' : 'text-gray-400'}">
@@ -254,6 +257,15 @@ function renderBentoFeatures() {
       </article>
     `;
   }).join('');
+
+  // Bind cursor-tracking misty lavender glow on every Bento card
+  grid.querySelectorAll('.bento-card').forEach((card) => {
+    card.addEventListener('pointermove', (e) => {
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+      card.style.setProperty('--my', `${e.clientY - rect.top}px`);
+    });
+  });
 }
 
 function renderSpiralCards(initial = false) {
@@ -1116,23 +1128,23 @@ function init() {
     }
   );
 
-  // 9. Bento Grid Reveal
-  gsap.fromTo(
-    '.bento-card',
-    { opacity: 0, y: 32 },
-    {
-      opacity: 1,
-      y: 0,
-      duration: 0.65,
-      stagger: 0.04,
-      ease: 'power3.out',
-      scrollTrigger: {
-        trigger: '#bento-grid',
-        start: 'top 85%',
-        once: true,
-      },
-    }
-  );
+  // 9. Bento Grid Row-by-Row Spring Pop-In (ScrollTrigger.batch)
+  gsap.set('.bento-card', { opacity: 0, y: 54, scale: 0.94 });
+  ScrollTrigger.batch('.bento-card', {
+    start: 'top 88%',
+    once: true,
+    onEnter: (batch) => {
+      gsap.to(batch, {
+        opacity: 1,
+        y: 0,
+        scale: 1,
+        duration: 0.72,
+        ease: 'back.out(1.45)',
+        stagger: 0.08,
+        overwrite: true,
+      });
+    },
+  });
 
   // 10. 4-Row Editorial Timeline ScrollTrigger
   gsap.utils.toArray('.exp-entry').forEach((entry) => {

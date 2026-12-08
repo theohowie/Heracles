@@ -201,6 +201,56 @@
   color: #102b1c;
 }
 
+/* ==========================================================================
+   Bento Core Capabilities Cards — Cursor-Tracking Misty Lavender Glow
+   ========================================================================== */
+.bento-card {
+  position: relative;
+  overflow: hidden;
+  --mx: 50%;
+  --my: 50%;
+  transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.bento-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  background: radial-gradient(
+    280px circle at var(--mx) var(--my),
+    rgba(167, 139, 250, 0.28),
+    rgba(196, 181, 253, 0.12) 45%,
+    transparent 72%
+  );
+  z-index: 0;
+}
+
+.bento-card[data-tone='ink']::before {
+  background: radial-gradient(
+    320px circle at var(--mx) var(--my),
+    rgba(167, 139, 250, 0.34),
+    rgba(139, 92, 246, 0.14) 48%,
+    transparent 74%
+  );
+}
+
+.bento-card:hover {
+  border-color: rgba(139, 92, 246, 0.45);
+  box-shadow: 0 14px 36px rgba(139, 92, 246, 0.1);
+}
+
+.bento-card:hover::before {
+  opacity: 1;
+}
+
+.bento-card > * {
+  position: relative;
+  z-index: 1;
+}
+
 /* FAQ Accordion smooth panel */
 .faq-panel {
   display: grid;
