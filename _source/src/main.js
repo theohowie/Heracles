@@ -76,7 +76,7 @@ function renderSpiralCards() {
         <img
           src="${shot.src}"
           alt="Heracles ${shot.label}"
-          loading="lazy"
+          loading="eager"
           class="w-full h-full object-cover object-top"
         />
       </div>
@@ -187,17 +187,24 @@ function splitChars(element) {
   const text = element.textContent.trim();
   element.textContent = '';
   const chars = [];
-  for (const ch of text) {
-    if (ch === ' ') {
+  const tokens = text.split(/(\s+)/);
+  tokens.forEach((tok) => {
+    if (!tok) return;
+    if (/^\s+$/.test(tok)) {
       element.appendChild(document.createTextNode(' '));
     } else {
-      const span = document.createElement('span');
-      span.className = 'cta-char';
-      span.textContent = ch;
-      element.appendChild(span);
-      chars.push(span);
+      const wordWrap = document.createElement('span');
+      wordWrap.className = 'inline-block whitespace-nowrap';
+      for (const ch of tok) {
+        const span = document.createElement('span');
+        span.className = 'cta-char';
+        span.textContent = ch;
+        wordWrap.appendChild(span);
+        chars.push(span);
+      }
+      element.appendChild(wordWrap);
     }
-  }
+  });
   return chars;
 }
 
@@ -473,7 +480,9 @@ function init() {
     start: 'top top',
     end: () => (window.innerWidth < 768 ? '+=2800' : '+=4800'),
     pin: true,
+    pinSpacing: true,
     scrub: true,
+    refreshPriority: 5,
     onUpdate: (self) => {
       updateOrbitalArc(orbitCards, self.progress);
       // Reveal CTA characters smoothly during the final 35% of the pinned orbit
@@ -488,27 +497,27 @@ function init() {
   const totalSpiral = spiralCards.length;
 
   const setupSpiral = () => {
-    const w = window.innerWidth;
     gsap.fromTo(
       spiralCards,
       {
-        z: (i) => -2.25 * w - i * 0.035 * w,
-        rotationZ: -220,
-        rotationY: 0,
-        opacity: 0.85,
+        z: (i) => -1350 - i * 115,
+        rotationZ: -200,
+        rotationY: 15,
+        opacity: 0.9,
       },
       {
-        z: (i) => 1.8 * w + (totalSpiral - i - 1) * 0.035 * w,
+        z: (i) => 620 + (totalSpiral - i - 1) * 45,
         rotationZ: 120,
-        rotationY: -30,
+        rotationY: -28,
         opacity: 1,
-        stagger: 0.005,
+        stagger: 0.015,
         ease: 'none',
         scrollTrigger: {
           trigger: spiralSection,
-          start: 'top center',
-          end: '+=210%',
+          start: 'top top',
+          end: 'bottom bottom',
           scrub: 1,
+          refreshPriority: 1,
           invalidateOnRefresh: true,
         },
       }
@@ -602,8 +611,8 @@ function setupAboutFlipAndSpread(cards) {
 
   // Pinned About timeline: Spread cards + scrub #990900 highlights
   const isMobile = window.innerWidth < 768;
-  const spreadX = isMobile ? 28 : 54;
-  const spreadY = isMobile ? 16 : 26;
+  const spreadX = isMobile ? 22 : 40;
+  const spreadY = isMobile ? 12 : 20;
 
   const aboutTl = gsap.timeline({
     scrollTrigger: {
@@ -611,7 +620,9 @@ function setupAboutFlipAndSpread(cards) {
       start: 'top top',
       end: isMobile ? '+=450' : '+=1000',
       pin: true,
+      pinSpacing: true,
       scrub: true,
+      refreshPriority: 10,
     },
   });
 
@@ -632,13 +643,14 @@ function setupAboutFlipAndSpread(cards) {
         x: (i) => (i - 2) * spreadX,
         y: (i) => (i - 2) * spreadY,
         rotation: (i) => (i - 2) * 5,
-        scale: isMobile ? 1.0 : 1.12,
+        scale: isMobile ? 0.96 : 1.06,
         ease: 'expoScale(0.5,7,none)',
         duration: 1.4,
       },
       0.1
     );
 
+  ScrollTrigger.sort();
   ScrollTrigger.refresh();
 }
 
