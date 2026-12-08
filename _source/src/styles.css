@@ -57,6 +57,8 @@
   left: 50%;
   width: 7.2rem;
   height: 7.2rem;
+  margin-left: -3.6rem;
+  margin-top: -3.6rem;
   will-change: transform, opacity;
   user-select: none;
 }
@@ -78,6 +80,8 @@
   .stacked-card {
     width: 9rem;
     height: 9rem;
+    margin-left: -4.5rem;
+    margin-top: -4.5rem;
   }
   .stacked-card-inner {
     padding: 1rem;
@@ -88,6 +92,8 @@
   .stacked-card {
     width: 10rem;
     height: 10rem;
+    margin-left: -5rem;
+    margin-top: -5rem;
   }
   .stacked-card-inner {
     padding: 1.15rem;

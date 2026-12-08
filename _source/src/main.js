@@ -1056,8 +1056,6 @@ function init() {
   const arcPositions = computeHeroArcPositions(heroCards.length);
 
   gsap.set(heroCards, {
-    xPercent: -50,
-    yPercent: -50,
     x: 0,
     y: 260,
     rotation: -45,
