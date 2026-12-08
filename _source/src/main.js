@@ -1258,47 +1258,34 @@ function attachHeroToAboutFlip(cards, spreadX, spreadY, isMobile) {
   });
   flipAnim.progress(0);
 
-  // Scrub Flip smoothly from Hero (scrollY = 0) down to About top
+  // Scrub Flip smoothly from Hero (scrollY = 0) down to About top (scrub: true => zero lag on pin!)
   ScrollTrigger.create({
     trigger: '.about-section',
     start: 'top bottom',
     end: 'top top',
-    scrub: 0.6,
+    scrub: true,
     onUpdate: (self) => {
       flipAnim.progress(self.progress);
     },
   });
 
-  // Spread inner card wrappers into a crisp non-overlapping 3+2 grid inside the pinned aboutTl
+  // Spread inner card wrappers into the exact Image-2 upright diagonal staircase cascade!
   // (outer .stacked-card Flip transforms remain untouched => 0px scroll-up drift preserved!)
   const innerCards = cards.map((c) => c.querySelector('.stacked-card-inner'));
-  const gridTargets = isMobile
-    ? [
-        { x: -108, y: -58 },
-        { x: 0, y: -58 },
-        { x: 108, y: -58 },
-        { x: -54, y: 58 },
-        { x: 54, y: 58 },
-      ]
-    : [
-        { x: -146, y: -76 },
-        { x: 0, y: -76 },
-        { x: 146, y: -76 },
-        { x: -73, y: 76 },
-        { x: 73, y: 76 },
-      ];
+  const stepX = isMobile ? 34 : 62;
+  const stepY = isMobile ? 22 : 34;
 
   aboutTl.to(
     innerCards,
     {
-      x: (i) => gridTargets[i].x,
-      y: (i) => gridTargets[i].y,
+      x: (i) => (i - 2) * stepX,
+      y: (i) => (i - 2) * stepY,
       rotation: 0,
-      scale: isMobile ? 0.85 : 0.82,
+      scale: isMobile ? 0.92 : 1.08,
       ease: 'expoScale(0.5,7,none)',
       duration: 1.4,
     },
-    0.1
+    0.05
   );
 
   ScrollTrigger.refresh();
