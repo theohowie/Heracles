@@ -76,18 +76,19 @@ function renderHeroCards(initial = false) {
   if (initial) {
     container.innerHTML = HERO_CARDS.map(
       (card) => `
-        <div
-          class="stacked-card"
-          data-card-id="${card.id}"
-          style="background-color: ${card.color}; color: ${card.textColor};"
-        >
-          <div class="w-full flex items-center justify-between opacity-85">
-            ${card.icon}
-            <span class="text-[10px] font-mono tracking-widest">${card.tag}</span>
-          </div>
-          <div>
-            <div class="card-title text-sm md:text-base font-bold tracking-wider uppercase leading-tight">${card.title[currentLang]}</div>
-            <div class="card-subtitle text-[11px] opacity-80 mt-0.5">${card.subtitle[currentLang]}</div>
+        <div class="stacked-card" data-card-id="${card.id}">
+          <div
+            class="stacked-card-inner"
+            style="background-color: ${card.color}; color: ${card.textColor};"
+          >
+            <div class="w-full flex items-center justify-between opacity-85">
+              ${card.icon}
+              <span class="text-[10px] font-mono tracking-widest">${card.tag}</span>
+            </div>
+            <div>
+              <div class="card-title text-sm md:text-base font-bold tracking-wider uppercase leading-tight">${card.title[currentLang]}</div>
+              <div class="card-subtitle text-[11px] opacity-80 mt-0.5">${card.subtitle[currentLang]}</div>
+            </div>
           </div>
         </div>
       `
@@ -591,22 +592,21 @@ function computeHeroArcPositions(totalItems) {
   });
 }
 
-/* Tight spacing matching Image 4; all 7 cards exit cleanly off-left by progress = 0.72 */
+/* Tight spacing matching Image 4 (~95-110px gap); all 7 cards exit cleanly off-left by progress = 0.72 */
 function updateOrbitalArc(cards, progress) {
   const total = cards.length;
   const w = window.innerWidth;
   const factor = w < 640 ? 4.4 : w < 1024 ? 3.1 : 2.35;
   const radius = w * factor;
-  // Tighter arcSpan so large 530px cards sit closely side-by-side like Image 4
   const arcSpan = Math.PI / 1.45;
   const startAngle = Math.PI / 2 - arcSpan / 2;
+  const step = w < 640 ? 0.13 : w < 1024 ? 0.11 : 0.098;
 
-  // Sweep from entry (u = -0.58) to full exit of last card (u = 1.05) strictly over progress [0, 0.72]
-  const u = gsap.utils.mapRange(0, 0.72, -0.58, 1.05, progress);
+  // Sweep from entry to complete off-left exit of Card 07 strictly over progress [0, 0.72]
+  const u = gsap.utils.mapRange(0, 0.72, -0.32, 0.92, progress);
 
   cards.forEach((card, c) => {
-    // Adjacent card step = 0.145 of arcSpan (~630px center-to-center for 530px cards => ~100px clean gap!)
-    const f = (total - 1 - c) * 0.145 + u;
+    const f = (total - 1 - c) * step + u;
     const angle = startAngle + arcSpan * f;
     const x = Math.cos(angle) * radius;
     const y = -Math.sin(angle) * radius + radius;
@@ -1103,9 +1103,10 @@ function attachHeroToAboutFlip(cards, spreadX, spreadY, isMobile) {
     },
   });
 
-  // Spread cards inside the already-created pinned aboutTl
+  // Spread inner card wrappers inside the pinned aboutTl so outer .stacked-card Flip transforms are NEVER overwritten!
+  const innerCards = cards.map((c) => c.querySelector('.stacked-card-inner'));
   aboutTl.to(
-    cards,
+    innerCards,
     {
       x: (i) => (i - 2) * spreadX,
       y: (i) => (i - 2) * spreadY,

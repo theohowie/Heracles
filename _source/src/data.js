@@ -447,8 +447,8 @@ export const BENTO_FEATURES = [
     span: 2,
     title: { zh: '三条斜杠命令直接改上下文', en: 'Slash Commands for Context Control' },
     desc: {
-      zh: '`/compact` 立即压一次；`/compact focus on …` 带上你关心的重点再压；`/autocompact 0.9` 直接改触发线（0.05–0.95）。阈值存在本地，重启也还在。',
-      en: '`/compact` compacts immediately; `/compact focus on …` preserves key focus; `/autocompact 0.9` tunes the auto threshold (0.05–0.95) persistently.',
+      zh: '/compact 立即压一次；/compact focus on … 带上你关心的重点再压；/autocompact 0.9 直接改触发线（0.05–0.95）。阈值存在本地，重启也还在。',
+      en: '/compact compacts immediately; /compact focus on … preserves key focus; /autocompact 0.9 tunes the auto threshold (0.05–0.95) persistently.',
     },
     spec: { zh: '/compact · /autocompact', en: '/compact · /autocompact' },
   },

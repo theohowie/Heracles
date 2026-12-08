@@ -55,22 +55,29 @@
   position: absolute;
   width: 7.2rem;
   height: 7.2rem;
+  will-change: transform, opacity;
+  user-select: none;
+}
+
+.stacked-card-inner {
+  width: 100%;
+  height: 100%;
   border-radius: 1rem;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: space-between;
   padding: 0.85rem;
-  color: #ffffff;
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.14);
-  will-change: transform, opacity;
-  user-select: none;
+  will-change: transform;
 }
 
 @media (min-width: 768px) {
   .stacked-card {
     width: 9rem;
     height: 9rem;
+  }
+  .stacked-card-inner {
     padding: 1rem;
   }
 }
@@ -79,6 +86,8 @@
   .stacked-card {
     width: 10rem;
     height: 10rem;
+  }
+  .stacked-card-inner {
     padding: 1.15rem;
   }
 }
