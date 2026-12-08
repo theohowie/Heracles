@@ -183,6 +183,8 @@ function renderFeaturedWorks(initial = false) {
       card.querySelector('.feat-title').textContent = item.title[currentLang];
       card.querySelector('.feat-hint').textContent = hint;
       card.querySelector('.feat-desc').textContent = item.desc[currentLang];
+      const img = card.querySelector('img');
+      if (img) img.alt = item.title[currentLang];
     });
   }
 }
