@@ -1221,15 +1221,32 @@ function attachHeroToAboutFlip(cards, spreadX, spreadY, isMobile) {
     },
   });
 
-  // Spread inner card wrappers inside the pinned aboutTl so outer .stacked-card Flip transforms are NEVER overwritten!
+  // Spread inner card wrappers into a crisp non-overlapping 3+2 grid inside the pinned aboutTl
+  // (outer .stacked-card Flip transforms remain untouched => 0px scroll-up drift preserved!)
   const innerCards = cards.map((c) => c.querySelector('.stacked-card-inner'));
+  const gridTargets = isMobile
+    ? [
+        { x: -108, y: -58 },
+        { x: 0, y: -58 },
+        { x: 108, y: -58 },
+        { x: -54, y: 58 },
+        { x: 54, y: 58 },
+      ]
+    : [
+        { x: -146, y: -76 },
+        { x: 0, y: -76 },
+        { x: 146, y: -76 },
+        { x: -73, y: 76 },
+        { x: 73, y: 76 },
+      ];
+
   aboutTl.to(
     innerCards,
     {
-      x: (i) => (i - 2) * spreadX,
-      y: (i) => (i - 2) * spreadY,
-      rotation: (i) => (i - 2) * 5,
-      scale: isMobile ? 0.96 : 1.06,
+      x: (i) => gridTargets[i].x,
+      y: (i) => gridTargets[i].y,
+      rotation: 0,
+      scale: isMobile ? 0.85 : 0.82,
       ease: 'expoScale(0.5,7,none)',
       duration: 1.4,
     },
