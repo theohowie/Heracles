@@ -35,9 +35,9 @@ export const I18N = {
       paragraphs: [
         'Heracles 将完整的开发智能体工作流装进安卓手机。它采用纯 Dart 编写的独立内核，坚持严格 append-only 会话上下文与工具白名单架构，不靠提示词赌博，而是用工程门禁保证每一次代码修改与命令执行都清晰可控。',
         '通过 BYOK 直连 DeepSeek、Qwen 及任意 OpenAI 兼容大模型，结合端侧 PRoot + Alpine Linux 沙箱、21 个 Kotlin 设备桥模块与内置 14M 离线中文流式语音模型，在手机上即可完成代码审阅、原地改文件与命令执行。',
-        '最新 v1.0.9 版本重构了设置同源的六步引导与自动化任务表单，内置 JEV 决策模式与 14M 本地流式语音，并附带 632 项纯 Dart 单元测试持续回归验证。',
+        '最新 v1.0.9 版本重构了设置同源的六步引导与自动化任务表单，落地多端机器人（飞书 / QQ / 微信 ClawBot / OneBot）、MCP 真实探活与通用文档/表格/手机操控能力，并附带 876 项纯 Dart 内核单测持续回归。',
       ],
-      badges: ['v1.0.9+49', '51.2 MiB ARM64', '免 Root 沙箱', '632 项内核单测', 'BYOK 云端大模型'],
+      badges: ['v1.0.9+49', '51.2 MiB ARM64', '免 Root 沙箱', '876 项内核单测', 'BYOK 云端大模型'],
     },
     features: {
       title: '精选界面',
@@ -160,9 +160,9 @@ export const I18N = {
       paragraphs: [
         'Heracles brings a full AI coding agent workflow directly to Android. Powered by an independent pure Dart kernel, it enforces strict append-only session logs and a tool allowlist — guaranteeing predictable code edits and command execution through architecture rather than prompt luck.',
         'Connect directly to DeepSeek, Qwen, or any OpenAI-compatible provider via BYOK. Paired with a non-root PRoot + Alpine Linux sandbox, 21 Kotlin device bridge modules, and a bundled 14M offline streaming speech model, you can review code, patch files, and run commands anywhere.',
-        'Release v1.0.9 unifies the 6-step onboarding wizard and automation task composer, bundles JEV decision mode and 14M offline streaming speech, and is backed by 632 passing pure Dart unit tests.',
+        'Release v1.0.9 unifies the 6-step onboarding wizard and automation composer, ships multi-channel bots (Feishu / QQ / WeChat ClawBot / OneBot), real MCP JSON-RPC probing, data/doc/phone_ui tools, and 876 passing pure Dart kernel tests.',
       ],
-      badges: ['v1.0.9+49', '51.2 MiB ARM64', 'Non-Root Sandbox', '632 Kernel Tests', 'BYOK Cloud API'],
+      badges: ['v1.0.9+49', '51.2 MiB ARM64', 'Non-Root Sandbox', '876 Kernel Tests', 'BYOK Cloud API'],
     },
     features: {
       title: 'FEATURED SCREENS',
@@ -456,10 +456,10 @@ export const BENTO_FEATURES = [
     span: 3,
     title: { zh: '纯 Dart 内核 + Flutter 前端', en: 'Pure Dart Kernel + Flutter UI' },
     desc: {
-      zh: 'backend/ 是纯 Dart 包，632 项单测不依赖 Flutter 与 Android；设备能力由 Kotlin 桥提供，界面层是 Flutter。',
-      en: 'backend/ is a pure Dart package running 632 unit tests without Flutter or Android; device bridges live in Kotlin and UI in Flutter.',
+      zh: 'backend/ 是纯 Dart 包，876 项单测不依赖 Flutter 与 Android；设备能力由 Kotlin 桥提供，界面层是 Flutter。',
+      en: 'backend/ is a pure Dart package running 876 unit tests without Flutter or Android; device bridges live in Kotlin and UI in Flutter.',
     },
-    spec: { zh: 'backend/ 可 dart test', en: '632 Pure Dart Tests' },
+    spec: { zh: 'backend/ 876 项 dart test', en: '876 Pure Dart Tests' },
   },
   {
     span: 3,
@@ -533,14 +533,14 @@ export const BENTO_FEATURES = [
   {
     span: 2,
     title: {
-      zh: 'MCP 与机器人接入：先如实说没接通',
-      en: 'MCP & Bot Channels: Honest Status',
+      zh: 'MCP 真实探活 + 四通道机器人接入',
+      en: 'Real MCP JSON-RPC & 4-Channel Bot Control',
     },
     desc: {
-      zh: 'MCP 的服务器表单与校验规则已经在包里（密钥不许进 env），机器人接入也只给到 OneBot 的字段。通道没落地，提交与连接测试会被拒并写明「未保存」—— 不画假开关，也不写假配置。',
-      en: 'MCP server forms and OneBot fields with validation rules are already bundled (keys blocked from env). Unwired channels explicitly show "Not saved" — zero fake switches.',
+      zh: 'MCP 已打通真实 JSON-RPC 探活与工具拉取（密钥禁止进 env 双闸拦截）；多端机器人已支持飞书长连接、QQ 官方 v2、微信 ClawBot iLink 与 QQ OneBot 11，密钥隔离存 Keystore，远程消息走同一条 fail-closed 智能体闭环。',
+      en: 'MCP runs real JSON-RPC probing & tool discovery with double-gate secret blocking. Multi-channel bots support Feishu, QQ Official v2, WeChat ClawBot iLink, and QQ OneBot 11 over the same fail-closed agent pipeline.',
     },
-    spec: { zh: '页面与校验就位 · 通道未接通', en: 'Schemas Ready · Transparent Status' },
+    spec: { zh: 'MCP 真实探活 · 飞书 / QQ / 微信 ClawBot', en: 'Live MCP · 4 Bot Channels' },
   },
 ];
 
@@ -676,9 +676,9 @@ export const TOOLKIT_CARDS = [
     cat: 'KERNEL',
     tone: 'dark',
     name: 'dart_tests',
-    sig: '632 passed · 0 warnings',
+    sig: '876 passed · 0 warnings',
     title: { zh: '纯 Dart 内核回归', en: 'Pure Dart Test Suite' },
-    desc: { zh: '无 Flutter 依赖，桌面端毫秒级验证', en: '632 unit tests decoupled from UI' },
+    desc: { zh: '无 Flutter 依赖，桌面端毫秒级验证', en: '876 unit tests decoupled from UI' },
   },
 ];
 
@@ -841,12 +841,12 @@ export const ARCHITECTURE_ROWS = [
       zh: [
         '严格 append-only 会话日志，最大化云端 Prompt Cache 命中率',
         '结构化工具调用协议与解析失败零猜测原则',
-        '632 项纯 Dart 单元测试持续回归，dart analyze 零告警',
+        '876 项纯 Dart 单元测试持续回归，dart analyze 零告警',
       ],
       en: [
         'Strict append-only session logs maximize cloud prompt cache hit rates.',
         'Constrained tool schemas with zero-guessing parse failure handling.',
-        '632 pure Dart unit tests passing continuously with zero static analysis warnings.',
+        '876 pure Dart unit tests passing continuously with zero static analysis warnings.',
       ],
     },
     tech: ['Dart 3.12', 'dart_agent_core', 'Dio', 'Append-Only Context', 'Contract Constants'],
@@ -1011,36 +1011,31 @@ export const STATUS_RUNS = [
 
 export const STATUS_WORKS = [
   { zh: '文件工具写工作区 → 沙箱 /opt/ws-real（真机，读回一致）', en: 'Workspace file tools → sandbox /opt/ws-real (device verified)' },
-  { zh: '沙箱执行链路：T0 rootfs / T1 工具内置 / T2 按需下载', en: 'PRoot sandbox pipeline: T0 rootfs / T1 bundled / T2 on-demand' },
+  { zh: '沙箱执行链路：T0 rootfs / T1 工具内置 / T2 按需下载与卸载', en: 'PRoot sandbox pipeline: T0 rootfs / T1 bundled / T2 install & uninstall' },
+  { zh: '多通道机器人接入：飞书长连接 / QQ 官方 v2 / 微信 ClawBot iLink / QQ OneBot 11', en: 'Multi-channel bots: Feishu / QQ Official v2 / WeChat ClawBot / OneBot 11' },
+  { zh: 'MCP 服务器真实 JSON-RPC 探活与工具拉取（密钥禁止进 env 双闸拦截）', en: 'Real MCP JSON-RPC probing & tool discovery with double-gate secret guard' },
+  { zh: '通用数据分析与文档生成：CSV/XLSX 统计关联、SVG 图表报告、DOCX / PPTX 生成', en: 'Data & docs: CSV/XLSX analysis & join, SVG chart reports, DOCX & PPTX' },
+  { zh: '批量文件操作（apply_file_ops）：全批次预检 + 失败逆序回滚', en: 'Batch file ops (apply_file_ops) with preflight check & reverse rollback' },
+  { zh: '手机界面操控（phone_ui）：看屏、按文字精准点击与输入（设备桥接线）', en: 'On-device phone_ui control: screen inspection, text-targeted tap & input' },
+  { zh: 'OpenAI 兼容轨真 Key 端到端冒烟验证（real_key_smoke：表格 → 成表 + 报告）', en: 'OpenAI-compatible real-key E2E smoke test (table → sheet + report)' },
   { zh: '待办 / 提问 / 审批 / 切档四面板（真机逐项验证）', en: 'Todo, Ask, Approval & Mode-Switch panels (device verified)' },
-  { zh: '三作用域记忆（会话私有 / 工作区共享 / 全局只读）', en: '3-scope memory (session-private / workspace / read-only global)' },
-  { zh: '本地语音：内置 14M 流式模型，断网可用（真机）', en: 'Bundled 14M offline streaming voice (device verified)' },
-  { zh: '轮间插话与消息排队发送', en: 'Mid-run interrupt and follow-up message queue' },
-  { zh: '工具 / 命令卡片上拉抽屉：标题行常驻退出码与复制', en: 'Tool bottom sheets with pinned exit code & copy button' },
-  { zh: '回车默认换行 +「使用独立发送按钮」（默认开）', en: 'Enter inserts newline + dedicated send button (default on)' },
-  { zh: '上下文压缩流水线：微压缩 / 会话记忆 / 结构化摘要，85% 触发', en: '3-stage compaction pipeline triggered at 85% budget' },
-  { zh: '/compact、/compact focus on …、/autocompact 0.05–0.95', en: '/compact, /compact focus on …, /autocompact 0.05–0.95' },
-  { zh: '轮次与 token 预算默认不设上限，单轮输出上限可配', en: 'No default turn/token cutoff; configurable per-turn output cap' },
-  { zh: '技能页接真数据（内置 + 用户技能，启停后重读回显）', en: 'Real skill registry state with read-back verification' },
-  { zh: '自动化任务页：四态周期 + 起止日期同行，保存后重读回填', en: 'Automation sheet with 4 recurrence modes & verified persistence' },
-  { zh: '六步引导与设置同源，支持第三方 OpenAI 兼容服务商', en: 'Unified 6-step onboarding with custom third-party providers' },
-  { zh: '会话严格 append-only（写前断言前缀、并发拒写）', en: 'Strict append-only sessions with prefix invariant checks' },
-  { zh: '审批 fail-closed：答复落盘 once / always / deny', en: 'Fail-closed approval gate (once / always / deny)' },
-  { zh: 'arm64-only 正式签名包（v1.0.9 · 51.2 MiB · CN=Heracles）', en: 'arm64-only signed release APK (v1.0.9 · 51.2 MiB)' },
-  { zh: '内核 402 项 core 单测 + 632 项 backend 单测全绿', en: '402 core + 632 backend pure Dart unit tests passing' },
+  { zh: '本地语音：内置 14M 中文流式模型，断网可用（真机）', en: 'Bundled 14M offline streaming voice (device verified)' },
+  { zh: '工具 / 命令卡片上拉抽屉：标题行常驻退出码与复制，轮间插话与排队发送', en: 'Tool bottom sheets with pinned exit code & copy; mid-run interrupt & queue' },
+  { zh: '上下文压缩流水线（85% 触发）与 /compact、/autocompact 斜杠命令', en: '3-stage compaction pipeline (85% threshold) + /compact & /autocompact' },
+  { zh: '六步引导与设置同源（支持 DeepSeek / Qwen / 第三方 OpenAI 兼容服务商）', en: 'Unified 6-step onboarding with DeepSeek, Qwen & custom providers' },
+  { zh: '自动化任务页：四态周期 + 起止日期同行，后台生命周期与调度接线', en: 'Automation sheet with 4 recurrence modes & background lifecycle wiring' },
+  { zh: '会话严格 append-only（写前断言前缀）+ 审批 fail-closed 落盘', en: 'Strict append-only sessions + fail-closed approval persistence' },
+  { zh: '内核 876 项 backend 纯 Dart 单测 + 402 项 core 单测全绿', en: '876 backend + 402 core pure Dart unit tests passing' },
 ];
 
 export const STATUS_LIMITS = [
-  { zh: '真 Key 端到端全链路验证（至今一次都没跑过）', en: 'Full live API-key end-to-end verification (not yet run)' },
-  { zh: 'Anthropic / Responses 两轨已修 URL 拼接，但无真 Key 证据', en: 'Anthropic & Responses URL joiner fixed; live key run pending' },
-  { zh: 'MCP 服务器通道未接通（表单与校验就位，保存明确提示未保存）', en: 'MCP runtime transport not wired (forms & validators ready)' },
-  { zh: '机器人接入通道未落地（飞书 / OneBot / 微信如实降级）', en: 'Remote Claw/bot channels (OneBot/Feishu/WeChat) not wired yet' },
-  { zh: 'JEV 本地推理（仅支持云端决策模型，本地引擎未接入）', en: 'JEV local inference engine not yet wired (cloud mode active)' },
-  { zh: 'APK 构建 / 逆向五件套未接线（会明确回报「尚未接线」）', en: 'On-device APK build/repack toolset explicitly reports unwired' },
-  { zh: '记忆三作用域：注入顺序的真机端到端验证未做', en: '3-scope memory injection order live-device E2E not yet run' },
-  { zh: '流式语音质量未做长句 / 强噪声 / 方言系统评测', en: 'Streaming ASR not yet benchmarked on noisy/dialect long speech' },
-  { zh: '应用内英文界面为第一批覆盖（未译条目自动回退中文）', en: 'In-app English UI is first-pass coverage (falls back to Chinese)' },
-  { zh: '测试门禁以纯 Dart core / backend 单测为主', en: 'CI gate anchored on pure Dart core/backend suites' },
+  { zh: 'Anthropic / Responses 两轨协议已支持，但仅 OpenAI 兼容轨做过真 Key 实测；思考档位在这两轨暂未生效', en: 'Anthropic & Responses protocols supported, but only OpenAI-compatible track is live-key verified' },
+  { zh: 'JEV 本地推理引擎未接入（云端决策模式可用，本地档位当前仅支持下载模型文件）', en: 'JEV local inference engine not yet wired (cloud decision mode is active)' },
+  { zh: 'APK 构建 / 逆向专用五件套（build_apk / apk_*）未接线，调用明确回报「尚未接线」', en: 'Dedicated APK build/repack toolset explicitly reports unwired (shell commands work in sandbox)' },
+  { zh: '记忆三作用域（私有 / 工作区 / 全局）：后端与单测完成，注入顺序端到端真机台账待补', en: '3-scope memory backend & tests complete; live-device injection-order audit pending' },
+  { zh: '流式语音质量未做长句 / 强噪声 / 方言系统评测（更高精度可另下 SenseVoice）', en: 'Streaming ASR not yet benchmarked on noisy/dialect long speech' },
+  { zh: '旧版 debug 签名包迁移：v1.0.9 使用正式签名 CN=Heracles，早期 debug 包需卸载重装', en: 'Migrating from early debug builds requires uninstalling before installing signed v1.0.9' },
+  { zh: '测试环境：flutter test 多文件并发偶发加载失败，门禁以纯 Dart 876 项内核单测为主', en: 'CI gate anchored on 876 pure Dart kernel tests due to local concurrent flutter test flakiness' },
 ];
 
 export const BUILD_MANIFEST = [
@@ -1134,12 +1129,12 @@ export const FAQ_ITEMS = [
   {
     index: '08',
     q: {
-      zh: '支持像 Claw 一样用聊天机器人（QQ / 微信 / OneBot）远程控制，或接入 MCP 吗？',
-      en: 'Does it support Claw-style bot control (OneBot) or MCP server integrations?',
+      zh: '支持像 Claw 一样用聊天机器人（飞书 / QQ / 微信 ClawBot / OneBot）远程控制，或接入 MCP 吗？',
+      en: 'Does it support Claw-style bot control (Feishu / QQ / WeChat ClawBot / OneBot) or MCP servers?',
     },
     a: {
-      zh: '目前我们坚持「如实透明、不画假开关」原则：包内已经内置了 MCP 服务器配置表单、密钥防泄漏校验规则（禁止密钥进 env）以及 OneBot 机器人接入字段，但远程机器人通道与 MCP 运行时链路尚未全量接通，提交测试会明确提示「未保存」。后续版本打通真机实测后会第一时间开放。',
-      en: 'We stay strictly transparent with zero fake switches: MCP server configuration forms, credential-safety validators (blocking secrets from env), and OneBot fields are already built into the app, while live remote Claw/bot channels and MCP runtime transport are still in progress and explicitly report "Not saved" until verified end-to-end.',
+      zh: '均已接入落地！多端机器人服务（bot_service）支持飞书长连接、QQ 官方 v2、微信 ClawBot iLink 与 QQ OneBot 11 四大通道，凭据与白名单隔离存放在 Android Keystore，支持离线排队并在同一条 fail-closed 智能体闭环中自动执行回复；MCP 服务（mcp_service）已打通真实 JSON-RPC 探活与工具拉取，且双闸禁止将密钥写入明文 env。',
+      en: 'Yes — both are implemented! The multi-channel bot service supports Feishu long-connection, QQ Official v2, WeChat ClawBot iLink, and QQ OneBot 11 with Keystore-isolated credentials, offline queueing, and the same fail-closed agent pipeline. MCP supports real JSON-RPC probing and tool discovery with double-gate secret blocking.',
     },
   },
 ];
