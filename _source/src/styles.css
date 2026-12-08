@@ -169,21 +169,36 @@
 .anim-card {
   position: absolute;
   aspect-ratio: 2 / 3;
-  width: clamp(170px, 22vw, 310px);
-  border-radius: 12px;
+  width: clamp(190px, 24vw, 310px);
+  border-radius: 18px;
   overflow: hidden;
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  box-shadow: 0 24px 55px rgba(0, 0, 0, 0.14);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 24px 55px rgba(0, 0, 0, 0.1);
   transform-style: preserve-3d;
   will-change: transform, opacity;
   backface-visibility: hidden;
   pointer-events: auto;
-  cursor: zoom-in;
 }
 
-.anim-card:hover {
-  border-color: #990900;
+.mist-lavender {
+  background: radial-gradient(circle at 20% 18%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 55%),
+    linear-gradient(150deg, #f5f0ff 0%, #e6dbff 52%, #d4c2fb 100%);
+  border-color: rgba(139, 92, 246, 0.22);
+  color: #21153b;
+}
+
+.mist-peach {
+  background: radial-gradient(circle at 20% 18%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 55%),
+    linear-gradient(150deg, #fff5eb 0%, #ffe3c8 52%, #ffd0a4 100%);
+  border-color: rgba(234, 88, 12, 0.22);
+  color: #361c09;
+}
+
+.mist-sage {
+  background: radial-gradient(circle at 20% 18%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 55%),
+    linear-gradient(150deg, #eefbf3 0%, #d4f3df 52%, #b8e8ca 100%);
+  border-color: rgba(22, 163, 74, 0.22);
+  color: #102b1c;
 }
 
 /* FAQ Accordion smooth panel */

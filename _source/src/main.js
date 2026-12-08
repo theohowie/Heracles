@@ -259,41 +259,42 @@ function renderBentoFeatures() {
 function renderSpiralCards(initial = false) {
   const container = document.getElementById('spiral-content');
   if (initial) {
-    container.innerHTML = TOOLKIT_CARDS.map((tool) => {
-      const palette =
-        tool.tone === 'dark'
-          ? 'bg-[#111111] text-white border-[#2a2a2a]'
-          : tool.tone === 'accent'
-            ? 'bg-[#990900] text-white border-[#7a0700]'
-            : 'bg-white text-black border-gray-200';
-      const muted =
-        tool.tone === 'light' ? 'text-gray-500' : 'text-white/70';
-      const sigBg =
-        tool.tone === 'light'
-          ? 'bg-gray-100 text-gray-700'
-          : 'bg-white/10 text-white/90';
+    container.innerHTML = TOOLKIT_CARDS.map((tool, idx) => {
+      // 5 misty lavender -> 5 misty peach/orange -> 5 misty sage/green
+      const mistClass =
+        idx < 5 ? 'mist-lavender' : idx < 10 ? 'mist-peach' : 'mist-sage';
+      const dotColor =
+        idx < 5 ? 'bg-violet-500' : idx < 10 ? 'bg-orange-500' : 'bg-emerald-600';
 
       return `
-        <div class="anim-card ${palette} p-5 sm:p-6 flex flex-col justify-between select-none" style="cursor: default;">
+        <div class="anim-card ${mistClass} p-5 sm:p-6 flex flex-col justify-between select-none">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-mono ${muted}">${tool.index}</span>
-            <span class="text-[10px] font-mono tracking-[0.2em] border ${tool.tone === 'light' ? 'border-gray-300' : 'border-white/25'} px-2 py-0.5">
+            <span class="text-xs font-mono font-semibold opacity-60">${tool.index}</span>
+            <span class="text-[10px] font-mono tracking-[0.2em] bg-white/65 backdrop-blur-sm border border-black/10 px-2.5 py-0.5 rounded-full">
               ${tool.cat}
             </span>
           </div>
 
-          <div class="my-auto py-4">
-            <div class="text-2xl sm:text-3xl font-mono font-bold tracking-tight leading-none break-all">
+          <div class="my-3">
+            <div class="text-2xl sm:text-[26px] font-mono font-bold tracking-tight leading-tight break-all">
               ${tool.name}
             </div>
-            <div class="mt-3 inline-block ${sigBg} px-2.5 py-1 rounded text-[11px] font-mono">
-              ${tool.sig}
+            <div class="tool-title text-sm sm:text-base font-bold mt-1.5 opacity-90">
+              ${tool.title[currentLang]}
             </div>
           </div>
 
-          <div class="pt-4 border-t ${tool.tone === 'light' ? 'border-gray-100' : 'border-white/15'}">
-            <div class="tool-title text-sm sm:text-base font-bold leading-snug">${tool.title[currentLang]}</div>
-            <p class="tool-desc text-xs ${muted} mt-1 leading-relaxed">${tool.desc[currentLang]}</p>
+          <div class="bg-white/65 backdrop-blur-sm border border-black/10 rounded-xl p-3 font-mono text-[11px] leading-relaxed space-y-1 shadow-sm">
+            <div class="opacity-55">$ heracles.${tool.name}()</div>
+            <div class="font-medium truncate">→ ${tool.sig}</div>
+            <div class="flex items-center gap-1.5 opacity-70 pt-0.5">
+              <span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span>
+              <span>schema_ok · guarded</span>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-black/10">
+            <p class="tool-desc text-xs opacity-75 leading-relaxed">${tool.desc[currentLang]}</p>
           </div>
         </div>
       `;
@@ -1106,8 +1107,8 @@ function init() {
       ease: 'none',
       scrollTrigger: {
         trigger: spiralSection,
-        start: 'top top',
-        end: 'bottom bottom',
+        start: 'top 65%',
+        end: 'bottom 35%',
         scrub: 1,
         refreshPriority: 1,
         invalidateOnRefresh: true,
