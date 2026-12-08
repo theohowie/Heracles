@@ -412,6 +412,40 @@ class McpService {
     }
   }
 
+  /// 从 `<工作区>/.heracles/mcp.json` 中移除同名条目（解决 Agent 写入工作区的 MCP 删不掉的问题）。
+  Future<bool> _deleteWorkspaceServer(String name) async {
+    try {
+      final ws = await AgentBridge.resolveWorkspacePath()
+          .timeout(const Duration(seconds: 2));
+      if (ws.isEmpty) return false;
+      final path = '$ws/.heracles/mcp.json';
+      const ch = DeviceChannelClient();
+      final raw = await ch.call(
+        'fs.readText',
+        <String, Object?>{'path': path},
+      ).timeout(const Duration(seconds: 3));
+      final text = (raw['text'] as String?) ?? '';
+      if (text.trim().isEmpty) return false;
+      final decoded = jsonDecode(text);
+      if (decoded is! Map) return false;
+      final servers = decoded['servers'];
+      if (servers is! Map || !servers.containsKey(name)) return false;
+      final nextServers = Map<String, Object?>.from(
+        servers.map((k, v) => MapEntry('$k', v)),
+      )..remove(name);
+      final nextRoot = Map<String, Object?>.from(
+        decoded.map((k, v) => MapEntry('$k', v)),
+      )..['servers'] = nextServers;
+      final writeRes = await ch.call('fs.writeText', <String, Object?>{
+        'path': path,
+        'text': const JsonEncoder.withIndent('  ').convert(nextRoot),
+      }).timeout(const Duration(seconds: 3));
+      return errorOf(writeRes) == null;
+    } catch (_) {
+      return false;
+    }
+  }
+
   // --------------------------------------------------------------------------
   // 写
   // --------------------------------------------------------------------------
@@ -479,8 +513,11 @@ class McpService {
         );
       }
       final deleted = map['deleted'] == true;
-      _log('delete: $trimmed -> deleted=$deleted');
-      return McpDeleteResult(ok: true, deleted: deleted);
+      final wsDeleted =
+          mergeWorkspaceConfig ? await _deleteWorkspaceServer(trimmed) : false;
+      final anyDeleted = deleted || wsDeleted;
+      _log('delete: $trimmed -> deleted=$anyDeleted (prefs=$deleted, ws=$wsDeleted)');
+      return McpDeleteResult(ok: true, deleted: anyDeleted);
     } on McpServiceError catch (e) {
       return McpDeleteResult.fail(e.code, e.message);
     }

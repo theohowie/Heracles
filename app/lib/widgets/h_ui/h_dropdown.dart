@@ -12,7 +12,6 @@ import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/cupertino_kit.dart';
 import '../h_text_field.dart';
-import 'h_button.dart';
 import 'h_option_list.dart';
 
 /// 统一下拉选择框。
@@ -89,10 +88,7 @@ class _HDropdownState<T> extends State<HDropdown<T>> {
         hasValue ? widget.labelOf(widget.value as T) : (widget.hint ?? '');
     final radius = BorderRadius.circular(widget.radius);
 
-    final box = HPressable(
-      borderRadius: radius,
-      enabled: active,
-      child: GestureDetector(
+    final box = GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: active ? _handleTap : null,
         child: AnimatedContainer(
@@ -150,8 +146,7 @@ class _HDropdownState<T> extends State<HDropdown<T>> {
             ],
           ),
         ),
-      ),
-    );
+      );
 
     final label = widget.label;
     if (label == null || label.trim().isEmpty) return box;

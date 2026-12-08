@@ -29,6 +29,7 @@ import 'bw_approval.dart';
 import 'file_preview_body.dart';
 import 'html_preview_view.dart';
 import 'in_app_browser_sheet.dart';
+import 'tool_call_card.dart' show MarkdownImageScope;
 
 /// 测试缝：把「打开外部链接」换掉（生产默认走 `url_launcher` 的系统浏览器）。
 ///
@@ -114,6 +115,10 @@ Future<void> showFilePreview(
 
   if (!path.startsWith('/')) {
     var ws = (workspaceOverride ?? '').trim();
+    if (ws.isEmpty && context.mounted) {
+      // 优先取当前可见会话所属的工作区，避免切换到 aaa 工作区后仍误用上次运行过的 aab 工作区
+      ws = (MarkdownImageScope.maybeOf(context) ?? '').trim();
+    }
     if (ws.isEmpty) {
       try {
         ws = await AgentBridge.resolveWorkspacePath();

@@ -204,15 +204,22 @@ class Hue {
 
 /// 把 [Hue] 注入 widget 树。
 class HueScope extends InheritedWidget {
-  const HueScope({super.key, required this.hue, required super.child});
+  const HueScope({
+    super.key,
+    required this.hue,
+    this.locale = const Locale('zh'),
+    required super.child,
+  });
 
   final Hue hue;
+  final Locale locale;
 
   @override
   bool updateShouldNotify(HueScope old) =>
       old.hue.dark != hue.dark ||
       old.hue.accent != hue.accent ||
-      old.hue.bg != hue.bg;
+      old.hue.bg != hue.bg ||
+      old.locale != locale;
 }
 
 /// 全应用配色 token —— 深色值为基准。
@@ -401,12 +408,13 @@ ThemeData buildHeraclesTheme({
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       centerTitle: false,
+      titleSpacing: 0,
       iconTheme: IconThemeData(color: hue.text),
       titleTextStyle: TextStyle(
         color: hue.text,
-        fontSize: 16,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.2,
+        fontSize: kTitleSize,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
       ),
     ),
     dividerTheme: DividerThemeData(color: hue.border, thickness: 1, space: 1),

@@ -687,6 +687,7 @@ class AppSettings {
     this.permission = PermissionMode.workspaceAuto,
     this.confirmMode = ConfirmMode.ask,
     this.language = AppLanguage.zh,
+    this.modelOutputLanguage = AppLanguage.zh,
     this.appearance = AppAppearance.system,
     this.themeStyle = AppThemeStyle.bw,
     this.fontSize = 15,
@@ -707,6 +708,7 @@ class AppSettings {
   /// 确认方式（多久问一次；不影响能做什么）
   final ConfirmMode confirmMode;
   final AppLanguage language;
+  final AppLanguage modelOutputLanguage;
   final AppAppearance appearance;
 
   /// 主题风格（颜色与背景；默认黑白）
@@ -900,6 +902,7 @@ class AppSettings {
   AppSettings copyWith({
     PermissionMode? permission,
     AppLanguage? language,
+    AppLanguage? modelOutputLanguage,
     AppAppearance? appearance,
     AppThemeStyle? themeStyle,
     double? fontSize,
@@ -919,6 +922,7 @@ class AppSettings {
         permission: permission ?? this.permission,
         confirmMode: confirmMode ?? this.confirmMode,
         language: language ?? this.language,
+        modelOutputLanguage: modelOutputLanguage ?? this.modelOutputLanguage,
         appearance: appearance ?? this.appearance,
         themeStyle: themeStyle ?? this.themeStyle,
         fontSize: fontSize ?? this.fontSize,

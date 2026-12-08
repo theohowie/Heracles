@@ -13,12 +13,18 @@ void main() {
     expect(classifyPreviewFile('a.PNG'), PreviewFileKind.image);
     expect(classifyPreviewFile('index.html'), PreviewFileKind.html);
     expect(classifyPreviewFile('README.md'), PreviewFileKind.markdown);
-    expect(classifyPreviewFile('report.pdf'), PreviewFileKind.document);
-    expect(classifyPreviewFile('sheet.xlsx'), PreviewFileKind.document);
-    expect(classifyPreviewFile('slides.pptx'), PreviewFileKind.document);
+    expect(classifyPreviewFile('report.pdf'), PreviewFileKind.pdf);
+    expect(classifyPreviewFile('sheet.xlsx'), PreviewFileKind.spreadsheet);
+    expect(classifyPreviewFile('macro.xlsm'), PreviewFileKind.spreadsheet);
+    expect(classifyPreviewFile('data.csv'), PreviewFileKind.spreadsheet);
+    expect(classifyPreviewFile('slides.pptx'), PreviewFileKind.slides);
     expect(classifyPreviewFile('doc.docx'), PreviewFileKind.document);
     expect(classifyPreviewFile('notes.txt'), PreviewFileKind.text);
     expect(classifyPreviewFile('main.dart'), PreviewFileKind.text);
+    expect(classifyPreviewFile('app.apk'), PreviewFileKind.binary);
+    expect(looksLikeBinaryGarbledText('hello world\n你好'), isFalse);
+    expect(looksLikeBinaryGarbledText('abc\u0000def'), isTrue);
+    expect(looksLikeBinaryGarbledText('\uFFFD\uFFFD\uFFFD\uFFFD'), isTrue);
 
     expect(supportsPreviewCodeToggle(PreviewFileKind.html), isTrue);
     expect(supportsPreviewCodeToggle(PreviewFileKind.markdown), isTrue);

@@ -4629,6 +4629,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final original = _queue[index].text;
     final ctrl = TextEditingController(text: original);
     ctrl.selection = TextSelection.collapsed(offset: original.length);
+    // 同步当前可见会话的工作区路径到 AgentBridge，保证输入框附件/文件预览始终对齐当前工作区
+    AgentBridge.setActiveWorkspacePath(_activeWorkspace?.path);
     final h = Hue.of(context);
 
     String? edited;
@@ -6352,6 +6354,8 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     // ★ 2026-11-27：任何新错误都用**红色气泡通知**提示（顶部红条已移除）。
     _bubbleErrorIfNeeded();
+    // 同步当前可见会话的工作区路径到 AgentBridge，保证输入框附件/文件预览始终对齐当前工作区
+    AgentBridge.setActiveWorkspacePath(_activeWorkspace?.path);
     final h = Hue.of(context);
     // `provider` 仍用于切会话时的后端变更判定（ADR-015）。
     // ⚠️ 原先这里还算过一个 `isCloud`（`!isLocalConfig(provider)`）喂给
@@ -7515,6 +7519,8 @@ class _ChatScreenState extends State<ChatScreen> {
     if (p == null) return;
     if (p.modelCatalog.isEmpty) return;
 
+    // 同步当前可见会话的工作区路径到 AgentBridge，保证输入框附件/文件预览始终对齐当前工作区
+    AgentBridge.setActiveWorkspacePath(_activeWorkspace?.path);
     final h = Hue.of(context);
     final searchCtrl = TextEditingController();
     var query = '';

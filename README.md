@@ -6,7 +6,7 @@
 接上内置沙箱或设备工具链之后，它还能**直接在这台手机上**编译、重打包、签名并安装 APK。
 模型用**你自己的 API Key**（BYOK）跑在云端，手机上不加载聊天模型；本地只跑语音识别与（可选的）JEV 小模型文件。
 
-> **版本 v1.0.8-beta**（2026-12-08 进入 Beta 阶段） · **Android 12（API 31）+** · **arm64** · **GPL-3.0** · 内核 `backend/` 为纯 Dart（876 项单测）
+> **版本 v1.0.9**（2026-12-08 · 正式签名 · 全量 16 KB ELF 对齐） · **Android 12（API 31）+** · **arm64** · **GPL-3.0** · 内核 `backend/` 为纯 Dart（876 项单测）
 >
 > 📖 图文简介与快速开始：**https://theohowie.github.io/Heracles/**
 > ｜ ⬇️ [**Releases（APK 下载）**](https://github.com/theohowie/Heracles/releases)
@@ -463,14 +463,14 @@ flowchart LR
 
 ### 6.1 安装
 
-从 [Releases](https://github.com/theohowie/Heracles/releases) 下载 APK，当前版本 **v0.3.2**（2026-10-30）：
+从 [Releases](https://github.com/theohowie/Heracles/releases) 下载 APK，当前版本 **v1.0.9**（2026-12-08）：
 
-- 直链：[`Heracles-v0.3.2.apk`](https://github.com/theohowie/Heracles/releases/download/v0.3.2/Heracles-v0.3.2.apk) · **48.1 MB**（50,453,248 字节）· `versionCode 6` · **仅 arm64-v8a**
-- 校验：`sha256 = A7C2AD5DB88663CE9BCDC59C0857CA041692D5867DE747C3D3E52B9EC817F6C5`
-- 国内镜像：`git clone https://gitee.com/theohowie/heracles.git`（Gitee 仓库**只保留 `master` 分支**）；**APK 已同步到 [Gitee Releases](https://gitee.com/theohowie/heracles/releases)** —— `v0.3.2`（48.1 MB · 仅 arm64，sha256 同上）与 `v0.3.1`（67.5 MB），国内下载更快
+- 直链：[`Heracles-v1.0.9-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.0.9/Heracles-v1.0.9-arm64.apk) · **51.2 MiB**（53,656,572 字节）· `versionCode 49` · **仅 arm64-v8a** · **16 KB 对齐**
+- 校验：`sha256 = CACA39AE83FA5F227395B96E0939221F96ACCD5311815F514B8212BF5393F483`
+- 国内镜像：`git clone https://gitee.com/theohowie/heracles.git`（Gitee 仓库只保留 `master` 分支）；[Gitee Releases](https://gitee.com/theohowie/heracles/releases)
 
 要求 **Android 12（API 31）及以上**、**arm64（arm64-v8a）** 手机。
-当前 release 包使用 debug 密钥签名，安装时需要允许「未知来源」；换正式密钥前不能覆盖升级。
+已使用正式密钥签名（全包 13 个原生 `.so` 均已通过 16 KB ELF 对齐校验）；从旧版 debug 签名包升级需先卸载再安装。
 
 ### 6.2 配置模型（BYOK）
 
@@ -544,7 +544,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 > - 判构建成败必须三件套：退出码 + 产物 mtime/sha256 + `√ Built …`（包装进程退出码会骗人）。
 > - 改了 Kotlin 必须真编一次 `flutter build apk --debug`，`flutter analyze` 只看 Dart。
 
-**本轮 Beta 集成门禁（2026-12-08 实跑）**：`backend` `dart analyze` 零问题、**876/876** 全绿；`app` `flutter analyze` **No issues found!**；20 组核心 Flutter 门禁/回归测试（含字号守卫、流式渲染、会话守卫、推理与最大轮次、内置浏览器、统一文件预览、多模态图像工具、机器人默认工作区等）**20/20 全绿**；`flutter build apk --release --target-platform android-arm64`（`1.0.8+48`）构建通过。
+**本轮发布门禁（2026-12-08 实跑）**：`backend` `dart analyze` 零问题、**876/876** 全绿；`app` `flutter analyze` **No issues found!**；自动化任务表单 / 引导页 / 字号守卫核心回归全绿；`flutter build apk --release --target-platform android-arm64`（`1.0.9+49`，13/13 `.so` 全量 16 KB ELF 对齐）构建通过。
 
 ---
 
@@ -575,8 +575,8 @@ Heracles/
 └── LICENSE                 GPL-3.0
 ```
 
-**分支约定**：`master` = 内核 + App 服务层 + 测试基建（主分支）；`frontend` 曾用于 UI 并行迭代，现已合入 `master`。
-**站点**（落地页）不在上述目录：只在 `gh-pages` 分支（根目录产物 + `_source/` 源码）。
+**分支约定**：`master` = 唯一开发与发布主分支（原 `backend` / `frontend` 分支已全部合入并清理）。
+**站点**（落地页）不在上述目录：当前宣传页在 `gh-pages` 分支，新版动效预览站位于 `ghpage1` 分支。
 
 ---
 
@@ -598,7 +598,7 @@ Heracles/
 
 | # | 限制 / 未验证 | 影响 |
 |---|---|---|
-| 1 | **release 用 debug 密钥签名** | 能装能用、可覆盖同签名安装；不能上架 Play，换正式密钥需卸载重装 |
+| 1 | **旧版 debug 签名包迁移** | v1.0.9 起使用正式密钥签名；曾装过早期 debug 签名包的用户需卸载后再安装，同正式签名版本可直接覆盖升级 |
 | 2 | **JEV 本地推理未接入** | 本地档位只能下载模型文件；界面如实提示「引擎未接入」 |
 | 3 | **Anthropic / Responses 轨** | 协议已支持，但只有 OpenAI 兼容轨做过真 Key/真机验证；思考档位在这两轨不生效（界面降级显示） |
 | 4 | **记忆三作用域** | 后端与单测完成；真机迁移/会话隔离/提议晋升的验收台账仍待补（`.docs/实测-18`） |

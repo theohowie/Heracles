@@ -11,6 +11,7 @@ import 'package:heracles/i18n/l10n.dart';
 import '../models/jev.dart';
 import '../models/settings.dart';
 import '../services/agent_bridge.dart';
+import '../services/agent_docs_service.dart';
 import '../services/device_capabilities.dart' show DeviceChannelClient;
 import '../services/global_memory.dart';
 import '../services/jev_service.dart';
@@ -1859,6 +1860,13 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
   /// 写入/清空/晋升进行中 —— 所有动作锁住，避免连点二次触发
   bool _busy = false;
 
+  /// 单文件全局记忆模式（默认 `widget.source == null`）：只维护一个 `MEMORY.md`。
+  bool get _singleFileMode => widget.source == null;
+  String? _memoryFilePath;
+  String _memoryFileText = '';
+  String? _memoryFileError;
+  static const AgentDocsService _docsService = AgentDocsService();
+
   bool get _hasSession =>
       widget.sessionId != null && widget.sessionId!.isNotEmpty;
 
@@ -1876,6 +1884,44 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
   }
 
   Future<void> _load() async {
+    if (_singleFileMode) {
+      try {
+        final paths = await _docsService.ensure();
+        if (!mounted) return;
+        if (paths == null) {
+          setState(() {
+            _memoryFilePath = null;
+            _memoryFileText = '';
+            _memoryFileError = null;
+            _loaded = true;
+          });
+          return;
+        }
+        var text = (await _docsService.readText(paths.memoryPath) ?? '').trim();
+        // 全局记忆 MEMORY.md 为 App 自带文件，首次访问自动生成模板并始终存在
+        if (text.isEmpty) {
+          await _docsService.writeText(
+            paths.memoryPath,
+            AgentDocsPaths.kDefaultMemoryTemplate,
+          );
+          text = AgentDocsPaths.kDefaultMemoryTemplate.trim();
+        }
+        if (!mounted) return;
+        setState(() {
+          _memoryFilePath = paths.memoryPath;
+          _memoryFileText = text;
+          _memoryFileError = null;
+          _loaded = true;
+        });
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _memoryFileError = '$e';
+          _loaded = true;
+        });
+      }
+      return;
+    }
     final snaps = <MemoryScopeView, MemoryScopeSnapshot>{};
     for (final s in _visibleScopes) {
       snaps[s] = await _guard(s);
@@ -1891,6 +1937,155 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
       _budget = budget;
       _loaded = true;
     });
+  }
+
+  Future<void> _openMemoryMdEditor({required bool createFromTemplate}) async {
+    final initial = createFromTemplate || _memoryFileText.isEmpty
+        ? AgentDocsPaths.kDefaultMemoryTemplate
+        : _memoryFileText;
+    final ctrl = TextEditingController(text: initial);
+    String? saveErr;
+    var saving = false;
+
+    final saved = await showModalBottomSheet<bool>(
+      enableDrag: false,
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: HSheet.defaultBarrierColor,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
+      shape: const RoundedRectangleBorder(),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final sh = Hue.of(ctx);
+          return BwSheetShell(
+            title: 'MEMORY.md',
+            onDismissRequest: () => Navigator.of(sheetCtx).pop(),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+              child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  constraints: const BoxConstraints(minHeight: 240, maxHeight: 420),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: sh.surface,
+                    borderRadius: BorderRadius.circular(HRadius.md),
+                    border: Border.all(color: sh.border),
+                  ),
+                  child: TextField(
+                    controller: ctrl,
+                    maxLines: null,
+                    style: TextStyle(
+                      fontSize: kBodySize,
+                      height: 1.55,
+                      color: sh.text,
+                    ),
+                    decoration: const InputDecoration(
+                      border: InputBorder.none,
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                if (saveErr != null) ...[
+                  const SizedBox(height: HSpace.sm),
+                  Text(
+                    saveErr!,
+                    style: TextStyle(
+                      fontSize: kBodySize,
+                      color: HColors.errorOn(sh.dark),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: HSpace.md),
+                HButtonRow(
+                  children: [
+                    HButton(
+                      label: tr('取消'),
+                      variant: HButtonVariant.secondary,
+                      onPressed: saving ? null : () => Navigator.of(sheetCtx).pop(),
+                    ),
+                    HButton(
+                      label: tr('保存'),
+                      variant: HButtonVariant.primary,
+                      busy: saving,
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              setSheetState(() {
+                                saving = true;
+                                saveErr = null;
+                              });
+                              var path = _memoryFilePath;
+                              if (path == null) {
+                                final paths = await _docsService.ensure();
+                                path = paths?.memoryPath;
+                              }
+                              if (path == null) {
+                                setSheetState(() {
+                                  saving = false;
+                                  saveErr = tr('无法获取全局档案目录');
+                                });
+                                return;
+                              }
+                              final err = await _docsService.writeText(
+                                path,
+                                ctrl.text,
+                              );
+                              if (err != null) {
+                                setSheetState(() {
+                                  saving = false;
+                                  saveErr = err;
+                                });
+                                return;
+                              }
+                              if (sheetCtx.mounted) {
+                                Navigator.of(sheetCtx).pop(true);
+                              }
+                            },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            ),
+          );
+        },
+      ),
+    );
+    ctrl.dispose();
+    if (saved == true) {
+      await _load();
+      if (mounted) showIosToast(context, tr('已保存'));
+    }
+  }
+
+  Future<void> _clearMemoryMd() async {
+    final ok = await showBwConfirmSheet(
+      context,
+      title: tr('清空全局记忆？'),
+      message: tr('将清空 MEMORY.md 中的内容，无法恢复。'),
+      confirmLabel: tr('清空'),
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    final path = _memoryFilePath;
+    if (path == null) return;
+    setState(() => _busy = true);
+    final err = await _docsService.writeText(
+      path,
+      AgentDocsPaths.kDefaultMemoryTemplate,
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (err != null) {
+      showIosToast(context, err);
+      return;
+    }
+    await _load();
+    if (mounted) showIosToast(context, tr('已清空'));
   }
 
   /// 读一段：数据源自己抛异常也要变成**错误态**，不能当成"空"。
@@ -2249,7 +2444,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
       case MemoryLoadStatus.unavailable:
         return [
           Text(
-            snap.message ?? tr('后端 B1 接入中'),
+            snap.message ?? tr('暂不可用'),
             style: TextStyle(fontSize: kBodySize, height: 1.55, color: h.textFaint),
           ),
         ];
@@ -2370,6 +2565,135 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
+    if (_singleFileMode) {
+      final hasContent = _memoryFileText.isNotEmpty;
+      return Scaffold(
+        backgroundColor: h.bg,
+        appBar: AppBar(
+          title: Text(tr('全局记忆')),
+          leading: _iosBackLeading(context),
+          actions: [
+            if (_loaded && hasContent)
+              Padding(
+                padding: const EdgeInsets.only(right: HSpace.sm),
+                child: HIconButton(
+                  icon: AppIcons.edit,
+                  tooltip: tr('编辑'),
+                  onPressed: _busy
+                      ? null
+                      : () => _openMemoryMdEditor(createFromTemplate: false),
+                ),
+              ),
+          ],
+        ),
+        body: !_loaded
+            ? Center(child: CupertinoActivityIndicator(color: h.accent))
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(
+                    HSpace.lg, HSpace.md, HSpace.lg, HSpace.xl),
+                children: [
+                  if (_memoryFileError != null) ...[
+                    Text(
+                      _memoryFileError!,
+                      style: TextStyle(
+                        fontSize: kBodySize,
+                        color: HColors.errorOn(h.dark),
+                      ),
+                    ),
+                    const SizedBox(height: HSpace.md),
+                  ],
+                  if (!hasContent)
+                    Container(
+                      key: const Key('memory-empty'),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: HSpace.lg, vertical: HSpace.xl),
+                      decoration: BoxDecoration(
+                        color: h.surfaceAlt,
+                        borderRadius: BorderRadius.circular(HRadius.xl),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(CupertinoIcons.doc_text,
+                              size: 36, color: h.textFaint),
+                          const SizedBox(height: HSpace.sm),
+                          Text(
+                            tr('还没有全局记忆'),
+                            style: TextStyle(
+                                fontSize: kBodySize, color: h.textDim),
+                          ),
+                          const SizedBox(height: HSpace.md),
+                          HButton(
+                            label: tr('新建 MEMORY.md'),
+                            compact: true,
+                            onPressed: _busy
+                                ? null
+                                : () => _openMemoryMdEditor(
+                                    createFromTemplate: true),
+                          ),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    Container(
+                      padding: const EdgeInsets.all(HSpace.lg),
+                      decoration: BoxDecoration(
+                        color: h.surfaceAlt,
+                        borderRadius: BorderRadius.circular(HRadius.xl),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(CupertinoIcons.doc_text,
+                                  size: 18, color: h.textDim),
+                              const SizedBox(width: 8),
+                              Text(
+                                'MEMORY.md',
+                                style: TextStyle(
+                                  fontSize: kBodySize,
+                                  fontWeight: FontWeight.w600,
+                                  color: h.text,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: HSpace.md),
+                          SelectableText(
+                            _memoryFileText,
+                            style: TextStyle(
+                              fontSize: kBodySize,
+                              height: 1.6,
+                              color: h.text,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: HSpace.md),
+                    HButtonRow(
+                      children: [
+                        HButton(
+                          label: tr('清空'),
+                          variant: HButtonVariant.secondary,
+                          onPressed: _busy ? null : _clearMemoryMd,
+                        ),
+                        HButton(
+                          label: tr('编辑'),
+                          variant: HButtonVariant.primary,
+                          onPressed: _busy
+                              ? null
+                              : () => _openMemoryMdEditor(
+                                  createFromTemplate: false),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: Text(tr('记忆')), leading: _iosBackLeading(context)),
       body: !_loaded
@@ -2383,19 +2707,6 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
                   _scopeSection(h, scope),
                   const SizedBox(height: HSpace.md),
                 ],
-                // 没有会话上下文 ⇒ 不画一个假的会话记忆段，指向会话去
-                if (!_hasSession)
-                  Center(
-                    child: Text(
-                      tr('会话私有记忆只在该会话里生效 · 进入某个会话查看'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: kBodySize,
-                        height: 1.6,
-                        color: h.textFaint,
-                      ),
-                    ),
-                  ),
                 ..._proposalsSection(h),
               ],
             ),
@@ -2722,6 +3033,16 @@ class GeneralSettingsPage extends StatelessWidget {
                     setAppLocale(v.name);
                     unawaited(controller.setLanguage(v));
                   },
+                ),
+              ),
+              _SettingsCard(
+                title: tr('模型输出语言'),
+                child: _SegControl<AppLanguage>(
+                  value: s.modelOutputLanguage,
+                  options: AppLanguage.values,
+                  labelOf: (v) => v.label,
+                  onChanged: (v) =>
+                      unawaited(controller.setModelOutputLanguage(v)),
                 ),
               ),
               _SettingsCard(

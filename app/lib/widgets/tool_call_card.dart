@@ -2278,6 +2278,7 @@ class _LinkifiedLineState extends State<_LinkifiedLine> {
         ),
     ];
     return RichText(
+      textScaler: MediaQuery.textScalerOf(context),
       text: TextSpan(children: spans, style: widget.base),
     );
   }

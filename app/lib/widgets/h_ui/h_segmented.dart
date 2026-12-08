@@ -18,6 +18,7 @@ class HSegmentedControl<T> extends StatelessWidget {
     required this.options,
     required this.labelOf,
     required this.onChanged,
+    this.itemKeyOf,
     this.disabled = const {},
     this.trackColor,
     this.blockColor,
@@ -30,6 +31,7 @@ class HSegmentedControl<T> extends StatelessWidget {
   final List<T> options;
   final String Function(T) labelOf;
   final ValueChanged<T> onChanged;
+  final Key? Function(T)? itemKeyOf;
   final Set<T> disabled;
   final Color? trackColor;
   final Color? blockColor;
@@ -46,6 +48,9 @@ class HSegmentedControl<T> extends StatelessWidget {
     };
     return HSegmentedBar(
       labels: [for (final o in options) labelOf(o)],
+      itemKeys: itemKeyOf == null
+          ? null
+          : [for (final o in options) itemKeyOf!(o)],
       selected: selectedIdx,
       disabled: disabledIdx,
       onSelected: (i) {
@@ -76,6 +81,7 @@ class HSegmentedBar extends StatefulWidget {
     this.blockShadow,
     this.fontSize = kBodySize,
     this.disabled = const {},
+    this.itemKeys,
   });
 
   final List<String> labels;
@@ -88,6 +94,7 @@ class HSegmentedBar extends StatefulWidget {
   final List<BoxShadow>? blockShadow;
   final double fontSize;
   final Set<int> disabled;
+  final List<Key?>? itemKeys;
 
   @override
   State<HSegmentedBar> createState() => _HSegmentedBarState();
@@ -233,6 +240,10 @@ class _HSegmentedBarState extends State<HSegmentedBar>
                       for (var i = 0; i < widget.labels.length; i++)
                         Expanded(
                           child: Container(
+                            key: widget.itemKeys != null &&
+                                    i < widget.itemKeys!.length
+                                ? widget.itemKeys![i]
+                                : null,
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             child: AnimatedDefaultTextStyle(
                               duration: const Duration(milliseconds: 120),

@@ -243,6 +243,7 @@ class _HeraclesAppState extends State<HeraclesApp> {
           builder: (context, child) => ThemeRevealHost(
             child: HueScope(
             hue: Hue.forTheme(s.themeStyle, dark),
+            locale: widget.locale,
             // ★ 字号设置的真实落点：MediaQuery.textScaler
             //
             // 不用 textTheme.apply(fontSizeFactor:) —— 真机崩溃：
@@ -251,9 +252,10 @@ class _HeraclesAppState extends State<HeraclesApp> {
             //
             // textScaler 是 Flutter 官方的全局缩放机制，
             // 对所有文本生效且不受 null fontSize 影响。
-            child: MediaQuery.withClampedTextScaling(
-              minScaleFactor: s.fontSize / 15,
-              maxScaleFactor: s.fontSize / 15,
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(s.fontSize / 15.0),
+              ),
               child: child ?? const SizedBox.shrink(),
             ),
           ),

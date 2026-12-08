@@ -1,14 +1,18 @@
 // Copyright (C) 2026 The Heracles Authors
 // SPDX-License-Identifier: GPL-3.0
 //
-// **统一全格式文件预览组件**（2026-12-07 用户定版）：
+// **统一全格式文件预览组件**（2026-12-08 升级富格式预览）：
 // · 图片（jpg/jpeg/png/gif/webp/bmp）：原生缩放预览；
+// · PDF：优先调用 Android 原生 PdfRenderer 逐页渲染高清 PNG（彻底消除中文字体/扫描件乱码），
+//   非 Android 或降级时走 backend `readDocument`；
+// · 表格（xlsx/xlsm/csv/tsv）：结构化可横向/纵向滚动数据表（多 Sheet 支持标签切换）；
+// · 演示文稿（pptx）：16:9 幻灯片卡片逐页预览；
+// · Word 文档（docx）：富文本排版预览；
 // · HTML（html/htm）：支持「预览 / 代码」胶囊分段切换（WebView 渲染 + 源码）；
 // · Markdown（md/markdown）：支持「预览 / 代码」胶囊分段切换（MarkdownLite 渲染 + 源码）；
-// · 文档（pdf/docx/xlsx/pptx）：复用 backend 零依赖 `readDocument` 提取文本/表格；
-// · 代码与纯文本（dart/kt/py/js/ts/json/yaml/txt 等）：等宽源码预览；
-// · 标题栏右侧：[预览|代码 胶囊分段（仅 html/md）] + [32×32 展开/还原全屏按钮] + [32×32 关闭按钮]。
+// · 代码与纯文本（dart/kt/py/js/ts/json/yaml/txt 等）：等宽源码预览。
 
+import 'dart:convert' show utf8;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -26,8 +30,56 @@ enum PreviewFileKind {
   image,
   html,
   markdown,
+  pdf,
+  spreadsheet,
+  slides,
   document,
+  binary,
   text,
+}
+
+const Set<String> _knownBinaryExtensions = <String>{
+  '.apk', '.zip', '.tar', '.gz', '.tgz', '.7z', '.rar', '.bz2', '.xz',
+  '.so', '.dll', '.exe', '.dex', '.class', '.jar', '.wasm', '.o', '.a',
+  '.db', '.sqlite', '.sqlite3', '.onnx', '.gguf', '.pt', '.pth', '.pb',
+  '.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac', '.mp4', '.mov', '.avi', '.mkv',
+  '.ttf', '.otf', '.woff', '.woff2', '.ico', '.bin',
+};
+
+/// 判断已解码文本是否包含二进制乱码特征（NUL、高比例替换符  或非打印控制字符）。
+bool looksLikeBinaryGarbledText(String text) {
+  if (text.isEmpty) return false;
+  final sampleLen = text.length > 4096 ? 4096 : text.length;
+  var bad = 0;
+  var replacement = 0;
+  for (var i = 0; i < sampleLen; i++) {
+    final code = text.codeUnitAt(i);
+    if (code == 0) return true;
+    if (code == 0xFFFD) {
+      replacement++;
+      bad++;
+    } else if (code < 0x20 && code != 0x09 && code != 0x0A && code != 0x0D) {
+      bad++;
+    }
+  }
+  if (replacement >= 4) return true;
+  return bad * 50 > sampleLen; // > 2% 非打印/乱码字符
+}
+
+/// 尝试将原始字节严格解码为可读 UTF-8 文本；若含 NUL / 非法 UTF-8 / 控制字符乱码则返回 null。
+String? tryDecodeCleanUtf8(Uint8List bytes) {
+  if (bytes.isEmpty) return '';
+  final checkLen = bytes.length > 4096 ? 4096 : bytes.length;
+  for (var i = 0; i < checkLen; i++) {
+    if (bytes[i] == 0) return null;
+  }
+  try {
+    final text = utf8.decode(bytes, allowMalformed: false);
+    if (looksLikeBinaryGarbledText(text)) return null;
+    return text;
+  } catch (_) {
+    return null;
+  }
 }
 
 /// 根据文件名/路径后缀分类预览模式。
@@ -47,11 +99,24 @@ PreviewFileKind classifyPreviewFile(String pathOrName) {
   if (lower.endsWith('.md') || lower.endsWith('.markdown')) {
     return PreviewFileKind.markdown;
   }
-  if (lower.endsWith('.pdf') ||
-      lower.endsWith('.docx') ||
-      lower.endsWith('.xlsx') ||
-      lower.endsWith('.pptx')) {
+  if (lower.endsWith('.pdf')) {
+    return PreviewFileKind.pdf;
+  }
+  if (lower.endsWith('.xlsx') ||
+      lower.endsWith('.xlsm') ||
+      lower.endsWith('.csv') ||
+      lower.endsWith('.tsv')) {
+    return PreviewFileKind.spreadsheet;
+  }
+  if (lower.endsWith('.pptx')) {
+    return PreviewFileKind.slides;
+  }
+  if (lower.endsWith('.docx')) {
     return PreviewFileKind.document;
+  }
+  final dot = lower.lastIndexOf('.');
+  if (dot >= 0 && _knownBinaryExtensions.contains(lower.substring(dot))) {
+    return PreviewFileKind.binary;
   }
   return PreviewFileKind.text;
 }
@@ -59,6 +124,22 @@ PreviewFileKind classifyPreviewFile(String pathOrName) {
 /// 是否支持「预览 / 代码」双视图切换（仅 HTML 与 Markdown）。
 bool supportsPreviewCodeToggle(PreviewFileKind kind) =>
     kind == PreviewFileKind.html || kind == PreviewFileKind.markdown;
+
+/// 单个工作表数据（用于 xlsx/xlsm/csv/tsv 结构化表格预览）。
+class PreviewSheetTable {
+  const PreviewSheetTable({required this.name, required this.rows});
+
+  final String name;
+  final List<List<String>> rows;
+}
+
+/// 单页幻灯片数据（用于 pptx 卡片式预览）。
+class PreviewSlide {
+  const PreviewSlide({required this.index, required this.lines});
+
+  final int index;
+  final List<String> lines;
+}
 
 /// 加载好的文件预览数据。
 class FilePreviewData {
@@ -68,6 +149,11 @@ class FilePreviewData {
     required this.kind,
     this.text,
     this.imageBytes,
+    this.pdfPages,
+    this.pdfTotalPages,
+    this.sheets,
+    this.slides,
+    this.byteSize,
     this.error,
   });
 
@@ -76,7 +162,154 @@ class FilePreviewData {
   final PreviewFileKind kind;
   final String? text;
   final Uint8List? imageBytes;
+  final List<Uint8List>? pdfPages;
+  final int? pdfTotalPages;
+  final List<PreviewSheetTable>? sheets;
+  final List<PreviewSlide>? slides;
+  final int? byteSize;
   final String? error;
+}
+
+/// 解析 CSV/TSV 文本为二维单元格表（支持引号包裹与双引号转义）。
+List<List<String>> _parseDelimitedText(String text, {required String sep}) {
+  final rows = <List<String>>[];
+  final row = <String>[];
+  final cell = StringBuffer();
+  var inQuotes = false;
+  var i = 0;
+  while (i < text.length) {
+    final ch = text[i];
+    if (inQuotes) {
+      if (ch == '"') {
+        if (i + 1 < text.length && text[i + 1] == '"') {
+          cell.write('"');
+          i += 2;
+          continue;
+        }
+        inQuotes = false;
+      } else {
+        cell.write(ch);
+      }
+      i++;
+      continue;
+    }
+    if (ch == '"') {
+      inQuotes = true;
+      i++;
+      continue;
+    }
+    if (ch == sep) {
+      row.add(cell.toString().trim());
+      cell.clear();
+      i++;
+      continue;
+    }
+    if (ch == '\r' || ch == '\n') {
+      if (ch == '\r' && i + 1 < text.length && text[i + 1] == '\n') {
+        i++;
+      }
+      row.add(cell.toString().trim());
+      cell.clear();
+      if (row.any((c) => c.isNotEmpty)) {
+        rows.add(List<String>.from(row));
+      }
+      row.clear();
+      i++;
+      continue;
+    }
+    cell.write(ch);
+    i++;
+  }
+  if (cell.isNotEmpty || row.isNotEmpty) {
+    row.add(cell.toString().trim());
+    if (row.any((c) => c.isNotEmpty)) {
+      rows.add(List<String>.from(row));
+    }
+  }
+  return rows;
+}
+
+/// 将 `readDocument` 对 xlsx/xlsm 输出的 `=== Sheet: ... ===` / tab 分隔文本拆成多表。
+List<PreviewSheetTable> _parseWorkbookExtractedText(String text, String fallbackName) {
+  final lines = text.split('\n');
+  final sheets = <PreviewSheetTable>[];
+  String currentName = fallbackName;
+  var currentRows = <List<String>>[];
+
+  void flush() {
+    if (currentRows.isNotEmpty) {
+      sheets.add(PreviewSheetTable(name: currentName, rows: currentRows));
+      currentRows = <List<String>>[];
+    }
+  }
+
+  final sheetRe = RegExp(r'^={2,}\s*(?:Sheet[:：]?\s*)?(.+?)\s*={2,}$');
+  for (final rawLine in lines) {
+    final trimmed = rawLine.trim();
+    if (trimmed.isEmpty) continue;
+    final m = sheetRe.firstMatch(trimmed);
+    if (m != null) {
+      flush();
+      currentName = (m.group(1) ?? fallbackName).trim();
+      continue;
+    }
+    if (trimmed.startsWith('## ')) {
+      flush();
+      currentName = trimmed.substring(3).trim();
+      continue;
+    }
+    if (rawLine.contains('\t')) {
+      currentRows.add(rawLine.split('\t').map((e) => e.trim()).toList());
+    } else if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+      final cells = trimmed
+          .substring(1, trimmed.length - 1)
+          .split('|')
+          .map((e) => e.trim())
+          .toList();
+      if (cells.every((c) => RegExp(r'^[-:\s]+$').hasMatch(c))) continue;
+      currentRows.add(cells);
+    } else if (rawLine.contains(',')) {
+      currentRows.add(rawLine.split(',').map((e) => e.trim()).toList());
+    } else {
+      currentRows.add([trimmed]);
+    }
+  }
+  flush();
+  return sheets;
+}
+
+/// 将 `readDocument` 对 pptx 输出的 `--- Slide N ---` 文本拆成幻灯片列表。
+List<PreviewSlide> _parseSlidesExtractedText(String text) {
+  final slides = <PreviewSlide>[];
+  final headerRe = RegExp(r'^(?:-{2,}|={2,}|#{1,3})\s*(?:Slide|第)\s*(\d+)\s*(?:页)?\s*(?:-{2,}|={2,})?$');
+  var currentIndex = 1;
+  var currentLines = <String>[];
+  var sawHeader = false;
+
+  void flush() {
+    if (currentLines.isNotEmpty) {
+      slides.add(PreviewSlide(index: currentIndex, lines: List<String>.from(currentLines)));
+      currentLines = <String>[];
+    }
+  }
+
+  for (final raw in text.split('\n')) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) continue;
+    final m = headerRe.firstMatch(trimmed);
+    if (m != null) {
+      flush();
+      sawHeader = true;
+      currentIndex = int.tryParse(m.group(1) ?? '') ?? (slides.length + 1);
+      continue;
+    }
+    currentLines.add(trimmed);
+  }
+  flush();
+  if (!sawHeader && slides.isEmpty && text.trim().isNotEmpty) {
+    slides.add(PreviewSlide(index: 1, lines: text.trim().split('\n')));
+  }
+  return slides;
 }
 
 /// 通过设备文件通道读取并解析任意支持格式的文件。
@@ -86,21 +319,47 @@ Future<FilePreviewData> loadFilePreviewData(
 ) async {
   final name = path.split('/').where((s) => s.isNotEmpty).lastOrNull ?? path;
   final kind = classifyPreviewFile(path);
+  final lower = path.trim().toLowerCase();
 
   try {
-    if (kind == PreviewFileKind.image || kind == PreviewFileKind.document) {
+    // 1. PDF：优先调用 Android 原生 PdfRenderer 逐页渲染 PNG（零乱码）
+    if (kind == PreviewFileKind.pdf) {
+      try {
+        final pdfRaw = await ch.call('fs.renderPdfPages', <String, Object?>{
+          'path': path,
+          'maxPages': 15,
+          'width': 1080,
+        });
+        if (errorOf(pdfRaw) == null && pdfRaw['pages'] is List) {
+          final rawPages = pdfRaw['pages'] as List;
+          final pages = <Uint8List>[];
+          for (final item in rawPages) {
+            if (item is Uint8List) {
+              pages.add(item);
+            } else if (item is List) {
+              pages.add(Uint8List.fromList(item.cast<int>()));
+            }
+          }
+          if (pages.isNotEmpty) {
+            return FilePreviewData(
+              path: path,
+              name: name,
+              kind: kind,
+              pdfPages: pages,
+              pdfTotalPages: (pdfRaw['totalPages'] as num?)?.toInt() ?? pages.length,
+            );
+          }
+        }
+      } catch (_) {
+        // 非 Android 或测试环境回退到 readDocument
+      }
       final raw = await ch.call('fs.readBytes', <String, Object?>{'path': path});
       final err = errorOf(raw);
       if (err != null) {
         return FilePreviewData(path: path, name: name, kind: kind, error: err);
       }
-      final dynamic rawBytes = raw['bytes'];
-      final Uint8List bytes;
-      if (rawBytes is Uint8List) {
-        bytes = rawBytes;
-      } else if (rawBytes is List) {
-        bytes = Uint8List.fromList(rawBytes.cast<int>());
-      } else {
+      final bytes = _extractBytes(raw['bytes']);
+      if (bytes == null) {
         return FilePreviewData(
           path: path,
           name: name,
@@ -108,15 +367,6 @@ Future<FilePreviewData> loadFilePreviewData(
           error: tr('无法读取文件内容'),
         );
       }
-      if (kind == PreviewFileKind.image) {
-        return FilePreviewData(
-          path: path,
-          name: name,
-          kind: kind,
-          imageBytes: bytes,
-        );
-      }
-      // PDF / docx / xlsx / pptx：走 backend 零依赖文档解析
       final doc = readDocument(bytes, path);
       if (!doc.ok) {
         return FilePreviewData(
@@ -135,7 +385,138 @@ Future<FilePreviewData> loadFilePreviewData(
       );
     }
 
-    // HTML / Markdown / 代码 / 纯文本
+    // 2. CSV / TSV：直接按分隔符解析成结构化数据表
+    if (kind == PreviewFileKind.spreadsheet &&
+        (lower.endsWith('.csv') || lower.endsWith('.tsv'))) {
+      final raw = await ch.call('fs.readText', <String, Object?>{
+        'path': path,
+        'offsetLine': 1,
+        'maxLines': 1500,
+      });
+      final err = errorOf(raw);
+      if (err != null) {
+        return FilePreviewData(path: path, name: name, kind: kind, error: err);
+      }
+      final text = (raw['text'] as String?) ?? '';
+      final rows = _parseDelimitedText(
+        text,
+        sep: lower.endsWith('.tsv') ? '\t' : ',',
+      );
+      return FilePreviewData(
+        path: path,
+        name: name,
+        kind: kind,
+        text: text,
+        sheets: rows.isEmpty ? const [] : [PreviewSheetTable(name: name, rows: rows)],
+      );
+    }
+
+    // 3. 图片 / xlsx / xlsm / pptx / docx
+    if (kind == PreviewFileKind.image ||
+        kind == PreviewFileKind.spreadsheet ||
+        kind == PreviewFileKind.slides ||
+        kind == PreviewFileKind.document) {
+      final raw = await ch.call('fs.readBytes', <String, Object?>{'path': path});
+      final err = errorOf(raw);
+      if (err != null) {
+        return FilePreviewData(path: path, name: name, kind: kind, error: err);
+      }
+      final bytes = _extractBytes(raw['bytes']);
+      if (bytes == null) {
+        return FilePreviewData(
+          path: path,
+          name: name,
+          kind: kind,
+          error: tr('无法读取文件内容'),
+        );
+      }
+      if (kind == PreviewFileKind.image) {
+        return FilePreviewData(
+          path: path,
+          name: name,
+          kind: kind,
+          imageBytes: bytes,
+        );
+      }
+      // .xlsm 与 .xlsx 同属 OOXML ZIP 结构，传 .xlsx 扩展名让 readDocument 走表格解析
+      final parseHintPath = lower.endsWith('.xlsm')
+          ? '${path.substring(0, path.length - 5)}.xlsx'
+          : path;
+      final doc = readDocument(bytes, parseHintPath);
+      if (!doc.ok) {
+        return FilePreviewData(
+          path: path,
+          name: name,
+          kind: kind,
+          error: doc.error ?? tr('暂无法解析此文档'),
+        );
+      }
+      final extracted = doc.text.trim();
+      if (kind == PreviewFileKind.spreadsheet) {
+        final sheets = _parseWorkbookExtractedText(extracted, name);
+        return FilePreviewData(
+          path: path,
+          name: name,
+          kind: kind,
+          text: extracted,
+          sheets: sheets,
+        );
+      }
+      if (kind == PreviewFileKind.slides) {
+        final slides = _parseSlidesExtractedText(extracted);
+        return FilePreviewData(
+          path: path,
+          name: name,
+          kind: kind,
+          text: extracted,
+          slides: slides,
+        );
+      }
+      return FilePreviewData(
+        path: path,
+        name: name,
+        kind: kind,
+        text: extracted.isEmpty ? tr('（文档无可提取文本）') : extracted,
+      );
+    }
+
+    // 4. 已知二进制文件 或 .dat 文件（按字节严格检测 UTF-8，避免乱码）
+    if (kind == PreviewFileKind.binary || lower.endsWith('.dat')) {
+      final raw = await ch.call('fs.readBytes', <String, Object?>{'path': path});
+      final err = errorOf(raw);
+      if (err != null) {
+        return FilePreviewData(path: path, name: name, kind: kind, error: err);
+      }
+      final bytes = _extractBytes(raw['bytes']);
+      if (bytes == null) {
+        return FilePreviewData(
+          path: path,
+          name: name,
+          kind: PreviewFileKind.binary,
+          error: tr('无法读取文件内容'),
+        );
+      }
+      if (lower.endsWith('.dat')) {
+        final clean = tryDecodeCleanUtf8(bytes);
+        if (clean != null) {
+          return FilePreviewData(
+            path: path,
+            name: name,
+            kind: PreviewFileKind.text,
+            text: clean,
+            byteSize: bytes.length,
+          );
+        }
+      }
+      return FilePreviewData(
+        path: path,
+        name: name,
+        kind: PreviewFileKind.binary,
+        byteSize: bytes.length,
+      );
+    }
+
+    // 5. HTML / Markdown / 代码 / 纯文本（附带乱码嗅探，防止任意未知后缀二进制出乱码）
     final raw = await ch.call('fs.readText', <String, Object?>{
       'path': path,
       'offsetLine': 1,
@@ -145,11 +526,20 @@ Future<FilePreviewData> loadFilePreviewData(
     if (err != null) {
       return FilePreviewData(path: path, name: name, kind: kind, error: err);
     }
+    final text = (raw['text'] as String?) ?? '';
+    if (kind == PreviewFileKind.text && looksLikeBinaryGarbledText(text)) {
+      return FilePreviewData(
+        path: path,
+        name: name,
+        kind: PreviewFileKind.binary,
+        byteSize: text.length,
+      );
+    }
     return FilePreviewData(
       path: path,
       name: name,
       kind: kind,
-      text: (raw['text'] as String?) ?? '',
+      text: text,
     );
   } catch (e) {
     return FilePreviewData(
@@ -159,6 +549,19 @@ Future<FilePreviewData> loadFilePreviewData(
       error: '$e',
     );
   }
+}
+
+Uint8List? _extractBytes(dynamic rawBytes) {
+  if (rawBytes is Uint8List) return rawBytes;
+  if (rawBytes is List) return Uint8List.fromList(rawBytes.cast<int>());
+  return null;
+}
+
+String? _formatFileBytes(int? bytes) {
+  if (bytes == null || bytes < 0) return null;
+  if (bytes < 1024) return '$bytes B';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+  return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
 }
 
 /// 预览抽屉标题栏右侧按钮组（紧贴在父组件 32×32 关闭按钮左侧）：
@@ -195,7 +598,7 @@ class FilePreviewHeaderActions extends StatelessWidget {
           const SizedBox(width: 8),
         ],
         Semantics(
-          label: fullscreen ? '退出全屏' : '展开全屏',
+          label: fullscreen ? tr('退出全屏') : tr('展开全屏'),
           button: true,
           child: GestureDetector(
             key: const Key('file-preview-expand'),
@@ -338,6 +741,142 @@ class FilePreviewBody extends StatelessWidget {
       );
     }
 
+    // PDF 逐页图片渲染
+    if (data.kind == PreviewFileKind.pdf &&
+        data.pdfPages != null &&
+        data.pdfPages!.isNotEmpty) {
+      final pages = data.pdfPages!;
+      final total = data.pdfTotalPages ?? pages.length;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < pages.length; i++) ...[
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: h.border),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Image.memory(pages[i], fit: BoxFit.fitWidth),
+                  Container(
+                    color: h.surface,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: Text(
+                      '${i + 1} / $total',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (total > pages.length)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                tr('已显示前 ${pages.length} 页（共 $total 页）'),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: kBodySize, color: h.textDim),
+              ),
+            ),
+        ],
+      );
+    }
+
+    // 表格（XLSX / XLSM / CSV / TSV）
+    if (data.kind == PreviewFileKind.spreadsheet &&
+        data.sheets != null &&
+        data.sheets!.isNotEmpty) {
+      return _SpreadsheetPreviewView(sheets: data.sheets!, h: h);
+    }
+
+    // 演示文稿（PPTX 卡片式逐页预览）
+    if (data.kind == PreviewFileKind.slides &&
+        data.slides != null &&
+        data.slides!.isNotEmpty) {
+      final slides = data.slides!;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final s in slides)
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(18),
+              constraints: const BoxConstraints(minHeight: 168),
+              decoration: BoxDecoration(
+                color: h.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: h.border),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: h.dark ? 0.22 : 0.06),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: h.surfaceAlt,
+                          borderRadius: BorderRadius.circular(HRadius.pill),
+                        ),
+                        child: Text(
+                          '${s.index} / ${slides.length}',
+                          style: TextStyle(
+                            fontSize: kBodySize,
+                            fontWeight: FontWeight.w600,
+                            color: h.textDim,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (s.lines.isNotEmpty)
+                    Text(
+                      s.lines.first,
+                      style: TextStyle(
+                        fontSize: kTitleSize,
+                        fontWeight: FontWeight.w700,
+                        color: h.text,
+                        height: 1.35,
+                      ),
+                    ),
+                  if (s.lines.length > 1) ...[
+                    const SizedBox(height: 10),
+                    for (final line in s.lines.skip(1))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text(
+                          line,
+                          style: TextStyle(
+                            fontSize: kBodySize,
+                            color: h.textDim,
+                            height: 1.55,
+                          ),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      );
+    }
+
     final text = data.text ?? '';
     if (data.kind == PreviewFileKind.html && !showCode) {
       return SizedBox(
@@ -353,20 +892,72 @@ class FilePreviewBody extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: MarkdownLite(
-          text: text.isEmpty ? '（空文件）' : text,
+          text: text.isEmpty ? tr('（空文件）') : text,
           fontSize: kBodySize,
           color: h.text,
         ),
       );
     }
 
-    if (data.kind == PreviewFileKind.document) {
-      return SelectableText(
-        text.isEmpty ? '（空文档）' : text,
-        style: TextStyle(
+    // DOCX / PDF 文本降级：富文本排版卡片
+    if (data.kind == PreviewFileKind.document ||
+        data.kind == PreviewFileKind.pdf) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: h.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: h.border),
+        ),
+        child: MarkdownLite(
+          text: text.isEmpty ? tr('（空文档）') : text,
           fontSize: kBodySize,
-          height: 1.6,
           color: h.text,
+        ),
+      );
+    }
+
+    // 二进制文件（含二进制 .dat 等）：绝不显示乱码，给出清晰的文件信息卡片
+    if (data.kind == PreviewFileKind.binary) {
+      final sizeText = _formatFileBytes(data.byteSize);
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(
+            horizontal: HSpace.lg, vertical: HSpace.xl),
+        decoration: BoxDecoration(
+          color: h.surface,
+          borderRadius: BorderRadius.circular(HRadius.xl),
+          border: Border.all(color: h.border),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.insert_drive_file_outlined,
+                size: 36, color: h.textFaint),
+            const SizedBox(height: HSpace.sm),
+            Text(
+              data.name,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: kBodySize,
+                fontWeight: FontWeight.w600,
+                color: h.text,
+              ),
+            ),
+            if (sizeText != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                sizeText,
+                style: TextStyle(fontSize: kBodySize, color: h.textDim),
+              ),
+            ],
+            const SizedBox(height: HSpace.sm),
+            Text(
+              tr('二进制文件，不支持文本预览'),
+              style: TextStyle(fontSize: kBodySize, color: h.textDim),
+            ),
+          ],
         ),
       );
     }
@@ -380,7 +971,7 @@ class FilePreviewBody extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       child: SelectableText(
-        text.isEmpty ? '（空文件）' : text,
+        text.isEmpty ? tr('（空文件）') : text,
         style: TextStyle(
           fontSize: kBodySize,
           height: 1.5,
@@ -388,6 +979,114 @@ class FilePreviewBody extends StatelessWidget {
           fontFamily: 'monospace',
         ),
       ),
+    );
+  }
+}
+
+class _SpreadsheetPreviewView extends StatefulWidget {
+  const _SpreadsheetPreviewView({required this.sheets, required this.h});
+
+  final List<PreviewSheetTable> sheets;
+  final Hue h;
+
+  @override
+  State<_SpreadsheetPreviewView> createState() => _SpreadsheetPreviewViewState();
+}
+
+class _SpreadsheetPreviewViewState extends State<_SpreadsheetPreviewView> {
+  int _sheetIdx = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = widget.h;
+    final idx = _sheetIdx.clamp(0, widget.sheets.length - 1);
+    final sheet = widget.sheets[idx];
+    final maxCols = sheet.rows.fold<int>(
+      0,
+      (m, r) => r.length > m ? r.length : m,
+    );
+    final visibleRows = sheet.rows.take(200).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.sheets.length > 1) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var i = 0; i < widget.sheets.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: GestureDetector(
+                      onTap: () => setState(() => _sheetIdx = i),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: i == idx ? h.text : h.surface,
+                          borderRadius: BorderRadius.circular(HRadius.pill),
+                          border: Border.all(color: h.border),
+                        ),
+                        child: Text(
+                          widget.sheets[i].name,
+                          style: TextStyle(
+                            fontSize: kBodySize,
+                            fontWeight: i == idx ? FontWeight.w600 : FontWeight.w400,
+                            color: i == idx ? h.bg : h.textDim,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        Container(
+          decoration: BoxDecoration(
+            color: h.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: h.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Table(
+              defaultColumnWidth: const IntrinsicColumnWidth(),
+              border: TableBorder.symmetric(
+                inside: BorderSide(color: h.border, width: 0.6),
+              ),
+              children: [
+                for (var r = 0; r < visibleRows.length; r++)
+                  TableRow(
+                    decoration: BoxDecoration(
+                      color: r == 0
+                          ? h.surfaceAlt
+                          : (r.isOdd ? h.surface : h.bg.withValues(alpha: 0.4)),
+                    ),
+                    children: [
+                      for (var c = 0; c < maxCols; c++)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 9),
+                          child: Text(
+                            c < visibleRows[r].length ? visibleRows[r][c] : '',
+                            style: TextStyle(
+                              fontSize: kBodySize,
+                              fontWeight: r == 0 ? FontWeight.w600 : FontWeight.w400,
+                              color: h.text,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

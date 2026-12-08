@@ -361,10 +361,7 @@ class HDateField extends StatelessWidget {
   Widget build(BuildContext context) {
     final h = Hue.of(context);
     final radius = BorderRadius.circular(HRadius.md);
-    final box = HPressable(
-      borderRadius: radius,
-      enabled: enabled,
-      child: GestureDetector(
+    final box = GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: enabled
             ? () async {
@@ -413,8 +410,7 @@ class HDateField extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
+      );
 
     if (label == null || label!.trim().isEmpty) return box;
     return Column(
@@ -436,6 +432,217 @@ class HDateField extends StatelessWidget {
       ],
     );
   }
+}
+
+// ============================================================================
+// 滚轮日期选择器（与 HTimePicker 同款滚轮风格）
+// ============================================================================
+
+/// 嵌入式年/月/日三列滚轮日期选择器。
+class HWheelDatePicker extends StatefulWidget {
+  const HWheelDatePicker({
+    super.key,
+    required this.selectedDate,
+    required this.onChanged,
+    this.firstYear = 2020,
+    this.lastYear = 2035,
+  });
+
+  final DateTime selectedDate;
+  final ValueChanged<DateTime> onChanged;
+  final int firstYear;
+  final int lastYear;
+
+  @override
+  State<HWheelDatePicker> createState() => _HWheelDatePickerState();
+}
+
+class _HWheelDatePickerState extends State<HWheelDatePicker> {
+  late int _year;
+  late int _month;
+  late int _day;
+  late FixedExtentScrollController _yearCtrl;
+  late FixedExtentScrollController _monthCtrl;
+  late FixedExtentScrollController _dayCtrl;
+
+  int get _yearCount => (widget.lastYear - widget.firstYear + 1).clamp(1, 100);
+
+  int _daysIn(int y, int m) => DateTime(y, m + 1, 0).day;
+
+  @override
+  void initState() {
+    super.initState();
+    _year = widget.selectedDate.year.clamp(widget.firstYear, widget.lastYear);
+    _month = widget.selectedDate.month.clamp(1, 12);
+    _day = widget.selectedDate.day.clamp(1, _daysIn(_year, _month));
+    _yearCtrl = FixedExtentScrollController(initialItem: _year - widget.firstYear);
+    _monthCtrl = FixedExtentScrollController(initialItem: _month - 1);
+    _dayCtrl = FixedExtentScrollController(initialItem: _day - 1);
+  }
+
+  @override
+  void dispose() {
+    _yearCtrl.dispose();
+    _monthCtrl.dispose();
+    _dayCtrl.dispose();
+    super.dispose();
+  }
+
+  void _emit() {
+    final maxD = _daysIn(_year, _month);
+    if (_day > maxD) {
+      _day = maxD;
+      if (_dayCtrl.hasClients) _dayCtrl.jumpToItem(_day - 1);
+    }
+    widget.onChanged(DateTime(_year, _month, _day));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    const itemExtent = 44.0;
+    final dayCount = _daysIn(_year, _month);
+
+    Widget wheel({
+      required Key key,
+      required FixedExtentScrollController controller,
+      required int count,
+      required int selectedIndex,
+      required String Function(int idx) labelOf,
+      required ValueChanged<int> onSelected,
+    }) {
+      return Expanded(
+        child: ListWheelScrollView.useDelegate(
+          key: key,
+          controller: controller,
+          itemExtent: itemExtent,
+          perspective: 0.003,
+          diameterRatio: 1.6,
+          physics: const FixedExtentScrollPhysics(),
+          onSelectedItemChanged: onSelected,
+          childDelegate: ListWheelChildBuilderDelegate(
+            childCount: count,
+            builder: (context, index) {
+              final active = index == selectedIndex;
+              return Center(
+                child: Text(
+                  labelOf(index),
+                  style: TextStyle(
+                    fontSize: active ? kTitleSize : kBodySize,
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                    color: active ? h.text : h.textFaint,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: itemExtent * 5,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          IgnorePointer(
+            child: Container(
+              height: itemExtent,
+              decoration: BoxDecoration(
+                color: h.bg,
+                borderRadius: BorderRadius.circular(HRadius.md),
+                border: Border.all(color: h.border),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              wheel(
+                key: const Key('h-date-year-wheel'),
+                controller: _yearCtrl,
+                count: _yearCount,
+                selectedIndex: _year - widget.firstYear,
+                labelOf: (i) => '${widget.firstYear + i}年',
+                onSelected: (i) {
+                  setState(() => _year = widget.firstYear + i);
+                  _emit();
+                },
+              ),
+              wheel(
+                key: const Key('h-date-month-wheel'),
+                controller: _monthCtrl,
+                count: 12,
+                selectedIndex: _month - 1,
+                labelOf: (i) => '${(i + 1).toString().padLeft(2, '0')}月',
+                onSelected: (i) {
+                  setState(() => _month = i + 1);
+                  _emit();
+                },
+              ),
+              wheel(
+                key: const Key('h-date-day-wheel'),
+                controller: _dayCtrl,
+                count: dayCount,
+                selectedIndex: (_day - 1).clamp(0, dayCount - 1),
+                labelOf: (i) => '${(i + 1).toString().padLeft(2, '0')}日',
+                onSelected: (i) {
+                  setState(() => _day = i + 1);
+                  _emit();
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 弹出滚轮式日期选择抽屉（与 [showHTimePicker] 保持完全一致的滚轮体验）。
+Future<DateTime?> showHWheelDatePicker(
+  BuildContext context, {
+  DateTime? initialDate,
+  String title = '选择日期',
+  String cancelLabel = '取消',
+  String confirmLabel = '确定',
+}) {
+  final init = initialDate ?? DateTime.now();
+  return showModalBottomSheet<DateTime>(
+    context: context,
+    enableDrag: false,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: HSheet.defaultBarrierColor,
+    sheetAnimationStyle: HSheet.routeAnimationStyle,
+    shape: const RoundedRectangleBorder(),
+    builder: (sheetCtx) {
+      var picked = init;
+      return StatefulBuilder(
+        builder: (ctx, setSheetState) => HSheet(
+          title: title,
+          maxHeightFactor: 0.65,
+          footer: HButtonRow(
+            children: [
+              HButton(
+                label: cancelLabel,
+                variant: HButtonVariant.secondary,
+                onPressed: () => Navigator.of(sheetCtx).pop(),
+              ),
+              HButton(
+                label: confirmLabel,
+                variant: HButtonVariant.primary,
+                onPressed: () => Navigator.of(sheetCtx).pop(picked),
+              ),
+            ],
+          ),
+          child: HWheelDatePicker(
+            selectedDate: picked,
+            onChanged: (d) => setSheetState(() => picked = d),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 // ============================================================================
@@ -691,10 +898,7 @@ class HTimeField extends StatelessWidget {
   Widget build(BuildContext context) {
     final h = Hue.of(context);
     final radius = BorderRadius.circular(HRadius.md);
-    final box = HPressable(
-      borderRadius: radius,
-      enabled: enabled,
-      child: GestureDetector(
+    final box = GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: enabled
             ? () async {
@@ -734,8 +938,7 @@ class HTimeField extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
+      );
 
     if (label == null || label!.trim().isEmpty) return box;
     return Column(

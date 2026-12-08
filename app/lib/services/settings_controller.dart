@@ -93,6 +93,7 @@ class SettingsController extends ValueNotifier<AppSettings> {
   /// **确认方式**（2026-11-25，对齐 dsh-go `ConfirmMode`）：ask / task / always。
   static const _kConfirmMode = 'confirmMode';
   static const _kLanguage = 'language';
+  static const _kModelOutputLanguage = 'modelOutputLanguage';
   static const _kAppearance = 'appearance';
   static const _kThemeStyle = 'themeStyle';
   static const _kFontSize = 'fontSize';
@@ -244,6 +245,10 @@ class SettingsController extends ValueNotifier<AppSettings> {
       confirmMode: ConfirmMode.fromWire(_prefs.getString(_kConfirmMode)),
       language: _enumOf(
           AppLanguage.values, _prefs.getString(_kLanguage), AppLanguage.zh),
+      modelOutputLanguage: _enumOf(
+          AppLanguage.values,
+          _prefs.getString(_kModelOutputLanguage),
+          AppLanguage.zh),
       appearance: _enumOf(AppAppearance.values,
           _prefs.getString(_kAppearance), AppAppearance.system),
       themeStyle: _enumOf(AppThemeStyle.values,
@@ -338,6 +343,12 @@ class SettingsController extends ValueNotifier<AppSettings> {
 
   Future<void> setLanguage(AppLanguage v) =>
       _apply(value.copyWith(language: v), _kLanguage, v.name);
+
+  Future<void> setModelOutputLanguage(AppLanguage v) => _apply(
+        value.copyWith(modelOutputLanguage: v),
+        _kModelOutputLanguage,
+        v.name,
+      );
 
   Future<void> setAppearance(AppAppearance v) =>
       _apply(value.copyWith(appearance: v), _kAppearance, v.name);

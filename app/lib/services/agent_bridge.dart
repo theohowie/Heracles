@@ -742,6 +742,12 @@ class AgentBridge {
   static String _activeSessionId = '';
   static String _activeWorkspacePath = '';
 
+  /// 当用户在聊天页切换工作区时立即同步，避免文件预览落到上一个工作区。
+  static void setActiveWorkspacePath(String? path) {
+    final p = (path ?? '').trim();
+    if (p.isNotEmpty) _activeWorkspacePath = p;
+  }
+
   /// **对外入口**：只有"当前会话"的已知体积才算数（会话切换后自动为 0）。
   static int get knownPromptTokensForActiveSession =>
       _knownPromptSession == _activeSessionId ? knownPromptTokens : 0;

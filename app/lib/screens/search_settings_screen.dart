@@ -18,7 +18,7 @@ import '../services/search_config_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../widgets/background_keepalive_card.dart';
-import '../widgets/h_text_field.dart';
+import '../widgets/h_ui/h_ui.dart';
 
 import 'package:heracles/i18n/l10n.dart';
 
@@ -149,33 +149,69 @@ class _SearchSettingsScreenState extends State<SearchSettingsScreen> {
                   ),
                 ] else ...[
                   const SizedBox(height: HSpace.md),
-                  HTextField(
-                    key: const Key('search-endpoint'),
-                    controller: _endpoint,
-                    label: tr('endpoint'),
-                    hint: 'https://',
-                    keyboardType: TextInputType.url,
-                  ),
-                  const SizedBox(height: HSpace.md),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        key: const Key('search-clear'),
-                        onPressed: _saving ? null : _clear,
-                        child: Text(tr('清除'),
-                            style: TextStyle(
-                                fontSize: kBodySize, color: h.accent)),
-                      ),
-                      const SizedBox(width: HSpace.sm),
-                      TextButton(
-                        key: const Key('search-save'),
-                        onPressed: _saving ? null : _save,
-                        child: Text(tr('保存'),
-                            style: TextStyle(
-                                fontSize: kBodySize, color: h.accent)),
-                      ),
-                    ],
+                  Container(
+                    padding: const EdgeInsets.all(HSpace.lg),
+                    decoration: BoxDecoration(
+                      color: h.surfaceAlt,
+                      borderRadius: BorderRadius.circular(HRadius.xl),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          tr('搜索接口地址'),
+                          style: TextStyle(
+                            fontSize: kBodySize,
+                            fontWeight: FontWeight.w600,
+                            color: h.text,
+                          ),
+                        ),
+                        const SizedBox(height: HSpace.sm),
+                        Container(
+                          decoration: BoxDecoration(
+                            color: h.surface,
+                            borderRadius: BorderRadius.circular(HRadius.md),
+                            border: Border.all(color: h.border),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: TextField(
+                            key: const Key('search-endpoint'),
+                            controller: _endpoint,
+                            keyboardType: TextInputType.url,
+                            style: TextStyle(fontSize: kBodySize, color: h.text),
+                            decoration: InputDecoration(
+                              hintText: 'https://...',
+                              hintStyle: TextStyle(
+                                fontSize: kBodySize,
+                                color: h.textFaint,
+                              ),
+                              border: InputBorder.none,
+                              isDense: true,
+                              contentPadding:
+                                  const EdgeInsets.symmetric(vertical: 13),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: HSpace.md),
+                        HButtonRow(
+                          children: [
+                            HButton(
+                              key: const Key('search-clear'),
+                              label: tr('清除'),
+                              variant: HButtonVariant.secondary,
+                              onPressed: _saving ? null : _clear,
+                            ),
+                            HButton(
+                              key: const Key('search-save'),
+                              label: tr('保存'),
+                              variant: HButtonVariant.primary,
+                              busy: _saving,
+                              onPressed: _saving ? null : _save,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                   if (_saveMessage != null)
                     Padding(

@@ -49,7 +49,14 @@ class _HSwitchState extends State<HSwitch> with SingleTickerProviderStateMixin {
   void didUpdateWidget(HSwitch old) {
     super.didUpdateWidget(old);
     if (old.value != widget.value) {
-      _animateTo(widget.value ? 1 : 0);
+      final target = widget.value ? 1.0 : 0.0;
+      // 如果用户刚刚手势拖到位（或乐观动画已经朝同一目标走/已落位），
+      // 不要再重播一遍动画（修复松手后重复播放动效的 bug）。
+      if ((_to - target).abs() < 0.01 &&
+          (_c.isAnimating || (_c.value >= 1.0 && (_from - target).abs() < 0.01 || _c.value >= 1.0))) {
+        return;
+      }
+      _animateTo(target);
     }
   }
 
@@ -72,9 +79,16 @@ class _HSwitchState extends State<HSwitch> with SingleTickerProviderStateMixin {
         (1 - _c.value * 0.15);
   }
 
-  void _animateTo(double target) {
-    _from = _pos;
+  void _animateTo(double target, {double? from}) {
+    final start = from ?? _pos;
+    _from = start;
     _to = target;
+    if ((target - start).abs() < 0.01) {
+      _from = target;
+      _c.value = 1.0;
+      setState(() {});
+      return;
+    }
     _c.forward(from: 0);
   }
 
@@ -115,7 +129,8 @@ class _HSwitchState extends State<HSwitch> with SingleTickerProviderStateMixin {
                 _dragPos = null;
                 final target = pos > 0.5 ? 1.0 : 0.0;
                 if (widget.optimistic) {
-                  _animateTo(target);
+                  // 从用户实际松手的位置继续落位；已拖到底就直接定格，不重播动画
+                  _animateTo(target, from: pos);
                 } else {
                   setState(() {});
                 }

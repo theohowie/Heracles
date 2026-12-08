@@ -3,8 +3,13 @@ package com.theohowie.heracles.bridge
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Handler
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.os.Looper
 import android.provider.DocumentsContract
@@ -17,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
@@ -287,6 +293,20 @@ class DeviceChannel(
                 val path = call.stringArg("path")
                     ?: return reply(result, failure("fs.openFolder 缺少参数 path"))
                 reply(result, openFolderInFiles(path, call.stringArg("treeUri"), call.stringArg("mode")))
+            }
+
+            // 原生 PdfRenderer 将 PDF 逐页渲染为 PNG 字节（彻底避免中文字体/扫描件乱码）
+            "fs.renderPdfPages" -> {
+                val path = call.stringArg("path")
+                    ?: return reply(result, failure("fs.renderPdfPages 缺少参数 path"))
+                val maxPages = (call.argument<Number>("maxPages")?.toInt() ?: 15).coerceIn(1, 30)
+                val targetWidth = (call.argument<Number>("width")?.toInt() ?: 1080).coerceIn(360, 1600)
+                scope.launch {
+                    val out = withContext(Dispatchers.IO) {
+                        renderPdfPages(path, maxPages, targetWidth)
+                    }
+                    reply(result, out)
+                }
             }
 
             // ---------------------------------------------------------- 命令
@@ -737,20 +757,47 @@ class DeviceChannel(
             return failure("文件夹不存在：$path")
         }
 
-        // ★ 2026-12-03（用户要求「打开文件管理而不是文件」）：
-        //   MIUI/HyperOS 的文件管理（com.android.fileexplorer）**不认**目录 URI
-        //   （实测：ACTION_VIEW 无法 resolve，start_path/file_path 等 extras 也被忽略），
-        //   只能被显式拉起、停在内部存储根。所以给一条独立的「用文件管理打开」；
-        //   「在资源管理器中打开」仍走目录 URI（能**直接停在这个文件夹**）。
+        // ★ 2026-12-08：兼容小米/OPPO/一加/真我/vivo/iQOO/华为/荣耀/三星/魅族/Google 等主流品牌自带文件管理，
+        //   直接拉起对应包名的主界面，不再在 OPPO/vivo 等机型上回退成"选择打开方式"弹窗。
         if (mode == "fileManager") {
-            val i = Intent(Intent.ACTION_MAIN).apply {
+            val pm = context.packageManager
+            val fmPackages = listOf(
+                "com.coloros.filemanager",          // OPPO / 一加 / 真我 (ColorOS)
+                "com.oneplus.filemanager",          // 一加旧版
+                "com.oppo.filemanager",             // OPPO 旧版
+                "com.android.fileexplorer",         // 小米 / 红米 (MIUI / HyperOS)
+                "com.mi.android.globalFileexplorer",// 小米国际版
+                "com.vivo.filemanager",             // vivo / iQOO
+                "com.iqoo.filemanager",             // iQOO
+                "com.android.filemanager",          // vivo / 通用 AOSP 文件管理
+                "com.huawei.filemanager",           // 华为
+                "com.hihonor.filemanager",          // 荣耀
+                "com.sec.android.app.myfiles",      // 三星
+                "com.meizu.filemanager",            // 魅族
+                "com.zui.filemanager",              // 联想 / 摩托罗拉
+                "com.google.android.apps.nbu.files",// Google Files
+                "com.google.android.documentsui",   // Google DocumentsUI
+                "com.android.documentsui",          // AOSP DocumentsUI
+            )
+            for (pkg in fmPackages) {
+                val launch = try {
+                    pm.getLaunchIntentForPackage(pkg)
+                } catch (_: Throwable) {
+                    null
+                }
+                if (launch != null && openSystemPage(launch)) {
+                    return mapOf("ok" to true)
+                }
+            }
+            // 小米部分机型 getLaunchIntentForPackage 为空时的显式 Activity 兜底
+            val miFallback = Intent(Intent.ACTION_MAIN).apply {
                 setClassName(
                     "com.android.fileexplorer",
                     "com.android.fileexplorer.activity.FileActivity",
                 )
             }
-            if (openSystemPage(i)) return mapOf("ok" to true)
-            // 没有 MIUI 文件管理（其它机型）⇒ 落回目录 URI
+            if (openSystemPage(miFallback)) return mapOf("ok" to true)
+            // 都没有匹配到自带文件管理 ⇒ 落回目录 URI
         }
         // 路径 → (卷 id, 相对路径)：内置存储是 primary，外置卡是其 UUID
         var volume: String? = null
@@ -1009,4 +1056,53 @@ class DeviceChannel(
         runCatching {
             androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()
         }.getOrDefault(false)
+
+    /**
+     * 使用 Android 原生 [PdfRenderer] 将 PDF 逐页渲染为 PNG 字节（白底不透明），
+     * 彻底解决中文字体/CMap/扫描件在纯文本解析下显示乱码的问题。
+     */
+    private fun renderPdfPages(
+        path: String,
+        maxPages: Int,
+        targetWidth: Int,
+    ): Map<String, Any?> {
+        val file = File(path)
+        if (!file.exists() || !file.isFile) {
+            return failure("PDF 文件不存在：$path")
+        }
+        return try {
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    val total = renderer.pageCount
+                    val count = minOf(total, maxPages)
+                    val pages = ArrayList<ByteArray>(count)
+                    for (i in 0 until count) {
+                        renderer.openPage(i).use { page ->
+                            val scale = targetWidth.toFloat() / page.width.coerceAtLeast(1)
+                            val w = targetWidth
+                            val h = (page.height * scale).toInt().coerceIn(1, 3200)
+                            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            try {
+                                val canvas = Canvas(bmp)
+                                canvas.drawColor(Color.WHITE)
+                                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                val baos = ByteArrayOutputStream()
+                                bmp.compress(Bitmap.CompressFormat.PNG, 92, baos)
+                                pages.add(baos.toByteArray())
+                            } finally {
+                                bmp.recycle()
+                            }
+                        }
+                    }
+                    mapOf(
+                        "ok" to true,
+                        "totalPages" to total,
+                        "pages" to pages,
+                    )
+                }
+            }
+        } catch (t: Throwable) {
+            failure("PDF 渲染失败：${t.message ?: t.javaClass.simpleName}")
+        }
+    }
 }

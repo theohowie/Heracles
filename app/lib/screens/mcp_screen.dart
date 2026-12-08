@@ -11,6 +11,8 @@ import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../theme/elastic_switch.dart';
 import '../theme/stretch_segmented.dart';
+import '../widgets/bw_approval.dart'
+    show BwActionCard, BwSheetShell, showBwConfirmSheet;
 import '../widgets/h_text_field.dart';
 import '../widgets/h_ui/h_button.dart';
 import '../widgets/h_ui/h_sheet.dart';
@@ -36,10 +38,7 @@ class _McpScreenState extends State<McpScreen> {
   List<McpServerConfig> _servers = const <McpServerConfig>[];
   bool _loading = true;
   String? _error;
-
-  /// 连接测试结果（按服务器名索引）。
-  final Map<String, String> _testResults = <String, String>{};
-  String? _testing;
+  bool _busy = false;
 
   @override
   void initState() {
@@ -83,7 +82,86 @@ class _McpScreenState extends State<McpScreen> {
     }
   }
 
-  Future<void> _delete(McpServerConfig cfg) async {
+  Future<void> _toggleEnabled(McpServerConfig cfg, bool next) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final updated = McpServerConfig(
+      name: cfg.name,
+      transport: cfg.transport,
+      command: cfg.command,
+      url: cfg.url,
+      args: cfg.args,
+      env: cfg.env,
+      enabled: next,
+    );
+    final r = await _service.saveServer(updated);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!r.ok) {
+      setState(() => _error = r.error ?? tr('保存失败'));
+      return;
+    }
+    await _reload();
+  }
+
+  Future<void> _openRowMenu(McpServerConfig cfg) async {
+    final h = Hue.of(context);
+    await showModalBottomSheet<void>(
+      enableDrag: false,
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      barrierColor: HSheet.defaultBarrierColor,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
+      shape: const RoundedRectangleBorder(),
+      builder: (ctx) => BwSheetShell(
+        title: cfg.name,
+        onDismissRequest: () => Navigator.of(ctx).pop(),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              BwActionCard(
+                h: h,
+                icon: AppIcons.edit,
+                label: tr('编辑'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _openEditorSheet(cfg);
+                },
+              ),
+              const SizedBox(height: 8),
+              BwActionCard(
+                h: h,
+                icon: AppIcons.trash,
+                label: tr('删除'),
+                danger: true,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _confirmDelete(cfg);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(McpServerConfig cfg) async {
+    final ok = await showBwConfirmSheet(
+      context,
+      title: tr('删除 MCP 服务器？'),
+      message: cfg.name,
+      confirmLabel: tr('删除'),
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
     final r = await _service.deleteServer(cfg.name);
     if (!mounted) return;
     if (!r.ok) {
@@ -91,18 +169,6 @@ class _McpScreenState extends State<McpScreen> {
       return;
     }
     await _reload();
-  }
-
-  Future<void> _test(McpServerConfig cfg) async {
-    setState(() => _testing = cfg.name);
-    final r = await _service.testConnection(cfg.name);
-    if (!mounted) return;
-    setState(() {
-      _testing = null;
-      _testResults[cfg.name] = r.isConnected
-          ? tr('已连接 · ${r.tools} 个工具 · ${r.latencyMs}ms')
-          : (r.error ?? tr('连接失败'));
-    });
   }
 
   @override
@@ -151,12 +217,28 @@ class _McpScreenState extends State<McpScreen> {
 
   Widget _buildList(Hue h) {
     if (_servers.isEmpty) {
-      return Padding(
+      return Container(
         key: const Key('mcp-empty'),
-        padding: const EdgeInsets.symmetric(vertical: HSpace.xl),
-        child: Center(
-          child: Text(tr('还没有 MCP 服务器'),
-              style: TextStyle(fontSize: kBodySize, color: h.textDim)),
+        padding: const EdgeInsets.symmetric(
+            horizontal: HSpace.lg, vertical: HSpace.xl),
+        decoration: BoxDecoration(
+          color: h.surfaceAlt,
+          borderRadius: BorderRadius.circular(HRadius.xl),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.dns_outlined, size: 36, color: h.textFaint),
+            const SizedBox(height: HSpace.sm),
+            Text(tr('还没有 MCP 服务器'),
+                style: TextStyle(fontSize: kBodySize, color: h.textDim)),
+            const SizedBox(height: HSpace.md),
+            HButton(
+              label: tr('添加 MCP 服务器'),
+              compact: true,
+              onPressed: () => _openEditorSheet(),
+            ),
+          ],
         ),
       );
     }
@@ -168,48 +250,23 @@ class _McpScreenState extends State<McpScreen> {
   }
 
   Widget _serverRow(Hue h, McpServerConfig cfg) {
-    final test = _testResults[cfg.name];
-    return Column(
+    return GestureDetector(
       key: Key('mcp-row-${cfg.name}'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SettingsRow(
-          icon: cfg.enabled ? AppIcons.check : AppIcons.warning,
-          title: cfg.name,
-          subtitle: cfg.transport == ContractMcp.transportHttp
-              ? cfg.url
-              : cfg.command,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextButton(
-                key: Key('mcp-test-${cfg.name}'),
-                onPressed: _testing == null ? () => _test(cfg) : null,
-                child: Text(
-                  _testing == cfg.name ? tr('测试中…') : tr('测试'),
-                  style: TextStyle(fontSize: kBodySize, color: h.accent),
-                ),
-              ),
-              TextButton(
-                key: Key('mcp-delete-${cfg.name}'),
-                onPressed: () => _delete(cfg),
-                child: Text(tr('删除'),
-                    style: TextStyle(fontSize: kBodySize, color: h.accent)),
-              ),
-            ],
-          ),
-          onTap: () => _openEditorSheet(cfg),
+      behavior: HitTestBehavior.opaque,
+      onLongPress: _busy ? null : () => _openRowMenu(cfg),
+      child: SettingsRow(
+        icon: Icons.dns_outlined,
+        title: cfg.name,
+        subtitle: cfg.transport == ContractMcp.transportHttp
+            ? cfg.url
+            : cfg.command,
+        trailing: ElasticSwitch(
+          key: Key('mcp-switch-${cfg.name}'),
+          value: cfg.enabled,
+          onChanged: _busy ? null : (v) => _toggleEnabled(cfg, v),
         ),
-        if (test != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-            child: Text(
-              test,
-              key: Key('mcp-test-result-${cfg.name}'),
-              style: TextStyle(fontSize: kBodySize, color: h.textDim),
-            ),
-          ),
-      ],
+        onTap: () => _openEditorSheet(cfg),
+      ),
     );
   }
 }

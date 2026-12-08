@@ -18,8 +18,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart'
-    show CupertinoButton, CupertinoIcons;
+import 'package:flutter/cupertino.dart' show CupertinoButton, CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../models/settings.dart';
@@ -27,13 +26,13 @@ import '../services/agent_bridge.dart';
 import '../services/device_capabilities.dart';
 import '../services/sandbox_service.dart';
 import '../services/settings_controller.dart';
+import '../services/voice_cloud_asr.dart';
 import '../services/voice_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../theme/theme_reveal.dart';
 import '../widgets/bw_approval.dart';
-import '../widgets/h_text_field.dart';
-import '../widgets/h_ui/h_button.dart';
+import '../widgets/h_ui/h_ui.dart';
 import '../widgets/provider_test_button.dart';
 import '../widgets/settings_kit.dart';
 import 'tutorial_screen.dart' show TutorialSeenStore;
@@ -92,32 +91,6 @@ class _OnboardingWizardState extends State<OnboardingWizard>
   bool _voiceReady = false;
   String? _voiceMsg;
 
-  // ---- 第三步：模型 Key（2026-12-02 用户要求）----
-  late final TextEditingController _baseUrlCtrl;
-  late final TextEditingController _modelCtrl;
-  late final TextEditingController _keyCtrl;
-  String _providerId = '';
-  bool _savingKey = false;
-  bool _keyVerified = false;
-  String? _keyError;
-
-  // ---- 第三步：模型选择（2026-12-03 用户报「第三步不能选模型」）----
-  //
-  // 以前「模型」只有一个自由文本框：用户不知道有哪些可用模型，只能手打，
-  // 打错一个字符就 404。现在同设置页口径：从**模型目录**选；
-  // 目录为空时可以让服务端 `GET /v1/models` 真拉一次（与设置页同一个
-  // `AgentBridge.fetchModels`，不另造一套）。
-  List<String> _modelChoices = const <String>[];
-  bool _fetchingModels = false;
-  String? _modelsError;
-
-  /// **API 协议**（2026-12-03 用户追问「那不能选协议了？」）。
-  ///
-  /// 与设置 › 模型 › 编辑里的「API 协议」同源同字段；默认 OpenAI Chat。
-  /// Anthropic / OpenAI Responses 的 wire 差别在 provider 层处理，
-  /// 引导页只负责让用户选对。
-  ProviderProtocol _protocol = ProviderProtocol.openaiChat;
-
   // ---- 第四步：操控手机确认方式 ----
   final VoiceModelController _voice = VoiceModelController.shared();
 
@@ -125,19 +98,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // 预填当前生效的 provider（没有就当第一项）—— 用户不用从零开始敲
-    final p = widget.settings.value.effectiveProvider ??
-        (widget.settings.value.providers.isNotEmpty
-            ? widget.settings.value.providers.first
-            : null);
-    _providerId = p?.id ?? '';
-    _baseUrlCtrl = TextEditingController(text: p?.baseUrl ?? '');
-    _modelCtrl = TextEditingController(text: p?.model ?? '');
-    _keyCtrl = TextEditingController(text: p?.apiKey ?? '');
-    _keyVerified = widget.settings.value.hasUsableProvider;
-    _modelChoices = _choicesFor(p);
-    _protocol = p?.protocol ?? ProviderProtocol.openaiChat;
-    // 设置项变化（保存 Key / 选确认方式）后要重建本页 —— 否则勾选态不刷新
+    // 设置项变化（保存 Key / 选确认方式）后要重建本页 —— 否则状态不刷新
     widget.settings.addListener(_onSettingsChanged);
     unawaited(_loadSandbox());
     unawaited(_loadPerms());
@@ -152,9 +113,6 @@ class _OnboardingWizardState extends State<OnboardingWizard>
   void dispose() {
     widget.settings.removeListener(_onSettingsChanged);
     WidgetsBinding.instance.removeObserver(this);
-    _baseUrlCtrl.dispose();
-    _modelCtrl.dispose();
-    _keyCtrl.dispose();
     super.dispose();
   }
 
@@ -202,261 +160,92 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     }
   }
 
-  // ------------------------------------------------------------ 模型 Key
+  // ------------------------------------------------------------ 模型提供商（抽屉编辑 / 新增）
 
-  /// 真实的「保存 Key」：写安全存储 + 设为当前 provider（不假成功）。
-  Future<void> _saveKey() async {
-    final baseUrl = _baseUrlCtrl.text.trim();
-    final model = _modelCtrl.text.trim();
-    final key = _keyCtrl.text.trim();
-    if (baseUrl.isEmpty || model.isEmpty || key.isEmpty) {
-      setState(() => _keyError = 'Base URL、模型、API Key 都要填');
-      return;
-    }
-    setState(() {
-      _savingKey = true;
-      _keyError = null;
-    });
-    try {
-      final cur = widget.settings.value.providers
-          .where((p) => p.id == _providerId)
-          .firstOrNull;
-      final updated = (cur ?? _fallbackProvider()).copyWith(
-        apiKey: key,
-        baseUrl: baseUrl,
-        model: model,
-        enabled: true,
-        // 把"选过的模型清单"随 provider 一起持久化（设置页的模型目录同源）；
-        // 空清单不覆盖已有目录（copyWith 传 null 保持原值）。
-        modelCatalog: _modelChoices.isEmpty ? null : _modelChoices,
-        protocol: _protocol,
-      );
-      if (cur == null) {
-        await widget.settings.addProvider(updated);
-      } else {
-        await widget.settings.updateProvider(updated);
-      }
-      // 设为当前 + 默认：引导页配好的那一条就是"开箱可用"的那条
-      await widget.settings.setActiveProvider(updated.id);
-      await widget.settings.setDefaultProvider(updated.id);
-      if (!mounted) return;
-      setState(() => _keyVerified = widget.settings.value.hasUsableProvider);
-    } catch (e) {
-      if (mounted) setState(() => _keyError = '保存失败：$e');
-    } finally {
-      if (mounted) setState(() => _savingKey = false);
-    }
-  }
-
-  ModelProviderConfig _fallbackProvider() => ModelProviderConfig(
-        id: 'onboarding-${DateTime.now().millisecondsSinceEpoch}',
-        name: '自定义模型',
-        baseUrl: _baseUrlCtrl.text.trim(),
-        model: _modelCtrl.text.trim(),
-      );
-
-  /// 在已有 provider 之间切换（预填对应 Base URL / 模型 / Key）。
-  void _pickProvider(ModelProviderConfig p) {
-    setState(() {
-      _providerId = p.id;
-      _baseUrlCtrl.text = p.baseUrl;
-      _modelCtrl.text = p.model;
-      _keyCtrl.text = p.apiKey;
-      _keyVerified = widget.settings.value.hasUsableProvider;
-      _keyError = null;
-      _modelChoices = _choicesFor(p);
-      _modelsError = null;
-      _protocol = p.protocol;
-    });
-  }
-
-  /// 该 provider 已知的模型清单：当前模型 + 模型目录（去空、去重、保持顺序）。
-  static List<String> _choicesFor(ModelProviderConfig? p) {
-    final out = <String>{};
-    final cur = (p?.model ?? '').trim();
-    if (cur.isNotEmpty) out.add(cur);
-    out.addAll(p?.modelCatalog ?? const <String>[]);
-    return out.where((e) => e.trim().isNotEmpty).toList(growable: false);
-  }
-
-  /// 「获取可用模型」：与设置页**同一个** `AgentBridge.fetchModels`
-  /// （`GET {baseUrl}/models`）。失败如实显示原因，不编清单。
-  Future<void> _fetchModels(StateSetter setSheet, BuildContext sheetCtx) async {
-    if (_fetchingModels) return;
-    setSheet(() {
-      _fetchingModels = true;
-      _modelsError = null;
-    });
-    try {
-      final models = await AgentBridge().fetchModels(
-        baseUrl: _baseUrlCtrl.text.trim(),
-        apiKey: _keyCtrl.text.trim(),
-      );
-      if (!mounted || !sheetCtx.mounted) return;
-      setSheet(() {
-        _modelChoices = <String>{
-          ..._modelChoices,
-          ...models,
-          if (_modelCtrl.text.trim().isNotEmpty) _modelCtrl.text.trim(),
-        }.toList(growable: false);
-        _fetchingModels = false;
-      });
-    } on AgentBridgeException catch (e) {
-      if (!mounted || !sheetCtx.mounted) return;
-      setSheet(() {
-        _fetchingModels = false;
-        _modelsError = e.message;
-      });
-    } catch (e) {
-      if (!mounted || !sheetCtx.mounted) return;
-      setSheet(() {
-        _fetchingModels = false;
-        _modelsError = '$e';
-      });
-    }
-  }
-
-  /// 选 API 协议（OpenAI Chat / Anthropic / OpenAI Responses）。
-  Future<void> _openProtocolPicker() async {
-    final picked = await showModalBottomSheet<ProviderProtocol>(
+  Future<void> _openProviderSheet({ModelProviderConfig? initial}) async {
+    final saved = await showModalBottomSheet<ModelProviderConfig>(
+      enableDrag: false,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (ctx) => BwSheetShell(
-        onDismissRequest: () => Navigator.of(ctx).pop(),
+      barrierColor: HSheet.defaultBarrierColor,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
+      shape: const RoundedRectangleBorder(),
+      builder: (ctx) => _OnboardingProviderSheet(initial: initial),
+    );
+    if (saved == null || !mounted) return;
+    if (initial == null) {
+      await widget.settings.addProvider(saved);
+    } else {
+      await widget.settings.updateProvider(saved);
+    }
+    if (saved.isConfigured || AppSettings.isLocalConfig(saved)) {
+      await widget.settings.setActiveProvider(saved.id);
+      await widget.settings.setDefaultProvider(saved.id);
+    }
+  }
+
+  Future<void> _showProviderActions(ModelProviderConfig provider) async {
+    if (provider.isOfficialAccount) return;
+    final h = Hue.of(context);
+    final confirmed = await showModalBottomSheet<bool>(
+      enableDrag: false,
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      barrierColor: HSheet.defaultBarrierColor,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
+      shape: const RoundedRectangleBorder(),
+      builder: (sheetCtx) => BwSheetShell(
+        title: provider.name.isEmpty ? tr('(未命名)') : provider.name,
+        onDismissRequest: () => Navigator.of(sheetCtx).pop(),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
-              HSpace.lg, HSpace.sm, HSpace.lg, HSpace.lg),
+            HSheet.horizontalPadding,
+            4,
+            HSheet.horizontalPadding,
+            24,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                tr('API 协议'),
-                style: TextStyle(
-                    fontSize: kTitleSize,
-                    fontWeight: FontWeight.w700,
-                    color: Hue.of(ctx).text),
+              BwActionCard(
+                h: h,
+                icon: CupertinoIcons.square_pencil,
+                label: tr('编辑'),
+                onTap: () => Navigator.of(sheetCtx).pop(false),
               ),
-              const SizedBox(height: HSpace.sm),
-              for (final p in ProviderProtocol.values)
-                SettingsRow(
-                  key: Key('onboarding-protocol-${p.name}'),
-                  icon: _protocol == p ? AppIcons.check : AppIcons.settings,
-                  title: p.label,
-                  onTap: () => Navigator.of(ctx).pop(p),
-                ),
+              const SizedBox(height: 8),
+              BwActionCard(
+                h: h,
+                icon: CupertinoIcons.trash,
+                label: tr('删除'),
+                danger: true,
+                onTap: () => Navigator.of(sheetCtx).pop(true),
+              ),
             ],
           ),
         ),
       ),
     );
-    if (picked == null || !mounted) return;
-    setState(() => _protocol = picked);
-  }
-
-  /// 打开「选择模型」弹层：目录里的模型点选即填进模型框；
-  /// 目录空/不全时可在弹层里「获取可用模型」。
-  Future<void> _openModelPicker() async {
-    final searchCtrl = TextEditingController();
-    var query = '';
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      barrierColor: HSheet.defaultBarrierColor,
-      isScrollControlled: true,
-      enableDrag: false,
-      sheetAnimationStyle: HSheet.routeAnimationStyle,
-      shape: const RoundedRectangleBorder(),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) {
-          final h = Hue.of(ctx);
-          final filtered = query.isEmpty
-              ? _modelChoices
-              : _modelChoices
-                  .where((m) => m.toLowerCase().contains(query))
-                  .toList(growable: false);
-          final fetchTrailing = _fetchingModels
-              ? SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                      strokeWidth: 2, color: h.accent),
-                )
-              : IosTap(
-                  key: const Key('onboarding-model-fetch'),
-                  onTap: () => unawaited(_fetchModels(setSheet, ctx)),
-                  child: Text(
-                    tr('获取可用模型'),
-                    style: TextStyle(fontSize: kBodySize, color: h.accent),
-                  ),
-                );
-          return BwSheetShell(
-            title: tr('选择模型'),
-            trailing: fetchTrailing,
-            onDismissRequest: () => Navigator.of(ctx).pop(),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  HSheetSearchField(
-                    key: const Key('onboarding-model-search'),
-                    controller: searchCtrl,
-                    hint: tr('搜索模型'),
-                    onChanged: (v) =>
-                        setSheet(() => query = v.trim().toLowerCase()),
-                  ),
-                  if (_modelsError != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: HSpace.sm),
-                      child: Text(
-                        _modelsError!,
-                        key: const Key('onboarding-model-error'),
-                        style: TextStyle(
-                            fontSize: kBodySize, color: HColors.errorOn(h.dark)),
-                      ),
-                    ),
-                  const SizedBox(height: HSpace.sm),
-                  if (filtered.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: HSpace.sm),
-                      child: Text(
-                          query.isEmpty ? '还没有可选模型' : tr('未找到匹配模型'),
-                          key: const Key('onboarding-model-empty'),
-                          style: TextStyle(
-                              fontSize: kBodySize, color: h.textFaint)),
-                    )
-                  else
-                    Flexible(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (final id in filtered)
-                              SettingsRow(
-                                key: Key('onboarding-model-option-$id'),
-                                icon: id == _modelCtrl.text.trim()
-                                    ? AppIcons.check
-                                    : AppIcons.settings,
-                                title: id,
-                                onTap: () => Navigator.of(ctx).pop(id),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-    searchCtrl.dispose();
-    if (picked == null || !mounted) return;
-    setState(() => _modelCtrl.text = picked);
+    if (!mounted) return;
+    if (confirmed == true) {
+      final ok = await showBwConfirmSheet(
+        context,
+        title: tr('删除这个提供商？'),
+        message:
+            '「${provider.name.isEmpty ? "(未命名)" : provider.name}」的配置'
+            '与已保存的 API Key 都会被清除，无法恢复。',
+        confirmLabel: tr('删除'),
+        destructive: true,
+      );
+      if (ok && mounted) {
+        await widget.settings.removeProvider(provider.id);
+      }
+    } else if (confirmed == false) {
+      await _openProviderSheet(initial: provider);
+    }
   }
 
   // ------------------------------------------------------------ 权限
@@ -738,43 +527,129 @@ class _OnboardingWizardState extends State<OnboardingWizard>
         ),
       );
 
-  // ===== 第 1 页：沙箱（设置页语言：分组标签 + 圆角卡 + 行）=====
+  // ===== 第 1 页：沙箱（对齐 SandboxScreen._statusCard 布局）=====
   Widget _sandboxPage(Hue h) {
     return ListView(
       children: [
         _pageTitle(h, '第 1 步 · 激活沙箱'),
         const SettingsSectionLabel('沙箱'),
-        SettingsGroupCard(
-          children: [
-            SettingsRow(
-              icon: _sandboxReady ? AppIcons.check : AppIcons.warning,
-              title: _sandboxChecking
-                  ? '正在检查…'
-                  : (_sandboxReady ? '已激活' : '未激活'),
-              key: const Key('sandbox-state'),
-              trailing: _sandboxReady
-                  ? const SettingsPill('已开启', filled: true)
-                  : SettingsPill(_sandboxBusy ? '激活中…' : '未开启'),
-              onTap: (_sandboxReady || _sandboxBusy || _sandboxChecking)
-                  ? null
-                  : () => unawaited(_activateSandbox()),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(HSpace.lg, 0, HSpace.lg, 10),
+          child: Container(
+            key: const Key('sandbox-state'),
+            decoration: BoxDecoration(
+              color: h.surfaceAlt,
+              borderRadius: BorderRadius.circular(HRadius.xl),
             ),
-            SettingsRow(
-              icon: CupertinoIcons.arrow_down_doc,
-              title: _sandboxBusy ? '正在激活…' : '激活沙箱',
-              onTap: (_sandboxReady || _sandboxBusy || _sandboxChecking)
-                  ? null
-                  : () => unawaited(_activateSandbox()),
-              key: const Key('sandbox-activate'),
-              trailing: Icon(kSettingsChevron, size: 16, color: h.textFaint),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: _sandboxChecking
+                            ? h.textFaint
+                            : (_sandboxReady
+                                ? HColors.successOn(h.dark)
+                                : h.textFaint),
+                      ),
+                    ),
+                    const SizedBox(width: HSpace.sm),
+                    Text(
+                      _sandboxChecking
+                          ? tr('正在读取状态…')
+                          : (_sandboxReady ? tr('已激活') : tr('未激活')),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: h.text,
+                      ),
+                    ),
+                    if (!_sandboxChecking && _sandboxReady) ...[
+                      const Spacer(),
+                      Text(
+                        tr('PRoot 就绪'),
+                        style: TextStyle(
+                            fontSize: kBodySize, color: h.textFaint),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: HSpace.sm),
+                Text(
+                  _sandboxReady
+                      ? tr('内置 Linux 环境已就绪')
+                      : tr('Alpine Linux · 约 9 MB（离线解包）'),
+                  style: TextStyle(
+                    fontSize: kBodySize,
+                    color: h.textDim,
+                    height: 1.5,
+                  ),
+                ),
+                if (!_sandboxChecking && !_sandboxReady) ...[
+                  const SizedBox(height: HSpace.md),
+                  GestureDetector(
+                    key: const Key('sandbox-activate'),
+                    onTap: _sandboxBusy
+                        ? null
+                        : () => unawaited(_activateSandbox()),
+                    behavior: HitTestBehavior.opaque,
+                    child: Container(
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: h.text,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Center(
+                        child: _sandboxBusy
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SizedBox(
+                                    width: 15,
+                                    height: 15,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: h.bg,
+                                    ),
+                                  ),
+                                  const SizedBox(width: HSpace.sm),
+                                  Text(
+                                    tr('正在解包 rootfs…'),
+                                    style: TextStyle(
+                                      fontSize: kBodySize,
+                                      fontWeight: FontWeight.w600,
+                                      color: h.bg,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Text(
+                                tr('激活沙箱'),
+                                style: TextStyle(
+                                  fontSize: kBodySize,
+                                  fontWeight: FontWeight.w600,
+                                  color: h.bg,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
+          ),
         ),
         if (_sandboxError != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(HSpace.lg, HSpace.sm, HSpace.lg, 0),
             child: Text(tr('激活失败：$_sandboxError'),
-                style: TextStyle(fontSize: kBodySize, color: h.accent)),
+                style: TextStyle(fontSize: kBodySize, color: HColors.errorOn(h.dark))),
           ),
       ],
     );
@@ -835,166 +710,51 @@ class _OnboardingWizardState extends State<OnboardingWizard>
       ],
     );
   }
-  // ===== 第 3 页：连接模型（2026-12-02 用户要求「引导页要设置 key」）=====
-  //
-  // 这条不是"说明页"：真的填、真的存（安全存储）、真的测连通。
-  // 没有 Key 引导页过不去（见 `_canGoNext`）—— 否则用户进主界面只会得到 401。
+  // ===== 第 3 页：连接模型（对齐 ModelSettingsPage 列表 + 上拉抽屉配置，支持任意第三方）=====
   Widget _apiKeyPage(Hue h) {
     final providers = widget.settings.value.providers;
-    final current = providers.where((p) => p.id == _providerId).firstOrNull;
     return ListView(
+      padding: const EdgeInsets.only(bottom: HSpace.lg),
       children: [
-        _pageTitle(h, '第 3 步 · 连接模型'),
-        const SettingsSectionLabel('模型服务'),
-        SettingsGroupCard(
-          children: [
-            SettingsRow(
-              key: const Key('onboarding-provider'),
-              icon: AppIcons.settings,
-              title: current?.name ?? '自定义模型',
-              onTap: providers.isEmpty
-                  ? null
-                  : () async {
-                      final picked = await showModalBottomSheet<
-                          ModelProviderConfig>(
-                        context: context,
-                        backgroundColor: Colors.transparent,
-                        isScrollControlled: true,
-                        builder: (ctx) => BwSheetShell(
-                          onDismissRequest: () => Navigator.of(ctx).pop(),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(HSpace.lg,
-                                HSpace.sm, HSpace.lg, HSpace.lg),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (final p in providers)
-                                  SettingsRow(
-                                    key: Key('provider-option-${p.id}'),
-                                    icon: p.id == _providerId
-                                        ? AppIcons.check
-                                        : AppIcons.settings,
-                                    title: p.name,
-                                    onTap: () =>
-                                        Navigator.of(ctx).pop(p),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                      if (picked != null) _pickProvider(picked);
-                    },
-              trailing: (_keyVerified || widget.settings.value.hasUsableProvider)
-                  ? const SettingsPill('已连接', filled: true)
-                  : Icon(kSettingsChevron, size: 16, color: h.textFaint),
-            ),
-            SettingsRow(
-              key: const Key('onboarding-protocol'),
-              icon: AppIcons.settings,
-              title: 'API 协议',
-              subtitle: _protocol.label,
-              onTap: () => unawaited(_openProtocolPicker()),
-              trailing: Icon(kSettingsChevron, size: 16, color: h.textFaint),
-            ),
-          ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(HSpace.lg, HSpace.lg, HSpace.lg, HSpace.sm),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  tr('第 3 步 · 连接模型'),
+                  key: Key('page-title-${'第 3 步 · 连接模型'.hashCode}'),
+                  style: TextStyle(
+                    fontSize: kTitleSize,
+                    fontWeight: FontWeight.w700,
+                    color: h.text,
+                  ),
+                ),
+              ),
+              HIconButton(
+                key: const Key('onboarding-add-provider'),
+                icon: AppIcons.add,
+                tooltip: tr('添加模型提供商'),
+                onPressed: () => unawaited(_openProviderSheet()),
+              ),
+            ],
+          ),
         ),
-        const SettingsSectionLabel('凭据'),
+        const SizedBox(height: HSpace.sm),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: HSpace.lg),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              HTextField(
-                key: const Key('onboarding-base-url'),
-                controller: _baseUrlCtrl,
-                label: 'Base URL',
-                hint: 'https://api.deepseek.com/v1',
-                keyboardType: TextInputType.url,
+              for (final p in providers)
+                _buildProviderCard(h, p),
+              HButton(
+                key: const Key('onboarding-add-provider-btn'),
+                label: tr('添加第三方模型提供商'),
+                variant: HButtonVariant.secondary,
+                expand: true,
+                onPressed: () => unawaited(_openProviderSheet()),
               ),
-              const SizedBox(height: HSpace.md),
-              HTextField(
-                key: const Key('onboarding-model'),
-                controller: _modelCtrl,
-                label: '模型',
-                hint: 'deepseek-chat',
-                // ★ 2026-12-03（用户报「第三步不能选模型」）：
-                //   模型可以**选**，不再只能手打。点「选择」打开可选项
-                //   （provider 模型目录；目录空时可真拉 /v1/models）。
-                suffix: IosTap(
-                  key: const Key('onboarding-model-pick'),
-                  onTap: () => unawaited(_openModelPicker()),
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: HSpace.sm),
-                    child: Text(
-                      tr('选择'),
-                      style: TextStyle(
-                          fontSize: kBodySize,
-                          fontWeight: FontWeight.w600,
-                          color: h.accent),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: HSpace.md),
-              HTextField(
-                key: const Key('onboarding-api-key'),
-                controller: _keyCtrl,
-                label: 'API Key',
-                hint: 'sk-…',
-                obscureText: true,
-              ),
-              const SizedBox(height: HSpace.md),
-              // 「测试连接」只覆盖 OpenAI Chat 轨（它发的就是 /chat/completions）。
-              // 选了 Anthropic / Responses 时**不显示**这个按钮 —— 用别的协议的
-              // wire 去测等于给假结论（那两类端点/鉴权头都不一样）。
-              if (_protocol == ProviderProtocol.openaiChat) ...[
-                ProviderTestButton(
-                  h: h,
-                  getBaseUrl: () => _baseUrlCtrl.text.trim(),
-                  getApiKey: () => _keyCtrl.text.trim(),
-                  getModel: () => _modelCtrl.text.trim(),
-                  onSuccess: () {
-                    if (mounted) setState(() => _keyVerified = true);
-                  },
-                ),
-                const SizedBox(height: HSpace.md),
-              ],
-              Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 46,
-                      child: CupertinoButton(
-                        key: const Key('onboarding-save-key'),
-                        padding: EdgeInsets.zero,
-                        color: h.text,
-                        borderRadius: BorderRadius.circular(HRadius.md + 4),
-                        onPressed: _savingKey ? null : () => unawaited(_saveKey()),
-                        child: Text(
-                          _savingKey ? tr('保存中…') : tr('保存'),
-                          style: TextStyle(
-                            fontSize: kBodySize,
-                            fontWeight: FontWeight.w600,
-                            color: h.bg,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (_keyError != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: HSpace.sm),
-                  child: Text(
-                    _keyError!,
-                    key: const Key('onboarding-key-error'),
-                    style:
-                        TextStyle(fontSize: kBodySize, color: h.accent),
-                  ),
-                ),
             ],
           ),
         ),
@@ -1002,31 +762,156 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     );
   }
 
-  // ===== 第 4 页：操控手机确认方式（2026-12-02 用户要求）=====
-  //
-  // 三个选项 = `ConfirmMode`（每次都询问 / 本任务免确认 / 始终免确认）。
-  // 默认"每次都询问"，所以本页可跳过；选中即真实落库。
+  Widget _buildProviderCard(Hue h, ModelProviderConfig provider) {
+    final configured =
+        provider.isConfigured || AppSettings.isLocalConfig(provider);
+    return GestureDetector(
+      key: Key('onboarding-provider-card-${provider.id}'),
+      onTap: () => unawaited(_openProviderSheet(initial: provider)),
+      onLongPress: provider.isOfficialAccount
+          ? null
+          : () => unawaited(_showProviderActions(provider)),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: HSpace.md),
+        decoration: BoxDecoration(
+          color: h.surface,
+          borderRadius: BorderRadius.circular(HRadius.lg),
+          border: Border.all(
+            color: provider.isDefault ? h.accent : h.border,
+            width: provider.isDefault ? 1.5 : 1,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            HSpace.lg,
+            HSpace.md,
+            HSpace.sm,
+            HSpace.md,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: configured ? HColors.successOn(h.dark) : h.textFaint,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: HSpace.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            provider.name.isEmpty
+                                ? tr('(未命名)')
+                                : provider.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: kBodySize,
+                              fontWeight: FontWeight.w500,
+                              color: h.text,
+                            ),
+                          ),
+                        ),
+                        if (provider.isDefault) ...[
+                          const SizedBox(width: HSpace.sm),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: h.accent.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(HRadius.pill),
+                            ),
+                            child: Text(
+                              tr('默认'),
+                              style: TextStyle(
+                                fontSize: kBodySize,
+                                fontWeight: FontWeight.w600,
+                                color: h.accent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      configured
+                          ? '${provider.model} · ${provider.baseUrl}'
+                          : tr('未配置 API Key'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: kBodySize, color: h.textFaint),
+                    ),
+                  ],
+                ),
+              ),
+              if (!provider.isDefault && configured)
+                CupertinoButton(
+                  onPressed: () =>
+                      unawaited(widget.settings.setDefaultProvider(provider.id)),
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
+                  foregroundColor: h.textDim,
+                  child: Text(
+                    tr('设为默认'),
+                    style: const TextStyle(fontSize: kBodySize),
+                  ),
+                ),
+              CupertinoButton(
+                key: Key('onboarding-provider-edit-${provider.id}'),
+                onPressed: () =>
+                    unawaited(_openProviderSheet(initial: provider)),
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
+                foregroundColor: h.text,
+                child: Text(
+                  tr('编辑'),
+                  style: const TextStyle(fontSize: kBodySize),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ===== 第 4 页：操控手机确认方式（对齐通用设置页确认方式分段卡片）=====
   Widget _controlModePage(Hue h) {
     final cur = widget.settings.value.confirmMode;
     return ListView(
       children: [
         _pageTitle(h, '第 4 步 · 操控手机确认方式'),
-        const SettingsSectionLabel('确认方式'),
-        SettingsGroupCard(
-          children: [
-            for (final mode in ConfirmMode.values)
-              SettingsRow(
-                key: Key('confirm-mode-${mode.name}'),
-                icon: cur == mode ? AppIcons.check : AppIcons.settings,
-                title: mode.label,
-                subtitle: mode.description,
-                onTap: () => unawaited(widget.settings.setConfirmMode(mode)),
-              ),
-          ],
+        const SettingsSectionLabel('权限'),
+        SettingsCard(
+          title: tr('确认方式'),
+          subtitle: cur.description,
+          child: HSegmentedControl<ConfirmMode>(
+            value: cur,
+            options: ConfirmMode.values,
+            labelOf: (v) => v.label,
+            itemKeyOf: (v) => Key('confirm-mode-${v.name}'),
+            trackColor: h.surface,
+            blockColor: h.text,
+            selectedLabelColor: h.bg,
+            labelColor: h.textDim,
+            onChanged: (mode) => unawaited(widget.settings.setConfirmMode(mode)),
+          ),
         ),
       ],
     );
   }
+
+  // ===== 第 5 页：开启权限（对齐设备权限页干净列表卡）=====
   Widget _permissionsPage(Hue h) {
     final p = _perms;
     Widget row({
@@ -1037,14 +922,11 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     }) =>
         SettingsRow(
           key: Key('perm-$key'),
-          icon: granted ? AppIcons.check : AppIcons.warning,
           title: title,
           subtitle: hint?.call(),
           trailing: SettingsPermissionSwitch(
             key: Key('perm-switch-$key'),
             value: granted,
-            // 开 ⇒ 立刻去申请；关 ⇒ **真的跳到能关闭它的系统页**
-            //（2026-11-27 用户指正：「已经打开的就不可以关闭了？」）
             onChanged: _openingSystem
                 ? null
                 : (want) {
@@ -1064,8 +946,6 @@ class _OnboardingWizardState extends State<OnboardingWizard>
         const SettingsSectionLabel('权限'),
         SettingsGroupCard(
           children: [
-            // ★ 2026-11-27（用户指正）：文件访问 = **读取图片/视频/文件**的权限，
-            //   不是"选一个工作区"。状态也取媒体权限的真实值。
             row(
               key: 'files',
               title: '文件访问',
@@ -1090,15 +970,8 @@ class _OnboardingWizardState extends State<OnboardingWizard>
               granted: (p['overlay'] ?? '') == 'granted',
               hint: null,
             ),
-            // ★ 2026-11-27（用户指正）：「自启动授权了，显示没有」。
-            //   根因：**自启动状态在 Android/MIUI 上都查不到**（没有公开 API）。
-            //   既然查不到，就**不能给开关** —— 否则授权后开关永远停在"关"，
-            //   等于对用户撒谎、让人以为没生效。
-            //   ⇒ 改成**纯导航行**：图标 + 名称 + 箭头，点了直接进系统自启动页，
-            //     不显示任何"开/关"状态，也不写路径说明（用户要求去掉）。
             SettingsRow(
               key: const Key('perm-autostart'),
-              icon: AppIcons.settings,
               title: '自启动',
               onTap: _openingSystem
                   ? null
@@ -1122,43 +995,18 @@ class _OnboardingWizardState extends State<OnboardingWizard>
       ],
     );
   }
-  // ===== 第 4 页：语音（设置页语言：分组卡 + 开关/胶囊）=====
+
+  // ===== 第 6 页：语音识别（对齐 VoiceSettingsScreen 布局）=====
   Widget _voicePage(Hue h) {
     return ListView(
       children: [
         _pageTitle(h, '第 6 步 · 语音识别'),
-        const SettingsSectionLabel('语音识别'),
-        SettingsCard(
-          title: '离线语音模型',
-          subtitle: '约 100 MB',
-          trailing: SettingsPill(
-            _voiceReady ? '已就绪' : (_voiceBusy ? '安装中…' : '未安装'),
-            filled: _voiceReady,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SettingsRow(
-                icon: CupertinoIcons.mic,
-                title: _voiceBusy
-                    ? '正在准备…'
-                    : (_voiceReady ? '已就绪' : '下载并启用'),
-                key: const Key('voice-install'),
-                onTap: (_voiceReady || _voiceBusy)
-                    ? null
-                    : () => unawaited(_installVoice()),
-                trailing: Icon(kSettingsChevron, size: 16, color: h.textFaint),
-              ),
-              if (_voiceMsg != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: HSpace.sm),
-                  child: Text(_voiceMsg!,
-                      key: const Key('voice-state'),
-                      style: TextStyle(
-                          fontSize: kBodySize, color: h.textDim)),
-                ),
-            ],
-          ),
+        _OnboardingVoiceSection(
+          h: h,
+          voiceReady: _voiceReady,
+          voiceBusy: _voiceBusy,
+          voiceMsg: _voiceMsg,
+          onInstallLocal: () => unawaited(_installVoice()),
         ),
       ],
     );
@@ -1166,3 +1014,775 @@ class _OnboardingWizardState extends State<OnboardingWizard>
 }
 /// 标记已看过引导（与教程页共用一个键）。
 Future<void> markOnboardingSeen() => TutorialSeenStore.markDone();
+
+/// 引导页第 3 步：新增 / 编辑模型提供商的上拉配置抽屉。
+class _OnboardingProviderSheet extends StatefulWidget {
+  const _OnboardingProviderSheet({this.initial});
+
+  final ModelProviderConfig? initial;
+
+  @override
+  State<_OnboardingProviderSheet> createState() =>
+      _OnboardingProviderSheetState();
+}
+
+class _OnboardingProviderSheetState extends State<_OnboardingProviderSheet> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _baseUrlCtrl;
+  late final TextEditingController _modelCtrl;
+  late final TextEditingController _keyCtrl;
+  late ProviderProtocol _protocol;
+  late List<String> _modelChoices;
+  bool _fetchingModels = false;
+  String? _modelsError;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final p = widget.initial;
+    _nameCtrl = TextEditingController(text: p?.name ?? '');
+    _baseUrlCtrl = TextEditingController(text: p?.baseUrl ?? 'https://');
+    _modelCtrl = TextEditingController(text: p?.model ?? '');
+    _keyCtrl = TextEditingController(text: p?.apiKey ?? '');
+    _protocol = p?.protocol ?? ProviderProtocol.openaiChat;
+    final out = <String>{};
+    if ((p?.model ?? '').trim().isNotEmpty) out.add(p!.model.trim());
+    out.addAll(p?.modelCatalog ?? const <String>[]);
+    _modelChoices =
+        out.where((e) => e.trim().isNotEmpty).toList(growable: false);
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _baseUrlCtrl.dispose();
+    _modelCtrl.dispose();
+    _keyCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _fetchModels(StateSetter setSheet, BuildContext sheetCtx) async {
+    if (_fetchingModels) return;
+    setSheet(() {
+      _fetchingModels = true;
+      _modelsError = null;
+    });
+    try {
+      final models = await AgentBridge().fetchModels(
+        baseUrl: _baseUrlCtrl.text.trim(),
+        apiKey: _keyCtrl.text.trim(),
+      );
+      if (!mounted || !sheetCtx.mounted) return;
+      setSheet(() {
+        _modelChoices = <String>{
+          ..._modelChoices,
+          ...models,
+          if (_modelCtrl.text.trim().isNotEmpty) _modelCtrl.text.trim(),
+        }.toList(growable: false);
+        _fetchingModels = false;
+      });
+    } on AgentBridgeException catch (e) {
+      if (!mounted || !sheetCtx.mounted) return;
+      setSheet(() {
+        _fetchingModels = false;
+        _modelsError = e.message;
+      });
+    } catch (e) {
+      if (!mounted || !sheetCtx.mounted) return;
+      setSheet(() {
+        _fetchingModels = false;
+        _modelsError = '$e';
+      });
+    }
+  }
+
+  Future<void> _openProtocolPicker() async {
+    final picked = await showModalBottomSheet<ProviderProtocol>(
+      enableDrag: false,
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      barrierColor: HSheet.defaultBarrierColor,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
+      shape: const RoundedRectangleBorder(),
+      builder: (ctx) => BwSheetShell(
+        title: tr('API 协议'),
+        onDismissRequest: () => Navigator.of(ctx).pop(),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            HSheet.horizontalPadding,
+            4,
+            HSheet.horizontalPadding,
+            24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < ProviderProtocol.values.length; i++) ...[
+                if (i > 0) const SizedBox(height: HSpace.sm),
+                HRadioOptionCard(
+                  key: Key(
+                      'onboarding-protocol-${ProviderProtocol.values[i].name}'),
+                  selected: _protocol == ProviderProtocol.values[i],
+                  title: ProviderProtocol.values[i].label,
+                  onTap: () => Navigator.of(ctx).pop(ProviderProtocol.values[i]),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => _protocol = picked);
+    }
+  }
+
+  Future<void> _openModelPicker() async {
+    final searchCtrl = TextEditingController();
+    var query = '';
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: HSheet.defaultBarrierColor,
+      isScrollControlled: true,
+      enableDrag: false,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
+      shape: const RoundedRectangleBorder(),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          final h = Hue.of(ctx);
+          final filtered = query.isEmpty
+              ? _modelChoices
+              : _modelChoices
+                  .where((m) => m.toLowerCase().contains(query))
+                  .toList(growable: false);
+          final fetchTrailing = _fetchingModels
+              ? SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: h.accent),
+                )
+              : IosTap(
+                  key: const Key('onboarding-model-fetch'),
+                  onTap: () => unawaited(_fetchModels(setSheet, ctx)),
+                  child: Text(
+                    tr('获取可用模型'),
+                    style: TextStyle(fontSize: kBodySize, color: h.accent),
+                  ),
+                );
+          return BwSheetShell(
+            title: tr('选择模型'),
+            trailing: fetchTrailing,
+            onDismissRequest: () => Navigator.of(ctx).pop(),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  HSheetSearchField(
+                    key: const Key('onboarding-model-search'),
+                    controller: searchCtrl,
+                    hint: tr('搜索模型'),
+                    onChanged: (v) =>
+                        setSheet(() => query = v.trim().toLowerCase()),
+                  ),
+                  if (_modelsError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: HSpace.sm),
+                      child: Text(
+                        _modelsError!,
+                        key: const Key('onboarding-model-error'),
+                        style: TextStyle(
+                            fontSize: kBodySize,
+                            color: HColors.errorOn(h.dark)),
+                      ),
+                    ),
+                  const SizedBox(height: HSpace.sm),
+                  if (filtered.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: HSpace.sm),
+                      child: Text(
+                        query.isEmpty ? '还没有可选模型' : tr('未找到匹配模型'),
+                        key: const Key('onboarding-model-empty'),
+                        style: TextStyle(
+                            fontSize: kBodySize, color: h.textFaint),
+                      ),
+                    )
+                  else
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var i = 0; i < filtered.length; i++) ...[
+                              if (i > 0) const SizedBox(height: HSpace.sm),
+                              HRadioOptionCard(
+                                key: Key(
+                                    'onboarding-model-option-${filtered[i]}'),
+                                selected: filtered[i] == _modelCtrl.text.trim(),
+                                title: filtered[i],
+                                onTap: () =>
+                                    Navigator.of(ctx).pop(filtered[i]),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    searchCtrl.dispose();
+    if (picked != null && mounted) {
+      setState(() => _modelCtrl.text = picked);
+    }
+  }
+
+  void _submit() {
+    final baseUrl = _baseUrlCtrl.text.trim();
+    final model = _modelCtrl.text.trim();
+    final key = _keyCtrl.text.trim();
+    final name = _nameCtrl.text.trim();
+    if (baseUrl.isEmpty || baseUrl == 'https://' || model.isEmpty) {
+      setState(() => _error = 'Base URL 和模型都要填');
+      return;
+    }
+    final isLocal = AppSettings.isLocalConfig(
+      ModelProviderConfig(id: '', name: '', baseUrl: baseUrl, model: model),
+    );
+    if (key.isEmpty && !isLocal) {
+      setState(() => _error = '请填写 API Key');
+      return;
+    }
+
+    final catalog = <String>{
+      ..._modelChoices,
+      model,
+    }.where((e) => e.isNotEmpty).toList(growable: false);
+
+    final base = widget.initial;
+    final result = base == null
+        ? ModelProviderConfig(
+            id: 'p${DateTime.now().millisecondsSinceEpoch}',
+            name: name.isEmpty ? model : name,
+            baseUrl: baseUrl,
+            model: model,
+            apiKey: key,
+            enabled: true,
+            protocol: _protocol,
+            modelCatalog: catalog,
+          )
+        : base.copyWith(
+            name: name.isEmpty ? base.name : name,
+            baseUrl: baseUrl,
+            model: model,
+            apiKey: key,
+            enabled: true,
+            protocol: _protocol,
+            modelCatalog: catalog,
+          );
+    Navigator.of(context).pop(result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    final isNew = widget.initial == null;
+    return BwSheetShell(
+      title: isNew ? tr('添加提供商') : tr('编辑提供商'),
+      maxHeightFactor: 0.90,
+      onDismissRequest: () => Navigator.of(context).pop(),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: h.surfaceAlt,
+                borderRadius: BorderRadius.circular(HRadius.xl),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  HTextField(
+                    key: const Key('onboarding-provider-name'),
+                    controller: _nameCtrl,
+                    label: tr('名称'),
+                    hint: tr('例如：我的中转站 / OpenAI'),
+                  ),
+                  const SizedBox(height: 10),
+                  HTextField(
+                    key: const Key('onboarding-base-url'),
+                    controller: _baseUrlCtrl,
+                    label: 'Base URL',
+                    hint: 'https://api.deepseek.com/v1',
+                    keyboardType: TextInputType.url,
+                  ),
+                  const SizedBox(height: 10),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 2, bottom: 6),
+                    child: Text(
+                      tr('API 协议'),
+                      style: TextStyle(
+                        fontSize: kBodySize,
+                        fontWeight: FontWeight.w500,
+                        color: h.textDim,
+                      ),
+                    ),
+                  ),
+                  GestureDetector(
+                    key: const Key('onboarding-protocol'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => unawaited(_openProtocolPicker()),
+                    child: Container(
+                      height: kHFieldHeight,
+                      padding: const EdgeInsets.symmetric(horizontal: HSpace.md),
+                      decoration: BoxDecoration(
+                        color: h.surface,
+                        borderRadius: BorderRadius.circular(HRadius.md),
+                        border: Border.all(color: h.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _protocol.label,
+                              style:
+                                  TextStyle(fontSize: kBodySize, color: h.text),
+                            ),
+                          ),
+                          Icon(
+                            AppIcons.chevronDown,
+                            size: 16,
+                            color: h.textFaint,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  HTextField(
+                    key: const Key('onboarding-model'),
+                    controller: _modelCtrl,
+                    label: tr('模型'),
+                    hint: 'deepseek-chat',
+                    suffix: IosTap(
+                      key: const Key('onboarding-model-pick'),
+                      onTap: () => unawaited(_openModelPicker()),
+                      child: Padding(
+                        padding:
+                            const EdgeInsets.symmetric(horizontal: HSpace.sm),
+                        child: Text(
+                          tr('选择'),
+                          style: TextStyle(
+                            fontSize: kBodySize,
+                            fontWeight: FontWeight.w600,
+                            color: h.accent,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  HTextField(
+                    key: const Key('onboarding-api-key'),
+                    controller: _keyCtrl,
+                    label: 'API Key',
+                    hint: 'sk-…',
+                    obscureText: true,
+                  ),
+                ],
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Text(
+                  _error!,
+                  key: const Key('onboarding-key-error'),
+                  style: TextStyle(
+                    fontSize: kBodySize,
+                    color: HColors.errorOn(h.dark),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            if (_protocol == ProviderProtocol.openaiChat)
+              ProviderTestButton(
+                h: h,
+                getBaseUrl: () => _baseUrlCtrl.text.trim(),
+                getApiKey: () => _keyCtrl.text.trim(),
+                getModel: () => _modelCtrl.text.trim(),
+                pairedButton: HButton(
+                  key: const Key('onboarding-save-key'),
+                  label: tr('保存'),
+                  variant: HButtonVariant.primary,
+                  onPressed: _submit,
+                ),
+              )
+            else
+              HButton(
+                key: const Key('onboarding-save-key'),
+                label: tr('保存'),
+                variant: HButtonVariant.primary,
+                expand: true,
+                onPressed: _submit,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 引导页第 6 步：对齐 `VoiceSettingsScreen` 布局（识别服务商 3 张 BwOptionCard + 对应配置卡）。
+class _OnboardingVoiceSection extends StatefulWidget {
+  const _OnboardingVoiceSection({
+    required this.h,
+    required this.voiceReady,
+    required this.voiceBusy,
+    required this.voiceMsg,
+    required this.onInstallLocal,
+  });
+
+  final Hue h;
+  final bool voiceReady;
+  final bool voiceBusy;
+  final String? voiceMsg;
+  final VoidCallback onInstallLocal;
+
+  @override
+  State<_OnboardingVoiceSection> createState() =>
+      _OnboardingVoiceSectionState();
+}
+
+class _OnboardingVoiceSectionState extends State<_OnboardingVoiceSection> {
+  VoiceAsrProviderConfig _asr = const VoiceAsrProviderConfig();
+  final _qwenKeyCtrl = TextEditingController();
+  final _qwenModelCtrl = TextEditingController();
+  final _qwenEpCtrl = TextEditingController();
+  final _doubaoAppIdCtrl = TextEditingController();
+  final _doubaoTokenCtrl = TextEditingController();
+  final _doubaoResCtrl = TextEditingController();
+  final _doubaoEpCtrl = TextEditingController();
+  bool _saving = false;
+  String? _status;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    final cfg = await VoiceAsrProviderStore.load();
+    if (!mounted) return;
+    setState(() {
+      _asr = cfg;
+      _qwenKeyCtrl.text = cfg.qwenApiKey;
+      _qwenModelCtrl.text = cfg.qwenModel;
+      _qwenEpCtrl.text = cfg.qwenEndpoint;
+      _doubaoAppIdCtrl.text = cfg.doubaoAppId;
+      _doubaoTokenCtrl.text = cfg.doubaoAccessToken;
+      _doubaoResCtrl.text = cfg.doubaoResourceId;
+      _doubaoEpCtrl.text = cfg.doubaoEndpoint;
+    });
+  }
+
+  Future<void> _selectKind(VoiceAsrProviderKind kind) async {
+    final next = _asr.copyWith(kind: kind);
+    await VoiceAsrProviderStore.save(next);
+    if (!mounted) return;
+    setState(() {
+      _asr = next;
+      _status = null;
+    });
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _saving = true;
+      _status = null;
+    });
+    try {
+      final next = _asr.copyWith(
+        qwenApiKey: _qwenKeyCtrl.text.trim(),
+        qwenModel: _qwenModelCtrl.text.trim().isEmpty
+            ? kDefaultQwenAsrModel
+            : _qwenModelCtrl.text.trim(),
+        qwenEndpoint: _qwenEpCtrl.text.trim().isEmpty
+            ? kDefaultQwenAsrEndpoint
+            : _qwenEpCtrl.text.trim(),
+        doubaoAppId: _doubaoAppIdCtrl.text.trim(),
+        doubaoAccessToken: _doubaoTokenCtrl.text.trim(),
+        doubaoResourceId: _doubaoResCtrl.text.trim().isEmpty
+            ? kDefaultDoubaoAsrResourceId
+            : _doubaoResCtrl.text.trim(),
+        doubaoEndpoint: _doubaoEpCtrl.text.trim().isEmpty
+            ? kDefaultDoubaoAsrEndpoint
+            : _doubaoEpCtrl.text.trim(),
+      );
+      await VoiceAsrProviderStore.save(next);
+      if (!mounted) return;
+      setState(() {
+        _asr = next;
+        _saving = false;
+        _status = '${next.kind.label}配置已保存';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _status = '$e';
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _qwenKeyCtrl.dispose();
+    _qwenModelCtrl.dispose();
+    _qwenEpCtrl.dispose();
+    _doubaoAppIdCtrl.dispose();
+    _doubaoTokenCtrl.dispose();
+    _doubaoResCtrl.dispose();
+    _doubaoEpCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = widget.h;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SettingsSectionLabel('识别服务商'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: HSpace.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              BwOptionCard(
+                key: const Key('onboarding-asr-local'),
+                h: h,
+                selected: _asr.kind == VoiceAsrProviderKind.local,
+                title: tr('本地离线'),
+                subtitle: tr('内置流式 + SenseVoice（音频不出设备）'),
+                onTap: () => unawaited(_selectKind(VoiceAsrProviderKind.local)),
+              ),
+              const SizedBox(height: HSpace.sm),
+              BwOptionCard(
+                key: const Key('onboarding-asr-qwen'),
+                h: h,
+                selected: _asr.kind == VoiceAsrProviderKind.qwen,
+                title: tr('千问流式语音'),
+                subtitle: tr('阿里云 DashScope 实时识别'),
+                onTap: () => unawaited(_selectKind(VoiceAsrProviderKind.qwen)),
+              ),
+              const SizedBox(height: HSpace.sm),
+              BwOptionCard(
+                key: const Key('onboarding-asr-doubao'),
+                h: h,
+                selected: _asr.kind == VoiceAsrProviderKind.doubao,
+                title: tr('豆包流式语音'),
+                subtitle: tr('火山引擎 BigModel 流式识别'),
+                onTap: () =>
+                    unawaited(_selectKind(VoiceAsrProviderKind.doubao)),
+              ),
+            ],
+          ),
+        ),
+        if (_asr.kind == VoiceAsrProviderKind.local) ...[
+          const SettingsSectionLabel('语音模型'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(HSpace.lg, 0, HSpace.lg, 10),
+            child: Container(
+              padding: const EdgeInsets.all(HSpace.lg),
+              decoration: BoxDecoration(
+                color: h.surfaceAlt,
+                borderRadius: BorderRadius.circular(HRadius.xl),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: h.surface,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          widget.voiceReady ? Icons.check : AppIcons.mic,
+                          size: 19,
+                          color: h.text,
+                        ),
+                      ),
+                      const SizedBox(width: HSpace.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              tr('流式识别（内置）'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: kBodySize,
+                                fontWeight: FontWeight.w600,
+                                color: h.text,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              widget.voiceReady
+                                  ? '中文 streaming zipformer · 约 24 MB · 已就绪'
+                                  : '中文 streaming zipformer · 约 24 MB',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: kBodySize,
+                                color: h.textFaint,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: HSpace.sm),
+                      HButton(
+                        key: const Key('voice-install'),
+                        label: widget.voiceBusy
+                            ? tr('准备中…')
+                            : (widget.voiceReady ? tr('已就绪') : tr('启用')),
+                        variant: widget.voiceReady
+                            ? HButtonVariant.secondary
+                            : HButtonVariant.primary,
+                        compact: true,
+                        pill: true,
+                        busy: widget.voiceBusy,
+                        onPressed: (widget.voiceReady || widget.voiceBusy)
+                            ? null
+                            : widget.onInstallLocal,
+                      ),
+                    ],
+                  ),
+                  if (widget.voiceMsg != null) ...[
+                    const SizedBox(height: HSpace.sm),
+                    Text(
+                      widget.voiceMsg!,
+                      key: const Key('voice-state'),
+                      style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ] else ...[
+          const SettingsSectionLabel('凭据'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(HSpace.lg, 0, HSpace.lg, 10),
+            child: Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+              decoration: BoxDecoration(
+                color: h.surfaceAlt,
+                borderRadius: BorderRadius.circular(HRadius.xl),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_asr.kind == VoiceAsrProviderKind.qwen) ...[
+                    HTextField(
+                      key: const Key('onboarding-asr-qwen-key'),
+                      controller: _qwenKeyCtrl,
+                      label: 'DashScope API Key',
+                      hint: 'sk-…',
+                      obscureText: true,
+                    ),
+                    const SizedBox(height: HSpace.sm),
+                    HTextField(
+                      key: const Key('onboarding-asr-qwen-model'),
+                      controller: _qwenModelCtrl,
+                      label: tr('模型'),
+                      hint: kDefaultQwenAsrModel,
+                    ),
+                    const SizedBox(height: HSpace.sm),
+                    HTextField(
+                      key: const Key('onboarding-asr-qwen-endpoint'),
+                      controller: _qwenEpCtrl,
+                      label: 'WebSocket 地址',
+                      hint: kDefaultQwenAsrEndpoint,
+                    ),
+                  ] else ...[
+                    HTextField(
+                      key: const Key('onboarding-asr-doubao-appid'),
+                      controller: _doubaoAppIdCtrl,
+                      label: 'App ID',
+                      hint: '火山引擎 App ID',
+                    ),
+                    const SizedBox(height: HSpace.sm),
+                    HTextField(
+                      key: const Key('onboarding-asr-doubao-token'),
+                      controller: _doubaoTokenCtrl,
+                      label: 'Access Token',
+                      hint: 'Access Key / Token',
+                      obscureText: true,
+                    ),
+                    const SizedBox(height: HSpace.sm),
+                    HTextField(
+                      key: const Key('onboarding-asr-doubao-resource'),
+                      controller: _doubaoResCtrl,
+                      label: 'Resource ID',
+                      hint: kDefaultDoubaoAsrResourceId,
+                    ),
+                    const SizedBox(height: HSpace.sm),
+                    HTextField(
+                      key: const Key('onboarding-asr-doubao-endpoint'),
+                      controller: _doubaoEpCtrl,
+                      label: 'WebSocket 地址',
+                      hint: kDefaultDoubaoAsrEndpoint,
+                    ),
+                  ],
+                  const SizedBox(height: HSpace.md),
+                  HButton(
+                    key: const Key('onboarding-voice-api-save'),
+                    label: tr('保存配置'),
+                    variant: HButtonVariant.primary,
+                    expand: true,
+                    busy: _saving,
+                    onPressed: _saving ? null : () => unawaited(_save()),
+                  ),
+                  if (_status != null) ...[
+                    const SizedBox(height: HSpace.sm),
+                    Text(
+                      _status!,
+                      style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}

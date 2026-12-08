@@ -57,7 +57,7 @@ class HPressable extends StatefulWidget {
     required this.child,
     this.borderRadius,
     this.enabled = true,
-    this.pressedScale = 0.96,
+    this.pressedScale = 0.94,
   });
 
   final Widget child;
@@ -86,34 +86,9 @@ class _HPressableState extends State<HPressable> {
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
         scale: _pressed ? widget.pressedScale : 1.0,
-        duration: Duration(milliseconds: _pressed ? 90 : 280),
+        duration: Duration(milliseconds: _pressed ? 85 : 260),
         curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
-        child: widget.borderRadius == null
-            ? widget.child
-            : Stack(
-                children: [
-                  widget.child,
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 120),
-                        decoration: BoxDecoration(
-                          borderRadius: widget.borderRadius,
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.center,
-                            colors: [
-                              Colors.black
-                                  .withValues(alpha: _pressed ? 0.10 : 0.0),
-                              Colors.transparent,
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+        child: widget.child,
       ),
     );
   }

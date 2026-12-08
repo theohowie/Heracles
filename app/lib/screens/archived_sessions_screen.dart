@@ -102,25 +102,36 @@ class _ArchivedSessionsScreenState extends State<ArchivedSessionsScreen> {
         ),
       ),
       body: _items.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(HSpace.xl),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
+          ? ListView(
+              padding: const EdgeInsets.fromLTRB(
+                  HSpace.lg, HSpace.md, HSpace.lg, HSpace.xl),
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: HSpace.lg, vertical: HSpace.xl),
+                  decoration: BoxDecoration(
+                    color: h.surfaceAlt,
+                    borderRadius: BorderRadius.circular(HRadius.xl),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
                         widget.starredMode
                             ? AppIcons.star
                             : CupertinoIcons.archivebox,
-                        size: 40,
-                        color: h.textFaint),
-                    const SizedBox(height: HSpace.md),
-                    Text(
+                        size: 36,
+                        color: h.textFaint,
+                      ),
+                      const SizedBox(height: HSpace.sm),
+                      Text(
                         tr(widget.starredMode ? '没有收藏的对话' : '没有已归档的对话'),
-                        style: TextStyle(fontSize: kBodySize, color: h.textDim)),
-                  ],
+                        style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+              ],
             )
           : ListView(
               padding: const EdgeInsets.fromLTRB(

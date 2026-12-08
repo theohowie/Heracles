@@ -11,19 +11,11 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
 
-/// 灵动岛水滴式流体形变曲线（约 5% 过冲，高阻尼、不弹跳）。
-const Curve kIslandFluidCurve = Cubic(0.22, 1.18, 0.36, 1.0);
+/// 灵动岛丝滑形变曲线（高阻尼平滑过渡，无夸张过冲与畸变）。
+const Curve kIslandFluidCurve = Cubic(0.22, 1.0, 0.36, 1.0);
 
-class _ClampedIslandFluidCurve extends Curve {
-  const _ClampedIslandFluidCurve();
-
-  @override
-  double transformInternal(double t) =>
-      kIslandFluidCurve.transform(t).clamp(0.0, 1.0);
-}
-
-/// 钳制版流体曲线：用于 `AnimatedSize` 等不可过冲到负值的尺寸动画。
-const Curve kIslandFluidSizeCurve = _ClampedIslandFluidCurve();
+/// 尺寸动画曲线（与形变曲线一致，保证外框与内容严格同步）。
+const Curve kIslandFluidSizeCurve = kIslandFluidCurve;
 
 /// **可复用灵动岛展开动画外壳**。
 ///
@@ -38,7 +30,7 @@ class HIslandShell extends StatelessWidget {
     this.onTap,
     this.collapsedMinWidth = 168,
     this.expandedMaxWidth = 280,
-    this.duration = const Duration(milliseconds: 520),
+    this.duration = const Duration(milliseconds: 340),
     this.backgroundColor,
   });
 
@@ -73,8 +65,10 @@ class HIslandShell extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: bg,
+            // 收起态高度约 32–36dp，圆角用 20 即可呈现完整胶囊，
+            // 避免用 999 与 24 插值时在中段畸变成大圆形再变回圆角矩形。
             borderRadius:
-                BorderRadius.circular(collapsed ? HRadius.pill : HRadius.xl),
+                BorderRadius.circular(collapsed ? 20.0 : HRadius.xl),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.25),

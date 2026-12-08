@@ -27,7 +27,7 @@ import 'package:flutter/material.dart';
 
 import '../i18n/l10n.dart';
 import '../theme/app_theme.dart';
-import '../theme/cupertino_kit.dart';
+import 'h_ui/h_ui.dart';
 
 class ProviderTestButton extends StatefulWidget {
   const ProviderTestButton({
@@ -37,6 +37,7 @@ class ProviderTestButton extends StatefulWidget {
     required this.getApiKey,
     required this.getModel,
     this.onSuccess,
+    this.pairedButton,
   });
 
   final Hue h;
@@ -46,6 +47,9 @@ class ProviderTestButton extends StatefulWidget {
 
   /// 真实连通成功时回调（引导页用它点亮「下一步」）。
   final VoidCallback? onSuccess;
+
+  /// 可选并排按钮（如引导页第 3 步的「保存」按钮），与「测试连接」等宽同行。
+  final Widget? pairedButton;
 
   @override
   State<ProviderTestButton> createState() => _ProviderTestButtonState();
@@ -143,19 +147,22 @@ class _ProviderTestButtonState extends State<ProviderTestButton> {
   @override
   Widget build(BuildContext context) {
     final h = widget.h;
+    final testBtn = HButton(
+      label: _testing ? tr('测试中…') : tr('测试连接'),
+      variant: HButtonVariant.secondary,
+      busy: _testing,
+      onPressed: _testing ? null : _test,
+    );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          width: 140, // 热区达标
-          child: IosButton(
-            label: _testing ? tr('测试中…') : '测试连接',
-            filled: false,
-            color: h.accent,
-            busy: _testing,
-            onPressed: _testing ? null : _test,
+        if (widget.pairedButton != null)
+          HButtonRow(children: [testBtn, widget.pairedButton!])
+        else
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(width: 140, child: testBtn),
           ),
-        ),
         if (_result != null) ...[
           const SizedBox(height: HSpace.sm),
           Text(

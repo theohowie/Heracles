@@ -10,7 +10,6 @@
 //   ③ 第 4 步是「操控手机确认方式」，三个选项都在；
 //   ④ 点某个确认方式 → 真的写进设置（ConfirmMode）。
 
-import 'package:flutter/cupertino.dart' show CupertinoButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +17,7 @@ import 'package:heracles/models/settings.dart';
 import 'package:heracles/screens/onboarding_wizard.dart';
 import 'package:heracles/services/settings_controller.dart';
 import 'package:heracles/theme/app_theme.dart';
+import 'package:heracles/widgets/h_ui/h_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/secure_storage_mock.dart';
@@ -94,38 +94,45 @@ void main() {
 
     expect(find.text('第 3 步 · 连接模型'), findsOneWidget,
         reason: '用户要求引导页能设置 Key');
-    // 三个输入框都在
-    expect(find.byKey(const Key('onboarding-base-url')), findsOneWidget);
-    expect(find.byKey(const Key('onboarding-model')), findsOneWidget);
-    expect(find.byKey(const Key('onboarding-api-key')), findsOneWidget);
+    // 添加第三方入口在
+    expect(find.byKey(const Key('onboarding-add-provider')), findsOneWidget);
     // 没有 Key ⇒ 下一步禁用
     final next = tester
-        .widget<CupertinoButton>(find.byKey(const Key('onboarding-next')));
+        .widget<HButton>(find.byKey(const Key('onboarding-next')));
     expect(next.onPressed, isNull, reason: '没配 Key 不许进下一步');
     // 也不给"跳过"（没 Key 进主界面只会 401）
     expect(find.byKey(const Key('onboarding-skip')), findsNothing);
+    // 点编辑弹出配置抽屉，三个输入框都在抽屉里
+    await tester.tap(find.text('编辑').first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('onboarding-base-url')), findsOneWidget);
+    expect(find.byKey(const Key('onboarding-model')), findsOneWidget);
+    expect(find.byKey(const Key('onboarding-api-key')), findsOneWidget);
   });
 
-  testWidgets('第 3 步：填 Key 并保存 ⇒ 真的落库、下一步变可用', (tester) async {
+  testWidgets('第 3 步：抽屉填 Key 并保存 ⇒ 真的落库、下一步变可用', (tester) async {
     final settings = await pumpWizard(tester);
     await tapNext(tester);
     await tapNext(tester);
+
+    await tester.tap(find.text('编辑').first);
+    await tester.pumpAndSettle();
 
     await tester.enterText(
         find.byKey(const Key('onboarding-api-key')), 'sk-real-test');
     await tester.pump();
 
-    // 列表可滚动：往上拖一屏，让「保存」进视口
-    await tester.drag(find.byType(ListView).first, const Offset(0, -500));
+    final save = find.byKey(const Key('onboarding-save-key'));
+    await tester.ensureVisible(save);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('onboarding-save-key')));
+    await tester.tap(save);
     await tester.pumpAndSettle();
 
     // 真的写进设置（不是只改 UI）
     expect(settings.value.hasUsableProvider, isTrue,
         reason: '保存后必须有可用 provider');
     final next = tester
-        .widget<CupertinoButton>(find.byKey(const Key('onboarding-next')));
+        .widget<HButton>(find.byKey(const Key('onboarding-next')));
     expect(next.onPressed, isNotNull, reason: '配好 Key 后必须能继续');
   });
 

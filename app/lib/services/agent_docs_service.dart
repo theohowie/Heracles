@@ -47,6 +47,18 @@ class AgentDocsPaths {
   /// `/data/data/<pkg>/files/SOUL.md`
   final String soulPath;
 
+  /// `/data/data/<pkg>/files/MEMORY.md`
+  String get memoryPath {
+    final base = root.endsWith('/') ? root.substring(0, root.length - 1) : root;
+    return '$base/MEMORY.md';
+  }
+
+  static const String kDefaultMemoryTemplate = '# MEMORY.md\n\n'
+      '<!-- Your curated long-term memory: durable facts, preferences, and commitments. -->\n\n'
+      '## Facts\n\n\n'
+      '## Preferences\n\n\n'
+      '## Commitments\n\n';
+
   static AgentDocsPaths? fromMap(Map<String, Object?> raw) {
     if (errorOf(raw) != null) return null;
     final root = (raw['root'] as String?)?.trim() ?? '';
@@ -104,7 +116,7 @@ class AgentDocsService {
     try {
       final raw = await client.call('fs.writeText', <String, Object?>{
         'path': p,
-        'content': content,
+        'text': content,
       });
       return errorOf(raw);
     } catch (e) {
@@ -133,10 +145,11 @@ class DeviceAgentDocsCapability implements AgentDocsCapability {
     final normalized = switch (name.trim().toUpperCase()) {
       'AGENTS.MD' => 'AGENTS.md',
       'SOUL.MD' => 'SOUL.md',
+      'MEMORY.MD' => 'MEMORY.md',
       _ => null,
     };
     if (normalized == null) {
-      return const CapabilityFailure('只支持全局 AGENTS.md 或 SOUL.md');
+      return const CapabilityFailure('只支持全局 AGENTS.md、SOUL.md 或 MEMORY.md');
     }
     final paths = await service.ensure();
     if (paths == null) {
@@ -144,8 +157,11 @@ class DeviceAgentDocsCapability implements AgentDocsCapability {
         '宿主没有返回全局档案目录，无法写入全局 $normalized（请确认 App 版本支持全局档案）。',
       );
     }
-    final targetPath =
-        normalized == 'AGENTS.md' ? paths.agentsPath : paths.soulPath;
+    final targetPath = switch (normalized) {
+      'AGENTS.md' => paths.agentsPath,
+      'SOUL.md' => paths.soulPath,
+      _ => paths.memoryPath,
+    };
 
     final String nextContent;
     if (!replace) {

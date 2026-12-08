@@ -102,6 +102,10 @@ void main() {
     await tapNext(tester); // 3 连接模型
     expect(find.text('第 3 步 · 连接模型'), findsOneWidget);
 
+    // 点开第一条提供商的配置抽屉
+    await tester.tap(find.text('编辑').first);
+    await tester.pumpAndSettle();
+
     // 前置：模型框里有值（否则下面的"变化"无法证明是"选"出来的）
     expect(modelText(tester), 'deepseek-chat');
 
@@ -162,6 +166,8 @@ void main() {
     }
     await tapNext(tester);
     await tapNext(tester);
+    await tester.tap(find.text('编辑').first);
+    await tester.pumpAndSettle();
 
     final pick = find.byKey(const Key('onboarding-model-pick'));
     await tester.ensureVisible(pick);
@@ -190,6 +196,8 @@ void main() {
     final settings = await pumpWizard(tester);
     await tapNext(tester); // 2 外观
     await tapNext(tester); // 3 连接模型
+    await tester.tap(find.text('编辑').first);
+    await tester.pumpAndSettle();
 
     // 默认协议 = OpenAI Chat（与设置页同默认）
     expect(find.text('API 协议'), findsOneWidget);

@@ -1365,6 +1365,7 @@ class LocalAgentExecutor {
     String? globalAgentsNote;
     String? constitutionNote;
     String? globalSoulNote;
+    String? globalMemoryMdNote;
     String? soulNote;
 
     AgentDocsPaths? globalDocs;
@@ -1429,6 +1430,19 @@ class LocalAgentExecutor {
         }
       } catch (_) {
         // 增强项：读不到就当没有全局自我档案。
+      }
+      try {
+        final memText = await docsService
+            .readText(globalDocs.memoryPath)
+            .timeout(const Duration(milliseconds: 900));
+        if (memText != null && memText.trim().isNotEmpty) {
+          final clipped = memText.length > ContractWorkspace.constitutionMaxChars
+              ? '${memText.substring(0, ContractWorkspace.constitutionMaxChars)}\n…（已截断）'
+              : memText.trim();
+          globalMemoryMdNote = '## 全局长期记忆（MEMORY.md）\n\n$clipped';
+        }
+      } catch (_) {
+        // 增强项：读不到就当没有全局 MEMORY.md。
       }
     }
 
@@ -1635,7 +1649,11 @@ class LocalAgentExecutor {
               ?globalAgentsNote,
               ?constitutionNote,
               ?globalSoulNote,
+              ?globalMemoryMdNote,
               ?soulNote,
+              settings.modelOutputLanguage == AppLanguage.en
+                  ? '## Output Language Preference\n\nPlease reply in English by default unless the user explicitly asks for another language in their message.'
+                  : '## 输出语言偏好\n\n请默认使用简体中文回复用户，除非用户在具体消息中明确要求使用其他语言。',
             ],
             // ★ 审批档位（2026-10-24 接线）：从设置显式映射。
             //   backend 库默认 fullAccess（不拦，库没有 UI 可问）；
