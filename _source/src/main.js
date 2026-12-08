@@ -452,7 +452,7 @@ function bindArchitectureAnimations() {
         trigger: entry,
         start: 'top 92%',
         end: 'bottom 8%',
-        scrub: 0.2,
+        scrub: 1.0,
       },
     });
 
@@ -1081,10 +1081,10 @@ function init() {
     }
   });
 
-  // 1. Lenis Smooth Scroll — Crisp braking (higher lerp = silky without slippery coasting!)
+  // 1. Lenis Smooth Scroll — Silky high-inertia glide (continues coasting smoothly after wheel stops)
   lenisInstance = new Lenis({
-    lerp: 0.22,
-    wheelMultiplier: 0.9,
+    lerp: 0.065,
+    wheelMultiplier: 1.0,
     smoothWheel: true,
   });
   lenisInstance.stop();
@@ -1292,7 +1292,7 @@ function init() {
       end: isMobile ? '+=450' : '+=1000',
       pin: true,
       pinSpacing: true,
-      scrub: true,
+      scrub: 1.1,
       refreshPriority: 10,
     },
   });
@@ -1386,23 +1386,28 @@ function init() {
     }
   );
 
-  // 7. Featured Screens Pinned Large Orbital Arc + Delayed Char-by-Char CTA Scrub
+  // 7. Featured Screens Pinned Large Orbital Arc + Delayed CTA (with 1.2s smooth scrub inertia!)
   const orbitCards = gsap.utils.toArray('.featured-item');
   updateOrbitalArc(orbitCards, 0);
   rebuildCtaChars();
 
-  ScrollTrigger.create({
-    trigger: '.featured-section',
-    start: 'top top',
-    end: () => (window.innerWidth < 768 ? '+=3200' : '+=5200'),
-    pin: true,
-    pinSpacing: true,
-    scrub: true,
-    refreshPriority: 5,
-    onUpdate: (self) => {
-      lastFeaturedProgress = self.progress;
-      updateOrbitalArc(orbitCards, self.progress);
-      syncFeaturedCta(self.progress);
+  const featuredProxy = { p: 0 };
+  gsap.to(featuredProxy, {
+    p: 1,
+    ease: 'none',
+    onUpdate: () => {
+      lastFeaturedProgress = featuredProxy.p;
+      updateOrbitalArc(orbitCards, featuredProxy.p);
+      syncFeaturedCta(featuredProxy.p);
+    },
+    scrollTrigger: {
+      trigger: '.featured-section',
+      start: 'top top',
+      end: () => (window.innerWidth < 768 ? '+=3200' : '+=5200'),
+      pin: true,
+      pinSpacing: true,
+      scrub: 1.2,
+      refreshPriority: 5,
     },
   });
 
@@ -1431,7 +1436,7 @@ function init() {
       trigger: spiralSection,
       start: 'top 65%',
       end: 'bottom 35%',
-      scrub: 0.25,
+      scrub: 1.25,
       refreshPriority: 1,
     },
   });
@@ -1602,15 +1607,13 @@ function attachHeroToAboutFlip(cards, spreadX, spreadY, isMobile) {
   });
   flipAnim.progress(0);
 
-  // Scrub Flip smoothly from Hero (scrollY = 0) down to About top (scrub: true => zero lag on pin!)
+  // Scrub Flip smoothly with 1.1s inertia glide from Hero down to About top
   ScrollTrigger.create({
     trigger: '.about-section',
     start: 'top bottom',
     end: 'top top',
-    scrub: true,
-    onUpdate: (self) => {
-      flipAnim.progress(self.progress);
-    },
+    animation: flipAnim,
+    scrub: 1.1,
   });
 
   // Spread inner card wrappers into the exact Image-2 upright diagonal staircase cascade!
