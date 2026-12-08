@@ -94,11 +94,11 @@ function renderHeroCards(initial = false) {
           >
             <div class="w-full flex items-center justify-between opacity-85">
               ${card.icon}
-              <span class="text-[10px] font-mono tracking-widest">${card.tag}</span>
+              <span class="text-[9px] sm:text-[10px] font-mono tracking-widest">${card.tag}</span>
             </div>
             <div>
-              <div class="card-title text-sm md:text-base font-bold tracking-wider uppercase leading-tight">${card.title[currentLang]}</div>
-              <div class="card-subtitle text-[11px] opacity-80 mt-0.5">${card.subtitle[currentLang]}</div>
+              <div class="card-title text-xs sm:text-sm md:text-base font-bold tracking-wider uppercase leading-tight">${card.title[currentLang]}</div>
+              <div class="card-subtitle text-[9px] sm:text-[11px] opacity-80 mt-0.5 truncate">${card.subtitle[currentLang]}</div>
             </div>
           </div>
         </div>
@@ -933,14 +933,14 @@ function rebuildCtaChars() {
 function computeHeroArcPositions(totalItems) {
   const containerWidth =
     window.innerWidth < 640
-      ? Math.min(window.innerWidth - 40, 380)
+      ? Math.min(window.innerWidth - 68, 310)
       : window.innerWidth < 1024
         ? 580
         : 800;
   const spacing = containerWidth / totalItems;
-  const arcHeight = window.innerWidth < 640 ? 40 : 62;
-  const irregulars = [0, 0, 0, 4, -8, -12];
-  const tiltAdjust = window.innerWidth < 640 ? 5 : 7;
+  const arcHeight = window.innerWidth < 640 ? 28 : 62;
+  const irregulars = window.innerWidth < 640 ? [0, 0, 0, 2, -4, -6] : [0, 0, 0, 4, -8, -12];
+  const tiltAdjust = window.innerWidth < 640 ? 4.5 : 7;
   const center = (totalItems - 1) / 2;
 
   return Array.from({ length: totalItems }, (_, i) => {
@@ -956,11 +956,11 @@ function computeHeroArcPositions(totalItems) {
 function updateOrbitalArc(cards, progress) {
   const total = cards.length;
   const w = window.innerWidth;
-  const factor = w < 640 ? 4.4 : w < 1024 ? 3.1 : 2.35;
+  const factor = w < 640 ? 3.5 : w < 1024 ? 3.1 : 2.35;
   const radius = w * factor;
   const arcSpan = Math.PI / 1.45;
   const startAngle = Math.PI / 2 - arcSpan / 2;
-  const step = w < 640 ? 0.14 : w < 1024 ? 0.125 : 0.108;
+  const step = w < 640 ? 0.112 : w < 1024 ? 0.125 : 0.108;
 
   // Sweep from entry to complete off-left exit of Card 07 strictly over progress [0, 0.72]
   const u = gsap.utils.mapRange(0, 0.72, -0.36, 0.98, progress);
@@ -1403,7 +1403,7 @@ function init() {
     scrollTrigger: {
       trigger: '.featured-section',
       start: 'top top',
-      end: () => (window.innerWidth < 768 ? '+=3200' : '+=5200'),
+      end: () => (window.innerWidth < 768 ? '+=2400' : '+=5200'),
       pin: true,
       pinSpacing: true,
       scrub: 1.2,
@@ -1636,8 +1636,8 @@ function attachHeroToAboutFlip(cards, spreadX, spreadY, isMobile) {
   // Spread inner card wrappers into the exact Image-2 upright diagonal staircase cascade!
   // (outer .stacked-card Flip transforms remain untouched => 0px scroll-up drift preserved!)
   const innerCards = cards.map((c) => c.querySelector('.stacked-card-inner'));
-  const stepX = isMobile ? 34 : 62;
-  const stepY = isMobile ? 22 : 34;
+  const stepX = isMobile ? 28 : 62;
+  const stepY = isMobile ? 18 : 34;
 
   aboutTl.to(
     innerCards,
@@ -1645,7 +1645,7 @@ function attachHeroToAboutFlip(cards, spreadX, spreadY, isMobile) {
       x: (i) => (i - 2) * stepX,
       y: (i) => (i - 2) * stepY,
       rotation: 0,
-      scale: isMobile ? 0.92 : 1.08,
+      scale: isMobile ? 0.9 : 1.08,
       ease: 'expoScale(0.5,7,none)',
       duration: 1.4,
     },

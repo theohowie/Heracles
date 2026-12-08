@@ -35,10 +35,10 @@
          MINIMAL EDITORIAL HEADER + 中/EN LANGUAGE SWITCHER
          ================================================================ -->
     <header class="fixed top-0 left-0 right-0 z-30 bg-white/90 backdrop-blur-md border-b border-gray-100">
-      <div class="max-w-7xl mx-auto px-6 md:px-10 h-16 flex items-center justify-between gap-4">
-        <a href="#top" class="flex items-center gap-3 group shrink-0" data-scroll-to="#top">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 md:px-10 h-16 flex items-center justify-between gap-2 sm:gap-4">
+        <a href="#top" class="flex items-center gap-2 sm:gap-3 group shrink-0" data-scroll-to="#top">
           <img src="./logo-96.png" alt="Heracles" class="w-7 h-7 rounded-lg object-cover" />
-          <span class="text-sm font-bold tracking-widest uppercase">Heracles</span>
+          <span class="text-xs sm:text-sm font-bold tracking-widest uppercase">Heracles</span>
         </a>
 
         <nav class="hidden lg:flex items-center gap-6 text-xs tracking-widest text-gray-500">
@@ -51,14 +51,14 @@
           <a href="#faq" class="hover:text-black transition-colors" data-scroll-to="#faq" data-i18n="nav.faq">常见问题</a>
         </nav>
 
-        <div class="flex items-center gap-3 text-xs tracking-widest shrink-0">
+        <div class="flex items-center gap-2 sm:gap-3 text-xs tracking-widest shrink-0">
           <!-- Linear Sun/Moon Theme Toggle (Circular Ripple Transition) -->
           <button
             id="theme-toggle"
             type="button"
             aria-label="切换深浅色模式"
             title="切换深浅色模式"
-            class="inline-flex items-center justify-center w-[30px] h-[30px] text-gray-700 hover:text-black transition-colors"
+            class="inline-flex items-center justify-center w-7 h-7 sm:w-[30px] sm:h-[30px] text-gray-700 hover:text-black transition-colors"
           >
             <!-- Sun (shown in light mode) -->
             <svg id="icon-sun" viewBox="0 0 24 24" class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -79,7 +79,7 @@
             <button
               id="lang-zh"
               type="button"
-              class="lang-btn w-8 py-1 text-center transition-colors bg-black text-white"
+              class="lang-btn w-7 sm:w-8 py-1 text-center transition-colors bg-black text-white"
               data-lang="zh"
             >
               中
@@ -87,7 +87,7 @@
             <button
               id="lang-en"
               type="button"
-              class="lang-btn w-8 py-1 text-center transition-colors bg-white text-gray-500 hover:text-black"
+              class="lang-btn w-7 sm:w-8 py-1 text-center transition-colors bg-white text-gray-500 hover:text-black"
               data-lang="en"
             >
               EN
@@ -98,7 +98,7 @@
           <a
             href="https://gitee.com/theohowie/heracles/releases/download/v1.0.9/Heracles-v1.0.9-arm64.apk"
             data-i18n="nav.download"
-            class="inline-flex items-center justify-center w-[94px] h-[30px] border border-black font-medium whitespace-nowrap hover:bg-black hover:text-white transition-colors"
+            class="inline-flex items-center justify-center w-[76px] sm:w-[94px] h-[28px] sm:h-[30px] border border-black text-[11px] sm:text-xs font-medium whitespace-nowrap hover:bg-black hover:text-white transition-colors"
           >
             下载
           </a>
@@ -108,7 +108,7 @@
             rel="noopener noreferrer"
             aria-label="GitHub"
             title="GitHub"
-            class="inline-flex items-center justify-center w-[30px] h-[30px] text-gray-700 hover:text-black transition-colors"
+            class="inline-flex items-center justify-center w-7 h-7 sm:w-[30px] sm:h-[30px] text-gray-700 hover:text-black transition-colors"
           >
             <svg viewBox="0 0 24 24" class="w-5 h-5 fill-current" aria-hidden="true">
               <path d="M12 0.3C5.37 0.3 0 5.67 0 12.3c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.02-2.06-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.33-1.76-1.33-1.76-1.09-.74.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.49 1 .11-.78.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6.01 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.63-5.48 5.92.43.37.81 1.1.81 2.22 0 1.6-.01 2.9-.01 3.29 0 .32.22.7.82.58C20.56 22.1 24 17.6 24 12.3 24 5.67 18.63 0.3 12 0.3z"/>
@@ -199,14 +199,14 @@
         </div>
 
         <!-- Hero 5 Cards Stage (Exact Elastic Arc Fan -> GSAP Flip source) -->
-        <div class="hero-cards-stage relative w-full h-[230px] md:h-[265px] flex items-center justify-center mt-6 md:mt-8">
+        <div class="hero-cards-stage relative w-full h-[180px] sm:h-[230px] md:h-[265px] flex items-center justify-center mt-4 sm:mt-6 md:mt-8">
           <div id="hero-cards-container" class="relative w-full h-full flex items-center justify-center">
             <!-- Populated by main.js -->
           </div>
         </div>
 
         <!-- Subtle scroll cue -->
-        <div class="max-w-7xl mx-auto w-full flex items-center justify-between text-[11px] tracking-[0.18em] text-gray-400 pt-4 border-t border-gray-100">
+        <div class="max-w-7xl mx-auto w-full flex flex-wrap items-center justify-center sm:justify-between gap-x-4 gap-y-1 text-[10px] sm:text-[11px] tracking-[0.14em] sm:tracking-[0.18em] text-gray-400 pt-4 border-t border-gray-100">
           <span data-i18n="hero.metaLeft">ARM64 · 免 Root 本地运行</span>
           <span class="font-mono" data-i18n="hero.metaCenter">向下滚动探索 ↓</span>
           <span data-i18n="hero.metaRight">Android 12+ (API 31)</span>
@@ -216,10 +216,10 @@
       <!-- ================================================================
            4. ABOUT SECTION (PINNED + GSAP FLIP MORPH + RED KEYWORD SCRUB)
            ================================================================ -->
-      <section id="about" class="about-section relative min-h-screen w-full bg-white py-20 md:py-28 px-6 md:px-10 flex items-center overflow-x-clip">
+      <section id="about" class="about-section relative min-h-screen w-full bg-white py-14 sm:py-20 md:py-28 px-5 sm:px-6 md:px-10 flex items-center overflow-x-clip">
         <div class="max-w-7xl mx-auto w-full">
-          <div class="mb-10 md:mb-14">
-            <p class="text-xs tracking-[0.22em] text-gray-400 mb-4 font-mono" data-i18n="about.eyebrow">
+          <div class="mb-8 sm:mb-10 md:mb-14">
+            <p class="text-xs tracking-[0.22em] text-gray-400 mb-3 sm:mb-4 font-mono" data-i18n="about.eyebrow">
               01 / 设计理念
             </p>
             <h2 id="about-headline" class="about-headline font-display font-medium text-black max-w-5xl">
@@ -227,10 +227,10 @@
             </h2>
           </div>
 
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
             <!-- Left: GSAP Flip Destination Slot for the 5 Capability Cards -->
-            <div class="lg:col-span-5 relative min-h-[260px] md:min-h-[360px] flex items-center justify-center">
-              <div id="about-cards-slot" class="about-container relative w-full h-[260px] md:h-[340px] flex items-center justify-center">
+            <div class="lg:col-span-5 relative min-h-[210px] sm:min-h-[260px] md:min-h-[360px] flex items-center justify-center">
+              <div id="about-cards-slot" class="about-container relative w-full h-[210px] sm:h-[260px] md:h-[340px] flex items-center justify-center">
                 <!-- Cards Flip-reparent here on scroll -->
               </div>
             </div>
@@ -332,7 +332,7 @@
       <section
         id="toolkit"
         data-stack-1
-        class="relative w-full min-h-[320vh] bg-white overflow-x-clip"
+        class="relative w-full min-h-[240vh] md:min-h-[320vh] bg-white overflow-x-clip"
       >
         <!-- Sticky giant background title behind 3D toolkit cards -->
         <div class="sticky top-0 h-screen flex items-center justify-center z-0 pointer-events-none">

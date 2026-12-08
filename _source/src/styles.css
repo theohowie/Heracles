@@ -21,15 +21,15 @@
    Exact Typography Scales from anujmagar.com.np
    ========================================================================== */
 .hero-title {
-  font-size: max(3rem, 6.2cqi);
+  font-size: max(2.2rem, 6.2cqi);
   font-weight: 500;
-  line-height: 1.06;
+  line-height: 1.08;
 }
 
 .about-headline {
-  font-size: max(1.85rem, 3cqi);
+  font-size: max(1.45rem, 3cqi);
   font-weight: 500;
-  line-height: 1.3;
+  line-height: 1.32;
 }
 
 .word-mask {
@@ -108,10 +108,10 @@ html.dark .curve-node-ink {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 7.2rem;
-  height: 7.2rem;
-  margin-left: -3.6rem;
-  margin-top: -3.6rem;
+  width: 5.5rem;
+  height: 5.5rem;
+  margin-left: -2.75rem;
+  margin-top: -2.75rem;
   will-change: transform, opacity;
   user-select: none;
 }
@@ -119,14 +119,27 @@ html.dark .curve-node-ink {
 .stacked-card-inner {
   width: 100%;
   height: 100%;
-  border-radius: 1rem;
+  border-radius: 0.9rem;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 0.85rem;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.14);
+  padding: 0.65rem;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.14);
   will-change: transform;
+}
+
+@media (min-width: 640px) {
+  .stacked-card {
+    width: 7.5rem;
+    height: 7.5rem;
+    margin-left: -3.75rem;
+    margin-top: -3.75rem;
+  }
+  .stacked-card-inner {
+    border-radius: 1rem;
+    padding: 0.85rem;
+  }
 }
 
 @media (min-width: 768px) {
@@ -180,14 +193,14 @@ html.dark .curve-node-ink {
   background: linear-gradient(356deg, rgba(255, 255, 255, 0), #ffffff 4%, #bdbde4 50%, #ffffff 96%, #ffffff 100%);
 }
 
-/* Scaled (-10%) Orbital Featured Screen Cards */
+/* Scaled (-10%) Orbital Featured Screen Cards — Mobile-First Responsive */
 .featured-item {
   position: absolute;
-  width: 324px;
-  height: 432px;
-  border-radius: 1.85rem;
+  width: 288px;
+  height: 410px;
+  border-radius: 1.5rem;
   border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 26px 60px rgba(0, 0, 0, 0.14);
   overflow: hidden;
   will-change: transform;
   pointer-events: auto;
@@ -228,7 +241,7 @@ html.dark .curve-node-ink {
 .anim-card {
   position: absolute;
   aspect-ratio: 2 / 3;
-  width: clamp(190px, 24vw, 310px);
+  width: clamp(185px, 52vw, 310px);
   border-radius: 18px;
   overflow: hidden;
   border: 1px solid rgba(0, 0, 0, 0.08);
