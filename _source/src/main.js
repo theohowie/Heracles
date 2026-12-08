@@ -11,6 +11,7 @@ import {
   HERO_CARDS,
   FEATURED_WORKS,
   BENTO_FEATURES,
+  TOOLKIT_CARDS,
   SPIRAL_SHOTS,
   ARCHITECTURE_ROWS,
   FAQ_ITEMS,
@@ -240,30 +241,58 @@ function renderBentoFeatures() {
   }).join('');
 }
 
-function renderSpiralCards() {
+function renderSpiralCards(initial = false) {
   const container = document.getElementById('spiral-content');
-  container.innerHTML = SPIRAL_SHOTS.map(
-    (shot, idx) => `
-      <div class="anim-card group" data-shot-index="${idx}" role="button" tabindex="0">
-        <img
-          src="${shot.src}"
-          alt="${shot.title[currentLang]}"
-          loading="eager"
-          class="w-full h-full object-cover object-top"
-        />
-        <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-3 opacity-0 group-hover:opacity-100 transition-opacity">
-          <p class="text-[11px] font-medium text-white">${shot.title[currentLang]}</p>
-        </div>
-      </div>
-    `
-  ).join('');
+  if (initial) {
+    container.innerHTML = TOOLKIT_CARDS.map((tool) => {
+      const palette =
+        tool.tone === 'dark'
+          ? 'bg-[#111111] text-white border-[#2a2a2a]'
+          : tool.tone === 'accent'
+            ? 'bg-[#990900] text-white border-[#7a0700]'
+            : 'bg-white text-black border-gray-200';
+      const muted =
+        tool.tone === 'light' ? 'text-gray-500' : 'text-white/70';
+      const sigBg =
+        tool.tone === 'light'
+          ? 'bg-gray-100 text-gray-700'
+          : 'bg-white/10 text-white/90';
 
-  container.querySelectorAll('.anim-card').forEach((card) => {
-    card.addEventListener('click', () => {
-      const idx = Number(card.getAttribute('data-shot-index') || 0);
-      openLightbox(idx);
+      return `
+        <div class="anim-card ${palette} p-5 sm:p-6 flex flex-col justify-between select-none" style="cursor: default;">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono ${muted}">${tool.index}</span>
+            <span class="text-[10px] font-mono tracking-[0.2em] border ${tool.tone === 'light' ? 'border-gray-300' : 'border-white/25'} px-2 py-0.5">
+              ${tool.cat}
+            </span>
+          </div>
+
+          <div class="my-auto py-4">
+            <div class="text-2xl sm:text-3xl font-mono font-bold tracking-tight leading-none break-all">
+              ${tool.name}
+            </div>
+            <div class="mt-3 inline-block ${sigBg} px-2.5 py-1 rounded text-[11px] font-mono">
+              ${tool.sig}
+            </div>
+          </div>
+
+          <div class="pt-4 border-t ${tool.tone === 'light' ? 'border-gray-100' : 'border-white/15'}">
+            <div class="tool-title text-sm sm:text-base font-bold leading-snug">${tool.title[currentLang]}</div>
+            <p class="tool-desc text-xs ${muted} mt-1 leading-relaxed">${tool.desc[currentLang]}</p>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } else {
+    container.querySelectorAll('.anim-card').forEach((card, idx) => {
+      const tool = TOOLKIT_CARDS[idx];
+      if (!tool) return;
+      const titleEl = card.querySelector('.tool-title');
+      const descEl = card.querySelector('.tool-desc');
+      if (titleEl) titleEl.textContent = tool.title[currentLang];
+      if (descEl) descEl.textContent = tool.desc[currentLang];
     });
-  });
+  }
 }
 
 function renderGalleryGrid() {
@@ -628,19 +657,12 @@ function switchLanguage(lang) {
   renderHeroCards(false);
   renderAboutContent();
   renderFeaturedWorks(false);
+  renderSpiralCards(false);
   renderBentoFeatures();
   renderArchitecture();
   renderFaq();
   rebuildCtaChars();
 
-  document.querySelectorAll('.anim-card').forEach((card, idx) => {
-    const shot = SPIRAL_SHOTS[idx];
-    if (!shot) return;
-    const img = card.querySelector('img');
-    const p = card.querySelector('p');
-    if (img) img.alt = shot.title[currentLang];
-    if (p) p.textContent = shot.title[currentLang];
-  });
   if (!document.getElementById('lightbox-modal').classList.contains('hidden')) {
     updateLightboxView();
   }
@@ -673,7 +695,7 @@ function init() {
   renderHeroCards(true);
   renderAboutContent();
   renderFeaturedWorks(true);
-  renderSpiralCards();
+  renderSpiralCards(true);
   renderBentoFeatures();
   renderArchitecture();
   renderFaq();

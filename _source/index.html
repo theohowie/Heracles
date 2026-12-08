@@ -44,7 +44,7 @@
         <nav class="hidden lg:flex items-center gap-6 text-xs tracking-widest text-gray-500">
           <a href="#about" class="hover:text-black transition-colors" data-scroll-to="#about" data-i18n="nav.overview">概览</a>
           <a href="#features" class="hover:text-black transition-colors" data-scroll-to="#features" data-i18n="nav.screens">精选界面</a>
-          <a href="#interfaces" class="hover:text-black transition-colors" data-scroll-to="#interfaces" data-i18n="nav.interfaces">界面预览</a>
+          <a href="#toolkit" class="hover:text-black transition-colors" data-scroll-to="#toolkit" data-i18n="nav.toolkit">受控工具</a>
           <a href="#capabilities" class="hover:text-black transition-colors" data-scroll-to="#capabilities" data-i18n="nav.capabilities">核心功能</a>
           <a href="#architecture" class="hover:text-black transition-colors" data-scroll-to="#architecture" data-i18n="nav.architecture">系统架构</a>
           <a href="#faq" class="hover:text-black transition-colors" data-scroll-to="#faq" data-i18n="nav.faq">常见问题</a>
@@ -180,9 +180,24 @@
             >
               精选界面
             </h2>
-            <p class="text-xs font-mono tracking-[0.18em] text-gray-400" data-i18n="features.subtitle">
-              07 组真机界面 · 点击任意卡片查看大图
-            </p>
+            <div class="flex items-center gap-4 pointer-events-auto">
+              <p class="hidden sm:block text-xs font-mono tracking-[0.18em] text-gray-400" data-i18n="features.subtitle">
+                07 组真机界面 · 点击任意卡片查看大图
+              </p>
+              <button
+                id="open-gallery-btn"
+                type="button"
+                class="bg-white/95 border border-black text-black px-4 py-2 text-xs tracking-[0.14em] font-medium hover:bg-black hover:text-white transition-colors flex items-center gap-2"
+              >
+                <svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <rect x="3" y="3" width="7" height="7" />
+                  <rect x="14" y="3" width="7" height="7" />
+                  <rect x="3" y="14" width="7" height="7" />
+                  <rect x="14" y="14" width="7" height="7" />
+                </svg>
+                <span data-i18n="features.browseAllBtn">全部 15 张界面总览</span>
+              </button>
+            </div>
           </div>
 
           <!-- Centered Char-by-Char CTA: stays hidden until ALL 7 cards exit left -->
@@ -233,53 +248,36 @@
       </section>
 
       <!-- ================================================================
-           6. 3D PERSPECTIVE Z-AXIS SPIRAL CARD STACK + STATIC GALLERY TRIGGER
+           6. 3D PERSPECTIVE Z-AXIS SPIRAL — CONTROLLED TOOLKIT (15 TOOLS)
            ================================================================ -->
       <section
-        id="interfaces"
+        id="toolkit"
         data-stack-1
         class="relative w-full min-h-[320vh] bg-white overflow-x-clip"
       >
-        <!-- Sticky giant background title behind 3D cards -->
+        <!-- Sticky giant background title behind 3D toolkit cards -->
         <div class="sticky top-0 h-screen flex items-center justify-center z-0 pointer-events-none">
           <div class="text-center px-6">
-            <p class="text-xs font-mono tracking-[0.24em] text-gray-400 mb-3" data-i18n="interfaces.eyebrow">
-              真机实拍 · 15 个核心界面
+            <p class="text-xs font-mono tracking-[0.24em] text-gray-400 mb-3" data-i18n="toolkit.eyebrow">
+              33 个受控工具 · 白名单 + 三态门禁
             </p>
             <h2
               class="text-6xl sm:text-7xl md:text-8xl lg:text-[9rem] font-bold text-gray-200 tracking-tighter leading-none select-none"
-              data-i18n="interfaces.title"
+              data-i18n="toolkit.title"
             >
-              界面预览
+              受控工具
             </h2>
-            <p class="mt-4 text-xs text-gray-400 tracking-widest" data-i18n="interfaces.hint">
-              点击任意浮动界面即可放大细看
+            <p class="mt-4 text-xs text-gray-400 tracking-widest" data-i18n="toolkit.hint">
+              所有工具均经过架构级参数校验，解析失败绝不猜
             </p>
           </div>
         </div>
 
-        <!-- 3D Perspective Stage (cards are clickable!) -->
+        <!-- 3D Perspective Stage (15 Typographic Tool & Guardrail Cards) -->
         <div class="wrap__inner absolute inset-0 pointer-events-none z-10">
           <div class="sticky top-0 h-screen w-full flex items-center justify-center overflow-hidden spiral-perspective">
             <div id="spiral-content" class="spiral-content relative w-full h-full flex items-center justify-center">
-              <!-- 15 clickable .anim-card real Heracles screenshots populated by main.js -->
-            </div>
-
-            <!-- Floating calm inspection button: opens full 15-screen static gallery -->
-            <div class="pointer-events-auto absolute bottom-8 left-1/2 -translate-x-1/2 z-30">
-              <button
-                id="open-gallery-btn"
-                type="button"
-                class="bg-white/95 backdrop-blur-md border border-black text-black px-5 py-2.5 text-xs tracking-[0.16em] font-medium shadow-lg hover:bg-black hover:text-white transition-colors flex items-center gap-2.5"
-              >
-                <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <rect x="3" y="3" width="7" height="7" />
-                  <rect x="14" y="3" width="7" height="7" />
-                  <rect x="3" y="14" width="7" height="7" />
-                  <rect x="14" y="14" width="7" height="7" />
-                </svg>
-                <span data-i18n="interfaces.browseAllBtn">全部 15 张界面总览</span>
-              </button>
+              <!-- 15 .anim-card typographic tool cards populated by main.js -->
             </div>
           </div>
         </div>
