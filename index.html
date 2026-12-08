@@ -16,8 +16,8 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="./assets/index-B3XPHRuV.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DWWvwlym.css">
+    <script type="module" crossorigin src="./assets/index-Bgn52M2V.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Cwf-OhSA.css">
   </head>
   <body class="bg-white text-black antialiased selection:bg-[#990900] selection:text-white">
     <!-- ================================================================
@@ -380,6 +380,153 @@
 
           <div id="faq-list" class="border-b border-gray-200">
             <!-- 8 FAQ accordion rows populated by main.js -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           10. STATUS LEDGER — WHAT WORKS & WHAT'S NOT VERIFIED YET
+           ================================================================ -->
+      <section id="status" class="relative bg-white py-24 md:py-32 px-6 md:px-10 border-t border-gray-100">
+        <div class="max-w-7xl mx-auto">
+          <div class="mb-14 md:mb-20 flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <h2
+              class="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold text-gray-400 tracking-tight leading-none"
+              data-i18n="status.title"
+            >
+              能用的，和还不能用的
+            </h2>
+            <p class="text-xs font-mono tracking-[0.16em] text-gray-500" data-i18n="status.subtitle">
+              真实状态台账 · 左边是已经跑通的，右边是还没验证的
+            </p>
+          </div>
+
+          <div id="status-content" class="space-y-6">
+            <!-- Populated by main.js: changelog, recent runs, verified vs limits -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           11. CLOSING DARK CTA — GET THE APK & BUILD MANIFEST
+           ================================================================ -->
+      <section id="install" class="relative bg-white pb-24 md:pb-32 px-6 md:px-10">
+        <div class="max-w-7xl mx-auto">
+          <div
+            id="install-card"
+            class="install-card bg-[#111111] text-white rounded-3xl p-8 sm:p-10 md:p-14 border border-white/10 shadow-2xl grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12"
+          >
+            <!-- Left: Download CTA -->
+            <div class="lg:col-span-7 flex flex-col justify-between gap-8">
+              <div>
+                <p class="text-[11px] font-mono tracking-[0.26em] text-gray-400 uppercase mb-4" data-i18n="install.eyebrow">
+                  GET THE APK
+                </p>
+                <h2
+                  class="text-3xl sm:text-4xl md:text-5xl font-display font-bold tracking-tight leading-[1.15] text-white"
+                  data-i18n="install.title"
+                >
+                  装到手机上，今天让它改一个文件
+                </h2>
+                <p class="mt-5 text-sm sm:text-base text-gray-300 leading-relaxed max-w-xl" data-i18n="install.desc">
+                  首个会话只需要三件事：一个 API Key、一个被授权的目录、一句你想改什么。模型在云端（BYOK），Key 只存本机、只进请求头。
+                </p>
+
+                <div class="mt-8 flex flex-wrap gap-3.5">
+                  <a
+                    href="https://gitee.com/theohowie/heracles/releases/download/v1.0.9/Heracles-v1.0.9-arm64.apk"
+                    class="inline-flex items-center gap-2.5 bg-white text-black px-6 py-3.5 rounded-full text-xs sm:text-sm font-bold hover:bg-[#e6dbff] transition-colors"
+                  >
+                    <span>↓</span>
+                    <span data-i18n="install.giteeBtn">下载 v1.0.9（51.2 MiB · 码云）</span>
+                  </a>
+                  <a
+                    href="https://github.com/theohowie/Heracles/releases/download/v1.0.9/Heracles-v1.0.9-arm64.apk"
+                    class="inline-flex items-center gap-2.5 bg-white/5 border border-white/25 text-white px-6 py-3.5 rounded-full text-xs sm:text-sm font-medium hover:bg-white hover:text-black transition-colors"
+                  >
+                    <span data-i18n="install.githubBtn">从 GitHub 源站下载</span>
+                    <span>↓</span>
+                  </a>
+                </div>
+
+                <div class="mt-6 space-y-1.5 text-xs font-mono text-gray-400">
+                  <div class="flex items-center gap-2">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    <span data-i18n="install.routeGitee">Gitee 国内线路 · 51.2 MiB · arm64-only</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
+                    <span data-i18n="install.routeGithub">GitHub 源站 · 51.2 MiB · arm64-only</span>
+                  </div>
+                </div>
+
+                <p class="mt-4 text-xs text-gray-400 leading-relaxed max-w-xl" data-i18n="install.routeNote">
+                  两条都是直链，点一下就开始下载，不经过任何中转页。国内优先选码云，海外或连不上码云选 GitHub。
+                </p>
+              </div>
+
+              <div class="border border-amber-500/30 bg-amber-500/10 rounded-xl p-4 text-xs">
+                <p class="font-mono font-bold text-amber-300" data-i18n="install.compatTitle">注意：arm64-only 包</p>
+                <p class="text-gray-300 mt-1 leading-relaxed" data-i18n="install.compatBody">
+                  已裁掉 armeabi-v7a / x86_64 等老旧架构原生库，安装包更精简（51.2 MiB）。32 位老机型不支持。
+                </p>
+              </div>
+            </div>
+
+            <!-- Right: Build Manifest -->
+            <div class="lg:col-span-5 flex flex-col justify-between gap-6 lg:border-l lg:border-white/10 lg:pl-10">
+              <div>
+                <p class="text-[11px] font-mono tracking-[0.26em] text-gray-400 uppercase mb-5" data-i18n="install.manifestTitle">
+                  BUILD MANIFEST
+                </p>
+                <div id="manifest-rows" class="divide-y divide-white/10 text-xs sm:text-sm">
+                  <!-- Populated by main.js -->
+                </div>
+              </div>
+
+              <div class="space-y-4 pt-2">
+                <div class="flex flex-wrap gap-5 text-xs font-mono text-gray-300">
+                  <a
+                    href="https://gitee.com/theohowie/heracles/releases"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="hover:text-white underline underline-offset-4"
+                    data-i18n="install.allReleasesGitee"
+                  >
+                    全部版本 (Gitee) ↗
+                  </a>
+                  <a
+                    href="https://github.com/theohowie/Heracles/releases"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="hover:text-white underline underline-offset-4"
+                    data-i18n="install.allReleasesGithub"
+                  >
+                    GitHub Releases ↗
+                  </a>
+                </div>
+
+                <div class="bg-black/60 border border-white/10 rounded-xl p-4">
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="text-[11px] font-mono text-gray-400">SHA-256</span>
+                    <button
+                      id="manifest-copy-sha"
+                      type="button"
+                      class="text-[11px] font-mono border border-white/25 px-2.5 py-0.5 rounded hover:bg-white hover:text-black transition-colors"
+                      data-i18n="install.copyBtn"
+                    >
+                      复制
+                    </button>
+                  </div>
+                  <code class="block text-[11px] font-mono text-gray-200 break-all leading-relaxed">
+                    CACA39AE83FA5F227395B96E0939221F96ACCD5311815F514B8212BF5393F483
+                  </code>
+                  <p class="text-[10px] font-mono text-gray-500 mt-2" data-i18n="install.sameFileNote">
+                    Gitee / GitHub 同一份正式签名包
+                  </p>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>

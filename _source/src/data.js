@@ -75,6 +75,34 @@ export const I18N = {
       title: '常见问题',
       subtitle: '08 项高频疑问 · 快速了解 Heracles',
     },
+    status: {
+      title: '能用的，和还不能用的',
+      subtitle: '真实状态台账 · 左边是已经跑通的，右边是还没验证的',
+      changelogTitle: 'v1.0.9 这一版改了什么',
+      runsTitle: '最近实测',
+      worksTitle: '已跑通',
+      worksNote: '每条均有实测或单测依据，绝不夸大。',
+      limitsTitle: '尚未验证',
+      limitsNote: '这一栏不写画饼，只如实列出边界；验证一条，划掉一条。',
+    },
+    install: {
+      eyebrow: 'GET THE APK',
+      title: '装到手机上，今天让它改一个文件',
+      desc: '首个会话只需要三件事：一个 API Key、一个被授权的目录、一句你想改什么。模型在云端（BYOK），Key 只存本机、只进请求头。',
+      giteeBtn: '下载 v1.0.9（51.2 MiB · 码云）',
+      githubBtn: '从 GitHub 源站下载',
+      routeGitee: 'Gitee 国内线路 · 51.2 MiB · arm64-only',
+      routeGithub: 'GitHub 源站 · 51.2 MiB · arm64-only',
+      routeNote: '两条都是直链，点一下就开始下载，不经过任何中转页。国内优先选码云，海外或连不上码云选 GitHub。',
+      compatTitle: '注意：arm64-only 包',
+      compatBody: '已裁掉 armeabi-v7a / x86_64 等老旧架构原生库，安装包更精简（51.2 MiB）。32 位老机型不支持。',
+      manifestTitle: 'BUILD MANIFEST',
+      copyBtn: '复制',
+      copiedBtn: '已复制 ✓',
+      allReleasesGitee: '全部版本 (Gitee) ↗',
+      allReleasesGithub: 'GitHub Releases ↗',
+      sameFileNote: 'Gitee / GitHub 同一份正式签名包',
+    },
     footer: {
       desc: '把 Codex 做成安卓版。开源、极简黑白设计语言、纯 Dart 内核与真机验证的端侧开发智能体。',
       github: 'GitHub 仓库',
@@ -171,6 +199,34 @@ export const I18N = {
     faq: {
       title: 'FAQ',
       subtitle: '08 COMMON QUESTIONS · QUICK ANSWERS',
+    },
+    status: {
+      title: 'WHAT WORKS & LIMITS',
+      subtitle: 'TRANSPARENT LEDGER · VERIFIED ON LEFT, UNVERIFIED ON RIGHT',
+      changelogTitle: 'What Changed in v1.0.9',
+      runsTitle: 'Recent Verification Runs',
+      worksTitle: 'Verified',
+      worksNote: 'Every item is backed by unit tests or real-device runs.',
+      limitsTitle: 'Not Yet Verified',
+      limitsNote: 'No vaporware — honest boundaries removed only after verification.',
+    },
+    install: {
+      eyebrow: 'GET THE APK',
+      title: 'Install it today. Let it edit a real file.',
+      desc: 'Your first session only needs three things: an API key, a granted project folder, and one sentence describing what to change. Models run in the cloud (BYOK); keys never leave your phone.',
+      giteeBtn: 'Download v1.0.9 (51.2 MiB · Gitee)',
+      githubBtn: 'Download from GitHub',
+      routeGitee: 'Gitee Mirror (CN) · 51.2 MiB · arm64-only',
+      routeGithub: 'GitHub Direct · 51.2 MiB · arm64-only',
+      routeNote: 'Both links download the identical signed APK directly with zero interstitial redirects.',
+      compatTitle: 'Note: arm64-only build',
+      compatBody: 'Legacy armeabi-v7a and x86_64 binaries are stripped to keep the APK lean (51.2 MiB). 32-bit devices are not supported.',
+      manifestTitle: 'BUILD MANIFEST',
+      copyBtn: 'Copy',
+      copiedBtn: 'Copied ✓',
+      allReleasesGitee: 'Gitee Releases ↗',
+      allReleasesGithub: 'GitHub Releases ↗',
+      sameFileNote: 'Identical signed APK on Gitee & GitHub',
     },
     footer: {
       desc: 'Codex reimagined for Android. Open source, minimalist monochrome design, pure Dart kernel, and device-verified autonomous workflows.',
@@ -881,6 +937,120 @@ export const ARCHITECTURE_ROWS = [
     linkLabel: { zh: '阅读接口契约文档 ↗', en: 'Read INTERFACE.md ↗' },
     linkUrl: 'https://github.com/theohowie/Heracles/blob/master/docs/INTERFACE.md',
   },
+];
+
+export const STATUS_CHANGELOG = [
+  {
+    zh: '六步引导与设置页完全对齐：第 3 步支持 DeepSeek / Qwen 与自定义第三方服务商，点击直接弹出底部抽屉填写配置',
+    en: 'Unified 6-step onboarding with Settings pages: Step 3 supports DeepSeek, Qwen, and custom third-party providers via bottom sheet.',
+  },
+  {
+    zh: '重构新建自动化任务表单：收紧卡片间距、开始与结束日期同行并排、支持每日 / 每周 / 每月 / 自定义间隔四态重复',
+    en: 'Redesigned automation composer: tighter card spacing, side-by-side start/end dates, and 4 recurrence modes.',
+  },
+  {
+    zh: '正式签名发布包（CN=Heracles，v1.0.9+49，51.2 MiB arm64-only），与旧 debug 签名不兼容，旧 debug 版需先卸载重装',
+    en: 'Signed release build (CN=Heracles, v1.0.9+49, 51.2 MiB arm64-only); uninstall old debug builds before installing.',
+  },
+  {
+    zh: 'Anthropic / Responses / Chat Completions 三条轨共用 URL 拼接器：baseUrl 已带 /v1 不再重复拼接',
+    en: 'Shared URL joiner across Anthropic, Responses, and Chat Completions prevents duplicate /v1 path segments.',
+  },
+  {
+    zh: '设置页上下文窗口与输出上限按 128K / 32K / 1M 直观显示，界面支持中文 / English 实时切换',
+    en: 'Context & output limits display cleanly as 128K / 32K / 1M with live Chinese / English language switching.',
+  },
+  {
+    zh: '超时判定与断网文案彻底分离，编码层已下线能力如实提示「不可用」不再永久转圈',
+    en: 'Timeout errors are cleanly separated from offline errors; retired self-check controls report unavailable honestly.',
+  },
+];
+
+export const STATUS_RUNS = [
+  {
+    date: '2026-12-08',
+    tag: { zh: '构建', en: 'Build' },
+    text: {
+      zh: 'v1.0.9 正式签包出包：53,656,572 B = 51.2 MiB，versionCode 49，CN=Heracles',
+      en: 'v1.0.9 signed release built: 53,656,572 B (51.2 MiB), versionCode 49, CN=Heracles',
+    },
+  },
+  {
+    date: '2026-12-08',
+    tag: { zh: '单测', en: 'Tests' },
+    text: {
+      zh: '引导页、自动化表单与无小字守卫 35/35 全绿；flutter analyze 零告警',
+      en: 'Onboarding, automation sheet & typography guard 35/35 passed; flutter analyze clean',
+    },
+  },
+  {
+    date: '2026-11-10',
+    tag: { zh: '单测', en: 'Tests' },
+    text: {
+      zh: 'core dart test 402/402 · backend dart test 632/632（出包前全量实跑）',
+      en: 'core dart test 402/402 · backend dart test 632/632 verified pre-release',
+    },
+  },
+  {
+    date: '2026-10-30',
+    tag: { zh: '真机', en: 'Device' },
+    text: {
+      zh: '文件工具写工作区 → 沙箱 /opt/ws-real 读写一致；三作用域记忆五项全过',
+      en: 'Workspace file tools synced with sandbox /opt/ws-real; 3-scope memory 5/5 passed',
+    },
+  },
+  {
+    date: '2026-10-29',
+    tag: { zh: '真机', en: 'Device' },
+    text: {
+      zh: '长任务前缀缓存实测：累计 90–95%、稳态 96–99%',
+      en: 'Long-session prompt cache hit rate: 90–95% cumulative, 96–99% steady state',
+    },
+  },
+];
+
+export const STATUS_WORKS = [
+  { zh: '文件工具写工作区 → 沙箱 /opt/ws-real（真机，读回一致）', en: 'Workspace file tools → sandbox /opt/ws-real (device verified)' },
+  { zh: '沙箱执行链路：T0 rootfs / T1 工具内置 / T2 按需下载', en: 'PRoot sandbox pipeline: T0 rootfs / T1 bundled / T2 on-demand' },
+  { zh: '待办 / 提问 / 审批 / 切档四面板（真机逐项验证）', en: 'Todo, Ask, Approval & Mode-Switch panels (device verified)' },
+  { zh: '三作用域记忆（会话私有 / 工作区共享 / 全局只读）', en: '3-scope memory (session-private / workspace / read-only global)' },
+  { zh: '本地语音：内置 14M 流式模型，断网可用（真机）', en: 'Bundled 14M offline streaming voice (device verified)' },
+  { zh: '轮间插话与消息排队发送', en: 'Mid-run interrupt and follow-up message queue' },
+  { zh: '工具 / 命令卡片上拉抽屉：标题行常驻退出码与复制', en: 'Tool bottom sheets with pinned exit code & copy button' },
+  { zh: '回车默认换行 +「使用独立发送按钮」（默认开）', en: 'Enter inserts newline + dedicated send button (default on)' },
+  { zh: '上下文压缩流水线：微压缩 / 会话记忆 / 结构化摘要，85% 触发', en: '3-stage compaction pipeline triggered at 85% budget' },
+  { zh: '/compact、/compact focus on …、/autocompact 0.05–0.95', en: '/compact, /compact focus on …, /autocompact 0.05–0.95' },
+  { zh: '轮次与 token 预算默认不设上限，单轮输出上限可配', en: 'No default turn/token cutoff; configurable per-turn output cap' },
+  { zh: '技能页接真数据（内置 + 用户技能，启停后重读回显）', en: 'Real skill registry state with read-back verification' },
+  { zh: '自动化任务页：四态周期 + 起止日期同行，保存后重读回填', en: 'Automation sheet with 4 recurrence modes & verified persistence' },
+  { zh: '六步引导与设置同源，支持第三方 OpenAI 兼容服务商', en: 'Unified 6-step onboarding with custom third-party providers' },
+  { zh: '会话严格 append-only（写前断言前缀、并发拒写）', en: 'Strict append-only sessions with prefix invariant checks' },
+  { zh: '审批 fail-closed：答复落盘 once / always / deny', en: 'Fail-closed approval gate (once / always / deny)' },
+  { zh: 'arm64-only 正式签名包（v1.0.9 · 51.2 MiB · CN=Heracles）', en: 'arm64-only signed release APK (v1.0.9 · 51.2 MiB)' },
+  { zh: '内核 402 项 core 单测 + 632 项 backend 单测全绿', en: '402 core + 632 backend pure Dart unit tests passing' },
+];
+
+export const STATUS_LIMITS = [
+  { zh: '真 Key 端到端全链路验证（至今一次都没跑过）', en: 'Full live API-key end-to-end verification (not yet run)' },
+  { zh: 'Anthropic / Responses 两轨已修 URL 拼接，但无真 Key 证据', en: 'Anthropic & Responses URL joiner fixed; live key run pending' },
+  { zh: 'MCP 服务器通道未接通（表单与校验就位，保存明确提示未保存）', en: 'MCP runtime transport not wired (forms & validators ready)' },
+  { zh: '机器人接入通道未落地（飞书 / OneBot / 微信如实降级）', en: 'Remote Claw/bot channels (OneBot/Feishu/WeChat) not wired yet' },
+  { zh: 'JEV 本地推理（仅支持云端决策模型，本地引擎未接入）', en: 'JEV local inference engine not yet wired (cloud mode active)' },
+  { zh: 'APK 构建 / 逆向五件套未接线（会明确回报「尚未接线」）', en: 'On-device APK build/repack toolset explicitly reports unwired' },
+  { zh: '记忆三作用域：注入顺序的真机端到端验证未做', en: '3-scope memory injection order live-device E2E not yet run' },
+  { zh: '流式语音质量未做长句 / 强噪声 / 方言系统评测', en: 'Streaming ASR not yet benchmarked on noisy/dialect long speech' },
+  { zh: '应用内英文界面为第一批覆盖（未译条目自动回退中文）', en: 'In-app English UI is first-pass coverage (falls back to Chinese)' },
+  { zh: '测试门禁以纯 Dart core / backend 单测为主', en: 'CI gate anchored on pure Dart core/backend suites' },
+];
+
+export const BUILD_MANIFEST = [
+  { key: { zh: '版本', en: 'Version' }, val: 'v1.0.9' },
+  { key: { zh: '版本码', en: 'Version Code' }, val: '49' },
+  { key: { zh: '体积', en: 'Size' }, val: '51.2 MiB · arm64-only' },
+  { key: { zh: '包名', en: 'Package' }, val: 'com.theohowie.heracles' },
+  { key: { zh: '系统', en: 'Platform' }, val: 'Android 12+ · arm64' },
+  { key: { zh: '许可', en: 'License' }, val: 'GPL-3.0' },
+  { key: { zh: '签名', en: 'Signature' }, val: 'CN=Heracles (Release)' },
 ];
 
 export const FAQ_ITEMS = [

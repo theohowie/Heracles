@@ -298,6 +298,64 @@
   z-index: 1;
 }
 
+/* ==========================================================================
+   Status Ledger Cards (Misty Sage Green & Warm Amber Glows) & Install Card
+   ========================================================================== */
+.status-card,
+.install-card {
+  position: relative;
+  overflow: hidden;
+  --mx: 50%;
+  --my: 50%;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.status-card::before,
+.install-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  z-index: 0;
+}
+
+.status-card-neutral::before {
+  background: radial-gradient(320px circle at var(--mx) var(--my), rgba(167, 139, 250, 0.16), transparent 72%);
+}
+
+.status-card-works::before {
+  background: radial-gradient(340px circle at var(--mx) var(--my), rgba(52, 211, 153, 0.22), rgba(167, 243, 208, 0.1) 46%, transparent 74%);
+}
+
+.status-card-works:hover {
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.status-card-limits::before {
+  background: radial-gradient(340px circle at var(--mx) var(--my), rgba(251, 191, 36, 0.22), rgba(253, 230, 138, 0.1) 46%, transparent 74%);
+}
+
+.status-card-limits:hover {
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.install-card::before {
+  background: radial-gradient(420px circle at var(--mx) var(--my), rgba(167, 139, 250, 0.24), rgba(139, 92, 246, 0.08) 48%, transparent 74%);
+}
+
+.status-card:hover::before,
+.install-card:hover::before {
+  opacity: 1;
+}
+
+.status-card > *,
+.install-card > * {
+  position: relative;
+  z-index: 1;
+}
+
 /* FAQ Accordion smooth panel */
 .faq-panel {
   display: grid;
