@@ -12,6 +12,7 @@ import {
   FEATURED_WORKS,
   BENTO_FEATURES,
   TOOLKIT_CARDS,
+  GUIDE_STEPS,
   SPIRAL_SHOTS,
   ARCHITECTURE_ROWS,
   FAQ_ITEMS,
@@ -329,6 +330,65 @@ function renderGalleryGrid() {
       const idx = Number(btn.getAttribute('data-shot-index') || 0);
       closeGallery();
       openLightbox(idx);
+    });
+  });
+}
+
+function renderGuideSteps() {
+  const container = document.getElementById('guide-steps');
+  if (!container) return;
+  container.innerHTML = GUIDE_STEPS.map((step) => {
+    const shotIdx = SPIRAL_SHOTS.findIndex((s) => s.src === step.shot);
+    const safeIdx = shotIdx >= 0 ? shotIdx : 0;
+    return `
+      <article class="guide-card border border-gray-200 rounded-2xl p-6 sm:p-7 bg-white flex flex-col sm:flex-row gap-6 justify-between hover:border-gray-400 transition-colors">
+        <div class="flex-1 flex flex-col justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-3 mb-3">
+              <span class="text-2xl font-display font-bold text-gray-200 leading-none">${step.index}</span>
+              <span class="border border-gray-300 px-2.5 py-0.5 text-[10px] font-mono tracking-[0.18em] text-gray-600">
+                ${step.tag[currentLang]}
+              </span>
+            </div>
+            <h3 class="text-lg md:text-xl font-bold text-black tracking-tight">
+              ${step.title[currentLang]}
+            </h3>
+            <p class="mt-2.5 text-sm text-[#363636] leading-relaxed">
+              ${step.desc[currentLang]}
+            </p>
+          </div>
+          <ul class="space-y-1.5 text-xs text-gray-500 pt-2 border-t border-gray-100">
+            ${step.tips[currentLang]
+              .map(
+                (tip) => `
+                <li class="flex items-start gap-2">
+                  <span class="mt-1.5 w-1 h-1 bg-[#990900] shrink-0"></span>
+                  <span>${tip}</span>
+                </li>`
+              )
+              .join('')}
+          </ul>
+        </div>
+
+        <button
+          type="button"
+          class="guide-shot-btn shrink-0 self-center sm:self-auto w-[120px] sm:w-[132px] aspect-[9/19.5] rounded-xl overflow-hidden border border-gray-200 shadow-md bg-gray-50 cursor-zoom-in group"
+          data-shot-index="${safeIdx}"
+        >
+          <img
+            src="${step.shot}"
+            alt="${step.title[currentLang]}"
+            loading="lazy"
+            class="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.04]"
+          />
+        </button>
+      </article>
+    `;
+  }).join('');
+
+  container.querySelectorAll('.guide-shot-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      openLightbox(Number(btn.getAttribute('data-shot-index') || 0));
     });
   });
 }
@@ -659,6 +719,7 @@ function switchLanguage(lang) {
   renderFeaturedWorks(false);
   renderSpiralCards(false);
   renderBentoFeatures();
+  renderGuideSteps();
   renderArchitecture();
   renderFaq();
   rebuildCtaChars();
@@ -697,6 +758,7 @@ function init() {
   renderFeaturedWorks(true);
   renderSpiralCards(true);
   renderBentoFeatures();
+  renderGuideSteps();
   renderArchitecture();
   renderFaq();
 
@@ -750,16 +812,46 @@ function init() {
   });
   gsap.ticker.lagSmoothing(0);
 
+  const replayHeroCardsFan = () => {
+    const innerCards = gsap.utils.toArray('.stacked-card-inner');
+    if (!innerCards.length) return;
+    gsap.killTweensOf(innerCards);
+    gsap.fromTo(
+      innerCards,
+      { y: 180, rotation: -32, scale: 0.88, opacity: 0 },
+      {
+        y: 0,
+        rotation: 0,
+        scale: 1,
+        opacity: 1,
+        duration: 1.05,
+        ease: 'elastic.out(1, 0.7)',
+        stagger: 0.06,
+      }
+    );
+  };
+
   document.querySelectorAll('[data-scroll-to]').forEach((el) => {
     el.addEventListener('click', (e) => {
       e.preventDefault();
       const target = el.getAttribute('data-scroll-to');
-      if (target) lenisInstance.scrollTo(target, { duration: 1.2 });
+      if (!target) return;
+      if (target === '#top') {
+        lenisInstance.scrollTo(0, {
+          duration: 1.1,
+          onComplete: replayHeroCardsFan,
+        });
+      } else {
+        lenisInstance.scrollTo(target, { duration: 1.2 });
+      }
     });
   });
 
   document.getElementById('back-to-top')?.addEventListener('click', () => {
-    lenisInstance.scrollTo(0, { duration: 1.4 });
+    lenisInstance.scrollTo(0, {
+      duration: 1.25,
+      onComplete: replayHeroCardsFan,
+    });
   });
 
   const shaBtn = document.getElementById('copy-sha');

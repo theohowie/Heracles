@@ -6,8 +6,10 @@ export const I18N = {
       screens: '精选界面',
       toolkit: '受控工具',
       capabilities: '核心功能',
+      guide: '上手指南',
       architecture: '系统架构',
       faq: '常见问题',
+      github: 'GitHub',
       download: '下载',
     },
     hero: {
@@ -45,8 +47,16 @@ export const I18N = {
       ctaEyebrow: 'HERACLES v1.0.9 正式版',
       ctaText: '准备好用手机写代码了吗？把自主开发智能体装进口袋。',
       ctaSub: '开源免费 · 支持 DeepSeek / Qwen / 任意 OpenAI 兼容接口 · 16KB 原生对齐',
-      downloadBtn: '下载 APK · 51.2 MB',
+      downloadBtn: 'GitHub 下载 · 51.2 MB',
+      giteeBtn: '码云 Gitee 下载（国内）',
       githubBtn: '访问 GitHub 仓库 ↗',
+    },
+    guide: {
+      title: '上手指南',
+      subtitle: '四步开始在手机上用智能体写代码',
+      downloadTitle: '选择下载线路 · Heracles v1.0.9 (51.2 MiB · ARM64)',
+      giteeDesc: '国内直连高速下载',
+      githubDesc: 'GitHub 官方源站',
     },
     toolkit: {
       eyebrow: '33 个受控工具 · 白名单 + 三态门禁',
@@ -68,6 +78,7 @@ export const I18N = {
     footer: {
       desc: '把 Codex 做成安卓版。开源、极简黑白设计语言、纯 Dart 内核与真机验证的端侧开发智能体。',
       github: 'GitHub 仓库',
+      gitee: '码云 Gitee',
       release: 'v1.0.9 发布页',
       docs: '使用文档',
       backToTop: '返回顶部 ↑',
@@ -92,8 +103,10 @@ export const I18N = {
       screens: 'Screens',
       toolkit: 'Toolkit',
       capabilities: 'Features',
+      guide: 'Guide',
       architecture: 'Architecture',
       faq: 'FAQ',
+      github: 'GitHub',
       download: 'Download',
     },
     hero: {
@@ -131,8 +144,16 @@ export const I18N = {
       ctaEyebrow: 'HERACLES RELEASE v1.0.9',
       ctaText: 'Ready to code from your phone? Put an autonomous agent in your pocket.',
       ctaSub: 'Free & open source · DeepSeek / Qwen / any OpenAI-compatible endpoint · 16KB native aligned',
-      downloadBtn: 'Download APK · 51.2 MB',
+      downloadBtn: 'GitHub APK · 51.2 MB',
+      giteeBtn: 'Gitee Mirror (CN)',
       githubBtn: 'View GitHub Repo ↗',
+    },
+    guide: {
+      title: 'HOW TO USE',
+      subtitle: 'FOUR STEPS TO START CODING ON ANDROID',
+      downloadTitle: 'Choose Download Mirror · Heracles v1.0.9 (51.2 MiB · ARM64)',
+      giteeDesc: 'Fast direct mirror for mainland China',
+      githubDesc: 'Official GitHub Releases',
     },
     toolkit: {
       eyebrow: '33 CONTROLLED TOOLS · ALLOWLIST + 3-STATE GATE',
@@ -154,6 +175,7 @@ export const I18N = {
     footer: {
       desc: 'Codex reimagined for Android. Open source, minimalist monochrome design, pure Dart kernel, and device-verified autonomous workflows.',
       github: 'GitHub',
+      gitee: 'Gitee Mirror',
       release: 'Release v1.0.9',
       docs: 'Documentation',
       backToTop: 'Back to Top ↑',
@@ -679,6 +701,65 @@ export const SPIRAL_SHOTS = [
     src: './shots/queue-v3.webp',
     title: { zh: '消息排队与插队', en: 'Message Queue & Interrupt' },
     desc: { zh: '多条需求排队逐个处理，也能中途插队先发', en: 'Queue multiple follow-ups or jump the line mid-run.' },
+  },
+];
+
+export const GUIDE_STEPS = [
+  {
+    index: '01',
+    tag: { zh: '安装与六步引导', en: 'INSTALL & ONBOARDING' },
+    title: { zh: '下载安装包，完成初始引导', en: 'Install APK & Finish 6-Step Setup' },
+    desc: {
+      zh: '通过码云 Gitee（国内直连）或 GitHub 下载 Heracles v1.0.9 安装包（ARM64，免 Root，全量 16KB 对齐）。首次打开按 6 步向导依次完成存储权限体检、离线语音与基础偏好配置。',
+      en: 'Download Heracles v1.0.9 (ARM64, non-root, 16KB page-aligned) from GitHub or Gitee. On first launch, follow the 6-step onboarding wizard to check permissions, offline voice, and defaults.',
+    },
+    tips: {
+      zh: ['Android 12+ (API 31) 免 Root 直接安装', '内置 14M 离线语音模型随包可用'],
+      en: ['Android 12+ (API 31), zero root required', 'Bundled 14M offline speech ready out of the box'],
+    },
+    shot: './shots/perms-v3.webp',
+  },
+  {
+    index: '02',
+    tag: { zh: 'BYOK 模型配置', en: 'BYOK MODEL CONFIG' },
+    title: { zh: '填入你自己的模型 API Key', en: 'Add Your Model API Key (BYOK)' },
+    desc: {
+      zh: '在引导页或「模型设置」中勾选 DeepSeek、通义千问 Qwen，或点击「添加第三方服务商」填入任意 OpenAI 兼容接口地址与密钥。支持随时切换思考档位，切换仅对新消息生效。',
+      en: 'Pick DeepSeek or Qwen, or tap Add Third-Party Provider to connect any OpenAI-compatible endpoint. API keys stay strictly inside Android Keystore and request headers.',
+    },
+    tips: {
+      zh: ['支持 OpenAI / Anthropic / Responses 三轨协议', 'API Key 仅存 Android Keystore，绝不进日志'],
+      en: ['OpenAI-compatible, Anthropic & Responses support', 'Keys stored in Keystore, never logged'],
+    },
+    shot: './shots/model-v3.webp',
+  },
+  {
+    index: '03',
+    tag: { zh: '工作区与指令', en: 'WORKSPACE & PROMPT' },
+    title: { zh: '授权真实项目，直接说需求', en: 'Open Workspace & Describe Task' },
+    desc: {
+      zh: '使用 App 默认工作区（自动挂载至 PRoot 沙箱 /opt/ws-real，改完命令立刻能读），或用系统文件选择器授权 /sdcard 上的既有代码目录。支持打字、离线语音转写或拍照附带报错截图。',
+      en: 'Use the default workspace (auto-mounted at /opt/ws-real in PRoot) or grant any /sdcard project via SAF. Type prompts, dictate offline, or attach photos/files directly.',
+    },
+    tips: {
+      zh: ['默认工作区自动同步进沙箱 /opt/ws-real', '支持语音边说边出字、拍照直接进附件'],
+      en: ['Default workspace syncs live with /opt/ws-real', 'Live offline voice dictation & photo attachments'],
+    },
+    shot: './shots/workspace-v3.webp',
+  },
+  {
+    index: '04',
+    tag: { zh: '审阅与可控执行', en: 'REVIEW & GUARDED RUN' },
+    title: { zh: '看 Diff、点审批、随时压缩上下文', en: 'Inspect Diffs, Approve & Compact' },
+    desc: {
+      zh: '点开对话里的工具卡上拉抽屉，独立滚动查看命令输出、退出码与行级 Diff；敏感写操作与高危命令由你点头放行。长会话可用 /compact 压缩，拿不准的选择还能切入 JEV 决策模式。',
+      en: 'Tap any tool card to open a bottom sheet with command output, pinned exit code, and line-level diffs. Approve risky commands, run /compact on long chats, or use JEV mode for quick decisions.',
+    },
+    tips: {
+      zh: ['手动审批 / 工作区内修改 / 完全访问三档可切', '支持 /compact 与 /autocompact 0.85 控制上下文'],
+      en: ['Switchable Manual / Workspace / Full approval tiers', 'Control context with /compact & /autocompact'],
+    },
+    shot: './shots/chat-v3.webp',
   },
 ];
 
