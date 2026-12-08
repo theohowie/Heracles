@@ -144,9 +144,9 @@ function renderFeaturedWorks(initial = false) {
           role="button"
           tabindex="0"
         >
-          <div class="flex-1 flex items-center justify-center gap-5 sm:gap-7 min-h-0 py-1">
+          <div class="flex-1 flex items-center justify-center gap-4 sm:gap-6 min-h-0 py-1">
             <div
-              class="feat-shot-trigger h-full max-h-[420px] sm:max-h-[490px] aspect-[9/19.5] rounded-2xl overflow-hidden border-2 border-black/15 shadow-2xl bg-white transition-transform duration-300 hover:-translate-y-1.5 hover:border-[#990900] cursor-zoom-in"
+              class="feat-shot-trigger h-full max-h-[380px] sm:max-h-[440px] aspect-[9/19.5] rounded-2xl overflow-hidden border-2 border-black/15 shadow-2xl bg-white transition-transform duration-300 hover:-translate-y-1.5 hover:border-[#990900] cursor-zoom-in"
               data-shot-index="${idx1}"
             >
               <img
@@ -157,7 +157,7 @@ function renderFeaturedWorks(initial = false) {
               />
             </div>
             <div
-              class="feat-shot-trigger hidden sm:block h-[90%] max-h-[450px] aspect-[9/19.5] rounded-2xl overflow-hidden border-2 border-black/15 shadow-xl bg-white translate-y-4 transition-transform duration-300 hover:translate-y-1 hover:border-[#990900] cursor-zoom-in"
+              class="feat-shot-trigger hidden sm:block h-[90%] max-h-[405px] aspect-[9/19.5] rounded-2xl overflow-hidden border-2 border-black/15 shadow-xl bg-white translate-y-3 transition-transform duration-300 hover:translate-y-1 hover:border-[#990900] cursor-zoom-in"
               data-shot-index="${idx2}"
             >
               <img
@@ -435,7 +435,7 @@ function bindArchitectureAnimations() {
         trigger: entry,
         start: 'top 92%',
         end: 'bottom 8%',
-        scrub: 0.7,
+        scrub: 0.2,
       },
     });
 
@@ -772,10 +772,10 @@ function updateOrbitalArc(cards, progress) {
   const radius = w * factor;
   const arcSpan = Math.PI / 1.45;
   const startAngle = Math.PI / 2 - arcSpan / 2;
-  const step = w < 640 ? 0.15 : w < 1024 ? 0.135 : 0.118;
+  const step = w < 640 ? 0.14 : w < 1024 ? 0.125 : 0.108;
 
   // Sweep from entry to complete off-left exit of Card 07 strictly over progress [0, 0.72]
-  const u = gsap.utils.mapRange(0, 0.72, -0.38, 1.04, progress);
+  const u = gsap.utils.mapRange(0, 0.72, -0.36, 0.98, progress);
 
   cards.forEach((card, c) => {
     const f = (total - 1 - c) * step + u;
@@ -885,9 +885,10 @@ function init() {
     }
   });
 
-  // 1. Lenis Smooth Scroll + GSAP Ticker Sync (Exact 0.09 lerp)
+  // 1. Lenis Smooth Scroll — Crisp braking (higher lerp = silky without slippery coasting!)
   lenisInstance = new Lenis({
-    lerp: 0.09,
+    lerp: 0.22,
+    wheelMultiplier: 0.9,
     smoothWheel: true,
   });
   lenisInstance.stop();
@@ -1179,7 +1180,7 @@ function init() {
         trigger: spiralSection,
         start: 'top 65%',
         end: 'bottom 35%',
-        scrub: 1,
+        scrub: 0.25,
         refreshPriority: 1,
         invalidateOnRefresh: true,
       },

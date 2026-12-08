@@ -127,14 +127,14 @@
   background: linear-gradient(356deg, rgba(255, 255, 255, 0), #ffffff 4%, #bdbde4 50%, #ffffff 96%, #ffffff 100%);
 }
 
-/* OVERSIZED (+30%) Orbital Featured Screen Cards */
+/* Scaled (-10%) Orbital Featured Screen Cards */
 .featured-item {
   position: absolute;
-  width: 360px;
-  height: 480px;
-  border-radius: 2rem;
+  width: 324px;
+  height: 432px;
+  border-radius: 1.85rem;
   border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 32px 75px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.14);
   overflow: hidden;
   will-change: transform;
   pointer-events: auto;
@@ -143,20 +143,20 @@
 }
 
 .featured-item:hover {
-  box-shadow: 0 40px 90px rgba(0, 0, 0, 0.24);
+  box-shadow: 0 38px 86px rgba(0, 0, 0, 0.22);
 }
 
 @media (min-width: 640px) {
   .featured-item {
-    width: 560px;
-    height: 580px;
+    width: 504px;
+    height: 522px;
   }
 }
 
 @media (min-width: 1024px) {
   .featured-item {
-    width: 680px;
-    height: 645px;
+    width: 612px;
+    height: 580px;
   }
 }
 
