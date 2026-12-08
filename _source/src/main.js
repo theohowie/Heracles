@@ -698,26 +698,33 @@ function splitChars(element) {
 
 function syncFeaturedCta(progress) {
   const ctaBox = document.getElementById('featured-content');
-  const heading = document.getElementById('featured-heading');
+  const extras = document.querySelectorAll('#featured-content .cta-extra');
 
-  // Heading stays visible while cards orbit, fades out cleanly as Card 07 exits (0.68 -> 0.74)
-  if (heading) {
-    const headingOpacity = 1 - gsap.utils.clamp(0, 1, (progress - 0.68) / 0.06);
-    gsap.set(heading, { opacity: headingOpacity });
-  }
-
-  // CTA stays completely hidden while ANY card is on screen (0 -> 0.74)
+  // Keep top-left "精选界面" heading permanently visible!
+  // Stage 1 (0.73 -> 0.88): Reveal container & scrub ONLY the headline characters from gray to pure black
   if (ctaBox) {
-    const boxOpacity = gsap.utils.clamp(0, 1, (progress - 0.74) / 0.06);
+    const boxOpacity = gsap.utils.clamp(0, 1, (progress - 0.73) / 0.04);
     gsap.set(ctaBox, {
       opacity: boxOpacity,
-      pointerEvents: boxOpacity > 0.5 ? 'auto' : 'none',
+      pointerEvents: progress >= 0.9 ? 'auto' : 'none',
     });
   }
 
-  // Characters turn from gray to pure black ONLY AFTER all 7 cards have completely exited (0.76 -> 0.98)
-  const ctaProgress = gsap.utils.clamp(0, 1, (progress - 0.76) / 0.22);
-  ctaTl?.progress(ctaProgress);
+  const charProgress = gsap.utils.clamp(0, 1, (progress - 0.74) / 0.14);
+  ctaTl?.progress(charProgress);
+
+  // Stage 2 (0.89 -> 0.98): ONLY AFTER all headline characters have turned black, pop in eyebrow, subtitle & buttons
+  const extraProgress = gsap.utils.clamp(0, 1, (progress - 0.89) / 0.09);
+  const eased = gsap.parseEase('back.out(1.4)')(extraProgress);
+  extras.forEach((el, idx) => {
+    const localP = gsap.utils.clamp(0, 1, (extraProgress - idx * 0.12) / 0.76);
+    const localEase = gsap.parseEase('power3.out')(localP);
+    gsap.set(el, {
+      opacity: localEase,
+      y: (1 - eased) * 26,
+      scale: 0.96 + localEase * 0.04,
+    });
+  });
 }
 
 function rebuildCtaChars() {
