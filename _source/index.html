@@ -76,14 +76,14 @@
           </div>
 
           <span class="hidden sm:inline text-gray-400 font-mono">v1.0.9</span>
-          <a
-            href="#download-mirrors"
-            data-scroll-to="#download-mirrors"
+          <button
+            id="header-download-btn"
+            type="button"
             data-i18n="nav.download"
             class="inline-flex items-center justify-center w-[94px] h-[30px] border border-black font-medium whitespace-nowrap hover:bg-black hover:text-white transition-colors"
           >
             下载
-          </a>
+          </button>
           <a
             href="https://github.com/theohowie/Heracles"
             target="_blank"
@@ -333,35 +333,6 @@
           <div id="guide-steps" class="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
             <!-- 4 Guide steps populated by main.js -->
           </div>
-
-          <!-- Dual-Route Download Box (Gitee + GitHub) -->
-          <div
-            id="download-mirrors"
-            class="mt-12 md:mt-16 border border-gray-200 rounded-2xl p-6 md:p-8 bg-[#fafafa] flex flex-col lg:flex-row lg:items-center justify-between gap-6"
-          >
-            <div>
-              <p class="text-xs font-mono tracking-[0.2em] text-[#990900] uppercase mb-2">RELEASE v1.0.9+49</p>
-              <h3 class="text-lg md:text-xl font-bold text-black" data-i18n="guide.downloadTitle">
-                选择下载线路 · Heracles v1.0.9 (51.2 MiB · ARM64)
-              </h3>
-            </div>
-            <div class="flex flex-wrap gap-3 sm:gap-4">
-              <a
-                href="https://gitee.com/theohowie/heracles/releases/download/v1.0.9/Heracles-v1.0.9-arm64.apk"
-                class="bg-black text-white px-6 py-3.5 text-left hover:bg-[#990900] transition-colors flex flex-col min-w-[200px]"
-              >
-                <span class="text-xs font-bold tracking-[0.16em]" data-i18n="features.giteeBtn">码云 Gitee 下载（国内）</span>
-                <span class="text-[11px] text-white/70 mt-0.5" data-i18n="guide.giteeDesc">国内直连高速下载</span>
-              </a>
-              <a
-                href="https://github.com/theohowie/Heracles/releases/download/v1.0.9/Heracles-v1.0.9-arm64.apk"
-                class="bg-white border border-black text-black px-6 py-3.5 text-left hover:bg-black hover:text-white transition-colors flex flex-col min-w-[200px] group"
-              >
-                <span class="text-xs font-bold tracking-[0.16em]" data-i18n="features.downloadBtn">GitHub 下载 · 51.2 MB</span>
-                <span class="text-[11px] text-gray-500 group-hover:text-white/70 mt-0.5" data-i18n="guide.githubDesc">GitHub 官方源站</span>
-              </a>
-            </div>
-          </div>
         </div>
       </section>
 
@@ -585,6 +556,52 @@
 
       <div class="text-center">
         <p id="lightbox-desc" class="text-sm text-gray-300 max-w-xl mx-auto"></p>
+      </div>
+    </div>
+
+    <!-- ================================================================
+         LIGHTWEIGHT DUAL-MIRROR DOWNLOAD MODAL (Header Download Button)
+         ================================================================ -->
+    <div
+      id="download-modal"
+      class="fixed inset-0 z-[65] hidden bg-black/60 backdrop-blur-sm flex items-center justify-center p-5"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div class="bg-white border border-gray-200 rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl">
+        <div class="flex items-start justify-between gap-4 mb-6">
+          <div>
+            <p class="text-[11px] font-mono tracking-[0.2em] text-[#990900] uppercase">RELEASE v1.0.9+49</p>
+            <h3 class="text-lg font-bold text-black mt-1" data-i18n="guide.downloadTitle">
+              选择下载线路 · Heracles v1.0.9 (51.2 MiB · ARM64)
+            </h3>
+          </div>
+          <button
+            id="close-download-modal"
+            type="button"
+            class="text-gray-400 hover:text-black text-xl leading-none px-1"
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </div>
+
+        <div class="space-y-3">
+          <a
+            href="https://gitee.com/theohowie/heracles/releases/download/v1.0.9/Heracles-v1.0.9-arm64.apk"
+            class="block bg-black text-white px-5 py-4 rounded-xl hover:bg-[#990900] transition-colors"
+          >
+            <div class="text-xs font-bold tracking-[0.16em]" data-i18n="features.giteeBtn">码云 Gitee 下载（国内）</div>
+            <div class="text-[11px] text-white/70 mt-1" data-i18n="guide.giteeDesc">国内直连高速下载</div>
+          </a>
+          <a
+            href="https://github.com/theohowie/Heracles/releases/download/v1.0.9/Heracles-v1.0.9-arm64.apk"
+            class="block bg-white border border-black text-black px-5 py-4 rounded-xl hover:bg-black hover:text-white transition-colors group"
+          >
+            <div class="text-xs font-bold tracking-[0.16em]" data-i18n="features.downloadBtn">GitHub 下载 · 51.2 MB</div>
+            <div class="text-[11px] text-gray-500 group-hover:text-white/70 mt-1" data-i18n="guide.githubDesc">GitHub 官方源站</div>
+          </a>
+        </div>
       </div>
     </div>
 

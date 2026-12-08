@@ -257,6 +257,47 @@
   z-index: 1;
 }
 
+/* ==========================================================================
+   Guide Cards — Cursor-Tracking Misty Peach/Orange Glow
+   ========================================================================== */
+.guide-card {
+  position: relative;
+  overflow: hidden;
+  --mx: 50%;
+  --my: 50%;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.guide-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  background: radial-gradient(
+    300px circle at var(--mx) var(--my),
+    rgba(251, 146, 60, 0.26),
+    rgba(253, 186, 116, 0.13) 46%,
+    transparent 74%
+  );
+  z-index: 0;
+}
+
+.guide-card:hover {
+  border-color: rgba(234, 88, 12, 0.45);
+  box-shadow: 0 14px 36px rgba(234, 88, 12, 0.1);
+}
+
+.guide-card:hover::before {
+  opacity: 1;
+}
+
+.guide-card > * {
+  position: relative;
+  z-index: 1;
+}
+
 /* FAQ Accordion smooth panel */
 .faq-panel {
   display: grid;

@@ -419,6 +419,15 @@ function renderGuideSteps() {
       openLightbox(Number(btn.getAttribute('data-shot-index') || 0));
     });
   });
+
+  // Bind cursor-tracking misty peach/orange glow on every Guide card
+  container.querySelectorAll('.guide-card').forEach((card) => {
+    card.addEventListener('pointermove', (e) => {
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+      card.style.setProperty('--my', `${e.clientY - rect.top}px`);
+    });
+  });
 }
 
 function bindArchitectureAnimations() {
@@ -877,11 +886,30 @@ function init() {
     }
   });
 
+  // Dual-mirror download modal from Header Download button
+  const dlModal = document.getElementById('download-modal');
+  const closeDlModal = () => {
+    dlModal?.classList.add('hidden');
+    document.body.style.overflow = '';
+    lenisInstance?.start();
+  };
+  document.getElementById('header-download-btn')?.addEventListener('click', () => {
+    dlModal?.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    lenisInstance?.stop();
+  });
+  document.getElementById('close-download-modal')?.addEventListener('click', closeDlModal);
+  dlModal?.addEventListener('click', (e) => {
+    if (e.target.id === 'download-modal') closeDlModal();
+  });
+
   window.addEventListener('keydown', (e) => {
     const lightboxOpen = !document.getElementById('lightbox-modal').classList.contains('hidden');
     const galleryOpen = !document.getElementById('gallery-modal').classList.contains('hidden');
+    const dlOpen = dlModal && !dlModal.classList.contains('hidden');
     if (e.key === 'Escape') {
       if (lightboxOpen) closeLightbox();
+      else if (dlOpen) closeDlModal();
       else if (galleryOpen) closeGallery();
     } else if (lightboxOpen && e.key === 'ArrowLeft') {
       activeLightboxIdx = (activeLightboxIdx - 1 + SPIRAL_SHOTS.length) % SPIRAL_SHOTS.length;
@@ -1206,6 +1234,24 @@ function init() {
         duration: 0.72,
         ease: 'back.out(1.45)',
         stagger: 0.08,
+        overwrite: true,
+      });
+    },
+  });
+
+  // 9.5 Guide Grid Row-by-Row Spring Pop-In (matching Core Capabilities)
+  gsap.set('.guide-card', { opacity: 0, y: 54, scale: 0.94 });
+  ScrollTrigger.batch('.guide-card', {
+    start: 'top 88%',
+    once: true,
+    onEnter: (batch) => {
+      gsap.to(batch, {
+        opacity: 1,
+        y: 0,
+        scale: 1,
+        duration: 0.72,
+        ease: 'back.out(1.45)',
+        stagger: 0.1,
         overwrite: true,
       });
     },
