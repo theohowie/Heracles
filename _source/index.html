@@ -131,10 +131,64 @@
             安卓开发智能体 · 开源免费 · GPL-3.0
           </p>
 
-          <h1 id="hero-title" class="hero-title font-display font-medium tracking-tight text-black mx-auto">
-            <span class="block">HERACLES</span>
-            <span class="block">手机上的开发智能体</span>
-          </h1>
+          <div class="hero-title-wrap relative inline-block max-w-full px-4 sm:px-10 py-2">
+            <!-- Back SVG Layer (passes BEHIND the title) -->
+            <svg
+              class="hero-ribbon hero-ribbon-back pointer-events-none absolute -inset-x-6 sm:-inset-x-14 -inset-y-6 w-[calc(100%+3rem)] sm:w-[calc(100%+7rem)] h-[calc(100%+3rem)] z-0 overflow-visible"
+              viewBox="0 0 960 280"
+              fill="none"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <!-- Primary sweeping orbit behind title -->
+              <path
+                class="hero-curve curve-ink"
+                d="M 24 228 C 165 268, 255 34, 470 52 C 665 68, 760 245, 936 108"
+                stroke-width="1.35"
+                stroke-linecap="round"
+              />
+              <!-- Secondary fine counter-curve behind title -->
+              <path
+                class="hero-curve curve-muted"
+                d="M 55 82 C 215 -10, 410 255, 625 224 C 775 202, 855 96, 942 152"
+                stroke-width="1.05"
+                stroke-linecap="round"
+              />
+            </svg>
+
+            <h1 id="hero-title" class="hero-title relative z-10 font-display font-medium tracking-tight text-black mx-auto">
+              <span class="block">HERACLES</span>
+              <span class="block">手机上的开发智能体</span>
+            </h1>
+
+            <!-- Front SVG Layer (weaves IN FRONT OF the title for true 3D entwining!) -->
+            <svg
+              class="hero-ribbon hero-ribbon-front pointer-events-none absolute -inset-x-6 sm:-inset-x-14 -inset-y-6 w-[calc(100%+3rem)] sm:w-[calc(100%+7rem)] h-[calc(100%+3rem)] z-20 overflow-visible"
+              viewBox="0 0 960 280"
+              fill="none"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <!-- Delicate vermilion thread crossing gracefully over the middle -->
+              <path
+                class="hero-curve curve-accent"
+                d="M 92 178 C 260 112, 420 156, 590 124 C 720 98, 825 46, 912 72"
+                stroke-width="1.25"
+                stroke-linecap="round"
+              />
+              <!-- Fine ink foreground loop weaving across bottom-right -->
+              <path
+                class="hero-curve curve-ink-soft"
+                d="M 155 246 C 345 196, 535 266, 755 186 C 835 156, 888 128, 930 132"
+                stroke-width="1"
+                stroke-linecap="round"
+              />
+              <!-- Minimalist anchor nodes -->
+              <circle class="curve-node curve-node-accent" cx="92" cy="178" r="2.6" />
+              <circle class="curve-node curve-node-accent" cx="912" cy="72" r="2.6" />
+              <circle class="curve-node curve-node-ink" cx="936" cy="108" r="2.2" />
+            </svg>
+          </div>
 
           <p
             id="hero-subtitle"

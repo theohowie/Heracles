@@ -1097,6 +1097,7 @@ function init() {
   gsap.ticker.lagSmoothing(0);
 
   const replayHeroCardsFan = () => {
+    animateHeroCurves(0.05);
     const innerCards = gsap.utils.toArray('.stacked-card-inner');
     if (!innerCards.length) return;
     gsap.killTweensOf(innerCards);
@@ -1222,6 +1223,59 @@ function init() {
     ease: 'power4.out',
     stagger: 0.06,
     opacity: 0,
+  });
+
+  const animateHeroCurves = (delaySec = 1.15) => {
+    const curves = gsap.utils.toArray('.hero-curve');
+    const nodes = gsap.utils.toArray('.curve-node');
+    if (!curves.length) return;
+
+    curves.forEach((path) => {
+      const len = path.getTotalLength();
+      gsap.killTweensOf(path);
+      gsap.set(path, {
+        strokeDasharray: len,
+        strokeDashoffset: len,
+        opacity: 1,
+      });
+    });
+    gsap.killTweensOf(nodes);
+    gsap.set(nodes, { opacity: 0, scale: 0, transformOrigin: 'center center' });
+
+    gsap.to(curves, {
+      strokeDashoffset: 0,
+      duration: 1.55,
+      delay: delaySec,
+      stagger: 0.14,
+      ease: 'power3.inOut',
+    });
+
+    gsap.to(nodes, {
+      opacity: 0.9,
+      scale: 1,
+      duration: 0.5,
+      delay: delaySec + 1.15,
+      stagger: 0.08,
+      ease: 'back.out(2)',
+    });
+  };
+
+  animateHeroCurves(1.15);
+
+  // Subtle organic breathing motion on the entwining line layers
+  gsap.to('.hero-ribbon-back', {
+    y: -5,
+    duration: 4.8,
+    repeat: -1,
+    yoyo: true,
+    ease: 'sine.inOut',
+  });
+  gsap.to('.hero-ribbon-front', {
+    y: 4,
+    duration: 5.6,
+    repeat: -1,
+    yoyo: true,
+    ease: 'sine.inOut',
   });
 
   // 4. Create About Pin FIRST so its .pin-spacer exists BEFORE Flip.getState()!
