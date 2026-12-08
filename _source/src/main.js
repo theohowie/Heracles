@@ -1416,30 +1416,47 @@ function init() {
   const spiralCards = gsap.utils.toArray('.anim-card');
   const totalSpiral = spiralCards.length;
 
-  // Explicitly initialize ALL 15 cards (including Card 15) before ScrollTrigger binds
+  // Explicitly initialize ALL 15 cards invisible until #toolkit takes over the viewport
   gsap.set(spiralCards, {
     z: (i) => -1350 - i * 115,
     rotationZ: -200,
     rotationY: 15,
-    opacity: 0.9,
+    opacity: 0,
   });
 
-  gsap.to(spiralCards, {
-    z: (i) => 620 + (totalSpiral - i - 1) * 45,
-    rotationZ: 120,
-    rotationY: -28,
-    opacity: 1,
-    duration: 1,
-    stagger: 0.015,
-    ease: 'none',
+  const spiralTl = gsap.timeline({
     scrollTrigger: {
       trigger: spiralSection,
-      start: 'top 65%',
-      end: 'bottom 35%',
+      start: 'top 10%',
+      end: 'bottom bottom',
       scrub: 1.25,
       refreshPriority: 1,
     },
   });
+
+  spiralTl
+    .to(
+      spiralCards,
+      {
+        opacity: 1,
+        duration: 0.12,
+        stagger: 0.012,
+        ease: 'power2.out',
+      },
+      0
+    )
+    .to(
+      spiralCards,
+      {
+        z: (i) => 620 + (totalSpiral - i - 1) * 45,
+        rotationZ: 120,
+        rotationY: -28,
+        duration: 1,
+        stagger: 0.015,
+        ease: 'none',
+      },
+      0
+    );
 
   // 9. Bento Grid Row-by-Row Spring Pop-In (ScrollTrigger.batch)
   gsap.set('.bento-card', { opacity: 0, y: 54, scale: 0.94 });
