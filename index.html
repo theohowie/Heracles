@@ -116,8 +116,8 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="./assets/index-DuXZXjOl.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BGQTqD4I.css">
+    <script type="module" crossorigin src="./assets/index-D-vCra6Z.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-9UKn_Oj6.css">
   </head>
   <body class="bg-white text-black antialiased selection:bg-[#990900] selection:text-white">
     <!-- ================================================================
@@ -175,10 +175,25 @@
          ================================================================ -->
     <header class="fixed top-0 left-0 right-0 z-30 bg-white/90 backdrop-blur-md border-b border-gray-100">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 md:px-10 h-16 flex items-center justify-between gap-2 sm:gap-4">
-        <a href="#top" class="flex items-center gap-2 sm:gap-3 group shrink-0" data-scroll-to="#top">
-          <img src="./logo-96.png" alt="Heracles" class="w-7 h-7 rounded-lg object-cover" />
-          <span class="text-xs sm:text-sm font-bold tracking-widest uppercase">Heracles</span>
-        </a>
+        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+          <!-- Mobile Sidebar Drawer Trigger (visible on < lg where top nav is hidden) -->
+          <button
+            id="mobile-menu-btn"
+            type="button"
+            aria-label="打开导航菜单"
+            aria-expanded="false"
+            class="lg:hidden inline-flex items-center justify-center w-8 h-8 -ml-1 text-gray-800 hover:text-black transition-colors"
+          >
+            <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <path d="M4 7h16M4 12h16M4 17h12" />
+            </svg>
+          </button>
+
+          <a href="#top" class="flex items-center gap-2 sm:gap-3 group shrink-0" data-scroll-to="#top">
+            <img src="./logo-96.png" alt="Heracles" class="w-7 h-7 rounded-lg object-cover" />
+            <span class="text-xs sm:text-sm font-bold tracking-widest uppercase">Heracles</span>
+          </a>
+        </div>
 
         <nav class="hidden lg:flex items-center gap-6 text-xs tracking-widest text-gray-500">
           <a href="#about" class="hover:text-black transition-colors" data-scroll-to="#about" data-i18n="nav.overview">概览</a>
@@ -915,6 +930,93 @@
       <div class="text-center">
         <p id="lightbox-desc" class="text-sm text-gray-300 max-w-xl mx-auto"></p>
       </div>
+    </div>
+
+    <!-- ================================================================
+         MOBILE SLIDE-OUT NAVIGATION DRAWER (< lg screens)
+         ================================================================ -->
+    <div
+      id="mobile-drawer"
+      class="fixed inset-0 z-[55] hidden lg:hidden"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        id="mobile-drawer-backdrop"
+        class="absolute inset-0 bg-black/45 backdrop-blur-sm opacity-0 transition-opacity duration-300"
+      ></div>
+      <aside
+        id="mobile-drawer-panel"
+        class="relative z-10 h-full w-[280px] max-w-[82vw] bg-white border-r border-gray-200 shadow-2xl flex flex-col justify-between p-6 -translate-x-full transition-transform duration-300 ease-out"
+      >
+        <div>
+          <div class="flex items-center justify-between pb-5 border-b border-gray-100">
+            <div class="flex items-center gap-2.5">
+              <img src="./logo-96.png" alt="Heracles" class="w-7 h-7 rounded-lg object-cover" />
+              <span class="text-sm font-bold tracking-widest uppercase text-black">Heracles</span>
+              <span class="text-[11px] font-mono text-gray-400">v1.0.10</span>
+            </div>
+            <button
+              id="mobile-drawer-close"
+              type="button"
+              aria-label="关闭导航菜单"
+              class="inline-flex items-center justify-center w-8 h-8 text-gray-500 hover:text-black text-xl leading-none"
+            >
+              ×
+            </button>
+          </div>
+
+          <nav class="mt-5 flex flex-col divide-y divide-gray-100">
+            <a href="#about" class="mobile-nav-link py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-scroll-to="#about">
+              <span data-i18n="nav.overview">概览</span>
+              <span class="text-[11px] font-mono text-gray-400">01</span>
+            </a>
+            <a href="#features" class="mobile-nav-link py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-scroll-to="#features">
+              <span data-i18n="nav.screens">精选界面</span>
+              <span class="text-[11px] font-mono text-gray-400">02</span>
+            </a>
+            <a href="#toolkit" class="mobile-nav-link py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-scroll-to="#toolkit">
+              <span data-i18n="nav.toolkit">受控工具</span>
+              <span class="text-[11px] font-mono text-gray-400">03</span>
+            </a>
+            <a href="#capabilities" class="mobile-nav-link py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-scroll-to="#capabilities">
+              <span data-i18n="nav.capabilities">核心功能</span>
+              <span class="text-[11px] font-mono text-gray-400">04</span>
+            </a>
+            <a href="#guide" class="mobile-nav-link py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-scroll-to="#guide">
+              <span data-i18n="nav.guide">上手指南</span>
+              <span class="text-[11px] font-mono text-gray-400">05</span>
+            </a>
+            <a href="#architecture" class="mobile-nav-link py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-scroll-to="#architecture">
+              <span data-i18n="nav.architecture">系统架构</span>
+              <span class="text-[11px] font-mono text-gray-400">06</span>
+            </a>
+            <a href="#faq" class="mobile-nav-link py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-scroll-to="#faq">
+              <span data-i18n="nav.faq">常见问题</span>
+              <span class="text-[11px] font-mono text-gray-400">07</span>
+            </a>
+          </nav>
+        </div>
+
+        <div class="pt-5 border-t border-gray-100 space-y-2.5">
+          <a
+            href="https://gitee.com/theohowie/heracles/releases/download/v1.0.10/Heracles-v1.0.10-arm64.apk"
+            class="block w-full text-center bg-black text-white py-3 text-xs font-medium tracking-[0.16em] hover:bg-[#990900] transition-colors"
+            data-i18n="features.giteeBtn"
+          >
+            码云 Gitee 下载（国内）
+          </a>
+          <a
+            href="https://github.com/theohowie/Heracles"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="block w-full text-center border border-gray-300 text-black py-2.5 text-xs font-mono tracking-[0.14em] hover:border-black transition-colors"
+            data-i18n="footer.github"
+          >
+            GitHub 仓库
+          </a>
+        </div>
+      </aside>
     </div>
 
   </body>

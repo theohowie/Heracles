@@ -565,6 +565,11 @@ html.dark .featured-item .feat-hint {
   color: inherit !important;
 }
 
+html.dark #mobile-drawer-panel {
+  background-color: #111116 !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
 /* Keep 3D misty pastel cards crisp in dark mode */
 html.dark .anim-card {
   box-shadow: 0 28px 65px rgba(0, 0, 0, 0.45);
