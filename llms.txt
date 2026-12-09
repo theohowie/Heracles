@@ -8,7 +8,7 @@
 - GitHub Releases: https://github.com/theohowie/Heracles/releases
 - Gitee Mirror (China Fast Download): https://gitee.com/theohowie/heracles
 - Gitee Releases: https://gitee.com/theohowie/heracles/releases
-- Latest Release: v1.0.10 (1.0.10+50, ARM64 signed APK)
+- Latest Release: v1.0.11 (1.0.11+51, ARM64 signed APK)
 - Architecture & Interface Contract: https://github.com/theohowie/Heracles/blob/master/docs/INTERFACE.md
 - Design System: https://github.com/theohowie/Heracles/blob/master/docs/DESIGN.md
 
