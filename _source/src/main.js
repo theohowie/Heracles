@@ -1157,16 +1157,31 @@ function init() {
     });
   }
 
-  // 2. Split-Curtain Preloader
+  // 2. Split-Curtain Preloader — Centered H Line-Art Draw + Big Counter
   const preloader = document.getElementById('preloader');
+  const centerWrap = preloader.querySelector('.preloader-center');
   const counterEl = preloader.querySelector('.preloader-counter');
+  const logoPath = document.getElementById('preloader-logo-path');
   const topCurtain = preloader.querySelector('.preloader-top');
   const bottomCurtain = preloader.querySelector('.preloader-bottom');
+
+  if (logoPath) {
+    const logoLen = logoPath.getTotalLength();
+    gsap.set(logoPath, {
+      strokeDasharray: logoLen,
+      strokeDashoffset: logoLen,
+    });
+    gsap.to(logoPath, {
+      strokeDashoffset: 0,
+      duration: 1.15,
+      ease: 'power3.inOut',
+    });
+  }
 
   const counterObj = { val: 10 };
   gsap.to(counterObj, {
     val: 100,
-    duration: 2.0,
+    duration: 1.15,
     ease: 'power3.inOut',
     snap: { val: 10 },
     onUpdate: () => {
@@ -1174,9 +1189,17 @@ function init() {
     },
   });
 
+  gsap.to(centerWrap, {
+    opacity: 0,
+    scale: 0.92,
+    delay: 1.18,
+    duration: 0.35,
+    ease: 'power2.in',
+  });
+
   gsap.to([topCurtain, bottomCurtain], {
     height: 0,
-    delay: 1.0,
+    delay: 1.25,
     duration: 0.85,
     ease: 'expoScale(0.5,7,none)',
     onComplete: () => {
@@ -1185,13 +1208,6 @@ function init() {
       lenisInstance.start();
       ScrollTrigger.refresh();
     },
-  });
-
-  gsap.to(counterEl, {
-    opacity: 0,
-    delay: 0.95,
-    duration: 0.45,
-    ease: 'power2.out',
   });
 
   // 3. Hero Word Reveal
