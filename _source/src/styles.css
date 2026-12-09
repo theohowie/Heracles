@@ -49,6 +49,30 @@
 }
 
 /* ==========================================================================
+   Preloader Full-Screen Colorful HERACLES Backdrop Wordmark
+   ========================================================================== */
+.preloader-rainbow-text {
+  font-size: clamp(4rem, 17.5vw, 22rem);
+  letter-spacing: -0.04em;
+  background: linear-gradient(
+    112deg,
+    #ff453a 0%,
+    #ff9f0a 20%,
+    #ffd60a 38%,
+    #30d158 56%,
+    #38bdf8 76%,
+    #a855f7 92%,
+    #ff453a 100%
+  );
+  background-size: 220% 220%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 42px rgba(168, 85, 247, 0.22));
+  will-change: transform, opacity, background-position;
+}
+
+/* ==========================================================================
    Hero Minimalist Entwining Line-Art Curves
    ========================================================================== */
 .curve-ink {

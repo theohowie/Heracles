@@ -1157,13 +1157,29 @@ function init() {
     });
   }
 
-  // 2. Split-Curtain Preloader — Full-Screen H Line-Art Draw + Bottom-Right Counter
+  // 2. Split-Curtain Preloader — Colorful HERACLES Backdrop + Full-Screen H Logo + Corner Counter
   const preloader = document.getElementById('preloader');
+  const wordmarkWrap = preloader.querySelector('.preloader-wordmark');
+  const rainbowText = preloader.querySelector('.preloader-rainbow-text');
   const logoWrap = preloader.querySelector('.preloader-logo-wrap');
   const counterEl = preloader.querySelector('.preloader-counter');
   const logoPath = document.getElementById('preloader-logo-path');
   const topCurtain = preloader.querySelector('.preloader-top');
   const bottomCurtain = preloader.querySelector('.preloader-bottom');
+
+  if (rainbowText) {
+    gsap.fromTo(
+      rainbowText,
+      { opacity: 0, scale: 0.92, backgroundPosition: '0% 50%' },
+      {
+        opacity: 0.92,
+        scale: 1.03,
+        backgroundPosition: '100% 50%',
+        duration: 2.25,
+        ease: 'power2.inOut',
+      }
+    );
+  }
 
   if (logoPath) {
     const logoLen = logoPath.getTotalLength();
@@ -1189,9 +1205,9 @@ function init() {
     },
   });
 
-  gsap.to([logoWrap, counterEl], {
+  gsap.to([wordmarkWrap, logoWrap, counterEl], {
     opacity: 0,
-    scale: 0.94,
+    scale: 0.95,
     delay: 2.35,
     duration: 0.4,
     ease: 'power2.in',
