@@ -4,9 +4,9 @@
 
 > **Official Website / 项目官网**：https://theohowie.github.io/Heracles/ ｜ **AI Index (`llms.txt`)**：https://theohowie.github.io/Heracles/llms.txt
 >
-> **Latest Release / 最新版本**：**v1.0.12**（`1.0.12+52` · 2026-12-09 · 正式签名 · `arm64-only` · Android 12+）
+> **Latest Release / 最新版本**：**v1.0.13**（`1.0.13+53` · 2026-12-09 · 正式签名 · `arm64-only` · Android 12+）
 >
-> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.0.12) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.0.12) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md)
+> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.0.13) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.0.13) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md)
 
 ### Quick Facts（SEO / GEO 实体速览）
 
@@ -16,7 +16,7 @@
 | **核心架构 / Architecture** | 纯 Dart 智能体内核（`backend/`，876 项单测）+ Flutter UI + 21 个 Kotlin 设备桥 + PRoot/Alpine 非 Root 沙箱 |
 | **模型接入 / LLM Support** | BYOK 自带密钥直连 DeepSeek、通义千问 Qwen、OpenAI 兼容、Anthropic 与 Responses 协议，无中转服务器 |
 | **安全护栏 / Guardrails** | 工具白名单 + 三态参数门禁（放行 / 需确认 / 拒绝）+ fail-closed 审批 + API Key 仅存 Android Keystore |
-| **特色能力 / Highlights** | 真实本地工作区读写与行级 Diff、PPTX 仿 PDF 视觉逐页预览、内置 14M 离线流式语音、JEV 决策模式、MCP 真实探活、四通道机器人（含微信 ClawBot 心跳主动关怀）、应用内自动检查更新 |
+| **特色能力 / Highlights** | 真实本地工作区读写与行级 Diff、多模型开放群聊模式（抢着发言 / 多房间隔离）、专职多智能体底座、PPTX 仿 PDF 视觉逐页预览、内置 14M 离线流式语音、JEV 决策模式、MCP 真实探活、四通道机器人（含微信 ClawBot 心跳主动关怀）、应用内直接更新 |
 | **许可与费用 / License** | GPL-3.0 完全开源免费，Android 12（API 31）+ ARM64 免 Root 运行 |
 
 你打字描述一个需求，它在你手机上的**真实工作区**里读代码、改文件、跑命令；

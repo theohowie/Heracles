@@ -32,6 +32,7 @@ import '../theme/cupertino_kit.dart';
 import '../theme/pressable.dart';
 import 'settings_screen.dart';
 import 'automation_screen.dart';
+import 'group_chat_screen.dart';
 import 'mcp_screen.dart';
 import 'skills_screen.dart';
 import 'archived_sessions_screen.dart';
@@ -6427,6 +6428,17 @@ class _ChatScreenState extends State<ChatScreen> {
         // ★ 头部 ⊕ 新建会话的归属：只认当前选中会话所在的工作区（不猜）
         activeWorkspaceId: _currentWorkspaceId,
         onOpenSettings: _openSettings,
+        // ★ 2026-12-09：群聊模式（多模型开放群聊室，与决策模式同级）
+        onOpenGroupChat: () {
+          _scaffoldKey.currentState?.closeDrawer();
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => GroupChatScreen(
+                settingsController: widget.settings,
+              ),
+            ),
+          );
+        },
         // ★ 技能 / MCP / 自动化入口（2026-11-02 用户裁定：放抽屉，不放设置页）
         onOpenAutomation: _openAutomation,
         // ★ 2026-12-03：后台任务中心（任务在后台 Engine 里跑，用户在抽屉里能看/能停）

@@ -3083,6 +3083,15 @@ class GeneralSettingsPage extends StatelessWidget {
               ),
               _SectionLabel(tr('行为')),
               _SettingsCard(
+                title: tr('多智能体模式'),
+                trailing: HSwitch(
+                  key: const Key('settings-multi-agent-switch'),
+                  value: s.multiAgentEnabled,
+                  onChanged: (v) => unawaited(controller.setMultiAgentEnabled(v)),
+                ),
+                child: const SizedBox.shrink(),
+              ),
+              _SettingsCard(
                 title: tr('工作步骤展示'),
                 child: _SegControl<StepDetail>(
                   value: s.stepDetail,

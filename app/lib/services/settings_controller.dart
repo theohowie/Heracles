@@ -114,6 +114,7 @@ class SettingsController extends ValueNotifier<AppSettings> {
 
   /// **记忆解析池化**（2026-10-29，§N12.9；默认 false）。
   static const _kMemoryPooling = 'memoryPooling';
+  static const _kMultiAgentEnabled = 'multiAgentEnabled';
 
   static late SharedPreferences _prefs;
 
@@ -275,6 +276,7 @@ class SettingsController extends ValueNotifier<AppSettings> {
       // 未写过 ⇒ global 开（保住旧行为：换会话不失忆）、池化关（默认安全）。
       memoryGlobalEnabled: _prefs.getBool(_kMemoryGlobalEnabled) ?? true,
       memoryPooling: _prefs.getBool(_kMemoryPooling) ?? false,
+      multiAgentEnabled: _prefs.getBool(_kMultiAgentEnabled) ?? true,
       providers: providers,
       // 用户选定的后端 id（null = 没选过 → effectiveProvider 走自动顺序）。
       // 空串 = 曾选后清除 → 同样当 null 处理。
@@ -432,6 +434,10 @@ class SettingsController extends ValueNotifier<AppSettings> {
   /// 缓存 + 每次校验）尚未接线 —— **开启当前不改变行为**，不会串台。
   Future<void> setMemoryPooling(bool v) =>
       _apply(value.copyWith(memoryPooling: v), _kMemoryPooling, v);
+
+  /// **多智能体协作模式开关**（2026-12-09；默认 `true`）。
+  Future<void> setMultiAgentEnabled(bool v) =>
+      _apply(value.copyWith(multiAgentEnabled: v), _kMultiAgentEnabled, v);
 
   /// 更新某个提供商的配置（填 Key、改模型名等）
   Future<void> updateProvider(ModelProviderConfig p) async {

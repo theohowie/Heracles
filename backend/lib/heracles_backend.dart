@@ -69,6 +69,7 @@ export 'src/agent/skill_package.dart';
 export 'src/agent/mcp_probe.dart';
 // 会话历史 → 框架消息（2026-10-23）。宿主读会话文件后交给 `run(history:)`。
 export 'src/agent/session_history.dart';
+export 'src/agent/subagent_roles.dart';
 // 多模态输入边界类型（2026-10-23）。宿主演把图片压成 base64，框架类型不出 backend。
 export 'src/agent/multimodal.dart';
 export 'src/capability/capabilities.dart';
@@ -118,6 +119,8 @@ export 'src/tools/tool_factory.dart';
 // 不会跟进，而且不会有任何编译错误提醒。App 侧的 `DeviceWorkspaceCapability`
 // 正是需要 `ContractWorkspace.lineNumberWidth` 来对齐行号前缀的。
 export 'src/contract/contract.dart';
+export 'src/group/group_chat_models.dart';
+export 'src/group/group_chat_engine.dart';
 // 统一 Guardrails 门面（SEC5）：输入侧静态校验聚合入口 + 防线清单。
 export 'src/guard/guardrails.dart';
 // 词法检索索引（R1-R3，用户拍板词法口径）。

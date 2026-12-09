@@ -43,6 +43,7 @@ import 'package:meta/meta.dart';
 import 'package:dio/dio.dart';
 
 import '../capability/capabilities.dart';
+import 'subagent_roles.dart';
 import '../contract/contract.dart';
 import '../context/compaction/compaction_config.dart';
 import '../context/compaction/compaction_event.dart';
@@ -1688,7 +1689,14 @@ class HeraclesAgent {
       //   工具与系统提示（列出来源见 buildSubAgentSystemPrompt）。
       // ★ disableSubAgents 才是真正的开关（框架在 !disableSubAgents 时
       //   无条件追加 delegate_task，不看 subAgents 是否为空）。
-      subAgents: _options.enableSubAgents ? [_workerSubAgent()] : null,
+      subAgents: _options.enableSubAgents
+          ? [
+              _roleSubAgent(SubAgentRole.researcher),
+              _roleSubAgent(SubAgentRole.coder),
+              _roleSubAgent(SubAgentRole.reviewer),
+              _workerSubAgent(),
+            ]
+          : null,
       // ★ 技能目录（S1/S2，2026-10-24）：非空时框架追加 activate/deactivate
       //   工具 + 目录系统提示（渐进披露）。
       skills: _options.enableSkills
@@ -2213,6 +2221,50 @@ class HeraclesAgent {
   ///    （worker 的危险操作照样弹窗、调用照样计入总预算）。
   /// 3. **disableSubAgents: true + 收紧的 maxTurns(12)**：深度恒为 1，
   ///    worker 自身不失控。
+  /// 按专职角色构建子代理（`researcher` 只读工具隔离、`coder` 读写实现、`reviewer` 审查验证）。
+  SubAgent _roleSubAgent(SubAgentRole role) => SubAgent(
+        name: role.id,
+        description: '${role.label}（${role.id}）：${role.systemInstruction}',
+        agentFactory: (parent) {
+          final workerState = AgentState(
+            sessionId:
+                '${parent.state.sessionId}_${role.id}_${DateTime.now().microsecondsSinceEpoch}',
+          );
+          final filteredTools = role == SubAgentRole.researcher
+              ? (parent.tools ?? const <Tool>[])
+                  .where((t) => isReadOnlyToolName(t.name))
+                  .toList(growable: false)
+              : parent.tools;
+          return StatefulAgent(
+            name: '${parent.name}_${role.id}',
+            client: parent.client,
+            modelConfig: parent.modelConfig,
+            state: workerState,
+            tools: filteredTools,
+            systemPrompts: [
+              ...parent.systemPrompts,
+              role.systemInstruction,
+            ],
+            compressor: parent.compressor,
+            loopDetector: DefaultLoopDetector(
+              state: workerState,
+              client: ContractLoop.enableSelfDiagnosedLoopCheck
+                  ? parent.client
+                  : null,
+              modelConfig: ContractLoop.enableSelfDiagnosedLoopCheck
+                  ? parent.modelConfig
+                  : null,
+              toolLoopThreshold: ContractRunContinue.identicalCallThreshold,
+            ),
+            hooks: parent.hooks,
+            controller: AgentController(),
+            isSubAgent: true,
+            disableSubAgents: true,
+            maxTurns: ContractAgent.subAgentMaxTurns,
+          );
+        },
+      );
+
   SubAgent _workerSubAgent() => SubAgent(
         name: 'worker',
         description: '通用工作者：在干净上下文里执行研究、探索、批量核对类子任务，'

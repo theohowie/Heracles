@@ -68,6 +68,12 @@ abstract final class ContractAgent {
   /// ⚠️ **2026-11-05 用户裁定：取消工具调用次数上限**（原 200）。
   /// 同上：次数不该成为"任务做不完"的理由；死循环由 loop detector 兜底。
   static const int maxToolCalls = 1000000;
+
+  /// 单次 `spawn_agents` 允许并行派发的子代理上限。
+  static const int maxParallelSubAgents = 4;
+
+  /// 每个专职子代理的单次执行最大轮次（深度恒为 1，防无限循环）。
+  static const int subAgentMaxTurns = 12;
 }
 
 /// **长任务续跑（V0.4，2026-11-02）** —— 续跑策略/预算/重试的数值唯一来源。
@@ -1125,4 +1131,25 @@ abstract final class ContractBot {
 
   // ---- 令牌缓存提前刷新余量（秒） ----
   static const int tokenRefreshLeadSeconds = 120;
+}
+
+/// **群聊模式（Group Chat Arena，2026-12-09）** —— 多模型开放群聊室的集中常量。
+abstract final class ContractGroup {
+  /// God 发话后默认自动连续跑几轮。
+  static const int defaultRounds = 3;
+
+  /// 允许设置的最小自动轮数。
+  static const int minRounds = 1;
+
+  /// 允许设置的最大自动轮数（防止失控烧 Token）。
+  static const int maxRounds = 10;
+
+  /// 单个群聊房间允许的最大成员数。
+  static const int maxMembers = 12;
+
+  /// 组装单次发言上下文时最多带入的历史消息条数。
+  static const int maxContextMessages = 80;
+
+  /// 单条群聊成员回复的安全截断字符上限。
+  static const int maxReplyChars = 8000;
 }

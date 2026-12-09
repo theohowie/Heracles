@@ -1659,9 +1659,9 @@ class LocalAgentExecutor {
             //   backend 库默认 fullAccess（不拦，库没有 UI 可问）；
             //   App 是有 UI 的宿主，**必须**把用户选的档位传下去 ——
             //   拦截在 backend 的 `_ApprovalHook`，"问谁"在 [LocalAskGate]。
-            // ★ 子代理（H6，2026-10-24）：App 显式开启 —— 探索/核对类子任务
-            //   在干净上下文里跑，主上下文只收结论。
-            enableSubAgents: true,
+            // ★ 多智能体协作模式（2026-12-09）：由设置项控制，开启时挂载
+            //   researcher（只读）/ coder / reviewer / worker 专职子代理。
+            enableSubAgents: settings.multiAgentEnabled,
             // ★ 内置技能（S1/S2，2026-10-24）：目录常驻（每条一行），
             //   模型按任务用 activate_skills 按需加载全文。
             enableSkills: true,

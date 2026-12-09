@@ -699,6 +699,7 @@ class AppSettings {
     this.maxTurns = 0,
     this.memoryGlobalEnabled = true,
     this.memoryPooling = false,
+    this.multiAgentEnabled = true,
     this.providers = defaultProviders,
     this.activeProviderId,
   });
@@ -757,6 +758,7 @@ class AppSettings {
   /// （Kotlin/存储层不需要知道这个开关 —— 存储与注入解耦）。
   /// 键名 `memoryGlobalEnabled`（INTERFACE §N12.9）。
   final bool memoryGlobalEnabled;
+  final bool multiAgentEnabled;
 
   /// **记忆解析池化**（2026-10-29；默认 `false`）。
   ///
@@ -914,6 +916,7 @@ class AppSettings {
     int? maxTurns,
     bool? memoryGlobalEnabled,
     bool? memoryPooling,
+    bool? multiAgentEnabled,
     List<ModelProviderConfig>? providers,
     String? activeProviderId,
     ConfirmMode? confirmMode,
@@ -935,6 +938,7 @@ class AppSettings {
         memoryGlobalEnabled:
             memoryGlobalEnabled ?? this.memoryGlobalEnabled,
         memoryPooling: memoryPooling ?? this.memoryPooling,
+        multiAgentEnabled: multiAgentEnabled ?? this.multiAgentEnabled,
         providers: providers ?? this.providers,
         // ★ 显式传 null = 清除选中（回自动选择）；不传 = 保持原值
         activeProviderId:

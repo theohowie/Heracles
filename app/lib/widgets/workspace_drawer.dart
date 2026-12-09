@@ -161,6 +161,7 @@ class WorkspaceDrawer extends StatefulWidget {
     this.onOpenWorkspaceFolder,
     this.onOpenWorkspaceInFiles,
     this.onOpenWithFileManager,
+    this.onOpenGroupChat,
     this.onOpenAutomation,
     this.onOpenBackgroundTasks,
     this.onOpenSkills,
@@ -201,6 +202,7 @@ class WorkspaceDrawer extends StatefulWidget {
   /// **技能 / MCP / 自动化**三个入口（2026-11-02 用户裁定：放主页侧边栏，
   /// 不放设置页 —— 单一入口，避免两处维护）。回调由宿主（chat_screen）传入，
   /// 抽屉**不**直接 import screens（避免循环依赖），与 [onOpenSettings] 同模式。
+  final VoidCallback? onOpenGroupChat;
   final VoidCallback? onOpenAutomation;
   final VoidCallback? onOpenBackgroundTasks;
   final VoidCallback? onOpenSkills;
@@ -269,6 +271,7 @@ class _WorkspaceDrawerState extends State<WorkspaceDrawer> {
       onToggleArchive: widget.onToggleArchive,
       onToggleWorkspace: widget.onToggleWorkspace,
       onClose: widget.onClose,
+      onOpenGroupChat: widget.onOpenGroupChat,
       onOpenAutomation: widget.onOpenAutomation,
       onOpenBackgroundTasks: widget.onOpenBackgroundTasks,
       onOpenSkills: widget.onOpenSkills,
@@ -317,6 +320,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
     this.onToggleArchive,
     this.onToggleWorkspace,
     this.onClose,
+    this.onOpenGroupChat,
     this.onOpenAutomation,
     this.onOpenBackgroundTasks,
     this.onOpenSkills,
@@ -346,6 +350,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
   final VoidCallback onOpenSettings;
 
   /// 技能 / MCP / 自动化入口（同 [WorkspaceDrawer.onOpenAutomation] 等）。
+  final VoidCallback? onOpenGroupChat;
   final VoidCallback? onOpenAutomation;
   final VoidCallback? onOpenBackgroundTasks;
   final VoidCallback? onOpenSkills;
@@ -423,10 +428,18 @@ class _WorkspaceDrawerBody extends StatelessWidget {
             //   多选模式下隐藏（与工作区区块一致：选会话时不被导航行打扰）。
             //   回调由宿主传入（与 onOpenSettings 同模式），抽屉不 import screens。
             if (!selecting &&
-                (onOpenAutomation != null ||
+                (onOpenGroupChat != null ||
+                    onOpenAutomation != null ||
                     onOpenBackgroundTasks != null ||
                     onOpenSkills != null ||
                     onOpenMcp != null)) ...[
+              if (onOpenGroupChat != null)
+                _DrawerNavRow(
+                  key: const Key('drawer-nav-group-chat'),
+                  icon: Icons.groups_2_outlined,
+                  label: '群聊模式',
+                  onTap: onOpenGroupChat,
+                ),
               _DrawerNavRow(
                 key: const Key('drawer-nav-automation'),
                 icon: AppIcons.clock,
