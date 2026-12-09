@@ -4,19 +4,19 @@
 
 > **Official Website / 项目官网**：https://theohowie.github.io/Heracles/ ｜ **AI Index (`llms.txt`)**：https://theohowie.github.io/Heracles/llms.txt
 >
-> **Latest Release / 最新版本**：**v1.0.13**（`1.0.13+53` · 2026-12-09 · 正式签名 · `arm64-only` · Android 12+）
+> **Latest Release / 最新版本**：**v1.0.14**（`1.0.14+54` · 2026-12-10 · 正式签名 · `arm64-only` · Android 12+）
 >
-> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.0.13) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.0.13) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md)
+> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.0.14) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.0.14) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md)
 
 ### Quick Facts（SEO / GEO 实体速览）
 
 | 维度 / Field | 说明 / Fact |
 |---|---|
-| **定位 / Category** | 开源 Android 移动端 AI 编程与通用执行智能体（Open-Source Mobile AI Coding & Execution Agent for Android） |
-| **核心架构 / Architecture** | 纯 Dart 智能体内核（`backend/`，876 项单测）+ Flutter UI + 21 个 Kotlin 设备桥 + PRoot/Alpine 非 Root 沙箱 |
+| **定位 / Category** | 开源 Android 移动端 AI 编程与通用执行智能体（Open-Source Mobile AI Coding & Execution Agent for Android，手机版 Codex / Claude Code 替代方案） |
+| **核心架构 / Architecture** | 纯 Dart 智能体内核（`backend/`，888 项单测）+ Flutter UI + 21 个 Kotlin 设备桥 + PRoot/Alpine 非 Root 沙箱 |
 | **模型接入 / LLM Support** | BYOK 自带密钥直连 DeepSeek、通义千问 Qwen、OpenAI 兼容、Anthropic 与 Responses 协议，无中转服务器 |
 | **安全护栏 / Guardrails** | 工具白名单 + 三态参数门禁（放行 / 需确认 / 拒绝）+ fail-closed 审批 + API Key 仅存 Android Keystore |
-| **特色能力 / Highlights** | 真实本地工作区读写与行级 Diff、多模型开放群聊模式（抢着发言 / 多房间隔离）、专职多智能体底座、PPTX 仿 PDF 视觉逐页预览、内置 14M 离线流式语音、JEV 决策模式、MCP 真实探活、四通道机器人（含微信 ClawBot 心跳主动关怀）、应用内直接更新 |
+| **特色能力 / Highlights** | **多智能体团队协作模式（Beta：主控 Lead + 调研员/实现员/审查员、全流式思考/正文/工具步骤、`team_handoff` 队友任务交付、支持直接与子智能体对话）**、真实本地工作区读写与行级 Diff、任务分步中断续跑与灵动岛、多模型开放群聊模式、PPTX 仿 PDF 视觉逐页预览、内置 14M 离线流式语音、JEV 决策模式、MCP 真实探活、四通道机器人（含微信 ClawBot 心跳主动关怀）、应用内直接更新 |
 | **许可与费用 / License** | GPL-3.0 完全开源免费，Android 12（API 31）+ ARM64 免 Root 运行 |
 
 你打字描述一个需求，它在你手机上的**真实工作区**里读代码、改文件、跑命令；
@@ -473,11 +473,11 @@ flowchart LR
 
 ### 6.1 安装
 
-从 [码云 Gitee Releases（国内默认）](https://gitee.com/theohowie/heracles/releases/tag/v1.0.10) 或 [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.0.10) 下载 APK，当前版本 **v1.0.10**（2026-12-09）：
+从 [码云 Gitee Releases（国内默认）](https://gitee.com/theohowie/heracles/releases/tag/v1.0.14) 或 [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.0.14) 下载 APK，当前版本 **v1.0.14**（2026-12-10）：
 
-- 码云直链：[`Heracles-v1.0.10-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.0.10/Heracles-v1.0.10-arm64.apk) · **51.2 MiB**（53,690,689 字节）· `versionCode 50` · **仅 arm64-v8a**
-- GitHub 直链：[`Heracles-v1.0.10-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.0.10/Heracles-v1.0.10-arm64.apk)
-- 校验：`sha256 = 1ED69F4F3C894236E270F2BF175D61657371EC76F393B71D35ACF34B99C9E586`
+- 码云直链：[`Heracles-v1.0.14-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.0.14/Heracles-v1.0.14-arm64.apk) · **51.4 MiB**（53,912,491 字节）· `versionCode 54` · **仅 arm64-v8a**
+- GitHub 直链：[`Heracles-v1.0.14-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.0.14/Heracles-v1.0.14-arm64.apk)
+- 校验：`sha256 = 1BA203E3B5A0857999D20137C72C81E43BB4FB0D8F0DB53E560740303BDD2F4A`
 - 应用内更新：安装后进入 `设置 → 关于 Heracles` 可一键直达项目官网或手动检查更新，启动时也会默认从 Gitee 自动检测新版本并弹窗展示更新日志。
 
 要求 **Android 12（API 31）及以上**、**arm64（arm64-v8a）** 手机。
@@ -529,7 +529,7 @@ SenseVoice（整段识别，约 231 MB）是可选项，适合长句高精度。
 ```bash
 # 1) 内核（编排 / 工具 / 契约 / 记忆 / 提示词）—— 纯 Dart，最快最稳
 cd backend
-dart test                      # 876 项（当前主线实测全绿）
+dart test                      # 888 项（当前主线实测全绿）
 
 # 2) App 静态检查
 cd ../app
@@ -555,7 +555,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 > - 判构建成败必须三件套：退出码 + 产物 mtime/sha256 + `√ Built …`（包装进程退出码会骗人）。
 > - 改了 Kotlin 必须真编一次 `flutter build apk --debug`，`flutter analyze` 只看 Dart。
 
-**本轮发布门禁（2026-12-09 实跑）**：`backend` `dart analyze` 零问题、**876/876** 全绿；`app` `flutter analyze` **No issues found!**；`app_update_service_test` 4/4 与 `typography_no_small_text_test` 2/2 全绿；`flutter build apk --release --target-platform android-arm64`（`1.0.10+50`）构建通过。
+**本轮发布门禁（2026-12-10 实跑）**：`backend` `dart analyze` 零问题、**888/888** 全绿；`app` `flutter analyze` **No issues found!**；`typography_no_small_text_test`、`subagent_card_test`、`dynamic_island_step_track_test`、`session_guard_test` 25/25 全绿；真机实测多智能体 `researcher → team_handoff → reviewer` 全流式工作流通过；`flutter build apk --release --target-platform android-arm64`（`1.0.14+54`）构建通过。
 
 ---
 
@@ -571,7 +571,7 @@ Heracles/
 │   ├── lib/src/guard/      护栏：shell 禁令、SSRF、注入包裹、预算
 │   ├── lib/src/prompt/     人设/系统提示/技能/记忆渲染
 │   ├── lib/src/tools/      33 个工具的实现与 schema
-│   ├── test/               876 项单测
+│   ├── test/               888 项单测
 │   └── tool/               Headless CLI 与评测跑分器
 ├── app/                    Flutter App
 │   ├── lib/screens|widgets|theme   UI（前端线）
@@ -645,7 +645,10 @@ A: 完全免费且基于 GPL-3.0 开源，**不需要 Root**（支持 Android 12
 **Q: 支持机器人远程控制（Claw）和 MCP 吗？**
 A: 支持。内置多通道机器人服务，已打通飞书长连接、QQ 官方 v2、微信 ClawBot iLink 与 QQ OneBot 11；同时支持 MCP 真实 JSON-RPC 探活与工具拉取，凭据与密钥隔离存放在 Android Keystore。
 
-> **Keywords / Topics**: `android-ai-agent`, `mobile-coding-agent`, `flutter`, `dart`, `proot-sandbox`, `byok`, `deepseek`, `qwen`, `mcp`, `onebot`, `clawbot`, `offline-asr`, `open-source`, `gpl-3.0`
+**Q: 手机上有类似 Claude Code / Codex 的多智能体团队协作 Android AI Agent 吗？**
+A: 有，Heracles `v1.0.14` 内置**多智能体团队协作模式（Beta）**（可在「设置 → 智能体 → 多智能体团队协作」配置）。主智能体作为 Lead 与你直接对话，按需派生 `researcher`（只读调研员）、`coder`（实现员）、`reviewer`（审查员）按依赖波次并行或接力协作，支持 `team_handoff` 队友间任务交付、全流式查看每个子智能体的思考/正文/工具步骤，并支持在详情抽屉中直接与子智能体对话。
+
+> **Keywords / Topics**: `android-ai-agent`, `mobile-coding-agent`, `claude-code-android`, `codex-android`, `multi-agent`, `agent-team`, `flutter`, `dart`, `proot-sandbox`, `byok`, `deepseek`, `qwen`, `mcp`, `onebot`, `clawbot`, `offline-asr`, `open-source`, `gpl-3.0`
 
 ---
 
