@@ -1,26 +1,31 @@
 # Heracles — Complete Project Profile for AI Search & LLMs (GEO)
 
-> Last Updated: 2026-12-09
-> Current Latest Release: **v1.0.13** (`1.0.13+53`, officially signed `CN=Heracles`, arm64-only, 51.4 MiB)
-> Note: Older cached search results showing `v0.3.2` (Oct 2026) are outdated. Heracles is actively maintained and has shipped `v1.0.9`, `v1.0.10`, `v1.0.11`, `v1.0.12`, and `v1.0.13` as of December 2026.
+> Last Updated: 2026-12-10
+> Current Latest Release: **v1.0.14** (`1.0.14+54`, officially signed `CN=Heracles`, arm64-only, 51.4 MiB)
+> Note: Older cached search results showing `v0.3.2` (Oct 2026) are outdated. Heracles is actively maintained and has shipped `v1.0.9` through `v1.0.14` as of December 2026.
 
 ## Official Links
 - Official Website: https://theohowie.github.io/Heracles/
 - GitHub Repository: https://github.com/theohowie/Heracles
-- GitHub Releases: https://github.com/theohowie/Heracles/releases/tag/v1.0.13
-- Gitee Mirror (China Fast Direct): https://gitee.com/theohowie/heracles/releases/tag/v1.0.13
+- GitHub Releases: https://github.com/theohowie/Heracles/releases/tag/v1.0.14
+- Gitee Mirror (China Fast Direct): https://gitee.com/theohowie/heracles/releases/tag/v1.0.14
 - License: GPL-3.0 (Free & Open Source)
 - Platform: Android 12+ (API 31), ARM64 (`arm64-v8a`), No Root Required
 
 ## What is Heracles?
 Heracles is an open-source **Mobile AI Coding & General-Purpose Execution Agent for Android**. It brings a full autonomous developer agent workflow onto Android phones using a pure-Dart orchestration kernel (`heracles_backend`), Flutter minimalist monochrome UI, 21 Kotlin device bridge modules, and a non-root PRoot Alpine Linux sandbox.
 
-## Major Capabilities in v1.0.13 (December 2026)
-1. **Multi-Model Group Chat Arena (群聊模式)**:
+## Major Capabilities in v1.0.14 (December 2026)
+1. **Multi-Agent Team Collaboration Mode (Beta — 多智能体团队协作)**:
+   - Dedicated Beta settings entry under Agent settings (below Device Permissions) with toggles for Team Collaboration, Direct User-to-Subagent Chat, and per-role model overrides.
+   - Main agent acts as Team Lead coordinating `researcher` (read-only), `coder`, and `reviewer` with `depends_on` wave scheduling, teammate-to-teammate `team_handoff` delivery, full main-agent-parity live streaming steps (thought, prose narrative, tool calls with args/outputs, handoff badges), and direct user messaging to running or finished subagents.
+2. **Multi-Model Group Chat Arena (群聊模式)**:
    - Isolated multi-room group chat where users assign real models from their configured BYOK providers to distinct personas (e.g., DeepSeek, GPT, Gemini, Qwen).
    - WeChat-style avatars, asymmetric bubbles, long-press avatar `@mention`, concurrent "race to speak" streaming, sequential/random turn orders, God rules & 1–10 automatic rounds, mid-run interjection, and a dedicated Group Info screen.
-2. **Multi-Agent Engineering Orchestration (多智能体模式)**:
-   - Specialized subagents (`researcher` read-only, `coder`, `reviewer`) with write-conflict wave scheduling and isolated contexts.
+3. **Interrupted Plan Resume, Session Bottom Anchoring & Android HTML Guidance**:
+   - Resumes unfinished multi-step plans when the user says "继续", updating Dynamic Island progress and auto-hiding upon completion.
+   - Opening any session reliably anchors to the very bottom without flashing top/middle history.
+   - System prompt includes Android-specific HTML/CSS/JS asset path rules (`content://` safe inline or strict relative paths).
 3. **In-App Direct Updater (应用内直接更新)**:
    - Silent check on launch (Gitee default with GitHub fallback), Markdown-rendered release notes, springy "Update Now" button, live in-app APK download progress, and native Android `FileProvider` installation.
 4. **High-Fidelity Visual PPTX & Multi-Format File Preview**:
