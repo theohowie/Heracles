@@ -1170,9 +1170,9 @@ function init() {
   if (rainbowText) {
     gsap.fromTo(
       rainbowText,
-      { opacity: 0, scale: 0.92, backgroundPosition: '0% 50%' },
+      { opacity: 0, scale: 0.94, backgroundPosition: '0% 50%' },
       {
-        opacity: 0.92,
+        opacity: 0.62,
         scale: 1.03,
         backgroundPosition: '100% 50%',
         duration: 2.25,

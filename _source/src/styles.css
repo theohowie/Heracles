@@ -49,26 +49,25 @@
 }
 
 /* ==========================================================================
-   Preloader Full-Screen Colorful HERACLES Backdrop Wordmark
+   Preloader Full-Screen Misty Pastel HERACLES Backdrop Wordmark
    ========================================================================== */
 .preloader-rainbow-text {
   font-size: clamp(4rem, 17.5vw, 22rem);
   letter-spacing: -0.04em;
   background: linear-gradient(
-    112deg,
-    #ff453a 0%,
-    #ff9f0a 20%,
-    #ffd60a 38%,
-    #30d158 56%,
-    #38bdf8 76%,
-    #a855f7 92%,
-    #ff453a 100%
+    115deg,
+    #c4b5fd 0%,
+    #f5c2e7 22%,
+    #fed7aa 44%,
+    #bbf7d0 66%,
+    #bae6fd 84%,
+    #d8b4fe 100%
   );
   background-size: 220% 220%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 42px rgba(168, 85, 247, 0.22));
+  filter: blur(2.2px) drop-shadow(0 0 54px rgba(196, 181, 253, 0.32));
   will-change: transform, opacity, background-position;
 }
 
