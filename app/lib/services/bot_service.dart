@@ -80,6 +80,54 @@ class BotApprovalRequest {
   final String channelLabel;
 }
 
+/// 微信 ClawBot 主动关怀（心跳推送）配置。
+class WechatCareConfig {
+  const WechatCareConfig({
+    this.enabled = false,
+    this.intervalMinutes = 120,
+    this.quietStartHour = 23,
+    this.quietEndHour = 8,
+    this.customMessage = '',
+  });
+
+  final bool enabled;
+  final int intervalMinutes;
+  final int quietStartHour;
+  final int quietEndHour;
+  final String customMessage;
+
+  /// 判断给定小时 [hour] (0..23) 是否处于勿扰时段（支持跨午夜，如 23..8）。
+  bool isQuietHour(int hour) {
+    if (quietStartHour == quietEndHour) return false;
+    if (quietStartHour < quietEndHour) {
+      return hour >= quietStartHour && hour < quietEndHour;
+    }
+    return hour >= quietStartHour || hour < quietEndHour;
+  }
+
+  WechatCareConfig copyWith({
+    bool? enabled,
+    int? intervalMinutes,
+    int? quietStartHour,
+    int? quietEndHour,
+    String? customMessage,
+  }) =>
+      WechatCareConfig(
+        enabled: enabled ?? this.enabled,
+        intervalMinutes: intervalMinutes ?? this.intervalMinutes,
+        quietStartHour: quietStartHour ?? this.quietStartHour,
+        quietEndHour: quietEndHour ?? this.quietEndHour,
+        customMessage: customMessage ?? this.customMessage,
+      );
+}
+
+/// 微信主动推送发送回调（生产走 `WechatClawConnector.sendText(proactive: true)`，单测可注入）。
+typedef WechatProactiveSender = Future<bool> Function({
+  required String peerId,
+  required String text,
+  String? contextToken,
+});
+
 /// Agent 执行回调签名（生产走 `LocalAgentExecutor`，单测可注入替身）。
 typedef BotAgentRunner = Future<({String reply, bool approvalDenied})> Function(
   BotInboundMessage message,
@@ -91,8 +139,11 @@ class BotService extends ChangeNotifier {
     FlutterSecureStorage? secureStorage,
     BotHttpClient? httpClient,
     this.agentRunner,
+    this.wechatProactiveSenderForTest,
+    DateTime Function()? clock,
   })  : _secure = secureStorage ?? const FlutterSecureStorage(),
-        _http = httpClient;
+        _http = httpClient,
+        _clock = clock ?? DateTime.now;
 
   static final BotService instance = BotService();
 
@@ -105,6 +156,9 @@ class BotService extends ChangeNotifier {
   static const _kQqOfficialAdmins = 'heracles.bot.qq_official.admins';
   static const _kWechatClawToken = 'heracles.bot.wechat_claw.bot_token';
   static const _kWechatClawAdmins = 'heracles.bot.wechat_claw.admins';
+  static const _kWechatCarePeerId = 'heracles.bot.wechat_claw.last_peer_id';
+  static const _kWechatCareContextToken =
+      'heracles.bot.wechat_claw.last_context_token';
   static const _kOneBotToken = 'heracles.bot.qq.access_token';
   static const _kOneBotSelfId = 'heracles.bot.qq.self_id';
   static const _kOneBotAdmins = 'heracles.bot.qq.admins';
@@ -112,6 +166,8 @@ class BotService extends ChangeNotifier {
   final FlutterSecureStorage _secure;
   final BotHttpClient? _http;
   final BotAgentRunner? agentRunner;
+  final WechatProactiveSender? wechatProactiveSenderForTest;
+  final DateTime Function() _clock;
 
   bool _loaded = false;
   bool _lifecycleStarted = false;
@@ -121,7 +177,16 @@ class BotService extends ChangeNotifier {
   FeishuConfig _feishuCfg = const FeishuConfig(appId: '');
   QqOfficialConfig _qqOfficialCfg = const QqOfficialConfig(appId: '');
   WechatClawConfig _wechatClawCfg = const WechatClawConfig();
+  WechatCareConfig _wechatCareCfg = const WechatCareConfig();
   OneBot11Config _oneBotCfg = const OneBot11Config(host: '127.0.0.1', port: 3001);
+
+  // ---- 微信主动关怀心跳状态 ----
+  String _lastWechatPeerId = '';
+  String _lastWechatContextToken = '';
+  DateTime? _lastWechatInboundAt;
+  DateTime? _lastWechatCareSentAt;
+  Timer? _wechatCareTimer;
+  bool _wechatCareTicking = false;
 
   // ---- 活跃连接器 ----
   FeishuConnector? _feishu;
@@ -150,8 +215,11 @@ class BotService extends ChangeNotifier {
   FeishuConfig get feishuConfig => _feishuCfg;
   QqOfficialConfig get qqOfficialConfig => _qqOfficialCfg;
   WechatClawConfig get wechatClawConfig => _wechatClawCfg;
+  WechatCareConfig get wechatCareConfig => _wechatCareCfg;
   OneBot11Config get oneBotConfig => _oneBotCfg;
   bool get loaded => _loaded;
+  bool get hasWechatCareTarget => _lastWechatPeerId.isNotEmpty;
+  DateTime? get lastWechatCareSentAt => _lastWechatCareSentAt;
 
   /// App 启动时调用（幂等）：加载配置、自动拉起已启用通道、监听前后台切换与通知栏审批回调。
   void startLifecycle() {
@@ -225,6 +293,20 @@ class BotService extends ChangeNotifier {
               requireAllowlist: w['requireAllowlist'] == true,
             );
           }
+          final wc = map['wechatCare'];
+          if (wc is Map) {
+            _wechatCareCfg = WechatCareConfig(
+              enabled: wc['enabled'] == true,
+              intervalMinutes:
+                  ((wc['intervalMinutes'] as num?)?.toInt() ?? 120)
+                      .clamp(15, 1440),
+              quietStartHour:
+                  ((wc['quietStartHour'] as num?)?.toInt() ?? 23).clamp(0, 23),
+              quietEndHour:
+                  ((wc['quietEndHour'] as num?)?.toInt() ?? 8).clamp(0, 23),
+              customMessage: (wc['customMessage'] ?? '').toString(),
+            );
+          }
           final o = map['qqOneBot'];
           if (o is Map) {
             _oneBotCfg = OneBot11Config(
@@ -236,6 +318,8 @@ class BotService extends ChangeNotifier {
         }
       }
     } catch (_) {}
+    _lastWechatPeerId = await readSecret(_kWechatCarePeerId);
+    _lastWechatContextToken = await readSecret(_kWechatCareContextToken);
     _loaded = true;
     notifyListeners();
   }
@@ -269,6 +353,13 @@ class BotService extends ChangeNotifier {
           'baseUrl': _wechatClawCfg.baseUrl,
           'enabled': _wechatClawCfg.enabled,
           'requireAllowlist': _wechatClawCfg.requireAllowlist,
+        },
+        'wechatCare': {
+          'enabled': _wechatCareCfg.enabled,
+          'intervalMinutes': _wechatCareCfg.intervalMinutes,
+          'quietStartHour': _wechatCareCfg.quietStartHour,
+          'quietEndHour': _wechatCareCfg.quietEndHour,
+          'customMessage': _wechatCareCfg.customMessage,
         },
         'qqOneBot': {
           'host': _oneBotCfg.host,
@@ -609,7 +700,10 @@ class BotService extends ChangeNotifier {
   Future<void> _restartWechatClaw() async {
     await _wechatClaw?.stop();
     _wechatClaw = null;
-    if (!_wechatClawCfg.enabled) return;
+    if (!_wechatClawCfg.enabled) {
+      _restartWechatCareTimer();
+      return;
+    }
     final conn = WechatClawConnector(
       config: _wechatClawCfg,
       botTokenReader: readWechatClawToken,
@@ -621,6 +715,164 @@ class BotService extends ChangeNotifier {
     _wechatClaw = conn;
     _subs.add(conn.inbound.listen(_onInbound));
     unawaited(conn.start().whenComplete(notifyListeners));
+    _restartWechatCareTimer();
+  }
+
+  /// 保存微信主动关怀（心跳推送）配置并按需启停心跳定时器。
+  Future<void> saveWechatCareConfig(WechatCareConfig config) async {
+    _wechatCareCfg = WechatCareConfig(
+      enabled: config.enabled,
+      intervalMinutes: config.intervalMinutes.clamp(15, 1440),
+      quietStartHour: config.quietStartHour.clamp(0, 23),
+      quietEndHour: config.quietEndHour.clamp(0, 23),
+      customMessage: config.customMessage.trim(),
+    );
+    await _persistConfigs();
+    _restartWechatCareTimer();
+    notifyListeners();
+  }
+
+  /// 记录最近活跃的微信对话目标与 context_token（供主动关怀心跳持久化复用）。
+  Future<void> recordWechatCareTarget({
+    required String peerId,
+    String? contextToken,
+    DateTime? seenAt,
+  }) async {
+    final pid = peerId.trim();
+    if (pid.isEmpty) return;
+    _lastWechatPeerId = pid;
+    _lastWechatInboundAt = seenAt ?? _clock();
+    final ctx = (contextToken ?? '').trim();
+    if (ctx.isNotEmpty) {
+      _lastWechatContextToken = ctx;
+      await _writeSecret(_kWechatCareContextToken, ctx);
+    }
+    await _writeSecret(_kWechatCarePeerId, pid);
+    notifyListeners();
+  }
+
+  void _restartWechatCareTimer() {
+    _wechatCareTimer?.cancel();
+    _wechatCareTimer = null;
+    if (!_wechatCareCfg.enabled || !_wechatClawCfg.enabled) return;
+    _wechatCareTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => unawaited(tickWechatCareHeartbeat()),
+    );
+  }
+
+  /// 判断当前时刻 [now] 是否满足微信主动关怀心跳触发条件。
+  bool shouldTriggerWechatCare(DateTime now) {
+    if (!_wechatCareCfg.enabled || !_wechatClawCfg.enabled) return false;
+    if (wechatProactiveSenderForTest == null && _wechatClaw == null) {
+      return false;
+    }
+    if (_wechatCareCfg.isQuietHour(now.hour)) return false;
+    if (_lastWechatPeerId.isEmpty) return false;
+
+    final interval = Duration(minutes: _wechatCareCfg.intervalMinutes);
+    DateTime? latestActivity = _lastWechatCareSentAt;
+    if (_lastWechatInboundAt != null &&
+        (latestActivity == null ||
+            _lastWechatInboundAt!.isAfter(latestActivity))) {
+      latestActivity = _lastWechatInboundAt;
+    }
+    if (latestActivity == null) return true;
+    return now.difference(latestActivity) >= interval;
+  }
+
+  /// 按时间段生成自然、简短的主动关怀文案（若有自定义文案则优先使用）。
+  static String buildWechatCareMessage({
+    required DateTime now,
+    String customMessage = '',
+  }) {
+    final custom = customMessage.trim();
+    if (custom.isNotEmpty) return custom;
+    final h = now.hour;
+    if (h >= 6 && h < 11) {
+      return '早上好，Heracles 在线待命中。今天有什么代码或任务需要我先帮你处理？直接发消息给我即可。';
+    }
+    if (h >= 11 && h < 14) {
+      return '中午好，忙了一上午记得歇口气。手头有待办或想查的项目，随时发消息交给我。';
+    }
+    if (h >= 14 && h < 18) {
+      return '下午好，Heracles 状态正常。需要我帮你跑检查、改文件或整理资料的话，直接说一声。';
+    }
+    return '晚上好，今天辛苦了。需要我帮你收尾任务或做个小结吗？随时发消息给我。';
+  }
+
+  /// 执行一次心跳检查；满足条件时通过微信 ClawBot 通道主动发送关怀消息。
+  Future<bool> tickWechatCareHeartbeat({DateTime? now}) async {
+    if (_wechatCareTicking) return false;
+    final current = now ?? _clock();
+    if (!shouldTriggerWechatCare(current)) return false;
+    _wechatCareTicking = true;
+    try {
+      final r = await _dispatchWechatCare(now: current, manual: false);
+      return r.ok;
+    } finally {
+      _wechatCareTicking = false;
+    }
+  }
+
+  /// 立即向最近对话过的微信用户发送一次主动关怀（供设置页手动验证）。
+  Future<({bool ok, String message})> sendWechatCareNow({DateTime? now}) async {
+    final current = now ?? _clock();
+    if (wechatProactiveSenderForTest == null &&
+        (!_wechatClawCfg.enabled || _wechatClaw == null)) {
+      return (ok: false, message: '请先启用并连接微信 ClawBot');
+    }
+    if (_lastWechatPeerId.isEmpty) {
+      return (ok: false, message: '请先在微信给机器人发一条消息以建立会话');
+    }
+    return _dispatchWechatCare(now: current, manual: true);
+  }
+
+  Future<({bool ok, String message})> _dispatchWechatCare({
+    required DateTime now,
+    required bool manual,
+  }) async {
+    final text = buildWechatCareMessage(
+      now: now,
+      customMessage: _wechatCareCfg.customMessage,
+    );
+    final ctx = _lastWechatContextToken.isNotEmpty
+        ? _lastWechatContextToken
+        : null;
+    final bool ok;
+    if (wechatProactiveSenderForTest != null) {
+      ok = await wechatProactiveSenderForTest!(
+        peerId: _lastWechatPeerId,
+        text: text,
+        contextToken: ctx,
+      );
+    } else if (_wechatClaw != null) {
+      ok = await _wechatClaw!.sendText(
+        peerId: _lastWechatPeerId,
+        text: text,
+        contextToken: ctx,
+        proactive: true,
+      );
+    } else {
+      return (ok: false, message: '微信 ClawBot 未连接');
+    }
+
+    _recordAudit(
+      BotAuditEvent(
+        ts: now.millisecondsSinceEpoch,
+        kind: ok ? 'proactive_care' : 'proactive_care_failed',
+        chatType: 'private',
+        peerId: _lastWechatPeerId,
+        textLen: text.length,
+        code: manual ? 'manual' : 'heartbeat',
+      ),
+    );
+    if (ok) {
+      _lastWechatCareSentAt = now;
+      notifyListeners();
+      return (ok: true, message: '已向微信发送主动关怀');
+    }
+    return (ok: false, message: '发送失败（请确认已建立微信会话且未触发限流）');
   }
 
   Future<void> _restartOneBot() async {
@@ -727,6 +979,14 @@ class BotService extends ChangeNotifier {
   }
 
   Future<void> _onInbound(BotInboundMessage msg) {
+    if (msg.channel == ContractBot.channelWechatClaw) {
+      unawaited(
+        recordWechatCareTarget(
+          peerId: msg.peerId,
+          contextToken: msg.contextToken,
+        ),
+      );
+    }
     final sid = storageSessionIdFor(msg);
     final prev = _sessionChains[sid] ?? Future<void>.value();
     final next = prev.catchError((_) {}).then((_) => _processInbound(msg));
@@ -1074,6 +1334,8 @@ class BotService extends ChangeNotifier {
 
   /// 停止所有活跃连接器（不销毁 ChangeNotifier，便于生命周期/测试复用）。
   Future<void> stopAll() async {
+    _wechatCareTimer?.cancel();
+    _wechatCareTimer = null;
     await _feishu?.stop();
     await _qqOfficial?.stop();
     await _wechatClaw?.stop();

@@ -13,6 +13,7 @@
 // · 代码与纯文本（dart/kt/py/js/ts/json/yaml/txt 等）：等宽源码预览。
 
 import 'dart:convert' show utf8;
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -23,6 +24,7 @@ import '../services/device_capabilities.dart';
 import '../theme/app_theme.dart';
 import 'h_ui/h_sheet.dart';
 import 'html_preview_view.dart';
+import 'pptx_slide_parser.dart';
 import 'tool_call_card.dart' show MarkdownLite;
 
 /// 预览文件类型分类。
@@ -153,6 +155,7 @@ class FilePreviewData {
     this.pdfTotalPages,
     this.sheets,
     this.slides,
+    this.pptxDeck,
     this.byteSize,
     this.error,
   });
@@ -166,6 +169,7 @@ class FilePreviewData {
   final int? pdfTotalPages;
   final List<PreviewSheetTable>? sheets;
   final List<PreviewSlide>? slides;
+  final PptxVisualDeck? pptxDeck;
   final int? byteSize;
   final String? error;
 }
@@ -438,6 +442,30 @@ Future<FilePreviewData> loadFilePreviewData(
           imageBytes: bytes,
         );
       }
+      if (kind == PreviewFileKind.slides) {
+        final deck = parsePptxVisualDeck(bytes);
+        final doc = readDocument(bytes, path);
+        final extracted = doc.ok ? doc.text.trim() : '';
+        final slides = extracted.isEmpty
+            ? const <PreviewSlide>[]
+            : _parseSlidesExtractedText(extracted);
+        if (deck == null && !doc.ok) {
+          return FilePreviewData(
+            path: path,
+            name: name,
+            kind: kind,
+            error: doc.error ?? tr('暂无法解析此演示文稿'),
+          );
+        }
+        return FilePreviewData(
+          path: path,
+          name: name,
+          kind: kind,
+          text: extracted,
+          slides: slides,
+          pptxDeck: deck,
+        );
+      }
       // .xlsm 与 .xlsx 同属 OOXML ZIP 结构，传 .xlsx 扩展名让 readDocument 走表格解析
       final parseHintPath = lower.endsWith('.xlsm')
           ? '${path.substring(0, path.length - 5)}.xlsx'
@@ -460,16 +488,6 @@ Future<FilePreviewData> loadFilePreviewData(
           kind: kind,
           text: extracted,
           sheets: sheets,
-        );
-      }
-      if (kind == PreviewFileKind.slides) {
-        final slides = _parseSlidesExtractedText(extracted);
-        return FilePreviewData(
-          path: path,
-          name: name,
-          kind: kind,
-          text: extracted,
-          slides: slides,
         );
       }
       return FilePreviewData(
@@ -796,7 +814,14 @@ class FilePreviewBody extends StatelessWidget {
       return _SpreadsheetPreviewView(sheets: data.sheets!, h: h);
     }
 
-    // 演示文稿（PPTX 卡片式逐页预览）
+    // 演示文稿（PPTX 真实幻灯片画布逐页预览，样式与 PDF 一致，点击可全屏缩放）
+    if (data.kind == PreviewFileKind.slides &&
+        data.pptxDeck != null &&
+        data.pptxDeck!.slides.isNotEmpty) {
+      return _PptxVisualDeckView(deck: data.pptxDeck!, h: h);
+    }
+
+    // 演示文稿降级（仅当无法解析视觉画布时回退文本卡片）
     if (data.kind == PreviewFileKind.slides &&
         data.slides != null &&
         data.slides!.isNotEmpty) {
@@ -1086,6 +1111,324 @@ class _SpreadsheetPreviewViewState extends State<_SpreadsheetPreviewView> {
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// 仿 PDF 逐页画布的 PPTX 视觉渲染视图（支持点击任意页全屏双指缩放）。
+class _PptxVisualDeckView extends StatelessWidget {
+  const _PptxVisualDeckView({required this.deck, required this.h});
+
+  final PptxVisualDeck deck;
+  final Hue h;
+
+  @override
+  Widget build(BuildContext context) {
+    final slides = deck.slides;
+    final total = slides.length;
+    final ratio = deck.aspectRatio;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < total; i++)
+          Container(
+            key: ValueKey<String>('pptx-visual-slide-${i + 1}'),
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: h.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _openSlideZoom(context, slides[i], ratio, i + 1, total),
+                  child: AspectRatio(
+                    aspectRatio: ratio,
+                    child: _PptxSlideCanvas(
+                      slide: slides[i],
+                      aspectRatio: ratio,
+                    ),
+                  ),
+                ),
+                Container(
+                  color: h.surface,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  child: Text(
+                    '${i + 1} / $total',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  void _openSlideZoom(
+    BuildContext context,
+    PptxVisualSlide slide,
+    double aspectRatio,
+    int pageNum,
+    int total,
+  ) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.88),
+      builder: (ctx) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: SafeArea(
+          child: Stack(
+            children: [
+              Center(
+                child: InteractiveViewer(
+                  minScale: 0.8,
+                  maxScale: 4.0,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: AspectRatio(
+                      aspectRatio: aspectRatio,
+                      child: _PptxSlideCanvas(
+                        slide: slide,
+                        aspectRatio: aspectRatio,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 12,
+                left: 16,
+                right: 16,
+                child: Row(
+                  children: [
+                    Text(
+                      '$pageNum / $total',
+                      style: const TextStyle(
+                        fontSize: kBodySize,
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: const Icon(Icons.close_rounded, color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 单页幻灯片的等比逻辑画布（960 × 960/aspectRatio），通过 FittedBox 精确缩放到屏幕宽。
+class _PptxSlideCanvas extends StatelessWidget {
+  const _PptxSlideCanvas({
+    required this.slide,
+    required this.aspectRatio,
+  });
+
+  final PptxVisualSlide slide;
+  final double aspectRatio;
+
+  static const double _logicalW = 960.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final logicalH = _logicalW / aspectRatio;
+    return FittedBox(
+      fit: BoxFit.contain,
+      child: SizedBox(
+        width: _logicalW,
+        height: logicalH,
+        child: ClipRect(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: slide.backgroundColor,
+              gradient: slide.backgroundGradient,
+            ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (slide.backgroundImage != null)
+                  Image.memory(
+                    slide.backgroundImage!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                for (final el in slide.elements)
+                  _buildElement(el, _logicalW, logicalH),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildElement(PptxVisualElement el, double cw, double ch) {
+    final left = el.left * cw;
+    final top = el.top * ch;
+    final width = (el.width * cw).clamp(1.0, cw * 2);
+    final height = (el.height * ch).clamp(1.0, ch * 2);
+
+    Widget child;
+    if (el is PptxImageElement) {
+      child = Image.memory(
+        el.bytes,
+        fit: BoxFit.fill,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      );
+    } else if (el is PptxTableElement) {
+      child = _buildTable(el);
+    } else if (el is PptxShapeElement) {
+      child = _buildShape(el);
+    } else {
+      child = const SizedBox.shrink();
+    }
+
+    if (el.rotationDeg.abs() > 0.1) {
+      child = Transform.rotate(
+        angle: el.rotationDeg * math.pi / 180.0,
+        child: child,
+      );
+    }
+
+    return Positioned(
+      left: left,
+      top: top,
+      width: width,
+      height: height,
+      child: child,
+    );
+  }
+
+  Widget _buildShape(PptxShapeElement el) {
+    final isEllipse = el.presetGeometry == 'ellipse' || el.presetGeometry == 'oval';
+    final isRoundRect = el.presetGeometry.contains('round') ||
+        el.presetGeometry == 'snip1Rect' ||
+        el.presetGeometry == 'plaque';
+
+    final decoration = BoxDecoration(
+      color: el.fillGradient == null ? el.fillColor : null,
+      gradient: el.fillGradient,
+      shape: isEllipse ? BoxShape.circle : BoxShape.rectangle,
+      borderRadius: isEllipse
+          ? null
+          : BorderRadius.circular(isRoundRect ? 14 : 0),
+      border: el.strokeColor != null && el.strokeWidthPt > 0
+          ? Border.all(
+              color: el.strokeColor!,
+              width: (el.strokeWidthPt * 1.333).clamp(1.0, 10.0),
+            )
+          : null,
+    );
+
+    if (el.paragraphs.isEmpty) {
+      return DecoratedBox(decoration: decoration);
+    }
+
+    return Container(
+      decoration: decoration,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      alignment: el.verticalAlign,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final p in el.paragraphs)
+            Padding(
+              padding: EdgeInsets.only(bottom: p.spaceAfterPt),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    if (p.bullet != null && p.runs.isNotEmpty)
+                      TextSpan(
+                        text: '${p.bullet} ',
+                        style: TextStyle(
+                          fontSize: (p.runs.first.fontSizePt * 1.333)
+                              .clamp(kBodySize, 96.0),
+                          color: p.runs.first.color,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    for (final r in p.runs)
+                      TextSpan(
+                        text: r.text,
+                        style: TextStyle(
+                          fontSize:
+                              (r.fontSizePt * 1.333).clamp(kBodySize, 96.0),
+                          color: r.color,
+                          fontWeight:
+                              r.bold ? FontWeight.w700 : FontWeight.w400,
+                          fontStyle:
+                              r.italic ? FontStyle.italic : FontStyle.normal,
+                          decoration: r.underline
+                              ? TextDecoration.underline
+                              : TextDecoration.none,
+                          height: 1.25,
+                        ),
+                      ),
+                  ],
+                ),
+                textAlign: p.textAlign,
+                softWrap: true,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTable(PptxTableElement el) {
+    final maxCols = el.rows.fold<int>(
+      0,
+      (prev, r) => r.length > prev ? r.length : prev,
+    );
+    if (maxCols == 0) return const SizedBox.shrink();
+    return Table(
+      border: TableBorder.all(color: const Color(0xFFCBD5E1), width: 1),
+      children: [
+        for (var r = 0; r < el.rows.length; r++)
+          TableRow(
+            children: [
+              for (var c = 0; c < maxCols; c++)
+                Container(
+                  color: c < el.rows[r].length
+                      ? (el.rows[r][c].fillColor ??
+                          (r == 0 ? const Color(0xFFF1F5F9) : Colors.white))
+                      : Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  child: Text(
+                    c < el.rows[r].length ? el.rows[r][c].text : '',
+                    style: TextStyle(
+                      fontSize: c < el.rows[r].length
+                          ? (el.rows[r][c].fontSizePt * 1.333)
+                              .clamp(kBodySize, 40.0)
+                          : kBodySize,
+                      color: c < el.rows[r].length
+                          ? el.rows[r][c].textColor
+                          : const Color(0xFF1F2329),
+                      fontWeight: (c < el.rows[r].length && el.rows[r][c].bold)
+                          ? FontWeight.w700
+                          : FontWeight.w400,
+                    ),
+                  ),
+                ),
+            ],
+          ),
       ],
     );
   }

@@ -108,6 +108,27 @@ class _RobotAccessScreenState extends State<RobotAccessScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: HSpace.md),
+              SettingsGroupCard(
+                children: [
+                  SettingsRow(
+                    key: const Key('robot-wechat-care'),
+                    leading: Icon(
+                      Icons.favorite_outline_rounded,
+                      size: 20,
+                      color: h.text,
+                    ),
+                    title: '微信主动关怀',
+                    subtitle: _careSubtitle(_svc.wechatCareConfig),
+                    trailing: SettingsPill(
+                      _svc.wechatCareConfig.enabled ? '已开启' : '未开启',
+                      filled: _svc.wechatCareConfig.enabled,
+                      key: const Key('robot-wechat-care-status'),
+                    ),
+                    onTap: () => unawaited(_openWechatCareSheet()),
+                  ),
+                ],
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                     HSpace.lg, HSpace.md, HSpace.lg, HSpace.xl),
@@ -222,6 +243,32 @@ class _RobotAccessScreenState extends State<RobotAccessScreen> {
     }
   }
 
+  String? _careSubtitle(WechatCareConfig cfg) {
+    if (!cfg.enabled) return null;
+    final iv = cfg.intervalMinutes >= 60
+        ? '${cfg.intervalMinutes ~/ 60} 小时'
+        : '${cfg.intervalMinutes} 分钟';
+    if (cfg.quietStartHour == cfg.quietEndHour) {
+      return '每 $iv';
+    }
+    final qs = cfg.quietStartHour.toString().padLeft(2, '0');
+    final qe = cfg.quietEndHour.toString().padLeft(2, '0');
+    return '每 $iv · $qs:00–$qe:00 勿扰';
+  }
+
+  Future<void> _openWechatCareSheet() async {
+    if (!mounted) return;
+    final saved = await showHSheet<bool>(
+      context,
+      title: '微信主动关怀',
+      maxHeightFactor: 0.85,
+      builder: (_) => _WechatCareSheetBody(service: _svc),
+    );
+    if (saved == true && mounted) {
+      showHToast(context, '已保存主动关怀配置', kind: HToastKind.success);
+    }
+  }
+
   Future<void> _openOneBotSheet() async {
     final token = await _svc.readOneBotToken();
     final selfId = await _svc.readOneBotSelfId();
@@ -241,6 +288,151 @@ class _RobotAccessScreenState extends State<RobotAccessScreen> {
     if (saved == true && mounted) {
       showHToast(context, '已保存 OneBot 配置', kind: HToastKind.success);
     }
+  }
+}
+
+// ============================================================================
+// 5. 微信主动关怀（心跳推送）配置表单
+// ============================================================================
+
+class _WechatCareSheetBody extends StatefulWidget {
+  const _WechatCareSheetBody({required this.service});
+
+  final BotService service;
+
+  @override
+  State<_WechatCareSheetBody> createState() => _WechatCareSheetBodyState();
+}
+
+class _WechatCareSheetBodyState extends State<_WechatCareSheetBody> {
+  static const List<int> _intervals = <int>[30, 60, 120, 240];
+
+  late bool _enabled;
+  late int _intervalMinutes;
+  late bool _quietNight;
+  late final TextEditingController _customCtrl;
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final cfg = widget.service.wechatCareConfig;
+    _enabled = cfg.enabled;
+    _intervalMinutes =
+        _intervals.contains(cfg.intervalMinutes) ? cfg.intervalMinutes : 120;
+    _quietNight = cfg.quietStartHour != cfg.quietEndHour;
+    _customCtrl = TextEditingController(text: cfg.customMessage);
+  }
+
+  @override
+  void dispose() {
+    _customCtrl.dispose();
+    super.dispose();
+  }
+
+  String _intervalLabel(int minutes) => switch (minutes) {
+        30 => '30分',
+        60 => '1小时',
+        120 => '2小时',
+        _ => '4小时',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _sheetSwitchTile(
+          context,
+          '开启心跳主动关怀',
+          _enabled,
+          (v) => setState(() => _enabled = v),
+        ),
+        const SizedBox(height: HSpace.md),
+        Text(
+          '心跳间隔',
+          style: TextStyle(
+            fontSize: kBodySize,
+            fontWeight: FontWeight.w500,
+            color: h.textDim,
+          ),
+        ),
+        const SizedBox(height: HSpace.sm),
+        HSegmentedControl<int>(
+          key: const Key('wechat-care-interval-seg'),
+          value: _intervalMinutes,
+          options: _intervals,
+          labelOf: _intervalLabel,
+          onChanged: (v) => setState(() => _intervalMinutes = v),
+        ),
+        const SizedBox(height: HSpace.md),
+        _sheetSwitchTile(
+          context,
+          '夜间勿扰（23:00–08:00）',
+          _quietNight,
+          (v) => setState(() => _quietNight = v),
+        ),
+        const SizedBox(height: HSpace.md),
+        HTextField(
+          key: const Key('wechat-care-custom-msg'),
+          controller: _customCtrl,
+          label: '自定义关怀语（留空按时段生成）',
+          hint: '例如：记得喝水，有事随时叫我',
+        ),
+        const SizedBox(height: HSpace.lg),
+        HButtonRow(
+          children: [
+            HButton(
+              key: const Key('wechat-care-send-now'),
+              label: '立即发送',
+              variant: HButtonVariant.secondary,
+              busy: _sending,
+              onPressed: _sending
+                  ? null
+                  : () async {
+                      setState(() => _sending = true);
+                      await widget.service.saveWechatCareConfig(
+                        WechatCareConfig(
+                          enabled: _enabled,
+                          intervalMinutes: _intervalMinutes,
+                          quietStartHour: _quietNight ? 23 : 0,
+                          quietEndHour: _quietNight ? 8 : 0,
+                          customMessage: _customCtrl.text,
+                        ),
+                      );
+                      final r = await widget.service.sendWechatCareNow();
+                      if (!context.mounted) return;
+                      setState(() => _sending = false);
+                      showHToast(
+                        context,
+                        r.message,
+                        kind: r.ok ? HToastKind.success : HToastKind.error,
+                      );
+                    },
+            ),
+            HButton(
+              key: const Key('wechat-care-save'),
+              label: '保存',
+              variant: HButtonVariant.primary,
+              onPressed: () async {
+                await widget.service.saveWechatCareConfig(
+                  WechatCareConfig(
+                    enabled: _enabled,
+                    intervalMinutes: _intervalMinutes,
+                    quietStartHour: _quietNight ? 23 : 0,
+                    quietEndHour: _quietNight ? 8 : 0,
+                    customMessage: _customCtrl.text,
+                  ),
+                );
+                if (context.mounted) Navigator.of(context).pop(true);
+              },
+            ),
+          ],
+        ),
+      ],
+    );
   }
 }
 
