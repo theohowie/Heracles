@@ -14,6 +14,8 @@
     />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://theohowie.github.io/Heracles/" />
+    <link rel="alternate" type="text/plain" title="LLMs Summary" href="https://theohowie.github.io/Heracles/llms.txt" />
+    <link rel="alternate" type="text/plain" title="LLMs Full Documentation" href="https://theohowie.github.io/Heracles/llms-full.txt" />
     <link rel="alternate" hreflang="zh-CN" href="https://theohowie.github.io/Heracles/" />
     <link rel="alternate" hreflang="en" href="https://theohowie.github.io/Heracles/" />
     <link rel="alternate" hreflang="x-default" href="https://theohowie.github.io/Heracles/" />
@@ -557,7 +559,10 @@
           </div>
 
           <div id="guide-steps" class="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
-            <!-- 4 Guide steps populated by main.js -->
+            <article><h3>01 下载安装包，完成六步初始引导</h3><p>下载 Heracles v1.0.13 正式签名 ARM64 APK（Android 12+，免 Root），内置 14M 离线中文流式语音模型。</p></article>
+            <article><h3>02 填入 BYOK 大模型 API Key</h3><p>支持 DeepSeek、通义千问 Qwen 及任意 OpenAI / Anthropic / Responses 兼容第三方接口，密钥仅存 Android Keystore。</p></article>
+            <article><h3>03 授权本地工作区并下达任务</h3><p>默认工作区自动挂载进 PRoot Alpine Linux 沙箱 /opt/ws-real，支持 SAF 目录授权、语音输入与图片/文档附件。</p></article>
+            <article><h3>04 审阅行级 Diff、门禁审批与多模型群聊</h3><p>三态参数门禁把关高危命令，支持多智能体分工、微信风格多模型群聊模式与微信 ClawBot 远程交互。</p></article>
           </div>
         </div>
       </section>
@@ -580,7 +585,10 @@
           </div>
 
           <div id="architecture-list" class="border-b border-gray-200">
-            <!-- 4 editorial rows populated by main.js -->
+            <article><h3>01 纯 Dart 智能体内核（heracles_backend）</h3><p>零 Flutter 依赖，严格 append-only 会话日志实现 90–99% 云端 Prompt Cache 命中率，含 876 项纯 Dart 单元测试。</p></article>
+            <article><h3>02 PRoot 沙箱与 21 个 Kotlin 设备桥模块</h3><p>免 Root 运行 Alpine Linux 容器，支持文件读写、Shell 执行、44.0 °C 温度熔断与进程内 ZipAligner。</p></article>
+            <article><h3>03 多模型群聊模式、离线语音与 JEV 决策模式</h3><p>多房间隔离群聊擂台（支持抢着发言与长按头像 @ 角色）、14M 端侧流式语音、JEV 结构化决策与四态周期自动化。</p></article>
+            <article><h3>04 架构级门禁与 BYOK 隐私</h3><p>工具白名单 + 三态参数门禁（允许 / 需审批 / 拒绝），API Key 仅驻留 Android Keystore 与请求头，GPL-3.0 开源。</p></article>
           </div>
         </div>
       </section>
@@ -603,7 +611,9 @@
           </div>
 
           <div id="faq-list" class="border-b border-gray-200">
-            <!-- 8 FAQ accordion rows populated by main.js -->
+            <article><h3>Heracles 是免费的吗？需要自己准备 API Key 吗？</h3><p>Heracles 基于 GPL-3.0 协议完全免费开源，采用 BYOK 模式直连 DeepSeek、Qwen 或任意 OpenAI 兼容服务商，无中转抽成。</p></article>
+            <article><h3>对安卓手机系统和芯片有什么要求？需要 Root 吗？</h3><p>最低要求 Android 12（API 31）及 ARM64（arm64-v8a），不需要 Root。</p></article>
+            <article><h3>支持多模型群聊、多智能体与微信/飞书/QQ 机器人吗？</h3><p>v1.0.13 已全面支持：多模型开放群聊模式（多房间隔离、抢着发言）、多智能体专职分工底座、飞书/QQ/微信 ClawBot/OneBot 四通道接入与心跳主动关怀、MCP 真实探活与 PPTX 仿 PDF 视觉预览。</p></article>
           </div>
         </div>
       </section>
@@ -626,7 +636,16 @@
           </div>
 
           <div id="status-content" class="space-y-6">
-            <!-- Populated by main.js: changelog, recent runs, verified vs limits -->
+            <article>
+              <h3>最新版本：Heracles v1.0.13（1.0.13+53 · 2026-12-09 正式发布）</h3>
+              <ul>
+                <li>全新多模型开放群聊模式（Group Chat Arena）：多房间隔离、微信风格头像气泡、抢着发言并发流式、长按头像 @ 角色、群聊信息页。</li>
+                <li>多智能体专职分工底座与真并行 spawn_agents 调度（researcher 只读 / coder / reviewer）。</li>
+                <li>应用内直接更新（Markdown 日志渲染 + 回弹「现在更新」按钮 + FileProvider 直接拉起安装）。</li>
+                <li>PPTX 高保真视觉逐页预览（三层母版/版式/主题还原，仿 PDF 页框 + 双指缩放）。</li>
+                <li>微信 ClawBot 智能体动态主动关怀（结合时段、上下文、定时任务与三作用域记忆）。</li>
+              </ul>
+            </article>
           </div>
         </div>
       </section>
