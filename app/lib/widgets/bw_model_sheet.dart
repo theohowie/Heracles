@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../i18n/l10n.dart';
 import '../models/settings.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
@@ -236,5 +237,386 @@ class _SegBar extends StatelessWidget {
       fontSize: kBodySize,
     );
   }
+}
+
+/// 通用模型选择抽屉的返回结果（群聊角色、多智能体角色共用）。
+class ProviderModelPick {
+  const ProviderModelPick({
+    required this.providerId,
+    required this.modelId,
+    this.followMain = false,
+  });
+
+  const ProviderModelPick.followMain()
+      : providerId = null,
+        modelId = null,
+        followMain = true;
+
+  final String? providerId;
+  final String? modelId;
+  final bool followMain;
+}
+
+class _ProviderSheetAction {
+  const _ProviderSheetAction.followMain()
+      : followMain = true,
+        provider = null;
+
+  const _ProviderSheetAction.select(this.provider) : followMain = false;
+
+  final bool followMain;
+  final ModelProviderConfig? provider;
+}
+
+class _CatalogPickResult {
+  const _CatalogPickResult.back()
+      : goBack = true,
+        modelId = null;
+
+  const _CatalogPickResult.model(this.modelId) : goBack = false;
+
+  final bool goBack;
+  final String? modelId;
+}
+
+/// 与主页 [showModelSheet] + 二级模型目录完全一致的通用模型选择抽屉。
+///
+/// 用于群聊角色模型分配、多智能体各角色模型配置等需要从已配置服务商里
+/// 选出 `(providerId, modelId)` 的场景。点选带 `modelCatalog` 的服务商时
+/// 自动下钻二级搜索目录，点返回可回到一级服务商列表。
+Future<ProviderModelPick?> showProviderModelPickerSheet(
+  BuildContext context, {
+  required List<ModelProviderConfig> providers,
+  String? selectedProviderId,
+  String? selectedModelId,
+  String title = '模型',
+  bool allowFollowMain = false,
+}) async {
+  final visible = providers.where((p) => p.isConfigured).toList();
+  final h = Hue.of(context);
+
+  while (true) {
+    if (!context.mounted) return null;
+    final action = await showModalBottomSheet<_ProviderSheetAction>(
+      enableDrag: false,
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: HSheet.defaultBarrierColor,
+      isScrollControlled: true,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
+      shape: const RoundedRectangleBorder(),
+      builder: (sheetCtx) {
+        final followSelected =
+            allowFollowMain && (selectedProviderId == null || selectedProviderId.isEmpty);
+        return BwSheetShell(
+          title: title,
+          onDismissRequest: () => Navigator.of(sheetCtx).pop(),
+          child: SafeArea(
+            top: false,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.65,
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                  HSheet.horizontalPadding,
+                  0,
+                  HSheet.horizontalPadding,
+                  20,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (allowFollowMain) ...[
+                      BwOptionCard(
+                        h: h,
+                        selected: followSelected,
+                        title: tr('跟随主模型'),
+                        trailing: followSelected
+                            ? _Badge(h: h, label: tr('当前'))
+                            : null,
+                        onTap: () => Navigator.of(sheetCtx)
+                            .pop(const _ProviderSheetAction.followMain()),
+                      ),
+                      if (visible.isNotEmpty) const SizedBox(height: 8),
+                    ],
+                    for (var i = 0; i < visible.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 8),
+                      () {
+                        final p = visible[i];
+                        final isSelected =
+                            !followSelected && p.id == selectedProviderId;
+                        final displayModel = isSelected &&
+                                selectedModelId != null &&
+                                selectedModelId.isNotEmpty
+                            ? selectedModelId
+                            : p.model;
+                        return BwOptionCard(
+                          h: h,
+                          selected: isSelected,
+                          title: displayModel.isNotEmpty
+                              ? displayModel
+                              : p.name,
+                          subtitle: [
+                            if (displayModel.isNotEmpty) p.name,
+                            if (p.modelCatalog.isNotEmpty)
+                              '${tr('模型目录')} · ${p.modelCatalog.length} ${tr('个')}',
+                          ].join(' · '),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (isSelected)
+                                _Badge(h: h, label: tr('当前')),
+                              if (p.modelCatalog.isNotEmpty) ...[
+                                const SizedBox(width: 6),
+                                Icon(
+                                  AppIcons.chevronRight,
+                                  size: 17,
+                                  color: h.textFaint,
+                                ),
+                              ],
+                            ],
+                          ),
+                          onTap: () => Navigator.of(sheetCtx)
+                              .pop(_ProviderSheetAction.select(p)),
+                        );
+                      }(),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    if (action == null) return null;
+    if (action.followMain) return const ProviderModelPick.followMain();
+
+    final p = action.provider!;
+    if (p.modelCatalog.isEmpty) {
+      return ProviderModelPick(providerId: p.id, modelId: p.model);
+    }
+
+    if (!context.mounted) return null;
+    final catalogResult = await _showProviderCatalogSheet(
+      context,
+      provider: p,
+      selectedProviderId: selectedProviderId,
+      selectedModelId: selectedModelId,
+    );
+    if (catalogResult == null) return null;
+    if (catalogResult.goBack) continue;
+    return ProviderModelPick(
+      providerId: p.id,
+      modelId: catalogResult.modelId!,
+    );
+  }
+}
+
+Future<_CatalogPickResult?> _showProviderCatalogSheet(
+  BuildContext context, {
+  required ModelProviderConfig provider,
+  String? selectedProviderId,
+  String? selectedModelId,
+}) {
+  final allModels = <String>{
+    if (provider.model.trim().isNotEmpty) provider.model.trim(),
+    for (final m in provider.modelCatalog)
+      if (m.trim().isNotEmpty) m.trim(),
+  }.toList(growable: false);
+
+  return showModalBottomSheet<_CatalogPickResult>(
+    enableDrag: false,
+    context: context,
+    backgroundColor: Colors.transparent,
+    barrierColor: HSheet.defaultBarrierColor,
+    isScrollControlled: true,
+    sheetAnimationStyle: HSheet.routeAnimationStyle,
+    shape: const RoundedRectangleBorder(),
+    builder: (sheetCtx) => _ProviderCatalogSheetBody(
+      providerName: provider.name,
+      providerId: provider.id,
+      defaultModel: provider.model,
+      allModels: allModels,
+      selectedProviderId: selectedProviderId,
+      selectedModelId: selectedModelId,
+      onBack: () => Navigator.of(sheetCtx).pop(const _CatalogPickResult.back()),
+      onDismiss: () => Navigator.of(sheetCtx).pop(),
+      onSelect: (id) =>
+          Navigator.of(sheetCtx).pop(_CatalogPickResult.model(id)),
+    ),
+  );
+}
+
+/// 二级模型目录抽屉主体 —— `TextEditingController` 绑定到自身 [State.dispose]，
+/// 确保抽屉退场动画完全结束后再销毁，绝不会在退场重建时触发
+/// `TextEditingController was used after being disposed` → `_dependents.isEmpty` 崩溃。
+class _ProviderCatalogSheetBody extends StatefulWidget {
+  const _ProviderCatalogSheetBody({
+    required this.providerName,
+    required this.providerId,
+    required this.defaultModel,
+    required this.allModels,
+    required this.selectedProviderId,
+    required this.selectedModelId,
+    required this.onBack,
+    required this.onDismiss,
+    required this.onSelect,
+  });
+
+  final String providerName;
+  final String providerId;
+  final String defaultModel;
+  final List<String> allModels;
+  final String? selectedProviderId;
+  final String? selectedModelId;
+  final VoidCallback onBack;
+  final VoidCallback onDismiss;
+  final ValueChanged<String> onSelect;
+
+  @override
+  State<_ProviderCatalogSheetBody> createState() =>
+      _ProviderCatalogSheetBodyState();
+}
+
+class _ProviderCatalogSheetBodyState extends State<_ProviderCatalogSheetBody> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    final filtered = _query.isEmpty
+        ? widget.allModels
+        : widget.allModels
+            .where((m) => m.toLowerCase().contains(_query))
+            .toList(growable: false);
+    return BwSheetShell(
+      title: '${widget.providerName} 的模型',
+      onBack: widget.onBack,
+      trailing: Text(
+        '${filtered.length}',
+        style: TextStyle(fontSize: kBodySize, color: h.textFaint),
+      ),
+      onDismissRequest: widget.onDismiss,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                HSheet.horizontalPadding,
+                0,
+                HSheet.horizontalPadding,
+                12,
+              ),
+              child: HSheetSearchField(
+                key: const Key('model-catalog-search'),
+                controller: _searchCtrl,
+                hint: tr('搜索模型'),
+                onChanged: (v) =>
+                    setState(() => _query = v.trim().toLowerCase()),
+              ),
+            ),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.45,
+              ),
+              child: filtered.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Text(
+                        tr('未找到匹配模型'),
+                        style: TextStyle(
+                          fontSize: kBodySize,
+                          color: h.textDim,
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: filtered.length,
+                      itemBuilder: (_, i) {
+                        final id = filtered[i];
+                        final isCurrent =
+                            widget.providerId == widget.selectedProviderId &&
+                                id ==
+                                    (widget.selectedModelId ??
+                                        widget.defaultModel);
+                        return InkWell(
+                          onTap: () => widget.onSelect(id),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: HSheet.horizontalPadding,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    id,
+                                    style: TextStyle(
+                                      fontSize: kBodySize,
+                                      color: h.text,
+                                    ),
+                                  ),
+                                ),
+                                if (isCurrent)
+                                  Icon(
+                                    AppIcons.check,
+                                    size: 18,
+                                    color: h.accent,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            const SizedBox(height: HSpace.sm),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 供主页 [_pickFromCatalog] 复用的纯二级模型目录抽屉。
+Future<String?> showModelCatalogSheet(
+  BuildContext context, {
+  required ModelProviderConfig provider,
+  String? currentProviderId,
+}) {
+  return showModalBottomSheet<String>(
+    enableDrag: false,
+    context: context,
+    backgroundColor: Colors.transparent,
+    barrierColor: HSheet.defaultBarrierColor,
+    isScrollControlled: true,
+    sheetAnimationStyle: HSheet.routeAnimationStyle,
+    shape: const RoundedRectangleBorder(),
+    builder: (sheetCtx) => _ProviderCatalogSheetBody(
+      providerName: provider.name,
+      providerId: provider.id,
+      defaultModel: provider.model,
+      allModels: provider.modelCatalog,
+      selectedProviderId: currentProviderId,
+      selectedModelId: provider.model,
+      onBack: () => Navigator.of(sheetCtx).pop(),
+      onDismiss: () => Navigator.of(sheetCtx).pop(),
+      onSelect: (id) => Navigator.of(sheetCtx).pop(id),
+    ),
+  );
 }
 

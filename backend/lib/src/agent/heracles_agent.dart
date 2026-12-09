@@ -42,7 +42,7 @@ import 'package:dart_agent_core/dart_agent_core.dart';
 import 'package:meta/meta.dart';
 import 'package:dio/dio.dart';
 
-import '../capability/capabilities.dart';
+import '../capability/capabilities.dart' hide PlanStep;
 import 'subagent_roles.dart';
 import '../contract/contract.dart';
 import '../context/compaction/compaction_config.dart';
@@ -160,6 +160,7 @@ class RunOptions {
     this.memoryNote,
     this.approvalMode = ApprovalMode.fullAccess,
     this.enableSubAgents = false,
+    this.subAgentConfigs = const <SubAgentRole, BackendConfig>{},
     this.enableSkills = false,
 
     /// **全链路 trace 目录**（E4，2026-10-24；默认 null = 不记录）。
@@ -178,6 +179,7 @@ class RunOptions {
     this.reflectOnFailures = 0,
     this.verifyGateCompletion = false,
     this.takeSteerMessage,
+    this.takeSubAgentSteer,
     this.continuePolicy = ContinuePolicy.off,
     this.maxRounds = ContractRunContinue.autoMaxRounds,
     this.tokenLimit = ContractRunContinue.runTokenLimit,
@@ -290,6 +292,10 @@ class RunOptions {
   /// · worker 禁止再派生（`disableSubAgents`）—— 深度恒为 1。
   final bool enableSubAgents;
 
+  /// 可选的专职子代理独立模型配置（`researcher` / `coder` / `reviewer`）。
+  /// 未配置的角色默认跟随主控模型。
+  final Map<SubAgentRole, BackendConfig> subAgentConfigs;
+
   /// **内置技能**（2026-10-24 接线，S1/S2/S3 的 Skill 层）。
   ///
   /// 开启后系统提示里有技能目录（一行一条），模型按任务用
@@ -384,7 +390,11 @@ class RunOptions {
   /// 宿主（App）侧的队列可能在 run 期间被 UI 线程追加；backend 是纯 Dart、
   /// 不该持有可变队列。回调让"谁来取、什么时候取、取完怎么清"都留在宿主层。
   /// 空 `null`（默认）= 不装 hook ⇒ 行为与加这个字段之前**完全一致**。
+  /// 轮间插话回调（主代理）：每轮结束取一条用户插话。
   final String? Function()? takeSteerMessage;
+
+  /// 子代理直接对话/插话回调：按 `subagentId` 取一条用户发给该子代理的消息。
+  final String? Function(String subagentId)? takeSubAgentSteer;
 
   /// **用户自定义技能**（V0.4 T1-5，2026-11-02；默认空 = 只有内置三技能）。
   ///
@@ -1054,6 +1064,13 @@ class HeraclesAgent {
   List<String> _buildSystemPrompts({String task = ''}) {
     final prompts = <String>[
       defaultSystemPrompt(_caps),
+      if (_options.enableSubAgents)
+        '## 多智能体团队协作（Lead 模式）\n'
+            '- 你是团队 **Lead（主控智能体）**，直接与用户对话并协调团队成员（`researcher` 只读调研员、`coder` 实现员、`reviewer` 审查员）。\n'
+            '- 遇到多模块调研、实现+审查流水线、或可拆分并行的复杂任务时，优先调用 `spawn_agents` 组建团队协作。\n'
+            '- 若下游任务依赖上游产出（如先 `researcher` 调研再 `coder` 实现再 `reviewer` 审查），在任务上填 `depends_on`（如 `["researcher"]` / `["coder"]`），系统会自动分波次执行并把上游 `team_handoff` 交付包传递给下游队友。\n'
+            '- 若用户消息以 `@调研员` / `@实现员` / `@审查员`（或 `@researcher` / `@coder` / `@reviewer`）开头，直接通过 `spawn_agents` 派发给对应角色并如实转达其回复。\n'
+            '- 团队成员全部完成后，由你作为 Lead 汇总结论并交付给用户。',
       ..._options.systemPrompts,
     ];
 
@@ -1123,6 +1140,7 @@ class HeraclesAgent {
     /// 调用方负责**能力判断**（模型不支持视觉时不要传，否则 provider 会 400
     /// 或静默忽略 —— 后者更糟，用户会以为模型看过图）。
     List<ImageInput>? images,
+    List<HeraclesPlanStep>? initialPlan,
     CancelToken? cancelToken,
   }) async* {
     final bridge = StreamController<HeraclesEvent>();
@@ -1145,6 +1163,7 @@ class HeraclesAgent {
       bridge,
       history: history,
       images: images,
+      initialPlan: initialPlan,
       cancelToken: cancelToken,
     );
 
@@ -1195,6 +1214,7 @@ class HeraclesAgent {
     StreamController<HeraclesEvent> bridge, {
     List<LLMMessage>? history,
     List<ImageInput>? images,
+    List<HeraclesPlanStep>? initialPlan,
     CancelToken? cancelToken,
   }) async {
     final emit = _Emitter(bridge);
@@ -1576,6 +1596,58 @@ class HeraclesAgent {
     } else {
       _state ??= AgentState(sessionId: _newSessionId());
     }
+
+    // ★ 2026-12-10（中断续跑计划恢复）：
+    //   上一轮任务分步中断、用户说“继续”时，宿主把未完成计划经 initialPlan 传入。
+    //   这里把 PlanState 填回 _state.plan，确保：
+    //   1) 立即推送 HeraclesPlanUpdated，让灵动岛立刻退出“已中断”恢复推进态；
+    //   2) _PlanProgressHook 在执行类工具完成后能继续自动推进剩余步骤；
+    //   3) 在当轮用户消息尾部附注未完成步骤清单（不破坏静态系统前缀缓存），
+    //      引导模型按步骤续跑并用 write_todos 标完（若用户开启全新任务则替换/清空）。
+    String? restoredPlanNote;
+    if (_options.enablePlan && initialPlan != null && initialPlan.isNotEmpty) {
+      final hasUnfinished = initialPlan.any(
+        (s) =>
+            s.status != HeraclesPlanStatus.done &&
+            s.status != HeraclesPlanStatus.cancelled,
+      );
+      if (hasUnfinished) {
+        final planSteps = <PlanStep>[
+          for (final s in initialPlan)
+            PlanStep(
+              description: s.text,
+              status: switch (s.status) {
+                HeraclesPlanStatus.done => StepStatus.completed,
+                HeraclesPlanStatus.active => StepStatus.inProgress,
+                HeraclesPlanStatus.cancelled => StepStatus.cancelled,
+                HeraclesPlanStatus.pending => StepStatus.pending,
+              },
+            ),
+        ];
+        if (!planSteps.any((s) => s.status == StepStatus.inProgress)) {
+          final firstPending =
+              planSteps.indexWhere((s) => s.status == StepStatus.pending);
+          if (firstPending >= 0) {
+            planSteps[firstPending].status = StepStatus.inProgress;
+          }
+        }
+        _state!.plan = PlanState(steps: planSteps);
+        lastPlanSteps = [
+          for (final s in planSteps)
+            HeraclesPlanStep(s.description, _mapStatus(s.status)),
+        ];
+        emit(HeraclesPlanUpdated(steps: lastPlanSteps));
+
+        final lines = <String>[
+          for (var i = 0; i < planSteps.length; i++)
+            '${i + 1}. [${planSteps[i].status.name}] ${planSteps[i].description}',
+        ];
+        restoredPlanNote =
+            '\n\n[未完成计划恢复] 上一轮任务中断前还有未完成步骤：\n${lines.join('\n')}\n'
+            '如果用户是在让你继续该任务，请从未完成步骤继续推进，并在完成各步骤时用 `write_todos` 更新状态（全部完成时把全部步骤标为 completed）；'
+            '如果用户发起了全新的无关任务，请用 `write_todos` 替换为新计划或传空列表清空旧计划。';
+      }
+    }
     // ★ H3/K2/P4（2026-10-25）：verifyCommand 配置后，写/编辑成功自动跑
     //   验证命令（经 shell 能力），输出附在工具结果里回给模型；
     //   lastVerifyFailed 与 P4 完成门禁 hook 共享。
@@ -1642,20 +1714,41 @@ class HeraclesAgent {
     );
     final pendingViewedImages = <PendingViewedImage>[];
     final viewImageHook = _ViewImageInjectionHook(pendingViewedImages);
+    final activeSubControllers = <AgentController>[];
+    final parentModelConfig = _modelConfig(
+      model: usedFallbackIdx < 0
+          ? null
+          : _options.fallbackModelNames[usedFallbackIdx],
+    );
+    final parentSystemPrompts = _buildSystemPrompts();
+    final baseTools = _buildTools(
+      verify: verify,
+      outboundAuthorizedByCommand: outboundAuthorizedByCommand,
+      onImageLoaded: pendingViewedImages.add,
+    );
+    final agentTools = <Tool>[
+      ...baseTools,
+      if (_options.enableSubAgents)
+        _buildSpawnAgentsTool(
+          parentTools: baseTools,
+          parentClient: client,
+          parentModelConfig: parentModelConfig,
+          parentSystemPrompts: parentSystemPrompts,
+          compressor: compressor,
+          sharedHooks: <AgentHook>[budgetHook, approvalHook],
+          emit: emit,
+          parentSessionId: _state!.sessionId,
+          activeSubControllers: activeSubControllers,
+        ),
+    ];
 
     var agent = StatefulAgent(
       name: 'heracles',
       client: client,
-      modelConfig: _modelConfig(model: usedFallbackIdx < 0
-          ? null
-          : _options.fallbackModelNames[usedFallbackIdx]),
+      modelConfig: parentModelConfig,
       state: _state!,
-      systemPrompts: _buildSystemPrompts(),
-      tools: _buildTools(
-        verify: verify,
-        outboundAuthorizedByCommand: outboundAuthorizedByCommand,
-        onImageLoaded: pendingViewedImages.add,
-      ),
+      systemPrompts: parentSystemPrompts,
+      tools: agentTools,
       controller: controller,
       compressor: compressor,
       planMode: _options.enablePlan ? PlanMode.auto : PlanMode.none,
@@ -1691,9 +1784,9 @@ class HeraclesAgent {
       //   无条件追加 delegate_task，不看 subAgents 是否为空）。
       subAgents: _options.enableSubAgents
           ? [
-              _roleSubAgent(SubAgentRole.researcher),
-              _roleSubAgent(SubAgentRole.coder),
-              _roleSubAgent(SubAgentRole.reviewer),
+              _roleSubAgent(SubAgentRole.researcher, emit),
+              _roleSubAgent(SubAgentRole.coder, emit),
+              _roleSubAgent(SubAgentRole.reviewer, emit),
               _workerSubAgent(),
             ]
           : null,
@@ -1726,7 +1819,12 @@ class HeraclesAgent {
     while (true) {
     try {
       await for (final ev in agent.runStream(
-        _firstMessage(userRequest, images),
+        _firstMessage(
+          restoredPlanNote == null
+              ? userRequest
+              : '$userRequest$restoredPlanNote',
+          images,
+        ),
         cancelToken: cancelToken,
       )) {
         // 框架的 Stream 事件只用来补我们 Controller 覆盖不到的（如工具请求）
@@ -2222,23 +2320,137 @@ class HeraclesAgent {
   /// 3. **disableSubAgents: true + 收紧的 maxTurns(12)**：深度恒为 1，
   ///    worker 自身不失控。
   /// 按专职角色构建子代理（`researcher` 只读工具隔离、`coder` 读写实现、`reviewer` 审查验证）。
-  SubAgent _roleSubAgent(SubAgentRole role) => SubAgent(
+  SubAgent _roleSubAgent(SubAgentRole role, _Emitter emit) => SubAgent(
         name: role.id,
         description: '${role.label}（${role.id}）：${role.systemInstruction}',
         agentFactory: (parent) {
+          final subId = 'sub-${role.id}-${DateTime.now().microsecondsSinceEpoch}';
           final workerState = AgentState(
-            sessionId:
-                '${parent.state.sessionId}_${role.id}_${DateTime.now().microsecondsSinceEpoch}',
+            sessionId: '${parent.state.sessionId}_$subId',
           );
           final filteredTools = role == SubAgentRole.researcher
               ? (parent.tools ?? const <Tool>[])
                   .where((t) => isReadOnlyToolName(t.name))
                   .toList(growable: false)
-              : parent.tools;
+              : (parent.tools ?? const <Tool>[])
+                  .where((t) => t.name != 'spawn_agents')
+                  .toList(growable: false);
+          final overrideCfg = _options.subAgentConfigs[role];
+          final roleClient = overrideCfg != null
+              ? buildClientFor(overrideCfg)
+              : parent.client;
+          final roleModelCfg = overrideCfg != null
+              ? ModelConfig(
+                  model: overrideCfg.modelName,
+                  maxTokens: overrideCfg.maxOutputTokens,
+                  temperature: overrideCfg.temperature,
+                )
+              : parent.modelConfig;
+          final subCtrl = AgentController();
+          final startedAt = Stopwatch()..start();
+          var toolCount = 0;
+          var startedEmitted = false;
+          var finishedEmitted = false;
+          void ensureStarted() {
+            if (startedEmitted) return;
+            startedEmitted = true;
+            emit(
+              HeraclesSubAgentStarted(
+                subagentId: subId,
+                role: role.id,
+                title: role.label,
+                model: roleModelCfg.model,
+              ),
+            );
+          }
+
+          void emitFinished({required bool ok, required String summary}) {
+            if (finishedEmitted) return;
+            finishedEmitted = true;
+            ensureStarted();
+            startedAt.stop();
+            emit(
+              HeraclesSubAgentFinished(
+                subagentId: subId,
+                role: role.id,
+                title: role.label,
+                model: roleModelCfg.model,
+                ok: ok,
+                elapsedMs: startedAt.elapsedMilliseconds,
+                toolCalls: toolCount,
+                summary: summary,
+              ),
+            );
+          }
+
+          subCtrl.on<LLMChunkEvent>((e) {
+            ensureStarted();
+            final thought = e.response.thought;
+            if (thought != null && thought.isNotEmpty) {
+              emit(
+                HeraclesSubAgentProgress(
+                  subagentId: subId,
+                  role: role.id,
+                  title: role.label,
+                  status: 'thought_delta',
+                  tool: '',
+                  detail: thought,
+                  toolCalls: toolCount,
+                ),
+              );
+            }
+            final text = e.response.textOutput;
+            if (text != null && text.isNotEmpty) {
+              emit(
+                HeraclesSubAgentProgress(
+                  subagentId: subId,
+                  role: role.id,
+                  title: role.label,
+                  status: 'text_delta',
+                  tool: '',
+                  detail: text,
+                  toolCalls: toolCount,
+                ),
+              );
+            }
+          });
+          subCtrl.on<AfterToolCallEvent>((e) {
+            ensureStarted();
+            toolCount++;
+            emit(
+              HeraclesSubAgentProgress(
+                subagentId: subId,
+                role: role.id,
+                title: role.label,
+                status: e.result.isError ? 'tool_error' : 'tool_done',
+                tool: e.result.name,
+                detail: e.result.isError ? '执行出错' : '完成',
+                toolCalls: toolCount,
+              ),
+            );
+          });
+          subCtrl.on<AfterCallLLMEvent>((e) {
+            ensureStarted();
+            if (e.response.functionCalls.isEmpty) {
+              final text = (e.response.textOutput ?? '').trim();
+              final summary = text.length > 240 ? text.substring(0, 240) : text;
+              emitFinished(
+                ok: true,
+                summary: summary.isEmpty ? '执行完成' : summary,
+              );
+            }
+          });
+          subCtrl.on<OnAgentErrorEvent>((e) {
+            emitFinished(ok: false, summary: e.error.toString());
+          });
+          subCtrl.on<OnAgentExceptionEvent>((e) {
+            emitFinished(ok: false, summary: e.error.toString());
+          });
+
           return StatefulAgent(
             name: '${parent.name}_${role.id}',
-            client: parent.client,
-            modelConfig: parent.modelConfig,
+            client: roleClient,
+            modelConfig: roleModelCfg,
             state: workerState,
             tools: filteredTools,
             systemPrompts: [
@@ -2249,21 +2461,464 @@ class HeraclesAgent {
             loopDetector: DefaultLoopDetector(
               state: workerState,
               client: ContractLoop.enableSelfDiagnosedLoopCheck
-                  ? parent.client
+                  ? roleClient
                   : null,
               modelConfig: ContractLoop.enableSelfDiagnosedLoopCheck
-                  ? parent.modelConfig
+                  ? roleModelCfg
                   : null,
               toolLoopThreshold: ContractRunContinue.identicalCallThreshold,
             ),
             hooks: parent.hooks,
-            controller: AgentController(),
+            controller: subCtrl,
             isSubAgent: true,
             disableSubAgents: true,
             maxTurns: ContractAgent.subAgentMaxTurns,
           );
         },
       );
+
+  /// **真并行多智能体派发工具 `spawn_agents`**：
+  /// 一轮最多派发 [ContractAgent.maxParallelSubAgents] 个专职子代理，
+  /// 由 [SubAgentScheduler.planWaves] 决定并发波次（只读与无路径冲突 `coder` 并发，
+  /// 路径冲突 `coder` 自动串行排队防冲突），并通过 `HeraclesSubAgentStarted` /
+  /// `HeraclesSubAgentFinished` 向 UI 播报实时进度。
+  Tool _buildSpawnAgentsTool({
+    required List<Tool> parentTools,
+    required LLMClient parentClient,
+    required ModelConfig parentModelConfig,
+    required List<String> parentSystemPrompts,
+    required ContextCompressor compressor,
+    required List<AgentHook> sharedHooks,
+    required _Emitter emit,
+    required String parentSessionId,
+    required List<AgentController> activeSubControllers,
+  }) {
+    return Tool(
+      name: 'spawn_agents',
+      parameterMode: ToolParameterMode.object,
+      description:
+          '并行派发 1~${ContractAgent.maxParallelSubAgents} 个专职子代理协同执行子任务。'
+          '支持三种角色：researcher（纯只读调研）、coder（编码实现，建议声明 scope_paths 以便无冲突并行）、'
+          'reviewer（只读审查与运行测试）。每个子代理拥有独立干净上下文（看不到主对话），'
+          '请把任务背景和预期产出写清楚。',
+      parameters: const {
+        'type': 'object',
+        'properties': {
+          'tasks': {
+            'type': 'array',
+            'description': '要派发的 1~4 个子任务数组',
+            'items': {
+              'type': 'object',
+              'properties': {
+                'role': {
+                  'type': 'string',
+                  'enum': ['researcher', 'coder', 'reviewer'],
+                  'description': '子代理角色',
+                },
+                'title': {
+                  'type': 'string',
+                  'description': '简短任务标题（4~16字，展示在进度卡片上）',
+                },
+                'prompt': {
+                  'type': 'string',
+                  'description': '自包含的完整任务说明与交付要求',
+                },
+                'scope_paths': {
+                  'type': 'array',
+                  'items': {'type': 'string'},
+                  'description': 'coder 声明要改的相对路径或目录（无重叠可并行）',
+                },
+                'depends_on': {
+                  'type': 'array',
+                  'items': {'type': 'string'},
+                  'description':
+                      '依赖的上游角色 ID（如 researcher / coder）或上游任务标题；系统会分波次并自动把上游交付包传递给本任务',
+                },
+              },
+              'required': ['role', 'title', 'prompt'],
+            },
+          },
+        },
+        'required': ['tasks'],
+      },
+      executable: (Map<String, dynamic> args) async {
+        final rawTasks = args['tasks'];
+        if (rawTasks is! List || rawTasks.isEmpty) {
+          return jsonEncode({'ok': false, 'error': 'tasks 不能为空'});
+        }
+
+        final specs = <SubAgentTaskSpec>[];
+        for (final item in rawTasks) {
+          if (item is! Map) continue;
+          final role = SubAgentRole.parse((item['role'] ?? 'researcher').toString());
+          final title = (item['title'] ?? '').toString().trim();
+          final prompt = (item['prompt'] ?? '').toString().trim();
+          if (prompt.isEmpty) continue;
+          final rawScopes = item['scope_paths'];
+          final scopes = rawScopes is List
+              ? rawScopes.map((e) => e.toString()).where((s) => s.trim().isNotEmpty).toList()
+              : const <String>[];
+          final rawDeps = item['depends_on'];
+          final deps = rawDeps is List
+              ? rawDeps.map((e) => e.toString()).where((s) => s.trim().isNotEmpty).toList()
+              : const <String>[];
+          specs.add(
+            SubAgentTaskSpec(
+              role: role,
+              title: title.isEmpty ? role.label : title,
+              prompt: prompt,
+              scopePaths: scopes,
+              dependsOn: deps,
+            ),
+          );
+        }
+        if (specs.isEmpty) {
+          return jsonEncode({'ok': false, 'error': '没有有效的子任务'});
+        }
+
+        final waves = SubAgentScheduler.planWaves(specs);
+        final results = <Map<String, Object?>>[];
+        final teamHandoffs = <Map<String, Object?>>[];
+        final completedOutputs = <({SubAgentRole role, String title, String summary})>[];
+        var seq = 0;
+
+        for (final wave in waves) {
+          final waveFutures = <Future<Map<String, Object?>>>[];
+          for (final spec in wave) {
+            seq++;
+            final subId = 'sub-${DateTime.now().microsecondsSinceEpoch}-$seq';
+            waveFutures.add(() async {
+              final overrideCfg = _options.subAgentConfigs[spec.role];
+              final roleClient = overrideCfg != null
+                  ? buildClientFor(overrideCfg)
+                  : parentClient;
+              final roleModelCfg = overrideCfg != null
+                  ? ModelConfig(
+                      model: overrideCfg.modelName,
+                      maxTokens: overrideCfg.maxOutputTokens,
+                      temperature: overrideCfg.temperature,
+                    )
+                  : parentModelConfig;
+              var toolCount = 0;
+              final handoffTool = Tool(
+                name: 'team_handoff',
+                parameterMode: ToolParameterMode.object,
+                description:
+                    '向团队内另一位成员（researcher / coder / reviewer / lead）交付你的调研结论、改动清单或待验证产物。',
+                parameters: const {
+                  'type': 'object',
+                  'properties': {
+                    'to_role': {
+                      'type': 'string',
+                      'enum': ['researcher', 'coder', 'reviewer', 'lead'],
+                      'description': '接收交付的目标角色',
+                    },
+                    'summary': {
+                      'type': 'string',
+                      'description': '交付摘要（关键结论、路径、注意事项）',
+                    },
+                    'artifacts': {
+                      'type': 'array',
+                      'items': {'type': 'string'},
+                      'description': '相关文件路径或符号列表（可选）',
+                    },
+                  },
+                  'required': ['to_role', 'summary'],
+                },
+                executable: (Map<String, dynamic> hArgs) async {
+                  final toRole = (hArgs['to_role'] ?? 'lead').toString().trim().toLowerCase();
+                  final hSummary = (hArgs['summary'] ?? '').toString().trim();
+                  final rawArtifacts = hArgs['artifacts'];
+                  final artifacts = rawArtifacts is List
+                      ? rawArtifacts.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList()
+                      : const <String>[];
+                  final targetLabel = switch (toRole) {
+                    'researcher' => '调研员',
+                    'coder' => '实现员',
+                    'reviewer' => '审查员',
+                    _ => '主控 Lead',
+                  };
+                  teamHandoffs.add(<String, Object?>{
+                    'from_role': spec.role.id,
+                    'from_label': spec.role.label,
+                    'from_title': spec.title,
+                    'to_role': toRole,
+                    'to_label': targetLabel,
+                    'summary': hSummary,
+                    'artifacts': artifacts,
+                  });
+                  final short = hSummary.length > 80
+                      ? '${hSummary.substring(0, 79)}…'
+                      : hSummary;
+                  emit(
+                    HeraclesSubAgentProgress(
+                      subagentId: subId,
+                      role: spec.role.id,
+                      title: spec.title,
+                      status: 'handoff',
+                      tool: 'team_handoff',
+                      detail: '${spec.role.label} → $targetLabel · $short',
+                      toolCalls: toolCount,
+                    ),
+                  );
+                  return jsonEncode(<String, Object?>{
+                    'ok': true,
+                    'delivered_to': toRole,
+                    'target_label': targetLabel,
+                  });
+                },
+              );
+
+              final filteredTools = <Tool>[
+                ...(spec.role == SubAgentRole.researcher
+                    ? parentTools.where((t) => isReadOnlyToolName(t.name))
+                    : parentTools.where((t) => t.name != 'spawn_agents')),
+                handoffTool,
+              ];
+
+              emit(
+                HeraclesSubAgentStarted(
+                  subagentId: subId,
+                  role: spec.role.id,
+                  title: spec.title,
+                  model: roleModelCfg.model,
+                ),
+              );
+
+              final subState = AgentState(sessionId: '${parentSessionId}_$subId');
+              final subController = AgentController();
+              activeSubControllers.add(subController);
+              subController.on<LLMChunkEvent>((e) {
+                final thought = e.response.thought;
+                if (thought != null && thought.isNotEmpty) {
+                  emit(
+                    HeraclesSubAgentProgress(
+                      subagentId: subId,
+                      role: spec.role.id,
+                      title: spec.title,
+                      status: 'thought_delta',
+                      tool: '',
+                      detail: thought,
+                      toolCalls: toolCount,
+                    ),
+                  );
+                }
+                final text = e.response.textOutput;
+                if (text != null && text.isNotEmpty) {
+                  emit(
+                    HeraclesSubAgentProgress(
+                      subagentId: subId,
+                      role: spec.role.id,
+                      title: spec.title,
+                      status: 'text_delta',
+                      tool: '',
+                      detail: text,
+                      toolCalls: toolCount,
+                    ),
+                  );
+                }
+              });
+              subController.on<AfterToolCallEvent>((e) {
+                toolCount++;
+                final rawOut = _flattenContent(e.result.content)
+                    .replaceAll(RegExp(r'\s+'), ' ')
+                    .trim();
+                final preview = rawOut.isEmpty
+                    ? (e.result.isError ? '执行出错' : '完成')
+                    : (rawOut.length > 72
+                        ? '${rawOut.substring(0, 71)}…'
+                        : rawOut);
+                emit(
+                  HeraclesSubAgentProgress(
+                    subagentId: subId,
+                    role: spec.role.id,
+                    title: spec.title,
+                    status: e.result.isError ? 'tool_error' : 'tool_done',
+                    tool: e.result.name,
+                    detail: preview,
+                    toolCalls: toolCount,
+                  ),
+                );
+              });
+
+              // 组装上游队友交付包（显式 team_handoff + depends_on 上游总结）
+              final inboxParts = <String>[];
+              for (final h in teamHandoffs) {
+                if (h['to_role'] == spec.role.id) {
+                  final arts = (h['artifacts'] as List<dynamic>? ?? const [])
+                      .join(', ');
+                  inboxParts.add(
+                    '- 来自 ${h['from_label']}（${h['from_title']}）：${h['summary']}'
+                    '${arts.isNotEmpty ? '\n  产物：$arts' : ''}',
+                  );
+                }
+              }
+              if (spec.dependsOn.isNotEmpty) {
+                for (final prev in completedOutputs) {
+                  final matched = spec.dependsOn.any((d) {
+                    final dl = d.trim().toLowerCase();
+                    return prev.role.id == dl ||
+                        prev.role.label.toLowerCase() == dl ||
+                        prev.title.trim().toLowerCase() == dl;
+                  });
+                  if (matched) {
+                    inboxParts.add(
+                      '- 上游队友 ${prev.role.label}（${prev.title}）产出：\n${prev.summary}',
+                    );
+                  }
+                }
+              }
+              final effectivePrompt = inboxParts.isEmpty
+                  ? spec.prompt
+                  : '${spec.prompt}\n\n[团队上游交付上下文]\n${inboxParts.join('\n')}';
+
+              final subHooks = <AgentHook>[
+                ...sharedHooks,
+                if (_options.takeSubAgentSteer != null)
+                  _SteerHook(() {
+                    final msg = _options.takeSubAgentSteer!.call(subId);
+                    final trimmed = msg?.trim() ?? '';
+                    if (trimmed.isNotEmpty) {
+                      emit(
+                        HeraclesSubAgentProgress(
+                          subagentId: subId,
+                          role: spec.role.id,
+                          title: spec.title,
+                          status: 'user_message',
+                          tool: '',
+                          detail: trimmed,
+                          toolCalls: toolCount,
+                        ),
+                      );
+                    }
+                    return trimmed.isEmpty ? null : trimmed;
+                  }),
+              ];
+
+              final sw = Stopwatch()..start();
+              var ok = true;
+              String summary = '';
+              try {
+                final subAgent = StatefulAgent(
+                  name: 'heracles_${spec.role.id}',
+                  client: roleClient,
+                  modelConfig: roleModelCfg,
+                  state: subState,
+                  tools: filteredTools,
+                  systemPrompts: [
+                    ...parentSystemPrompts,
+                    spec.role.systemInstruction,
+                  ],
+                  compressor: compressor,
+                  loopDetector: DefaultLoopDetector(
+                    state: subState,
+                    client: ContractLoop.enableSelfDiagnosedLoopCheck
+                        ? roleClient
+                        : null,
+                    modelConfig: ContractLoop.enableSelfDiagnosedLoopCheck
+                        ? roleModelCfg
+                        : null,
+                    toolLoopThreshold: ContractRunContinue.identicalCallThreshold,
+                  ),
+                  hooks: subHooks,
+                  controller: subController,
+                  isSubAgent: true,
+                  disableSubAgents: true,
+                  maxTurns: ContractAgent.subAgentMaxTurns,
+                );
+                await for (final ev
+                    in subAgent.runStream([UserMessage.text(effectivePrompt)])) {
+                  if (ev.eventType == StreamingEventType.functionCallRequest) {
+                    final calls = ev.data as List<FunctionCall>;
+                    for (final c in calls) {
+                      final parsed = _safeParseArgs(c.arguments);
+                      final hint = (parsed['path'] ??
+                              parsed['command'] ??
+                              parsed['query'] ??
+                              parsed['pattern'] ??
+                              parsed['url'] ??
+                              '')
+                          .toString()
+                          .trim();
+                      emit(
+                        HeraclesSubAgentProgress(
+                          subagentId: subId,
+                          role: spec.role.id,
+                          title: spec.title,
+                          status: 'tool_start',
+                          tool: c.name,
+                          detail: hint.length > 60
+                              ? '${hint.substring(0, 59)}…'
+                              : hint,
+                          toolCalls: toolCount,
+                        ),
+                      );
+                    }
+                  }
+                }
+                final resMsgs = subState.history.messages;
+                for (var i = resMsgs.length - 1; i >= 0; i--) {
+                  final m = resMsgs[i];
+                  if (m is ModelMessage &&
+                      (m.textOutput ?? '').trim().isNotEmpty) {
+                    summary = m.textOutput!.trim();
+                    break;
+                  }
+                }
+                if (summary.isEmpty) summary = '（子代理未返回正文）';
+              } catch (e) {
+                ok = false;
+                summary = '子代理执行失败：$e';
+              } finally {
+                sw.stop();
+                activeSubControllers.remove(subController);
+              }
+
+              emit(
+                HeraclesSubAgentFinished(
+                  subagentId: subId,
+                  role: spec.role.id,
+                  title: spec.title,
+                  model: roleModelCfg.model,
+                  ok: ok,
+                  summary: summary,
+                  elapsedMs: sw.elapsedMilliseconds,
+                  toolCalls: toolCount,
+                ),
+              );
+
+              return <String, Object?>{
+                'subagent_id': subId,
+                'role': spec.role.id,
+                'title': spec.title,
+                'model': roleModelCfg.model,
+                'ok': ok,
+                'elapsed_ms': sw.elapsedMilliseconds,
+                'tool_calls': toolCount,
+                'summary': summary,
+              };
+            }());
+          }
+          final waveOut = await Future.wait(waveFutures);
+          for (final r in waveOut) {
+            completedOutputs.add((
+              role: SubAgentRole.parse((r['role'] ?? 'researcher').toString()),
+              title: (r['title'] ?? '').toString(),
+              summary: (r['summary'] ?? '').toString(),
+            ));
+          }
+          results.addAll(waveOut);
+        }
+
+        return jsonEncode(<String, Object?>{
+          'ok': true,
+          'wave_count': waves.length,
+          'handoffs': teamHandoffs,
+          'results': results,
+        });
+      },
+    );
+  }
 
   SubAgent _workerSubAgent() => SubAgent(
         name: 'worker',
@@ -3611,6 +4266,67 @@ final class HeraclesFinished extends HeraclesEvent {
 final class HeraclesFailed extends HeraclesEvent {
   const HeraclesFailed(this.reason);
   final String reason;
+}
+
+/// 多智能体子代理启动事件（供 UI 展示实时子代理协作进度卡）。
+final class HeraclesSubAgentStarted extends HeraclesEvent {
+  const HeraclesSubAgentStarted({
+    required this.subagentId,
+    required this.role,
+    required this.title,
+    required this.model,
+  });
+
+  final String subagentId;
+  final String role;
+  final String title;
+  final String model;
+}
+
+/// 多智能体子代理实时进展事件（工具调用开始/完成，供 UI 展示子代理工作流）。
+final class HeraclesSubAgentProgress extends HeraclesEvent {
+  const HeraclesSubAgentProgress({
+    required this.subagentId,
+    required this.role,
+    required this.title,
+    required this.status,
+    required this.tool,
+    required this.detail,
+    required this.toolCalls,
+  });
+
+  final String subagentId;
+  final String role;
+  final String title;
+
+  /// `'tool_start'` / `'tool_done'` / `'tool_error'`
+  final String status;
+  final String tool;
+  final String detail;
+  final int toolCalls;
+}
+
+/// 多智能体子代理结束事件。
+final class HeraclesSubAgentFinished extends HeraclesEvent {
+  const HeraclesSubAgentFinished({
+    required this.subagentId,
+    required this.role,
+    required this.title,
+    required this.model,
+    required this.ok,
+    required this.summary,
+    required this.elapsedMs,
+    required this.toolCalls,
+  });
+
+  final String subagentId;
+  final String role;
+  final String title;
+  final String model;
+  final bool ok;
+  final String summary;
+  final int elapsedMs;
+  final int toolCalls;
 }
 
 /// `view_image` 视觉注入钩子：把工具加载的图像以 `UserMessage(ImagePart)` 注入后续上下文。

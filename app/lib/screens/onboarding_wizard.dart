@@ -1422,27 +1422,19 @@ class _OnboardingProviderSheetState extends State<_OnboardingProviderSheet> {
               ),
             ],
             const SizedBox(height: 14),
-            if (_protocol == ProviderProtocol.openaiChat)
-              ProviderTestButton(
-                h: h,
-                getBaseUrl: () => _baseUrlCtrl.text.trim(),
-                getApiKey: () => _keyCtrl.text.trim(),
-                getModel: () => _modelCtrl.text.trim(),
-                pairedButton: HButton(
-                  key: const Key('onboarding-save-key'),
-                  label: tr('保存'),
-                  variant: HButtonVariant.primary,
-                  onPressed: _submit,
-                ),
-              )
-            else
-              HButton(
+            ProviderTestButton(
+              h: h,
+              getBaseUrl: () => _baseUrlCtrl.text.trim(),
+              getApiKey: () => _keyCtrl.text.trim(),
+              getModel: () => _modelCtrl.text.trim(),
+              getProtocol: () => _protocol,
+              pairedButton: HButton(
                 key: const Key('onboarding-save-key'),
                 label: tr('保存'),
                 variant: HButtonVariant.primary,
-                expand: true,
                 onPressed: _submit,
               ),
+            ),
           ],
         ),
       ),

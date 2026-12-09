@@ -89,6 +89,8 @@ class OpenAIClient extends LLMClient {
             receiveTimeout: timeout,
             headers: {
               'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'User-Agent': 'Heracles/1.0',
               'Authorization': 'Bearer $_apiKey',
             },
             validateStatus: (code) => true,
@@ -190,7 +192,10 @@ class OpenAIClient extends LLMClient {
               receiveTimeout: timeout,
               headers: {
                 'Content-Type': 'application/json',
+                'Accept': 'text/event-stream',
+                'User-Agent': 'Heracles/1.0',
                 'Authorization': 'Bearer $_apiKey',
+                if (retryCount > 0) 'Connection': 'close',
               },
               validateStatus: (code) => true,
             ),
@@ -203,6 +208,24 @@ class OpenAIClient extends LLMClient {
           );
 
           if (response.statusCode != 200) {
+            // ★ 2026-12-10：EdgeOne / 中转网关返回 550（重置 SSE 流）时，
+            //   重连 1 次仍 550 则自动降级为非流式 generate()，避免白等 4 次退避后必败。
+            if (response.statusCode == 550 && retryCount >= 1) {
+              _logger.warning(
+                'OpenAI Stream API returned 550 twice; falling back to non-streaming generate()',
+              );
+              final fallbackMsg = await generate(
+                messages,
+                tools: tools,
+                toolChoice: toolChoice,
+                modelConfig: modelConfig,
+                jsonOutput: jsonOutput,
+                cancelToken: cancelToken,
+              );
+              controller.add(StreamingMessage(modelMessage: fallbackMsg));
+              controller.close();
+              break;
+            }
             // Retry for 429 and 5xx errors
             if (response.statusCode != null &&
                 (response.statusCode == 429 || response.statusCode! >= 500)) {
@@ -259,6 +282,33 @@ class OpenAIClient extends LLMClient {
           //   真机实测：402 被重试 3 次、每次立即失败 ⇒ 用户看到"发出去了却什么都
           //   不发生"，而 App 在满负荷空转（CPU 73%×88s 就是这么烧的）。
           final status = e.response?.statusCode;
+          final msgLower = '${e.message} ${e.error}'.toLowerCase();
+          final isStreamReset = status == null &&
+              (msgLower.contains('connection closed before full header') ||
+                  msgLower.contains('connection reset') ||
+                  msgLower.contains('handshake'));
+          if (isStreamReset && retryCount >= 1) {
+            _logger.warning(
+              'OpenAI Stream API connection reset twice; falling back to non-streaming generate()',
+            );
+            try {
+              final fallbackMsg = await generate(
+                messages,
+                tools: tools,
+                toolChoice: toolChoice,
+                modelConfig: modelConfig,
+                jsonOutput: jsonOutput,
+                cancelToken: cancelToken,
+              );
+              controller.add(StreamingMessage(modelMessage: fallbackMsg));
+              controller.close();
+              break;
+            } catch (fallbackErr) {
+              controller.addError(fallbackErr);
+              controller.close();
+              break;
+            }
+          }
           final retryableStatus =
               status == null || status == 408 || status == 429 || status >= 500;
           if (retryableStatus && retryCount < maxRetries) {

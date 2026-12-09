@@ -30,6 +30,7 @@ import '../data/open_source_licenses.dart';
 import '../models/token_count.dart';
 import '../widgets/model_catalog_row.dart';
 import '../widgets/bw_approval.dart';
+import '../widgets/bw_model_sheet.dart';
 import '../widgets/background_keepalive_card.dart';
 // 技能 / MCP / 自动化三页的入口已移到主页抽屉（2026-11-02 用户裁定），
 // 这里不再 import（单一入口，避免两处维护）。
@@ -157,6 +158,16 @@ class SettingsScreen extends StatelessWidget {
                 children: [
                   _DevicePermissionEntry(
                     onOpen: () => _push(context, const DevicePermissionPage()),
+                  ),
+                  _HomeRow(
+                    key: const Key('settings-multi-agent-team-entry'),
+                    title: tr('多智能体团队协作'),
+                    badge: 'Beta',
+                    subtitle: s.multiAgentEnabled ? tr('已开启') : tr('已关闭'),
+                    onTap: () => _push(
+                      context,
+                      MultiAgentTeamSettingsPage(controller: controller),
+                    ),
                   ),
                   _VoiceEntry(
                     onOpen: () => _push(context, const VoiceSettingsScreen()),
@@ -3083,15 +3094,6 @@ class GeneralSettingsPage extends StatelessWidget {
               ),
               _SectionLabel(tr('行为')),
               _SettingsCard(
-                title: tr('多智能体模式'),
-                trailing: HSwitch(
-                  key: const Key('settings-multi-agent-switch'),
-                  value: s.multiAgentEnabled,
-                  onChanged: (v) => unawaited(controller.setMultiAgentEnabled(v)),
-                ),
-                child: const SizedBox.shrink(),
-              ),
-              _SettingsCard(
                 title: tr('工作步骤展示'),
                 child: _SegControl<StepDetail>(
                   value: s.stepDetail,
@@ -4194,6 +4196,7 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
             getBaseUrl: () => _baseUrl.text.trim(),
             getApiKey: () => _apiKey.text.trim(),
             getModel: () => _model.text.trim(),
+            getProtocol: () => _protocol,
           ),
         ],
       ),
@@ -5093,9 +5096,16 @@ class _GroupCard extends StatelessWidget {
 /// 设置主页的一行（住在 [_GroupCard] 里，不自带卡片外壳）：
 /// 标题 + 副行状态值 + 右箭头，整行可点。
 class _HomeRow extends StatelessWidget {
-  const _HomeRow({super.key, required this.title, this.subtitle, this.onTap});
+  const _HomeRow({
+    super.key,
+    required this.title,
+    this.badge,
+    this.subtitle,
+    this.onTap,
+  });
 
   final String title;
+  final String? badge;
   final String? subtitle;
   final VoidCallback? onTap;
 
@@ -5114,13 +5124,44 @@ class _HomeRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      color: h.text,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                            color: h.text,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (badge != null && badge!.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: h.surfaceAlt,
+                            borderRadius: BorderRadius.circular(HRadius.pill),
+                            border: Border.all(color: h.border),
+                          ),
+                          child: Text(
+                            badge!,
+                            style: TextStyle(
+                              fontSize: kBodySize,
+                              fontWeight: FontWeight.w600,
+                              color: h.textDim,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 3),
@@ -5319,6 +5360,169 @@ class _BackgroundRunCardState extends State<_BackgroundRunCard> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 多智能体团队协作二级设置页（Beta）：
+/// · 启用开关（开启后主智能体作为 Lead 与用户直接对话并协调团队）；
+/// · 允许直接与子智能体对话开关；
+/// · 团队角色（调研员 / 实现员 / 审查员）独立模型配置。
+class MultiAgentTeamSettingsPage extends StatelessWidget {
+  const MultiAgentTeamSettingsPage({super.key, required this.controller});
+
+  final SettingsController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return Scaffold(
+      backgroundColor: h.bg,
+      appBar: AppBar(
+        title: Text('${tr('多智能体团队协作')} · Beta'),
+        leading: _iosBackLeading(context),
+      ),
+      body: ValueListenableBuilder<AppSettings>(
+        valueListenable: controller,
+        builder: (context, s, _) {
+          return ListView(
+            padding: const EdgeInsets.all(HSpace.lg),
+            children: [
+              _SettingsCard(
+                title: tr('多智能体团队协作'),
+                trailing: HSwitch(
+                  key: const Key('settings-multi-agent-switch'),
+                  value: s.multiAgentEnabled,
+                  onChanged: (v) =>
+                      unawaited(controller.setMultiAgentEnabled(v)),
+                ),
+                child: const SizedBox.shrink(),
+              ),
+              if (s.multiAgentEnabled) ...[
+                _SettingsCard(
+                  title: tr('允许直接与子智能体对话'),
+                  trailing: HSwitch(
+                    key: const Key('settings-multi-agent-direct-chat-switch'),
+                    value: s.multiAgentDirectChatEnabled,
+                    onChanged: (v) => unawaited(
+                      controller.setMultiAgentDirectChatEnabled(v),
+                    ),
+                  ),
+                  child: const SizedBox.shrink(),
+                ),
+                _SettingsCard(
+                  title: tr('团队角色模型'),
+                  child: _SubAgentRoleModelsList(
+                    settings: s,
+                    controller: controller,
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// 多智能体各专职角色独立模型配置列表（为空则跟随主模型）。
+class _SubAgentRoleModelsList extends StatelessWidget {
+  const _SubAgentRoleModelsList({
+    required this.settings,
+    required this.controller,
+  });
+
+  final AppSettings settings;
+  final SettingsController controller;
+
+  static const List<({String id, String label})> _roles = [
+    (id: 'researcher', label: '调研员'),
+    (id: 'coder', label: '实现员'),
+    (id: 'reviewer', label: '审查员'),
+  ];
+
+  String _currentModelLabel(String roleId) {
+    final raw = settings.subAgentModelOverrides[roleId] ?? '';
+    if (raw.isEmpty) return tr('跟随主模型');
+    final idx = raw.indexOf('::');
+    if (idx < 0) return tr('跟随主模型');
+    final modelId = raw.substring(idx + 2).trim();
+    return modelId.isEmpty ? tr('跟随主模型') : modelId;
+  }
+
+  Future<void> _pickModel(
+    BuildContext context,
+    String roleId,
+    String roleLabel,
+  ) async {
+    final currentRaw = settings.subAgentModelOverrides[roleId] ?? '';
+    String? curProviderId;
+    String? curModelId;
+    final idx = currentRaw.indexOf('::');
+    if (idx > 0) {
+      curProviderId = currentRaw.substring(0, idx).trim();
+      curModelId = currentRaw.substring(idx + 2).trim();
+    }
+    final picked = await showProviderModelPickerSheet(
+      context,
+      providers: settings.providers,
+      selectedProviderId: curProviderId,
+      selectedModelId: curModelId,
+      title: '${tr(roleLabel)} · ${tr('模型')}',
+      allowFollowMain: true,
+    );
+    if (picked == null) return;
+    if (picked.followMain) {
+      unawaited(controller.setSubAgentModel(roleId, null, null));
+    } else if (picked.providerId != null && picked.modelId != null) {
+      unawaited(
+        controller.setSubAgentModel(roleId, picked.providerId, picked.modelId),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(height: HSpace.sm),
+        for (final role in _roles)
+          GestureDetector(
+            key: ValueKey<String>('subagent-model-${role.id}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => unawaited(_pickModel(context, role.id, role.label)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                children: [
+                  Text(
+                    tr(role.label),
+                    style: TextStyle(fontSize: kBodySize, color: h.text),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      _currentModelLabel(role.id),
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: h.textFaint,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

@@ -37,11 +37,17 @@ String humanizeRunFailure(String raw) {
   if (s.isEmpty) return '运行失败（后端未上报原因）';
   final lower = s.toLowerCase();
 
+  if (s.contains('连接被对端提前中断') ||
+      lower.contains('connection closed before full header') ||
+      lower.contains('response reset by edgeone') ||
+      lower.contains('http 550')) {
+    return '连接被服务端或前端网关中断：对方网关/中转站重置了本次流式请求（常见于网关 WAF 拦截、渠道波动或不支持大工具集）。建议换一个模型或服务商重试。';
+  }
   if (lower.contains('context_window_exceeded') ||
       lower.contains('prompt is too long') ||
       lower.contains('context length') ||
       lower.contains('maximum context') ||
-      s.contains('上下文') ||
+      s.contains('上下文超') ||
       s.contains('超过模型')) {
     return '上下文超出模型窗口：本次输入 + 历史对话太长。'
         '请精简内容、删除大附件或新建任务；换账号不会解决。';

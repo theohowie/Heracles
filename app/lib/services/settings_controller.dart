@@ -115,6 +115,8 @@ class SettingsController extends ValueNotifier<AppSettings> {
   /// **记忆解析池化**（2026-10-29，§N12.9；默认 false）。
   static const _kMemoryPooling = 'memoryPooling';
   static const _kMultiAgentEnabled = 'multiAgentEnabled';
+  static const _kMultiAgentDirectChatEnabled = 'multiAgentDirectChatEnabled';
+  static const _kSubAgentModels = 'subAgentModels';
 
   static late SharedPreferences _prefs;
 
@@ -161,9 +163,16 @@ class SettingsController extends ValueNotifier<AppSettings> {
     return '';
   }
 
-  /// 启动时调用一次。
+  /// 启动时调用一次（以及后台 Engine 每次执行任务前调用）。
   static Future<SettingsController> load() async {
     _prefs = await SharedPreferences.getInstance();
+    // ★ 2026-12-10（双 Engine 必做）：后台 Engine 与主 UI Engine 共享磁盘上的
+    //   SharedPreferences XML，但各自 Isolate 内存里会缓存首次读取的快照。
+    //   不调 reload() 时，用户在 UI 里切换默认服务商/改模型/换 Key，后台 Engine
+    //   读到的仍是旧缓存 ⇒ 出现「界面显示 009、实际发往 DeepSeek 报 401」。
+    try {
+      await _prefs.reload();
+    } catch (_) {}
 
     final providersRaw = _prefs.getString(_kProviders);
     List<ModelProviderConfig> providers = AppSettings.defaultProviders;
@@ -277,6 +286,9 @@ class SettingsController extends ValueNotifier<AppSettings> {
       memoryGlobalEnabled: _prefs.getBool(_kMemoryGlobalEnabled) ?? true,
       memoryPooling: _prefs.getBool(_kMemoryPooling) ?? false,
       multiAgentEnabled: _prefs.getBool(_kMultiAgentEnabled) ?? true,
+      multiAgentDirectChatEnabled:
+          _prefs.getBool(_kMultiAgentDirectChatEnabled) ?? true,
+      subAgentModelOverrides: _decodeStringMap(_prefs.getString(_kSubAgentModels)),
       providers: providers,
       // 用户选定的后端 id（null = 没选过 → effectiveProvider 走自动顺序）。
       // 空串 = 曾选后清除 → 同样当 null 处理。
@@ -398,6 +410,10 @@ class SettingsController extends ValueNotifier<AppSettings> {
       _kProviders,
       jsonEncode(list.map((e) => e.toJson()).toList()),
     );
+    // ★ 2026-12-10：同步落盘 `_kActiveProvider`！此前只改了内存里的
+    //   `activeProviderId` 却只写了 `_kProviders` ⇒ 重启/热重载/后台 Engine
+    //   读盘时全部回退到旧的 `deepseek-account`。
+    await _prefs.setString(_kActiveProvider, providerId);
   }
 
   Future<void> setBusySend(BusySendBehavior v) =>
@@ -438,6 +454,47 @@ class SettingsController extends ValueNotifier<AppSettings> {
   /// **多智能体协作模式开关**（2026-12-09；默认 `true`）。
   Future<void> setMultiAgentEnabled(bool v) =>
       _apply(value.copyWith(multiAgentEnabled: v), _kMultiAgentEnabled, v);
+
+  /// **是否允许用户直接与子智能体对话**（2026-12-10；默认 `true`）。
+  Future<void> setMultiAgentDirectChatEnabled(bool v) => _apply(
+        value.copyWith(multiAgentDirectChatEnabled: v),
+        _kMultiAgentDirectChatEnabled,
+        v,
+      );
+
+  /// 为指定子代理角色设置独立模型（传 null 表示恢复跟随主模型）。
+  Future<void> setSubAgentModel(
+    String roleId,
+    String? providerId,
+    String? modelId,
+  ) async {
+    final next = Map<String, String>.from(value.subAgentModelOverrides);
+    if (providerId == null ||
+        providerId.trim().isEmpty ||
+        modelId == null ||
+        modelId.trim().isEmpty) {
+      next.remove(roleId);
+    } else {
+      next[roleId] = '${providerId.trim()}::${modelId.trim()}';
+    }
+    value = value.copyWith(subAgentModelOverrides: next);
+    await _prefs.setString(_kSubAgentModels, jsonEncode(next));
+  }
+
+  static Map<String, String> _decodeStringMap(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return const <String, String>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return <String, String>{
+          for (final e in decoded.entries)
+            if (e.key != null && e.value != null)
+              e.key.toString(): e.value.toString(),
+        };
+      }
+    } catch (_) {}
+    return const <String, String>{};
+  }
 
   /// 更新某个提供商的配置（填 Key、改模型名等）
   Future<void> updateProvider(ModelProviderConfig p) async {
@@ -480,10 +537,14 @@ class SettingsController extends ValueNotifier<AppSettings> {
         .map((e) => e.copyWith(isDefault: e.id == id))
         .toList();
     await _apply(
-      value.copyWith(providers: list),
+      value.copyWith(providers: list, activeProviderId: id),
       _kProviders,
       jsonEncode(list.map((e) => e.toJson()).toList()),
     );
+    // ★ 2026-12-10：设默认服务商必须同时切换并持久化 `activeProviderId`，
+    //   否则 `effectiveProvider` 会继续优先返回旧的 `activeProviderId`（如
+    //   deepseek-account），导致用户设为默认后重启仍跳回旧服务商。
+    await _prefs.setString(_kActiveProvider, id);
   }
 
   /// 添加提供商

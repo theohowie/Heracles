@@ -388,6 +388,7 @@ class LocalRunHandle {
     this.initialTimeoutMarkerId,
     this.initialTimeoutMarkerPersisted = false,
     this.enqueueSteer = _rejectSteer,
+    this.enqueueSubAgentSteer = _rejectSubAgentSteer,
   }) : cancelWithReason = cancelWithReason ?? ((_, {markerId}) => cancel());
 
   final Stream<AgentEvent> events;
@@ -405,8 +406,13 @@ class LocalRunHandle {
   /// 或未接插队的宿主调 `interruptRun` 会如实返回 false，调用方走正常发送。
   final ({bool accepted, bool added}) Function(String text) enqueueSteer;
 
+  /// 向指定运行中的子智能体直接发送指令/插话。
+  final bool Function(String subagentId, String text) enqueueSubAgentSteer;
+
   static ({bool accepted, bool added}) _rejectSteer(String text) =>
       (accepted: false, added: false);
+
+  static bool _rejectSubAgentSteer(String subagentId, String text) => false;
 }
 
 /// **App 侧的提问门禁**（`AskGate` 实现，2026-10-23 修「提问现在不可用」）。
@@ -1022,6 +1028,28 @@ class LocalAgentExecutor {
   /// await 缝隙** ⇒ 天然原子。真正要防的是"跨 run 串台"，靠"每 run 一个
   /// executor 实例"隔离（run 收尾清空）。
   final ListQueue<String> _steerQueue = ListQueue<String>();
+  final Map<String, ListQueue<String>> _subAgentSteerQueues =
+      <String, ListQueue<String>>{};
+
+  /// 向指定子代理入队一条直接对话消息。
+  bool enqueueSubAgentSteerMessage(String subagentId, String text) {
+    final id = subagentId.trim();
+    final t = text.trim();
+    if (id.isEmpty || t.isEmpty) return false;
+    final q = _subAgentSteerQueues.putIfAbsent(id, () => ListQueue<String>());
+    if (q.length >= 8) return false;
+    q.addLast(t);
+    return true;
+  }
+
+  /// 子代理 `_SteerHook` 取件回调。
+  String? takeSubAgentSteer(String subagentId) {
+    final q = _subAgentSteerQueues[subagentId];
+    if (q == null || q.isEmpty) return null;
+    final next = q.removeFirst();
+    if (q.isEmpty) _subAgentSteerQueues.remove(subagentId);
+    return next;
+  }
 
   /// 插话入队的完整结果（内部/桥接用）。
   ///
@@ -1640,6 +1668,7 @@ class LocalAgentExecutor {
             // ★ 插队发送（P0，2026-10-30）：轮结束取一条插话 ⇒ backend `_SteerHook`
             //   注入成 UserMessage；不打断在途流/工具。队列在本实例（每 run 一个）。
             takeSteerMessage: takeSteer,
+            takeSubAgentSteer: takeSubAgentSteer,
             // ★ 静态前缀（2026-12-05 前缀缓存对齐，参考 Codex / DSH）：
             //   systemPrompts 只放跨轮字节稳定的静态段（AGENTS.md / SOUL.md）。
             //   易变的动态上下文（工作区文件树 snapshotNote、按任务检索片段 ragNote、
@@ -1660,8 +1689,9 @@ class LocalAgentExecutor {
             //   App 是有 UI 的宿主，**必须**把用户选的档位传下去 ——
             //   拦截在 backend 的 `_ApprovalHook`，"问谁"在 [LocalAskGate]。
             // ★ 多智能体协作模式（2026-12-09）：由设置项控制，开启时挂载
-            //   researcher（只读）/ coder / reviewer / worker 专职子代理。
+            //   researcher（只读）/ coder / reviewer / worker 专职子代理与真并行 spawn_agents。
             enableSubAgents: settings.multiAgentEnabled,
+            subAgentConfigs: _buildSubAgentConfigs(settings),
             // ★ 内置技能（S1/S2，2026-10-24）：目录常驻（每条一行），
             //   模型按任务用 activate_skills 按需加载全文。
             enableSkills: true,
@@ -1787,6 +1817,7 @@ class LocalAgentExecutor {
       initialTimeoutMarkerPersisted: initialTimeoutMarkerPersisted,
       // 插队发送：桥接层 `interruptRun` 用它把用户插话放进本轮队列。
       enqueueSteer: steerEnqueue,
+      enqueueSubAgentSteer: enqueueSubAgentSteerMessage,
       cancel: () => cancelForReason('user_cancel'),
       cancelWithReason: cancelForReason,
     );
@@ -2077,6 +2108,7 @@ class LocalAgentExecutor {
     // `depend_on_referenced_packages`，并把"谁的依赖谁负责"这条边界糊掉。
     // 让编译器从 `sessionRowsToHistory` 的返回值推导即可。
     var history = sessionRowsToHistory(const <Map<String, dynamic>>[]);
+    var unfinishedPlan = const <HeraclesPlanStep>[];
     var historyLoadFailed = false;
     try {
       // ★ 2026-12-02（用户报「上一轮对话直接忘记，说继续却先去翻记忆文件」）：
@@ -2088,6 +2120,7 @@ class LocalAgentExecutor {
       //   超时放宽到 4s，并**重试一次**；仍失败则记一条 note 让模型如实告知。
       final rows = await _loadHistoryRows(sid);
       history = sessionRowsToHistory(rows, dropLastUserIfMatches: request);
+      unfinishedPlan = _unfinishedPlanFromRows(rows);
     } catch (_) {
       // 保持空历史，但**不再沉默**：下面的 note 会随请求一起发给模型。
       historyLoadFailed = true;
@@ -2237,6 +2270,7 @@ class LocalAgentExecutor {
         ),
         history: history,
         images: images,
+        initialPlan: unfinishedPlan.isEmpty ? null : unfinishedPlan,
         cancelToken: cancelToken,
       )) {
         // ★ 2026-10-29（JSONL 记账）：**每个事件处理之前** drain 一次。
@@ -2479,6 +2513,68 @@ class LocalAgentExecutor {
             tr.endStep(status: 'error');
             tr.settleTurn();
             tr.failed(reason);
+          case HeraclesSubAgentStarted(
+              :final subagentId,
+              :final role,
+              :final title,
+              :final model,
+            ):
+            tr.rawEvent(
+              AgentEvent(
+                type: AgentEvent.kSubAgentStarted,
+                ts: DateTime.now().millisecondsSinceEpoch,
+                subagentId: subagentId,
+                subagentRole: role,
+                subagentTitle: title,
+                subagentModel: model,
+              ),
+            );
+          case HeraclesSubAgentProgress(
+              :final subagentId,
+              :final role,
+              :final title,
+              :final status,
+              :final tool,
+              :final detail,
+              :final toolCalls,
+            ):
+            tr.rawEvent(
+              AgentEvent(
+                type: AgentEvent.kSubAgentProgress,
+                ts: DateTime.now().millisecondsSinceEpoch,
+                subagentId: subagentId,
+                subagentRole: role,
+                subagentTitle: title,
+                status: status,
+                tool: tool,
+                message: detail,
+                subagentToolCalls: toolCalls,
+              ),
+            );
+          case HeraclesSubAgentFinished(
+              :final subagentId,
+              :final role,
+              :final title,
+              :final model,
+              :final ok,
+              :final summary,
+              :final elapsedMs,
+              :final toolCalls,
+            ):
+            tr.rawEvent(
+              AgentEvent(
+                type: AgentEvent.kSubAgentFinished,
+                ts: DateTime.now().millisecondsSinceEpoch,
+                subagentId: subagentId,
+                subagentRole: role,
+                subagentTitle: title,
+                subagentModel: model,
+                ok: ok,
+                summary: summary,
+                durationMs: elapsedMs,
+                subagentToolCalls: toolCalls,
+              ),
+            );
         }
 
         // ★ 步骤落盘（2026-10-22）：`endStep` 会把这一轮的步骤暂存起来，
@@ -2766,6 +2862,41 @@ class LocalAgentExecutor {
       //   UI 只看到 run 结束、没有回答也没有报错。
       failureReason: failed ? (failureMessage ?? '运行失败') : null,
     );
+  }
+
+  /// 从历史行中提取最后一条**未完成**的 `role:"plan"` 步骤（用于中断后用户说“继续”恢复推进）。
+  /// 若没有计划、或最后一条计划已达成（`reachedGoal == true` 或全为 done/cancelled），返回空列表。
+  static List<HeraclesPlanStep> _unfinishedPlanFromRows(
+    List<Map<String, dynamic>> rows,
+  ) {
+    Map<String, dynamic>? lastPlan;
+    for (final row in rows) {
+      if (row['role'] == 'plan') lastPlan = row;
+    }
+    if (lastPlan == null) return const <HeraclesPlanStep>[];
+    if (lastPlan['reachedGoal'] == true) return const <HeraclesPlanStep>[];
+    final rawSteps = lastPlan['steps'];
+    if (rawSteps is! List || rawSteps.isEmpty) return const <HeraclesPlanStep>[];
+    final steps = <HeraclesPlanStep>[];
+    var hasUnfinished = false;
+    for (final item in rawSteps) {
+      if (item is! Map) continue;
+      final text = (item['text'] ?? item['title'] ?? '').toString().trim();
+      if (text.isEmpty) continue;
+      final rawStatus = (item['status'] ?? 'pending').toString();
+      final status = switch (rawStatus) {
+        'done' || 'completed' => HeraclesPlanStatus.done,
+        'active' || 'in_progress' => HeraclesPlanStatus.active,
+        'cancelled' => HeraclesPlanStatus.cancelled,
+        _ => HeraclesPlanStatus.pending,
+      };
+      if (status != HeraclesPlanStatus.done &&
+          status != HeraclesPlanStatus.cancelled) {
+        hasUnfinished = true;
+      }
+      steps.add(HeraclesPlanStep(text, status));
+    }
+    return hasUnfinished ? steps : const <HeraclesPlanStep>[];
   }
 
   /// **读会话最后一条 checkpoint**（V0.4 进程被杀恢复）。
@@ -3210,6 +3341,8 @@ class _Translator {
   _Translator(this._sink);
 
   final void Function(AgentEvent) _sink;
+
+  void rawEvent(AgentEvent ev) => _sink(ev);
 
   String? sessionId;
 
@@ -4061,4 +4194,42 @@ class _TextSmoother {
 
   /// 队列里还有多少片（测试用）。
   int get pendingPieces => _queue.length;
+}
+
+/// 根据用户在设置中配置的子代理角色模型覆写表，构造 `RunOptions.subAgentConfigs`。
+Map<SubAgentRole, BackendConfig> _buildSubAgentConfigs(AppSettings settings) {
+  if (settings.subAgentModelOverrides.isEmpty) {
+    return const <SubAgentRole, BackendConfig>{};
+  }
+  final out = <SubAgentRole, BackendConfig>{};
+  for (final entry in settings.subAgentModelOverrides.entries) {
+    final role = SubAgentRole.parse(entry.key);
+    final raw = entry.value.trim();
+    final sep = raw.indexOf('::');
+    if (sep <= 0) continue;
+    final providerId = raw.substring(0, sep).trim();
+    final modelId = raw.substring(sep + 2).trim();
+    if (providerId.isEmpty || modelId.isEmpty) continue;
+    final provider = settings.providers
+        .where((p) => p.id == providerId && p.isConfigured)
+        .firstOrNull;
+    if (provider == null) continue;
+    out[role] = BackendConfig(
+      apiKey: provider.apiKey,
+      modelName: modelId,
+      baseUrl: provider.baseUrl,
+      maxOutputTokens: provider.effectiveMaxOutputTokensOf(modelId) > 0
+          ? provider.effectiveMaxOutputTokensOf(modelId)
+          : ContractModel.maxOutputTokens,
+      provider: switch (provider.protocol) {
+        ProviderProtocol.anthropic => BackendProvider.anthropic,
+        ProviderProtocol.openaiResponses => BackendProvider.openAiResponses,
+        ProviderProtocol.openaiChat => BackendProvider.openAiCompatible,
+      },
+      modelWindowTokens: provider.effectiveContextWindowOf(modelId) > 0
+          ? provider.effectiveContextWindowOf(modelId)
+          : ContractModel.defaultWindowTokens,
+    );
+  }
+  return out;
 }

@@ -158,6 +158,27 @@ Future<void> main(List<String> args) async {
         stdout.writeln(_dim('（模型降级：$from → $to）'));
       case HeraclesTurnUsage():
         break; // Headless 不记账
+      case HeraclesSubAgentStarted(:final role, :final title, :final model):
+        stdout.writeln(_dim('⚡ [$role] $title ($model) 启动'));
+      case HeraclesSubAgentProgress(
+          :final role,
+          :final status,
+          :final tool,
+          :final detail,
+        ):
+        final mark = status == 'tool_start'
+            ? '→'
+            : (status == 'tool_error' ? '✗' : '✓');
+        stdout.writeln(_dim('  [$role] $mark $tool $detail'));
+      case HeraclesSubAgentFinished(
+          :final role,
+          :final title,
+          :final ok,
+          :final elapsedMs,
+        ):
+        stdout.writeln(_dim(ok
+            ? '✓ [$role] $title（${elapsedMs}ms）'
+            : '✗ [$role] $title（${elapsedMs}ms）'));
       case HeraclesFinished(:final turns, :final wallClockMs):
         stdout.writeln();
         stdout.writeln(_dim('── 完成（$turns 轮，${wallClockMs}ms）──'));

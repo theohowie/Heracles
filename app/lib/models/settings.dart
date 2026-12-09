@@ -700,6 +700,8 @@ class AppSettings {
     this.memoryGlobalEnabled = true,
     this.memoryPooling = false,
     this.multiAgentEnabled = true,
+    this.multiAgentDirectChatEnabled = true,
+    this.subAgentModelOverrides = const <String, String>{},
     this.providers = defaultProviders,
     this.activeProviderId,
   });
@@ -759,6 +761,12 @@ class AppSettings {
   /// 键名 `memoryGlobalEnabled`（INTERFACE §N12.9）。
   final bool memoryGlobalEnabled;
   final bool multiAgentEnabled;
+
+  /// 多智能体团队协作模式下，是否允许用户直接与子智能体对话（默认开启）。
+  final bool multiAgentDirectChatEnabled;
+
+  /// 专职子代理独立模型覆写（`roleId -> 'providerId::modelId'`；空 = 跟随主模型）。
+  final Map<String, String> subAgentModelOverrides;
 
   /// **记忆解析池化**（2026-10-29；默认 `false`）。
   ///
@@ -917,6 +925,8 @@ class AppSettings {
     bool? memoryGlobalEnabled,
     bool? memoryPooling,
     bool? multiAgentEnabled,
+    bool? multiAgentDirectChatEnabled,
+    Map<String, String>? subAgentModelOverrides,
     List<ModelProviderConfig>? providers,
     String? activeProviderId,
     ConfirmMode? confirmMode,
@@ -939,6 +949,10 @@ class AppSettings {
             memoryGlobalEnabled ?? this.memoryGlobalEnabled,
         memoryPooling: memoryPooling ?? this.memoryPooling,
         multiAgentEnabled: multiAgentEnabled ?? this.multiAgentEnabled,
+        multiAgentDirectChatEnabled:
+            multiAgentDirectChatEnabled ?? this.multiAgentDirectChatEnabled,
+        subAgentModelOverrides:
+            subAgentModelOverrides ?? this.subAgentModelOverrides,
         providers: providers ?? this.providers,
         // ★ 显式传 null = 清除选中（回自动选择）；不传 = 保持原值
         activeProviderId:

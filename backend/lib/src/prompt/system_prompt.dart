@@ -172,6 +172,7 @@ ${project.notes.isEmpty ? '' : '- ${project.notes.join('；')}'}
 
 ## 设备与环境（Android 手机，非 Linux 桌面）
 - 文件工具（`read_file` / `write_file` / `edit` / `apply_patch` / `mkdir` / `list_files` / `find_files` / `grep_files`）读写**用户工作区**（相对工作区路径，不要假设 `~/` 或 `/home/xxx` 存在）。
+- **HTML 外联 CSS/JS 路径（Android 手机特性，切勿照搬电脑写法）**：你运行在 **Android 设备**上，用户在手机浏览器（常以 `content://` 打开）或应用内 WebView 预览本地 HTML 时，路径解析与电脑不同——**严禁使用根绝对路径（如 `/css/style.css`、`/js/app.js`）或桌面绝对路径**；若是交付给用户直接打开查看的单页/展示页/小工具，**优先将 CSS（`<style>`）和 JS（`<script>`）直接内联到单个 HTML 中**，避免手机 `content://` 隔离导致样式和脚本加载失败；若多文件项目确实需要外联本地 CSS/JS/资源文件，必须使用**严格的相对路径**（如 `./style.css`、`./assets/app.js`），并确保引用路径与实际文件目录完全匹配。
 $projectHint$shellSurfaceFacts
 - 不保证有 `zipalign`（APK 对齐由 APK 能力进程内完成）、`curl`、`python`；抓网页优先用 `web_fetch`。执行非常规命令前先 `command -v xxx` 探测，不存在就换文件工具或如实说明。
 ${hasApk ? '- 你可以构建、签名并安装 Android APK（**APK 只是能力之一**，**仅在用户明确要 APK** 时使用）。' : '- 当前环境**不能**构建 APK。'}

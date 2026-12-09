@@ -1647,6 +1647,9 @@ class AgentBridge {
   /// 后台任务客户端（UI 侧唯一入口；懒建，避免构造期摸通道）。
   final AgentBackgroundClient _bgClient = AgentBackgroundClient();
 
+  /// 当前是否正有一次任务托管在后台 Engine 中执行（供 [cancelRun] 路由取消）。
+  bool _backgroundRunInFlight = false;
+
   /// 读 prefs（失败 ⇒ 保持关闭；**不**因为没有 prefs 就悄悄打开）。
   static Future<void> loadBackgroundRunPref() async {
     try {
@@ -1687,6 +1690,7 @@ class AgentBridge {
     );
 
     StreamSubscription<BackgroundTaskEvent>? sub;
+    _backgroundRunInFlight = true;
     try {
       sub = _bgClient.events.listen((e) {
         if (e.taskId != task.id) return;
@@ -1704,6 +1708,7 @@ class AgentBridge {
         wallMs: wallMs,
       );
     } finally {
+      _backgroundRunInFlight = false;
       await sub?.cancel();
     }
   }
@@ -1737,8 +1742,15 @@ class AgentBridge {
     title: asStr(data['title']),
     delta: asStr(data['delta']),
     status: asStr(data['status']),
+    message: asStr(data['message']),
     durationMs: asInt(data['durationMs']),
     summary: asStr(data['summary']),
+    // ★ 2026-12-09：多智能体子代理实时进度（后台 Engine 透传）
+    subagentId: asStr(data['subagentId']),
+    subagentRole: asStr(data['subagentRole']),
+    subagentTitle: asStr(data['subagentTitle']),
+    subagentModel: asStr(data['subagentModel']),
+    subagentToolCalls: asInt(data['subagentToolCalls']),
   );
 }
 
@@ -2428,10 +2440,19 @@ class AgentBridge {
   /// `false` = 没有在跑的（幂等，不是错误 —— 用户可能连点两下）。
   Future<bool> cancelRun() async {
     // ★ 2026-10-22：取消改走**进程内**（旧通道 `cancelRun` 已随 Kotlin 后端删除）。
-    // 返回语义不变：`true` = 确实停了一个在跑的；`false` = 本来就没在跑（幂等）。
+    // ★ 2026-12-10：若当前任务托管在后台 Engine，同样通过 `_bgClient.cancel()`
+    //   下发取消（此前只看 `_currentHandle`，后台模式点暂停永远返回 false）。
     final h = _currentHandle;
-    if (h == null) return false;
-    return h.cancel();
+    if (h != null) return h.cancel();
+    if (_backgroundRunInFlight) {
+      try {
+        await _bgClient.cancel();
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+    return false;
   }
 
   /// **向正在跑的任务插话**（2026-10-13，思考间隙引导）。
@@ -2477,6 +2498,16 @@ class AgentBridge {
       );
     }
     return true;
+  }
+
+  /// 向指定运行中的子智能体直接发送消息/指令（多智能体团队协作模式）。
+  /// 返回 true 表示已入队，false 表示当前无运行中任务或参数无效。
+  bool steerSubAgent(String subagentId, String text) {
+    final h = _currentHandle;
+    final id = subagentId.trim();
+    final t = text.trim();
+    if (h == null || id.isEmpty || t.isEmpty) return false;
+    return h.enqueueSubAgentSteer(id, t);
   }
 
   /// **设备权限状态**（2026-10-16，无线调试/Shizuku/adb 授权引导）。
@@ -3676,6 +3707,11 @@ class AgentEvent {
     this.afterMessages,
     this.beforeTokens,
     this.afterTokens,
+    this.subagentId,
+    this.subagentRole,
+    this.subagentTitle,
+    this.subagentModel,
+    this.subagentToolCalls,
   });
 
   /// 判别字段：轮级 `turn_started` / `model_output` / `tool_started` /
@@ -3737,6 +3773,13 @@ class AgentEvent {
   /// `approval_required`：框架调用 id（答复 [AgentBridge.replyApproval] 必带回）。
   /// 其余事件为 null。
   final String? callId;
+
+  // ---- 多智能体子代理事件（subagent_started / subagent_finished） ----
+  final String? subagentId;
+  final String? subagentRole;
+  final String? subagentTitle;
+  final String? subagentModel;
+  final int? subagentToolCalls;
 
   /// `approval_required`：操作对象是否在工作区内（N1）。
   final bool? workspaceInside;
@@ -3971,6 +4014,9 @@ class AgentEvent {
   /// 答复走 [AgentBridge.replyApproval]（结构化：callId + decision），
   /// decision ∈ deny / once（允许一次）/ always（本会话始终允许）。
   static const kApprovalRequired = 'approval_required';
+  static const kSubAgentStarted = 'subagent_started';
+  static const kSubAgentProgress = 'subagent_progress';
+  static const kSubAgentFinished = 'subagent_finished';
 
   /// **审批已由"岛上"答复**（2026-11-26，只增事件）。
   ///
@@ -4062,6 +4108,9 @@ class AgentEvent {
     kApprovalRequest,
     kApprovalRequired,
     kApprovalClosed,
+    kSubAgentStarted,
+    kSubAgentProgress,
+    kSubAgentFinished,
     kContextUpdated,
     kPlanUpdated,
     kStepStarted,

@@ -15,11 +15,13 @@ import 'package:flutter/services.dart';
 import 'package:heracles_backend/heracles_backend.dart';
 
 import '../i18n/l10n.dart';
+import '../models/settings.dart';
 import '../services/group_chat_store.dart';
 import '../services/settings_controller.dart';
 import '../services/voice_input.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
+import '../widgets/bw_model_sheet.dart';
 import '../widgets/h_ui/h_ui.dart';
 import '../widgets/settings_kit.dart';
 import '../widgets/tool_call_card.dart' show MarkdownLite;
@@ -485,12 +487,13 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   Future<void> _openGroupInfoPage() async {
     final room = _activeRoom;
     if (room == null) return;
-    final models =
-        GroupChatStore.listConfiguredModels(widget.settingsController.value);
+    final settings = widget.settingsController.value;
+    final models = GroupChatStore.listConfiguredModels(settings);
     final result = await Navigator.of(context).push<_GroupInfoResult>(
       MaterialPageRoute<_GroupInfoResult>(
         builder: (_) => _GroupChatInfoPage(
           room: room,
+          providers: settings.providers,
           configuredModels: models,
           onRoomChanged: (next) => unawaited(_persistActiveRoom(next)),
           onClearHistory: () async {
@@ -1175,12 +1178,14 @@ enum _GroupInfoResult {
 class _GroupChatInfoPage extends StatefulWidget {
   const _GroupChatInfoPage({
     required this.room,
+    required this.providers,
     required this.configuredModels,
     required this.onRoomChanged,
     required this.onClearHistory,
   });
 
   final GroupRoom room;
+  final List<ModelProviderConfig> providers;
   final List<ConfiguredModelOption> configuredModels;
   final ValueChanged<GroupRoom> onRoomChanged;
   final Future<void> Function() onClearHistory;
@@ -1214,6 +1219,7 @@ class _GroupChatInfoPageState extends State<_GroupChatInfoPage> {
       maxHeightFactor: 0.88,
       builder: (_) => _GroupMemberEditorSheet(
         existing: existing,
+        providers: widget.providers,
         configuredModels: widget.configuredModels,
       ),
     );
@@ -1233,63 +1239,37 @@ class _GroupChatInfoPageState extends State<_GroupChatInfoPage> {
   }
 
   Future<void> _editTitle() async {
-    final ctrl = TextEditingController(text: _room.title);
     final saved = await showHSheet<String>(
       context,
       title: tr('群聊名称'),
       maxHeightFactor: 0.5,
-      builder: (ctx) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          HTextField(
-            key: const Key('group-title-field'),
-            controller: ctrl,
-            label: tr('群聊名称'),
-            hint: tr('例如：模型辩论赛'),
-          ),
-          const SizedBox(height: HSpace.lg),
-          HButton(
-            label: tr('保存'),
-            variant: HButtonVariant.primary,
-            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
-          ),
-        ],
+      builder: (ctx) => _GroupTextEditSheet(
+        fieldKey: const Key('group-title-field'),
+        initialValue: _room.title,
+        label: tr('群聊名称'),
+        hint: tr('例如：模型辩论赛'),
+        onSubmit: (v) => Navigator.of(ctx).pop(v),
       ),
     );
-    ctrl.dispose();
     if (saved != null && saved.isNotEmpty) {
       _update(_room.copyWith(title: saved));
     }
   }
 
   Future<void> _editRules() async {
-    final ctrl = TextEditingController(text: _room.godRules);
     final saved = await showHSheet<String>(
       context,
       title: tr('群规则'),
       maxHeightFactor: 0.65,
-      builder: (ctx) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          HTextField(
-            key: const Key('group-rules-field'),
-            controller: ctrl,
-            label: tr('God 规则与场景'),
-            hint: tr('设定规则、辩题或比赛玩法'),
-            maxLines: 5,
-          ),
-          const SizedBox(height: HSpace.lg),
-          HButton(
-            label: tr('保存'),
-            variant: HButtonVariant.primary,
-            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
-          ),
-        ],
+      builder: (ctx) => _GroupTextEditSheet(
+        fieldKey: const Key('group-rules-field'),
+        initialValue: _room.godRules,
+        label: tr('God 规则与场景'),
+        hint: tr('设定规则、辩题或比赛玩法'),
+        maxLines: 5,
+        onSubmit: (v) => Navigator.of(ctx).pop(v),
       ),
     );
-    ctrl.dispose();
     if (saved != null) {
       _update(_room.copyWith(godRules: saved));
     }
@@ -1575,10 +1555,12 @@ class _MemberEditResult {
 class _GroupMemberEditorSheet extends StatefulWidget {
   const _GroupMemberEditorSheet({
     this.existing,
+    required this.providers,
     required this.configuredModels,
   });
 
   final GroupMember? existing;
+  final List<ModelProviderConfig> providers;
   final List<ConfiguredModelOption> configuredModels;
 
   @override
@@ -1589,7 +1571,8 @@ class _GroupMemberEditorSheet extends StatefulWidget {
 class _GroupMemberEditorSheetState extends State<_GroupMemberEditorSheet> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _personaCtrl;
-  late ConfiguredModelOption _selected;
+  late String _selectedProviderId;
+  late String _selectedModelId;
   late bool _enabled;
 
   @override
@@ -1598,13 +1581,39 @@ class _GroupMemberEditorSheetState extends State<_GroupMemberEditorSheet> {
     _nameCtrl = TextEditingController(text: widget.existing?.name ?? '');
     _personaCtrl = TextEditingController(text: widget.existing?.persona ?? '');
     _enabled = widget.existing?.enabled ?? true;
-    _selected = widget.configuredModels.firstWhere(
+    final initial = widget.configuredModels.firstWhere(
       (opt) =>
           widget.existing != null &&
           opt.provider.id == widget.existing!.providerId &&
           opt.modelId == widget.existing!.modelId,
       orElse: () => widget.configuredModels.first,
     );
+    _selectedProviderId = initial.provider.id;
+    _selectedModelId = initial.modelId;
+  }
+
+  String _selectedProviderName() {
+    final p = widget.providers
+        .where((e) => e.id == _selectedProviderId)
+        .firstOrNull;
+    return p?.name ?? '';
+  }
+
+  Future<void> _pickModel() async {
+    final picked = await showProviderModelPickerSheet(
+      context,
+      providers: widget.providers,
+      selectedProviderId: _selectedProviderId,
+      selectedModelId: _selectedModelId,
+      title: tr('分配模型'),
+    );
+    if (!mounted || picked == null) return;
+    if (picked.providerId != null && picked.modelId != null) {
+      setState(() {
+        _selectedProviderId = picked.providerId!;
+        _selectedModelId = picked.modelId!;
+      });
+    }
   }
 
   @override
@@ -1617,6 +1626,7 @@ class _GroupMemberEditorSheetState extends State<_GroupMemberEditorSheet> {
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
+    final providerName = _selectedProviderName();
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1647,45 +1657,63 @@ class _GroupMemberEditorSheetState extends State<_GroupMemberEditorSheet> {
           style: TextStyle(fontSize: kBodySize, color: h.textDim),
         ),
         const SizedBox(height: HSpace.sm),
-        for (final opt in widget.configuredModels)
-          Padding(
-            padding: const EdgeInsets.only(bottom: HSpace.xs + 2),
-            child: GestureDetector(
-              onTap: () => setState(() => _selected = opt),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: HSpace.md,
-                  vertical: HSpace.sm + 2,
-                ),
-                decoration: BoxDecoration(
-                  color: _selected == opt ? h.surfaceAlt : h.surface,
-                  borderRadius: BorderRadius.circular(HRadius.md),
-                  border: Border.all(
-                    color: _selected == opt ? h.text : h.border,
-                    width: _selected == opt ? 1.5 : 1,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        opt.displayLabel,
-                        style: TextStyle(
-                          fontSize: kBodySize,
-                          fontWeight: _selected == opt
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                          color: h.text,
+        HPressable(
+          child: GestureDetector(
+            key: const Key('group-member-model-picker'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => unawaited(_pickModel()),
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: HSpace.md,
+                vertical: HSpace.sm + 4,
+              ),
+              decoration: BoxDecoration(
+                color: h.surface,
+                borderRadius: BorderRadius.circular(HRadius.md),
+                border: Border.all(color: h.border),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _selectedModelId.isNotEmpty
+                              ? _selectedModelId
+                              : providerName,
+                          style: TextStyle(
+                            fontSize: kBodySize,
+                            fontWeight: FontWeight.w600,
+                            color: h.text,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
+                        if (providerName.isNotEmpty &&
+                            _selectedModelId.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            providerName,
+                            style: TextStyle(
+                              fontSize: kBodySize,
+                              color: h.textDim,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ],
                     ),
-                    if (_selected == opt)
-                      Icon(Icons.check_rounded, size: 20, color: h.text),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(AppIcons.chevronRight, size: 18, color: h.textFaint),
+                ],
               ),
             ),
           ),
+        ),
         const SizedBox(height: HSpace.md),
         HTextField(
           key: const Key('group-member-persona-field'),
@@ -1722,8 +1750,8 @@ class _GroupMemberEditorSheetState extends State<_GroupMemberEditorSheet> {
                     member: GroupMember(
                       id: id,
                       name: name,
-                      providerId: _selected.provider.id,
-                      modelId: _selected.modelId,
+                      providerId: _selectedProviderId,
+                      modelId: _selectedModelId,
                       persona: _personaCtrl.text.trim(),
                       enabled: _enabled,
                     ),
@@ -1749,4 +1777,61 @@ class _StreamingSlot {
   final GroupMember member;
   final int round;
   final StringBuffer buffer = StringBuffer();
+}
+
+/// 文本编辑抽屉主体 —— 自行管理 `TextEditingController` 生命周期，
+/// 避免在抽屉退场动画结束前提前 `dispose()` 触发 `_dependents.isEmpty` 崩溃。
+class _GroupTextEditSheet extends StatefulWidget {
+  const _GroupTextEditSheet({
+    required this.fieldKey,
+    required this.initialValue,
+    required this.label,
+    required this.hint,
+    required this.onSubmit,
+    this.maxLines = 1,
+  });
+
+  final Key fieldKey;
+  final String initialValue;
+  final String label;
+  final String hint;
+  final int maxLines;
+  final ValueChanged<String> onSubmit;
+
+  @override
+  State<_GroupTextEditSheet> createState() => _GroupTextEditSheetState();
+}
+
+class _GroupTextEditSheetState extends State<_GroupTextEditSheet> {
+  late final TextEditingController _ctrl =
+      TextEditingController(text: widget.initialValue);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HTextField(
+          key: widget.fieldKey,
+          controller: _ctrl,
+          label: widget.label,
+          hint: widget.hint,
+          maxLines: widget.maxLines,
+        ),
+        const SizedBox(height: HSpace.lg),
+        HButton(
+          label: tr('保存'),
+          variant: HButtonVariant.primary,
+          onPressed: () => widget.onSubmit(_ctrl.text.trim()),
+        ),
+      ],
+    );
+  }
 }

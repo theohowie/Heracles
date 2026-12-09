@@ -191,14 +191,48 @@ int pidForDiagnostics() => 0;
 /// 在那一棒完成之前，**绝不假装跑成功**：这个运行时把所有任务如实标为失败，
 /// 并说明原因，这样 Kotlin 侧/用户看到的是"后台执行尚未接入"，
 /// 而不是一个静默失败的假成功。
-AgentRuntime _defaultRunnerFactory(BackgroundEventSink sink) =>
-    ExecutorAgentRuntime(
-      runTask: (task) => runTaskInBackground(task, sink),
-      cancelRunning: () async {},
-      pauseRunning: () => () async {},
-      resumeRunning: () => () async {},
-      onEvent: sink,
-    );
+/// 后台单次任务的取消令牌：既能立即中断正在跑的 [LocalRunHandle]，
+/// 也能立刻打断 `network_wait` 的 15s / 45s 退避等待。
+class BackgroundCancelToken {
+  bool _cancelled = false;
+  final Completer<void> _signal = Completer<void>();
+  LocalRunHandle? activeHandle;
+
+  bool get isCancelled => _cancelled;
+  Future<void> get onCancelled => _signal.future;
+
+  Future<void> cancel() async {
+    _cancelled = true;
+    if (!_signal.isCompleted) _signal.complete();
+    final h = activeHandle;
+    if (h != null) {
+      try {
+        await h.cancel();
+      } catch (_) {}
+    }
+  }
+}
+
+AgentRuntime _defaultRunnerFactory(BackgroundEventSink sink) {
+  BackgroundCancelToken? activeToken;
+  return ExecutorAgentRuntime(
+    runTask: (task) async {
+      final token = BackgroundCancelToken();
+      activeToken = token;
+      try {
+        return await runTaskInBackground(task, sink, cancelToken: token);
+      } finally {
+        if (identical(activeToken, token)) activeToken = null;
+      }
+    },
+    cancelRunning: () async {
+      await activeToken?.cancel();
+    },
+    pauseRunning: () => () async {},
+    resumeRunning: () => () async {},
+    onEvent: sink,
+  );
+}
 
 /// **恢复执行的说明**（2026-12-02）。
 ///
@@ -288,13 +322,12 @@ bool backgroundErrorIsRetryable(String? error) {
   return markers.any(e.contains);
 }
 
-/// 第 [attempt] 次重试前的等待（0 起）：15s → 45s。null = 不再重试。
+/// 第 [attempt] 次重试前的等待（0 起）：5s 后重试 1 次。null = 不再重试。
 ///
-/// 上限 2 次：后台任务不该无限重试把电量烧光（方案 §四.3「不要无限循环」）。
+/// 内核 `OpenAIClient` 自身已经做过退避重试与非流式降级，这里只再补 1 次短等待，
+/// 避免单次网络/网关故障把用户卡死 60+ 秒。
 Duration? backgroundRetryDelay(int attempt) {
-  if (attempt < 0) return null;
-  if (attempt == 0) return const Duration(seconds: 15);
-  if (attempt == 1) return const Duration(seconds: 45);
+  if (attempt == 0) return const Duration(seconds: 5);
   return null;
 }
 
@@ -448,6 +481,26 @@ Map<String, Object?>? encodeUiAgentEvent(AgentEvent e) {
         'exitCode': ?e.exitCode,
         'command': ?e.command,
       };
+    case AgentEvent.kSubAgentStarted:
+    case AgentEvent.kSubAgentProgress:
+    case AgentEvent.kSubAgentFinished:
+      final subId = (e.subagentId ?? '').trim();
+      if (subId.isEmpty) return null;
+      return <String, Object?>{
+        'type': e.type,
+        'subagentId': subId,
+        'subagentRole': ?e.subagentRole,
+        'subagentTitle': ?e.subagentTitle,
+        'subagentModel': ?e.subagentModel,
+        'subagentToolCalls': ?e.subagentToolCalls,
+        'status': ?e.status,
+        'tool': ?e.tool,
+        'message': ?e.message,
+        'summary': ?e.summary,
+        'raw': ?e.raw,
+        'durationMs': ?e.durationMs,
+        'ok': ?e.ok,
+      };
     default:
       // 其余事件不进这条透传通道：它们要么已在会话里，要么 UI 不渲染。
       return null;
@@ -475,8 +528,9 @@ Map<String, Object?>? _safeArgs(Map<String, dynamic>? args) {
 ///   带退避重试；重试带**恢复说明**（先核对再继续），不盲跑。
 Future<BackgroundTaskOutcome> runTaskInBackground(
   BackgroundTask task,
-  BackgroundEventSink sink,
-) async {
+  BackgroundEventSink sink, {
+  BackgroundCancelToken? cancelToken,
+}) async {
   // ★ 2026-12-02（方案 §5.3）：副作用工具 + 未知结果 ⇒ **不自动恢复**，
   //   发 needs_review 事件让 Kotlin 记状态并提醒用户，而不是硬跑第二遍。
   final review = task.userConfirmedResume
@@ -505,6 +559,13 @@ Future<BackgroundTaskOutcome> runTaskInBackground(
   var lastTool = task.resumeLastTool;
 
   for (var attempt = 0; ; attempt++) {
+    if (cancelToken?.isCancelled == true) {
+      return const BackgroundTaskOutcome(
+        ok: false,
+        cancelled: true,
+        error: '任务被取消',
+      );
+    }
     final resumeNote = buildResumeNote(
       step: attempt == 0 ? task.resumeFromStep : lastStep,
       lastTool: attempt == 0 ? task.resumeLastTool : lastTool,
@@ -514,12 +575,21 @@ Future<BackgroundTaskOutcome> runTaskInBackground(
       task,
       sink,
       resumeNote: resumeNote,
+      cancelToken: cancelToken,
       onStep: (step, tool) {
         lastStep = step;
         lastTool = tool;
       },
     );
-    if (outcome.ok || outcome.cancelled) return outcome;
+    if (outcome.ok || outcome.cancelled || cancelToken?.isCancelled == true) {
+      return cancelToken?.isCancelled == true && !outcome.ok
+          ? const BackgroundTaskOutcome(
+              ok: false,
+              cancelled: true,
+              error: '任务被取消',
+            )
+          : outcome;
+    }
     if (!backgroundErrorIsRetryable(outcome.error)) return outcome;
 
     final delay = backgroundRetryDelay(attempt);
@@ -535,7 +605,21 @@ Future<BackgroundTaskOutcome> runTaskInBackground(
     ));
     // ignore: avoid_print
     print('HERC-BGENGINE 网络中断，准备第 ${attempt + 1} 次重试（等待 ${delay.inSeconds}s）');
-    await Future<void>.delayed(delay);
+    if (cancelToken != null) {
+      await Future.any<void>([
+        Future<void>.delayed(delay),
+        cancelToken.onCancelled,
+      ]);
+      if (cancelToken.isCancelled) {
+        return const BackgroundTaskOutcome(
+          ok: false,
+          cancelled: true,
+          error: '任务被取消',
+        );
+      }
+    } else {
+      await Future<void>.delayed(delay);
+    }
     sink(BackgroundTaskEvent(
       taskId: task.id,
       kind: 'network_retry',
@@ -551,6 +635,7 @@ Future<BackgroundTaskOutcome> _runTaskOnce(
   BackgroundEventSink sink, {
   required String? resumeNote,
   required void Function(int step, String? tool) onStep,
+  BackgroundCancelToken? cancelToken,
 }) async {
   final workspace = task.workspacePath.trim();
   if (workspace.isEmpty) {
@@ -598,6 +683,12 @@ Future<BackgroundTaskOutcome> _runTaskOnce(
       request: request,
       sessionId: task.sessionId,
     );
+    if (cancelToken != null) {
+      cancelToken.activeHandle = handle;
+      if (cancelToken.isCancelled) {
+        unawaited(handle.cancel());
+      }
+    }
     sub = handle.events.listen((e) {
       // 只把"有信息量"的事件转出去（Kotlin 据此更新通知/数据库）。
       if (e.type == AgentEvent.kToolStarted) {
@@ -643,6 +734,7 @@ Future<BackgroundTaskOutcome> _runTaskOnce(
   } catch (e) {
     return BackgroundTaskOutcome(ok: false, error: '后台执行异常：$e');
   } finally {
+    if (cancelToken != null) cancelToken.activeHandle = null;
     await sub?.cancel();
   }
 }

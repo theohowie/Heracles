@@ -49,6 +49,8 @@ import '../services/github_auth.dart';
 import '../services/git_service.dart';
 import '../services/github_config.dart';
 import '../widgets/bw_approval.dart';
+import '../widgets/bw_model_sheet.dart' show showModelCatalogSheet;
+import '../widgets/subagent_card.dart';
 import '../widgets/chat_plus_sheet.dart';
 import '../widgets/in_app_browser_sheet.dart';
 import '../widgets/run_stop_banner.dart';
@@ -499,6 +501,16 @@ class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _inputCtrl = TextEditingController();
 
   // ---- JEV 决策模式（2026-10-27 用户定）----
+  final List<SubAgentRunItem> _liveSubAgents = <SubAgentRunItem>[];
+  final ValueNotifier<List<SubAgentRunItem>> _liveSubAgentsNotifier =
+      ValueNotifier<List<SubAgentRunItem>>(const <SubAgentRunItem>[]);
+
+  void _syncSubAgentsNotifier() {
+    if (!mounted) return;
+    _liveSubAgentsNotifier.value = List<SubAgentRunItem>.unmodifiable(
+      _liveSubAgents,
+    );
+  }
   //
   /// 点顶栏 H 图标在工作模式 ⇄ 决策模式间切换（同一主界面变形，
   /// 不是单独页面）。抽屉改走既有的 200dp 边缘拖动与信息条
@@ -1126,6 +1138,10 @@ class _ChatScreenState extends State<ChatScreen> {
   double _lastKeyboardInset = 0;
   bool _keyboardStickLock = false;
 
+  /// 打开/切换会话正在多帧贴底校准中：期间不因懒加载 maxScrollExtent 增长而
+  /// 误判用户上滑，并暂隐列表避免先闪一下顶部/中部内容。
+  bool _anchoringSessionBottom = false;
+
   /// 不跟随时是否**确实**来了新内容 —— 只影响「回到底部」按钮的文案。
   ///
   /// **只在 [`_stickToBottom`] == false 时才有意义**：跟随时视口本来就在底部，
@@ -1493,29 +1509,27 @@ class _ChatScreenState extends State<ChatScreen> {
 
   // ------------------------------------------------------------ 工作区操作
 
+  /// 仅当侧边抽屉确实处于打开态时才关闭它，绝不盲调 `Navigator.pop()`
+  /// 误把根路由 `ChatScreen` 自身弹掉（导致从系统文件夹选择器返回时黑屏）。
+  bool _closeDrawerIfOpen() {
+    final st = _scaffoldKey.currentState;
+    if (st != null && st.isDrawerOpen) {
+      st.closeDrawer();
+      return true;
+    }
+    return false;
+  }
+
   /// **选一个已有文件夹**作为工作区（不是"新建目录"）
   Future<void> _pickWorkspace() async {
-    // ★ 先关抽屉，**并等它关完**再拉起 SAF 选择器（2026-10-20 真机 bug）
-    //
-    // ## 用户报的现象
-    //
-    // 「我选了一个文件夹做工作区，但是左侧边栏看不到工作区。」
-    // 真机复现时看到更早一步的故障：点「选择文件夹」后**系统选择器根本没弹出**，
-    // 抽屉直接关掉、回到聊天页，什么都没发生（也没有任何报错）。
-    //
-    // ## 为什么
-    //
-    // 原来这里是「`pop()` 立刻 `await pickWorkspace()`」——
-    // 抽屉关闭要走一段过渡动画，而 `pickWorkspace` 最终是
-    // `Activity.startActivityForResult(...)`。在 Activity 还处于**过渡/焦点切换**
-    // 的那一帧发起，请求会被系统吞掉（真机 logcat 里一条异常都没有，正是这个原因）。
-    //
-    // ⇒ 让出一帧再拉起。这不是"玄学延时"：抽屉的 route 必须在
-    //   `startActivityForResult` 之前完成出栈，否则 Flutter 侧的 Navigator
-    //   与 Android 侧的 Activity 状态会打架。
-    Navigator.of(context).pop(); // 关抽屉
-    await Future<void>.delayed(const Duration(milliseconds: 260));
-    if (!mounted) return;
+    // ★ 若从抽屉触发，先关抽屉并等它关完再拉起 SAF 选择器（2026-10-20 真机 bug）；
+    //   若从空态页等非抽屉入口触发，绝不能调 `Navigator.pop()` —— 否则会把
+    //   根路由 `ChatScreen` 弹空，返回 Heracles 时直接黑屏。
+    final wasOpen = _closeDrawerIfOpen();
+    if (wasOpen) {
+      await Future<void>.delayed(const Duration(milliseconds: 260));
+      if (!mounted) return;
+    }
     await _openWorkspacePicker();
   }
 
@@ -1826,10 +1840,12 @@ class _ChatScreenState extends State<ChatScreen> {
   /// ⚠️ 但仍保留这段逻辑：用户点「使用默认工作区」的意图就是"我要开始干活"，
   ///    直接给他一个能发消息的会话比让他再点一次「新会话」更顺。
   Future<void> _addAppWorkspace() async {
-    // ★ 同 [_pickWorkspace]：让抽屉先关完（2026-10-20）
-    Navigator.of(context).pop(); // 关抽屉
-    await Future<void>.delayed(const Duration(milliseconds: 260));
-    if (!mounted) return;
+    // ★ 同 [_pickWorkspace]：仅在抽屉打开时关闭并让出过渡帧，绝不误弹根路由
+    final wasOpen = _closeDrawerIfOpen();
+    if (wasOpen) {
+      await Future<void>.delayed(const Duration(milliseconds: 260));
+      if (!mounted) return;
+    }
     await _ensureAppWorkspace();
   }
 
@@ -1973,7 +1989,7 @@ class _ChatScreenState extends State<ChatScreen> {
       showIosToast(context, '「${ws.name}」的文件夹已失效，先修好或换一个工作区');
       return;
     }
-    Navigator.of(context).pop();
+    _closeDrawerIfOpen();
     // 新建会话 = 换上下文：让在途运行失效，并停掉实时流
     _switchContext();
     final id = await _bridge.createSession(workspaceId, '新会话', treeUri: ws.treeUri);
@@ -2015,7 +2031,7 @@ class _ChatScreenState extends State<ChatScreen> {
       {bool popFirst = true}) async {
     // popFirst：从抽屉点进来时先关抽屉；从「已归档对话」页打开时
     // 路由已由调用方退干净，这里再 pop 会把聊天页自己弹掉。
-    if (popFirst) Navigator.of(context).pop();
+    if (popFirst) _closeDrawerIfOpen();
 
     // ★ 切会话 = 换上下文：让在途运行的结果失效（否则 A 的结果会串进 B），
     //   并停掉实时流（旧会话的事件不该再进来）
@@ -2082,6 +2098,7 @@ class _ChatScreenState extends State<ChatScreen> {
         _loadingHistory = false;
         _stickToBottom = true;
         _hasNewContent = false;
+        _anchoringSessionBottom = _messages.isNotEmpty;
       });
 
       // ★ T1-1（2026-10-31）：会话加载完成立刻刷新上下文占用 ——
@@ -2110,11 +2127,12 @@ class _ChatScreenState extends State<ChatScreen> {
       }
 
       // 切会话 = 显式动作：多帧校准贴底（ListView.builder 懒加载首帧估算 maxScrollExtent 偏小）
-      _scrollToBottom(force: true, settle: true);
+      _scrollToBottom(force: true, settle: true, anchorSession: true);
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _loadingHistory = false;
+        _anchoringSessionBottom = false;
         _error = '读取会话记录失败：$e';
       });
     }
@@ -2838,6 +2856,8 @@ class _ChatScreenState extends State<ChatScreen> {
     // ignore: avoid_print
     _progressId = null;
     _liveToolIds.clear();
+    _liveSubAgents.clear();
+    _syncSubAgentsNotifier();
     _pendingRaw.clear();
     // ★ 新的运行 = 新的一次"已画过"事实（修复 N-1：跨运行去重会吞卡）
     _drawnBlockedKeys.clear();
@@ -3079,7 +3099,12 @@ class _ChatScreenState extends State<ChatScreen> {
     final pos = _scroll.position;
     if (pos.userScrollDirection != ScrollDirection.idle) {
       _keyboardStickLock = false;
+      if (_anchoringSessionBottom) {
+        setState(() => _anchoringSessionBottom = false);
+      }
     }
+    // 打开会话贴底校准中，懒加载扩展 maxScrollExtent 不是用户上滑。
+    if (_anchoringSessionBottom) return;
     final away = pos.maxScrollExtent - pos.pixels;
     final stick = away <= _followBottomSlack || _keyboardStickLock;
 
@@ -3270,7 +3295,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// 新一轮开始前：上一轮**已完成**的计划立即撤掉（避免旧计划盖住新任务）；
-  /// 未完成的计划只作废计时器（新 run 会重新推送计划）。
+  /// 未完成/已中断的计划作废计时器并清除中断标记，让新 run 恢复推进时灵动岛立刻回到进行态。
   void _clearCompletedPlanOnNewRun() {
     final steps = _planSteps;
     if (steps == null || steps.isEmpty) {
@@ -3282,6 +3307,14 @@ class _ChatScreenState extends State<ChatScreen> {
       if (mounted) setState(_resetPlanState);
     } else {
       _cancelPlanTimers();
+      if (mounted) {
+        setState(() {
+          _planReachedGoal = null;
+          _planClosedReason = null;
+          _planFadingOut = false;
+          _planUserInspecting = false;
+        });
+      }
     }
   }
 
@@ -3353,6 +3386,107 @@ class _ChatScreenState extends State<ChatScreen> {
         }
         // 拿到输出了 → 占位可以撤掉（马上会有工具卡片或最终回答接上）
         _removeProgress();
+
+      // ---- 多智能体子代理实时进度（2026-12-09 / 2026-12-10 全流式升级）----
+      case AgentEvent.kSubAgentStarted:
+        final sid = (e.subagentId ?? '').trim();
+        if (sid.isEmpty) break;
+        setState(() {
+          _liveSubAgents.removeWhere((x) => x.id == sid);
+          _liveSubAgents.add(
+            SubAgentRunItem(
+              id: sid,
+              role: e.subagentRole ?? 'researcher',
+              title: e.subagentTitle ?? '子任务',
+              model: e.subagentModel ?? '',
+              running: true,
+              currentAction: '正在分析任务…',
+            ),
+          );
+          _syncSubAgentsNotifier();
+        });
+
+      case AgentEvent.kSubAgentProgress:
+        final sid = (e.subagentId ?? '').trim();
+        if (sid.isEmpty) break;
+        setState(() {
+          final idx = _liveSubAgents.indexWhere((x) => x.id == sid);
+          if (idx < 0) return;
+          final prev = _liveSubAgents[idx];
+          final st = e.status ?? 'tool_start';
+          final msg = e.message ?? '';
+          if (st == 'thought_delta') {
+            final nextThought = '${prev.thoughtText}$msg';
+            _liveSubAgents[idx] = prev.copyWith(
+              thoughtText: nextThought,
+              currentAction: prev.steps.isEmpty && prev.streamText.isEmpty
+                  ? '正在思考…'
+                  : prev.currentAction,
+            );
+          } else if (st == 'text_delta') {
+            final nextStream = '${prev.streamText}$msg';
+            final tail = nextStream
+                .replaceAll(RegExp(r'\s+'), ' ')
+                .trim();
+            final preview = tail.length > 48
+                ? '…${tail.substring(tail.length - 47)}'
+                : tail;
+            _liveSubAgents[idx] = prev.copyWith(
+              streamText: nextStream,
+              currentAction: preview.isNotEmpty ? preview : prev.currentAction,
+            );
+          } else {
+            final step = SubAgentStepLog(
+              status: st,
+              tool: e.tool ?? '',
+              detail: msg,
+            );
+            final nextSteps = <SubAgentStepLog>[...prev.steps, step];
+            if (nextSteps.length > 60) {
+              nextSteps.removeRange(0, nextSteps.length - 60);
+            }
+            _liveSubAgents[idx] = prev.copyWith(
+              toolCalls: e.subagentToolCalls ?? prev.toolCalls,
+              handoffCount:
+                  st == 'handoff' ? prev.handoffCount + 1 : prev.handoffCount,
+              currentAction: step.displayLine,
+              steps: nextSteps,
+            );
+          }
+          _syncSubAgentsNotifier();
+        });
+
+      case AgentEvent.kSubAgentFinished:
+        final sid = (e.subagentId ?? '').trim();
+        if (sid.isEmpty) break;
+        setState(() {
+          final idx = _liveSubAgents.indexWhere((x) => x.id == sid);
+          final prev = idx >= 0 ? _liveSubAgents[idx] : null;
+          final updated = SubAgentRunItem(
+            id: sid,
+            role: e.subagentRole ?? 'researcher',
+            title: e.subagentTitle ?? '子任务',
+            model: e.subagentModel ?? '',
+            running: false,
+            ok: e.ok ?? true,
+            elapsedMs: e.durationMs ?? 0,
+            toolCalls: e.subagentToolCalls ?? 0,
+            handoffCount: prev?.handoffCount ?? 0,
+            currentAction: (e.ok ?? true)
+                ? '已完成 · ${e.subagentToolCalls ?? 0} 次工具'
+                : '执行失败',
+            thoughtText: prev?.thoughtText ?? '',
+            streamText: prev?.streamText ?? '',
+            steps: prev?.steps ?? const <SubAgentStepLog>[],
+            summary: e.summary ?? '',
+          );
+          if (idx >= 0) {
+            _liveSubAgents[idx] = updated;
+          } else {
+            _liveSubAgents.add(updated);
+          }
+          _syncSubAgentsNotifier();
+        });
 
       // ---- 工具开始：立刻插一张 pending 卡片 ----
       case AgentEvent.kToolStarted:
@@ -3522,12 +3656,20 @@ class _ChatScreenState extends State<ChatScreen> {
       case AgentEvent.kPlanUpdated:
         final detailed = e.planStepsDetailed;
         if (detailed != null) {
+          _cancelPlanTimers();
           setState(() {
             if (detailed.isEmpty) {
               // 契约 N4：空数组 = 无计划 ⇒ 立即隐藏；顺手作废自动隐藏计时器，
               // 免得旧计时器把下一份计划清掉（2026-10-30 P0）。
               _resetPlanState();
             } else {
+              // ★ 2026-12-10：收到新计划帧（含中断后用户说“继续”的续跑帧）必须清掉
+              //   上一轮的 _planReachedGoal=false / _planClosedReason / _planFadingOut，
+              //   否则灵动岛会永远卡在“已中断”且完成后无法自动消失。
+              _planReachedGoal = null;
+              _planClosedReason = null;
+              _planFadingOut = false;
+              _planUserInspecting = false;
               _planSteps = [for (final s in detailed) s['title'] ?? ''];
               _planDone = detailed
                   .where((s) =>
@@ -4240,6 +4382,8 @@ class _ChatScreenState extends State<ChatScreen> {
     _eventSub = null;
     _progressId = null;
     _liveToolIds.clear();
+    _liveSubAgents.clear();
+    _syncSubAgentsNotifier();
     _pendingRaw.clear();
     _drawnBlockedKeys.clear();
     // ★ 逐字状态一并清（含 16ms 定时器）—— 见 [_clearStreamState]
@@ -6133,6 +6277,8 @@ class _ChatScreenState extends State<ChatScreen> {
         _liveOrigin = null;
         _progressId = null;
         _liveToolIds.clear();
+    _liveSubAgents.clear();
+    _syncSubAgentsNotifier();
         _pendingRaw.clear();
         _drawnBlockedKeys.clear();
       }
@@ -6231,11 +6377,21 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 不许抢滚动权（见下面的说明）。
   int _scrollSettleGen = 0;
 
-  void _scrollToBottom({bool force = false, bool settle = false}) {
+  void _scrollToBottom({
+    bool force = false,
+    bool settle = false,
+    bool anchorSession = false,
+  }) {
     final gen = ++_scrollSettleGen;
     if (force) {
       _stickToBottom = true;
       _hasNewContent = false;
+    }
+
+    void finishAnchor() {
+      if (anchorSession && _anchoringSessionBottom && mounted) {
+        setState(() => _anchoringSessionBottom = false);
+      }
     }
 
     void step(int remaining, double? prevMax, int stableFrames) {
@@ -6243,36 +6399,55 @@ class _ChatScreenState extends State<ChatScreen> {
         if (!mounted || gen != _scrollSettleGen) return;
         if (!_scroll.hasClients) {
           if (settle && remaining > 0) {
+            WidgetsBinding.instance.scheduleFrame();
             step(remaining - 1, prevMax, 0);
+          } else {
+            finishAnchor();
           }
           return;
         }
         final pos = _scroll.position;
         final isFirstPass = prevMax == null;
-        // ★ 用户手指正按着 / 列表还在惯性滚动 ⇒ **不抢滚动权**。
-        //   首次显式 force 允许打断惯性；后续 settle 帧若检测到用户介入立即放手。
-        final userBusy = pos.isScrollingNotifier.value ||
-            pos.userScrollDirection != ScrollDirection.idle;
+        // ★ 用户手指正按着 / 主动拖动 ⇒ 不抢滚动权。
+        //   注意：settle 模式下 `jumpTo` 自身会短暂触碰 isScrollingNotifier，
+        //   因此仅在非 settle 模式才参考 isScrollingNotifier，settle 只看 userScrollDirection。
+        final userDragging = pos.userScrollDirection != ScrollDirection.idle;
+        final userBusy = settle
+            ? userDragging
+            : (pos.isScrollingNotifier.value || userDragging);
         if ((!force || !isFirstPass) && userBusy) {
+          finishAnchor();
           return;
         }
         final maxExt = pos.maxScrollExtent;
         if ((maxExt - pos.pixels).abs() > 0.5) {
           pos.jumpTo(maxExt);
         }
-        if (!settle || remaining <= 0) return;
+        if (!settle || remaining <= 0) {
+          finishAnchor();
+          return;
+        }
+
+        // 短会话无需等待多帧，首帧已在底立即显现。
+        if (maxExt <= 0.5 && isFirstPass) {
+          finishAnchor();
+          return;
+        }
 
         final unchanged = prevMax != null && (maxExt - prevMax).abs() < 1.0;
         final nextStable = unchanged ? stableFrames + 1 : 0;
         // 连续两帧 maxScrollExtent 不再增长且已贴底 ⇒ 懒加载估算已完全收敛
         if (nextStable >= 2 && (pos.maxScrollExtent - pos.pixels).abs() <= 1.0) {
+          finishAnchor();
           return;
         }
+        // 显式触发下一帧，避免列表静止时 postFrameCallback 挂起不执行。
+        WidgetsBinding.instance.scheduleFrame();
         step(remaining - 1, maxExt, nextStable);
       });
     }
 
-    step(settle ? 8 : 0, null, 0);
+    step(settle ? 24 : 0, null, 0);
   }
 
   @override
@@ -6296,6 +6471,7 @@ class _ChatScreenState extends State<ChatScreen> {
     // （Timer 持有闭包 → 闭包持有 State → State 永不回收）。
     // 顺带把缓冲一起丢掉：里面的字属于已经离开的这个页面。
     _clearStreamState();
+    _liveSubAgentsNotifier.dispose();
     _scroll.dispose();
     _jevInputCtrl.dispose();
     super.dispose();
@@ -6637,15 +6813,39 @@ class _ChatScreenState extends State<ChatScreen> {
                             //   步骤片段，全部构建会让滚动直接掉帧（`docs/25` §7 第 1 条）。
                             : MarkdownImageScope(
                                 baseDir: _activeWorkspace?.path,
-                                child: ListView.builder(
-                                  controller: _scroll,
-                                  padding: const EdgeInsets.fromLTRB(
-                                      HSpace.lg, HSpace.lg, HSpace.lg, HSpace.sm),
-                                  // ★ 2026-10-23：不再直接遍历 `_messages` —— 中间插了一层
-                                  //   **折叠**（连续工具行合并成一行，用户要求见 `_displayRows`）。
-                                  itemCount: _displayRows.length,
-                                  itemBuilder: (_, i) =>
-                                      _buildDisplayRow(_displayRows[i], h),
+                                child: NotificationListener<
+                                    ScrollMetricsNotification>(
+                                  onNotification: (n) {
+                                    // 图片/代码块异步撑高列表时，若用户处于贴底跟随态且未在拖动，
+                                    // 自动补齐贴底，防止打开会话后视口偏离最底部。
+                                    if (_stickToBottom &&
+                                        _scroll.hasClients &&
+                                        _scroll.position.userScrollDirection ==
+                                            ScrollDirection.idle) {
+                                      final maxExt = n.metrics.maxScrollExtent;
+                                      if (maxExt - n.metrics.pixels > 1.0) {
+                                        _scroll.jumpTo(maxExt);
+                                      }
+                                    }
+                                    return false;
+                                  },
+                                  child: Opacity(
+                                    opacity:
+                                        _anchoringSessionBottom ? 0.0 : 1.0,
+                                    child: ListView.builder(
+                                      controller: _scroll,
+                                      padding: const EdgeInsets.fromLTRB(
+                                          HSpace.lg,
+                                          HSpace.lg,
+                                          HSpace.lg,
+                                          HSpace.sm),
+                                      // ★ 2026-10-23：不再直接遍历 `_messages` —— 中间插了一层
+                                      //   **折叠**（连续工具行合并成一行，用户要求见 `_displayRows`）。
+                                      itemCount: _displayRows.length,
+                                      itemBuilder: (_, i) =>
+                                          _buildDisplayRow(_displayRows[i], h),
+                                    ),
+                                  ),
                                 ),
                               ),
                       ),
@@ -6738,6 +6938,26 @@ class _ChatScreenState extends State<ChatScreen> {
               onRetry: () {
                 setState(() => _runStop = null);
                 _retryLastRun();
+              },
+            ),
+          if (_liveSubAgents.isNotEmpty)
+            SubAgentGroupCard(
+              items: _liveSubAgents,
+              liveItems: _liveSubAgentsNotifier,
+              directChatEnabled:
+                  widget.settings.value.multiAgentDirectChatEnabled,
+              onDirectMessage: (item, msg) {
+                if (item.running) {
+                  final ok = _bridge.steerSubAgent(item.id, msg);
+                  showIosToast(
+                    context,
+                    ok
+                        ? '${tr('已发送给')}${item.roleLabel}'
+                        : tr('子智能体已结束'),
+                  );
+                } else {
+                  _onSend('@${item.roleLabel} $msg');
+                }
               },
             ),
           InputBar(
@@ -7533,111 +7753,11 @@ class _ChatScreenState extends State<ChatScreen> {
 
     // 同步当前可见会话的工作区路径到 AgentBridge，保证输入框附件/文件预览始终对齐当前工作区
     AgentBridge.setActiveWorkspacePath(_activeWorkspace?.path);
-    final h = Hue.of(context);
-    final searchCtrl = TextEditingController();
-    var query = '';
-    final picked = await showModalBottomSheet<String>(
-      enableDrag: false,
-      context: context,
-      backgroundColor: Colors.transparent,
-      barrierColor: HSheet.defaultBarrierColor,
-      isScrollControlled: true,
-      sheetAnimationStyle: HSheet.routeAnimationStyle,
-      shape: const RoundedRectangleBorder(),
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheet) {
-          final filtered = query.isEmpty
-              ? p.modelCatalog
-              : p.modelCatalog
-                  .where((m) => m.toLowerCase().contains(query))
-                  .toList(growable: false);
-          return BwSheetShell(
-            title: '${p.name} 的模型',
-            onBack: () => Navigator.of(sheetCtx).pop(),
-            trailing: Text(
-              '${filtered.length}',
-              style: TextStyle(fontSize: kBodySize, color: h.textFaint),
-            ),
-            onDismissRequest: () => Navigator.of(sheetCtx).pop(),
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      HSheet.horizontalPadding,
-                      0,
-                      HSheet.horizontalPadding,
-                      12,
-                    ),
-                    child: HSheetSearchField(
-                      key: const Key('model-catalog-search'),
-                      controller: searchCtrl,
-                      hint: tr('搜索模型'),
-                      onChanged: (v) =>
-                          setSheet(() => query = v.trim().toLowerCase()),
-                    ),
-                  ),
-                  // ★ 可滚动 + 限高 —— 目录可能几十项（中转站的常态）；
-                  //   限高用 ConstrainedBox 而不是 Flexible：抽屉壳按自然
-                  //   高度测量，无界高度里 Flexible 会触发断言。
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.45,
-                    ),
-                    child: filtered.isEmpty
-                        ? Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 24),
-                            child: Text(
-                              tr('未找到匹配模型'),
-                              style: TextStyle(
-                                  fontSize: kBodySize, color: h.textDim),
-                            ),
-                          )
-                        : ListView.builder(
-                            shrinkWrap: true,
-                            itemCount: filtered.length,
-                            itemBuilder: (_, i) {
-                              final id = filtered[i];
-                              final current =
-                                  widget.settings.value.effectiveProvider;
-                              final isCurrent =
-                                  p.id == current?.id && id == p.model;
-                              return InkWell(
-                                onTap: () => Navigator.of(sheetCtx).pop(id),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: HSheet.horizontalPadding,
-                                    vertical: 10,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(id,
-                                            style: TextStyle(
-                                                fontSize: kBodySize,
-                                                color: h.text)),
-                                      ),
-                                      if (isCurrent)
-                                        Icon(AppIcons.check,
-                                            size: 18, color: h.accent),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-                  const SizedBox(height: HSpace.sm),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+    final picked = await showModelCatalogSheet(
+      context,
+      provider: p,
+      currentProviderId: widget.settings.value.effectiveProvider?.id,
     );
-    searchCtrl.dispose();
     if (picked == null) return;
     await widget.settings.setProviderModel(providerId, picked);
   }
