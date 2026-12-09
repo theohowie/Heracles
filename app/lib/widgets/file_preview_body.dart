@@ -1315,18 +1315,31 @@ class _PptxSlideCanvas extends StatelessWidget {
   }
 
   Widget _buildShape(PptxShapeElement el) {
+    if (el.isLine && el.strokeColor != null) {
+      return Center(
+        child: Container(
+          color: el.strokeColor,
+          height: el.height <= el.width
+              ? (el.strokeWidthPt * 1.333).clamp(1.0, 10.0)
+              : double.infinity,
+          width: el.width < el.height
+              ? (el.strokeWidthPt * 1.333).clamp(1.0, 10.0)
+              : double.infinity,
+        ),
+      );
+    }
+
     final isEllipse = el.presetGeometry == 'ellipse' || el.presetGeometry == 'oval';
     final isRoundRect = el.presetGeometry.contains('round') ||
         el.presetGeometry == 'snip1Rect' ||
         el.presetGeometry == 'plaque';
 
+    final radius = isEllipse ? null : BorderRadius.circular(isRoundRect ? 14 : 0);
     final decoration = BoxDecoration(
-      color: el.fillGradient == null ? el.fillColor : null,
+      color: (el.fillGradient == null && el.fillImage == null) ? el.fillColor : null,
       gradient: el.fillGradient,
       shape: isEllipse ? BoxShape.circle : BoxShape.rectangle,
-      borderRadius: isEllipse
-          ? null
-          : BorderRadius.circular(isRoundRect ? 14 : 0),
+      borderRadius: radius,
       border: el.strokeColor != null && el.strokeWidthPt > 0
           ? Border.all(
               color: el.strokeColor!,
@@ -1335,11 +1348,37 @@ class _PptxSlideCanvas extends StatelessWidget {
           : null,
     );
 
+    Widget? bgImg;
+    if (el.fillImage != null) {
+      final img = Image.memory(
+        el.fillImage!,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      );
+      bgImg = isEllipse
+          ? ClipOval(child: img)
+          : ClipRRect(
+              borderRadius: radius ?? BorderRadius.zero,
+              child: img,
+            );
+    }
+
     if (el.paragraphs.isEmpty) {
+      if (bgImg != null) {
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            bgImg,
+            DecoratedBox(decoration: decoration),
+          ],
+        );
+      }
       return DecoratedBox(decoration: decoration);
     }
 
-    return Container(
+    final textBox = Container(
       decoration: decoration,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       alignment: el.verticalAlign,
@@ -1389,6 +1428,14 @@ class _PptxSlideCanvas extends StatelessWidget {
         ],
       ),
     );
+
+    if (bgImg != null) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [bgImg, textBox],
+      );
+    }
+    return textBox;
   }
 
   Widget _buildTable(PptxTableElement el) {

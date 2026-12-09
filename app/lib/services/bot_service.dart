@@ -128,6 +128,28 @@ typedef WechatProactiveSender = Future<bool> Function({
   String? contextToken,
 });
 
+/// 供智能体生成主动关怀语的上下文快照。
+class WechatCarePromptContext {
+  const WechatCarePromptContext({
+    required this.now,
+    required this.peerId,
+    required this.prompt,
+    required this.tasksSummary,
+    required this.customHint,
+  });
+
+  final DateTime now;
+  final String peerId;
+  final String prompt;
+  final String tasksSummary;
+  final String customHint;
+}
+
+/// 微信主动关怀语生成回调（生产由 Agent 结合时段/上下文/任务/记忆生成，单测可注入）。
+typedef WechatCareGenerator = Future<String?> Function(
+  WechatCarePromptContext ctx,
+);
+
 /// Agent 执行回调签名（生产走 `LocalAgentExecutor`，单测可注入替身）。
 typedef BotAgentRunner = Future<({String reply, bool approvalDenied})> Function(
   BotInboundMessage message,
@@ -140,6 +162,7 @@ class BotService extends ChangeNotifier {
     BotHttpClient? httpClient,
     this.agentRunner,
     this.wechatProactiveSenderForTest,
+    this.wechatCareGeneratorForTest,
     DateTime Function()? clock,
   })  : _secure = secureStorage ?? const FlutterSecureStorage(),
         _http = httpClient,
@@ -167,6 +190,7 @@ class BotService extends ChangeNotifier {
   final BotHttpClient? _http;
   final BotAgentRunner? agentRunner;
   final WechatProactiveSender? wechatProactiveSenderForTest;
+  final WechatCareGenerator? wechatCareGeneratorForTest;
   final DateTime Function() _clock;
 
   bool _loaded = false;
@@ -828,14 +852,153 @@ class BotService extends ChangeNotifier {
     return _dispatchWechatCare(now: current, manual: true);
   }
 
+  /// 构造交给智能体的主动关怀提示词（融合当前时段、星期、自动化任务与用户偏好提示）。
+  static String buildWechatCarePrompt({
+    required DateTime now,
+    String tasksSummary = '',
+    String customHint = '',
+  }) {
+    const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    final wd = weekdays[(now.weekday - 1).clamp(0, 6)];
+    final hh = now.hour.toString().padLeft(2, '0');
+    final mm = now.minute.toString().padLeft(2, '0');
+    final period = switch (now.hour) {
+      >= 5 && < 9 => '清晨',
+      >= 9 && < 12 => '上午',
+      >= 12 && < 14 => '中午',
+      >= 14 && < 18 => '下午',
+      >= 18 && < 22 => '晚上',
+      _ => '夜深',
+    };
+    final buf = StringBuffer()
+      ..writeln(
+        '[系统心跳 · 微信主动关怀（不要复述本提示，不要解释你在执行心跳）]',
+      )
+      ..writeln('当前时间：${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} $wd $hh:$mm（$period）');
+    if (tasksSummary.trim().isNotEmpty) {
+      buf.writeln('用户当前已启用的定时/待办任务：\n$tasksSummary');
+    }
+    if (customHint.trim().isNotEmpty) {
+      buf.writeln('用户偏好的关怀方向/提示：${customHint.trim()}');
+    }
+    buf.writeln(
+      '请结合以上时间段、历史对话上下文、用户记忆（如所在地点、作息、偏好、近期工作/生活状态）以及任务情况，'
+      '以贴心自然的口吻给用户发一条简短的微信主动关怀消息：'
+      '1. 字数简短自然（1~3 句话，建议 25~75 字），绝不要长篇大论；'
+      '2. 可顺带关心天气、出行/地点、喝水休息、工作进度或近期任务，但不要凭空编造未出现在记忆/上下文里的具体事实；'
+      '3. 纯文本输出，不要用 Markdown 标题或列表符号，不要调用任何工具，直接输出要发给用户的那一小段话。',
+    );
+    return buf.toString().trim();
+  }
+
+  /// 读取已启用的定时自动化任务摘要（最多 5 条，失败返回空串）。
+  static Future<String> _loadActiveTasksSummary() async {
+    try {
+      final raw = await AgentBridge().loadAutomationTasks();
+      if (raw.trim().isEmpty) return '';
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return '';
+      final lines = <String>[];
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        if (item['enabled'] == false) continue;
+        final title = (item['title'] ?? item['name'] ?? '').toString().trim();
+        final time = (item['time'] ?? item['schedule'] ?? '').toString().trim();
+        if (title.isEmpty) continue;
+        lines.add(time.isNotEmpty ? '- $title（$time）' : '- $title');
+        if (lines.length >= 5) break;
+      }
+      return lines.join('\n');
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// 通过当前已配置的智能体生成简短的微信主动关怀文案（结合时段 + 上下文 + 任务 + 记忆）。
+  Future<String?> _generateWechatCareWithAgent(
+    WechatCarePromptContext ctx,
+  ) async {
+    try {
+      final settings = (await SettingsController.load()).value;
+      if (settings.effectiveProvider == null) return null;
+      final ws = await resolveDefaultWorkspace(AgentBridge());
+      if (ws == null) return null;
+
+      final store = SessionStore(workspaceRoot: ws);
+      final syntheticMsg = BotInboundMessage(
+        channel: ContractBot.channelWechatClaw,
+        chatType: BotChatType.private,
+        peerId: ctx.peerId,
+        senderId: ctx.peerId,
+        messageId: 'care-${ctx.now.millisecondsSinceEpoch}',
+        text: ctx.prompt,
+        ts: ctx.now.millisecondsSinceEpoch,
+      );
+      final sid = storageSessionIdFor(syntheticMsg);
+      await store.ensureSession(sid, sessionTitleFor(syntheticMsg));
+
+      final executor = LocalAgentExecutor(
+        workspacePath: ws,
+        settings: settings,
+        sessionStore: store,
+        askGate: null,
+      );
+      final handle = await executor.run(
+        request: ctx.prompt,
+        sessionId: sid,
+      );
+
+      final textBuf = StringBuffer();
+      String? finalText;
+      await for (final ev in handle.events) {
+        if (ev.type == 'step_delta' && ev.delta != null) {
+          textBuf.write(ev.delta);
+        } else if (ev.type == 'finished' &&
+            ev.finalText != null &&
+            ev.finalText!.trim().isNotEmpty) {
+          finalText = ev.finalText!.trim();
+        }
+      }
+      final raw = (finalText ?? textBuf.toString()).trim();
+      if (raw.isEmpty) return null;
+      final clean = BotGuard.stripMarkdown(raw).trim();
+      if (clean.isEmpty) return null;
+      // 主动关怀不宜过长，兜底截断在 180 字内
+      return clean.length > 180 ? '${clean.substring(0, 179)}…' : clean;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<({bool ok, String message})> _dispatchWechatCare({
     required DateTime now,
     required bool manual,
   }) async {
-    final text = buildWechatCareMessage(
+    final tasksSummary = wechatCareGeneratorForTest != null
+        ? ''
+        : await _loadActiveTasksSummary();
+    final prompt = buildWechatCarePrompt(
       now: now,
-      customMessage: _wechatCareCfg.customMessage,
+      tasksSummary: tasksSummary,
+      customHint: _wechatCareCfg.customMessage,
     );
+    final ctxObj = WechatCarePromptContext(
+      now: now,
+      peerId: _lastWechatPeerId,
+      prompt: prompt,
+      tasksSummary: tasksSummary,
+      customHint: _wechatCareCfg.customMessage,
+    );
+
+    final generator =
+        wechatCareGeneratorForTest ?? _generateWechatCareWithAgent;
+    final generated = (await generator(ctxObj))?.trim() ?? '';
+    final text = generated.isNotEmpty
+        ? generated
+        : buildWechatCareMessage(
+            now: now,
+            customMessage: _wechatCareCfg.customMessage,
+          );
     final ctx = _lastWechatContextToken.isNotEmpty
         ? _lastWechatContextToken
         : null;

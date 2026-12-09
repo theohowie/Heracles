@@ -4,9 +4,9 @@
 
 > **Official Website / 项目官网**：https://theohowie.github.io/Heracles/ ｜ **AI Index (`llms.txt`)**：https://theohowie.github.io/Heracles/llms.txt
 >
-> **Latest Release / 最新版本**：**v1.0.11**（`1.0.11+51` · 2026-12-09 · 正式签名 · `arm64-only` · Android 12+）
+> **Latest Release / 最新版本**：**v1.0.12**（`1.0.12+52` · 2026-12-09 · 正式签名 · `arm64-only` · Android 12+）
 >
-> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.0.11) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.0.11) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md)
+> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.0.12) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.0.12) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md)
 
 ### Quick Facts（SEO / GEO 实体速览）
 

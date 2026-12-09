@@ -829,6 +829,62 @@ class MainActivity : FlutterActivity() {
                 reply(result, mcpBridge.delete(name))
             }
 
+            // ---- ★ 应用内更新：获取更新缓存目录 + 调起系统 APK 安装器 ----
+            "getUpdateCacheDir" -> {
+                val dir = java.io.File(cacheDir, "updates")
+                if (!dir.exists()) dir.mkdirs()
+                reply(result, mapOf("ok" to true, "path" to dir.absolutePath))
+            }
+            "installApk" -> {
+                val rawPath = (call.argument<String>("path") ?: "").trim()
+                val apkFile = java.io.File(rawPath)
+                val cacheRoot = java.io.File(cacheDir, "updates").canonicalPath
+                val filesRoot = java.io.File(filesDir, "updates").canonicalPath
+                val canonical = runCatching { apkFile.canonicalPath }.getOrNull() ?: ""
+                if (rawPath.isEmpty() || !apkFile.exists() ||
+                    (!canonical.startsWith(cacheRoot) && !canonical.startsWith(filesRoot))
+                ) {
+                    reply(result, mapOf("ok" to false, "error" to "安装包文件不存在"))
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    !packageManager.canRequestPackageInstalls()
+                ) {
+                    runCatching {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:$packageName"),
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                    reply(
+                        result,
+                        mapOf(
+                            "ok" to false,
+                            "needsPermission" to true,
+                            "error" to "请先允许「安装未知应用」权限，授权后再次点击即可安装",
+                        ),
+                    )
+                } else {
+                    val installRes = runCatching {
+                        val uri = androidx.core.content.FileProvider.getUriForFile(
+                            this,
+                            "$packageName.fileprovider",
+                            apkFile,
+                        )
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                        mapOf("ok" to true)
+                    }.getOrElse { e ->
+                        mapOf("ok" to false, "error" to "拉起安装器失败：${e.message ?: e.javaClass.simpleName}")
+                    }
+                    reply(result, installRes)
+                }
+            }
+
             else -> result.success(mapOf("ok" to false, "error" to "未知方法：${call.method}"))
         }
     }

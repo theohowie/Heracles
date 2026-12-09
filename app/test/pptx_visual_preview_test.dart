@@ -170,4 +170,74 @@ void main() {
     expect(find.text('1 / 1'), findsOneWidget);
     expect(find.textContaining('Heracles 架构汇报'), findsOneWidget);
   });
+
+  test('parsePptxVisualDeck inherits slideMaster dark clrMap, decorative banner, and style fillRef', () {
+    final archive = Archive();
+    void addUtf8(String name, String content) {
+      final data = utf8.encode(content);
+      archive.addFile(ArchiveFile(name, data.length, data));
+    }
+
+    addUtf8(
+      'ppt/theme/theme1.xml',
+      '''<?xml version="1.0" encoding="UTF-8"?>
+<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+  <a:themeElements><a:clrScheme name="Dark">
+    <a:dk1><a:srgbClr val="0F172A"/></a:dk1>
+    <a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>
+    <a:accent1><a:srgbClr val="38BDF8"/></a:accent1>
+  </a:clrScheme></a:themeElements>
+</a:theme>''',
+    );
+    addUtf8(
+      'ppt/slideMasters/slideMaster1.xml',
+      '''<?xml version="1.0" encoding="UTF-8"?>
+<p:sldMaster xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
+             xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+  <p:cSld>
+    <p:spTree>
+      <p:sp>
+        <p:nvSpPr><p:cNvPr id="9" name="TopBanner"/><p:nvPr/></p:nvSpPr>
+        <p:spPr>
+          <a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="400000"/></a:xfrm>
+          <a:solidFill><a:schemeClr val="accent1"/></a:solidFill>
+        </p:spPr>
+      </p:sp>
+    </p:spTree>
+  </p:cSld>
+  <p:clrMap bg1="dk1" tx1="lt1" bg2="dk2" tx2="lt2" accent1="accent1"/>
+</p:sldMaster>''',
+    );
+    addUtf8(
+      'ppt/slides/slide1.xml',
+      '''<?xml version="1.0" encoding="UTF-8"?>
+<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
+       xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+  <p:cSld><p:spTree>
+    <p:sp>
+      <p:nvSpPr><p:cNvPr id="2" name="Card"/><p:nvPr/></p:nvSpPr>
+      <p:spPr><a:xfrm><a:off x="1000000" y="1500000"/><a:ext cx="5000000" cy="2000000"/></a:xfrm></p:spPr>
+      <p:style>
+        <a:fillRef idx="1"><a:schemeClr val="accent1"/></a:fillRef>
+        <a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef>
+      </p:style>
+      <p:txBody><a:p><a:r><a:t>深色主题卡片</a:t></a:r></a:p></p:txBody>
+    </p:sp>
+  </p:spTree></p:cSld>
+</p:sld>''',
+    );
+
+    final deck = parsePptxVisualDeck(Uint8List.fromList(ZipEncoder().encode(archive)!));
+    expect(deck, isNotNull);
+    final slide = deck!.slides.single;
+    // 深色主题 clrMap bg1="dk1" 生效，不再是纯白底
+    expect(slide.backgroundColor, const Color(0xFF0F172A));
+    // 包含母版装饰条 + 本页 style.fillRef 卡片
+    expect(slide.elements.length, 2);
+    final banner = slide.elements[0] as PptxShapeElement;
+    expect(banner.fillColor, const Color(0xFF38BDF8));
+    final card = slide.elements[1] as PptxShapeElement;
+    expect(card.fillColor, const Color(0xFF38BDF8));
+    expect(card.paragraphs.single.runs.single.color, Colors.white);
+  });
 }

@@ -138,4 +138,42 @@ void main() {
     expect(sent.single.contextToken, 'ctx-persisted');
     expect(sent.single.text, '记得休息一下');
   });
+
+  test('proactive care uses Agent generator with time, tasks, and custom hint', () async {
+    WechatCarePromptContext? capturedCtx;
+    final sent = <({String peerId, String text, String? contextToken})>[];
+    final svc = BotService(
+      clock: () => DateTime(2026, 12, 9, 18, 30),
+      wechatCareGeneratorForTest: (ctx) async {
+        capturedCtx = ctx;
+        return '傍晚降温了，忙完手头代码记得添件外套，早点吃晚饭。';
+      },
+      wechatProactiveSenderForTest: ({
+        required String peerId,
+        required String text,
+        String? contextToken,
+      }) async {
+        sent.add((peerId: peerId, text: text, contextToken: contextToken));
+        return true;
+      },
+    );
+    addTearDown(svc.dispose);
+
+    await svc.saveWechatCareConfig(
+      const WechatCareConfig(
+        enabled: true,
+        intervalMinutes: 60,
+        customMessage: '多提醒天气和下班休息',
+      ),
+    );
+    await svc.recordWechatCareTarget(peerId: 'wx-agent-user', contextToken: 'ctx-1');
+
+    final res = await svc.sendWechatCareNow(now: DateTime(2026, 12, 9, 18, 30));
+    expect(res.ok, isTrue);
+    expect(capturedCtx, isNotNull);
+    expect(capturedCtx!.prompt, contains('18:30（晚上）'));
+    expect(capturedCtx!.prompt, contains('多提醒天气和下班休息'));
+    expect(capturedCtx!.prompt, contains('用户记忆'));
+    expect(sent.single.text, '傍晚降温了，忙完手头代码记得添件外套，早点吃晚饭。');
+  });
 }

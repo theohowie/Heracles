@@ -378,8 +378,8 @@ class _WechatCareSheetBodyState extends State<_WechatCareSheetBody> {
         HTextField(
           key: const Key('wechat-care-custom-msg'),
           controller: _customCtrl,
-          label: '自定义关怀语（留空按时段生成）',
-          hint: '例如：记得喝水，有事随时叫我',
+          label: '关怀偏好提示（留空由智能体自动结合记忆与任务生成）',
+          hint: '例如：多提醒天气变化、喝水和下班休息',
         ),
         const SizedBox(height: HSpace.lg),
         HButtonRow(

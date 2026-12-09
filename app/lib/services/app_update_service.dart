@@ -1,14 +1,31 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../i18n/l10n.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
+import '../widgets/h_ui/h_button.dart';
+import '../widgets/tool_call_card.dart' show MarkdownLite;
 
-/// 外部浏览器打开回调（方便 widget 测试注入）。
+/// 外部浏览器打开回调（兜底及单测注入）。
 typedef UpdateUrlOpener = Future<bool> Function(Uri url, LaunchMode mode);
+
+/// 应用内 APK 下载回调（返回本地 APK 路径；单测可注入）。
+typedef UpdateApkDownloader = Future<String> Function(
+  String url,
+  String tagName,
+  void Function(int received, int total) onProgress,
+  CancelToken cancelToken,
+);
+
+/// 调起系统 APK 安装器回调（单测可注入）。
+typedef UpdateApkInstaller = Future<({bool ok, bool needsPermission, String? error})>
+    Function(String apkPath);
 
 /// 远端 Release 信息。
 class AppUpdateInfo {
@@ -202,28 +219,267 @@ class AppUpdateService {
       error: lastError ?? 'unreachable',
     );
   }
+  static const MethodChannel _commandCh = MethodChannel('heracles/command');
+
+  /// 应用内下载安装包到本地更新缓存目录（返回本地文件绝对路径）。
+  static Future<String> downloadApkInApp(
+    String url,
+    String tagName,
+    void Function(int received, int total) onProgress,
+    CancelToken cancelToken, {
+    Dio? dioOverride,
+  }) async {
+    String dirPath = '';
+    try {
+      final raw = await _commandCh.invokeMethod<dynamic>('getUpdateCacheDir');
+      if (raw is Map && raw['ok'] == true && raw['path'] is String) {
+        dirPath = (raw['path'] as String).trim();
+      }
+    } catch (_) {}
+    if (dirPath.isEmpty) {
+      final tmp = Directory('${Directory.systemTemp.path}/heracles_updates');
+      if (!tmp.existsSync()) tmp.createSync(recursive: true);
+      dirPath = tmp.path;
+    }
+    final safeTag = tagName.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_');
+    final targetPath = '$dirPath/Heracles-$safeTag-arm64.apk';
+    final tmpPath = '$targetPath.part';
+    final dio = dioOverride ??
+        Dio(
+          BaseOptions(
+            connectTimeout: const Duration(seconds: 15),
+            receiveTimeout: const Duration(minutes: 5),
+            followRedirects: true,
+            maxRedirects: 8,
+          ),
+        );
+    await dio.download(
+      url,
+      tmpPath,
+      cancelToken: cancelToken,
+      onReceiveProgress: onProgress,
+      deleteOnError: true,
+    );
+    final partFile = File(tmpPath);
+    if (!partFile.existsSync() || partFile.lengthSync() <= 0) {
+      throw const FileSystemException('安装包下载不完整');
+    }
+    final targetFile = File(targetPath);
+    if (targetFile.existsSync()) targetFile.deleteSync();
+    partFile.renameSync(targetPath);
+    return targetPath;
+  }
+
+  /// 调用 Android 原生 FileProvider 调起系统 APK 安装器。
+  static Future<({bool ok, bool needsPermission, String? error})> installApk(
+    String apkPath,
+  ) async {
+    try {
+      final raw = await _commandCh.invokeMethod<dynamic>(
+        'installApk',
+        <String, Object?>{'path': apkPath},
+      );
+      if (raw is Map) {
+        return (
+          ok: raw['ok'] == true,
+          needsPermission: raw['needsPermission'] == true,
+          error: raw['error']?.toString(),
+        );
+      }
+      return (ok: false, needsPermission: false, error: '安装通道无响应');
+    } catch (e) {
+      return (ok: false, needsPermission: false, error: '$e');
+    }
+  }
 }
 
-/// 展示发现新版本的极简弹窗（严格遵守两级字号：kTitleSize 21 / kBodySize 15）。
+/// 展示发现新版本的极简弹窗：
+/// · 使用 [MarkdownLite] 渲染更新日志；
+/// · 使用回弹按钮 [HButton]（「稍后」/「现在更新」）；
+/// · 点击「现在更新」直接在应用内下载 APK 并调起系统安装器。
 Future<void> showAppUpdateDialog(
   BuildContext context,
   AppUpdateInfo info, {
   UpdateUrlOpener? urlOpener,
+  UpdateApkDownloader? apkDownloader,
+  UpdateApkInstaller? apkInstaller,
 }) async {
   final h = Hue.of(context);
-  final notesText = info.notes.isEmpty
-      ? tr('包含功能更新与稳定性改进。')
-      : info.notes;
-
   await showDialog<void>(
     context: context,
-    builder: (dialogCtx) => AlertDialog(
+    barrierDismissible: false,
+    builder: (dialogCtx) => HueScope(
+      hue: h,
+      child: _AppUpdateDialog(
+        info: info,
+        parentContext: context,
+        urlOpener: urlOpener,
+        apkDownloader: apkDownloader,
+        apkInstaller: apkInstaller,
+      ),
+    ),
+  );
+}
+
+class _AppUpdateDialog extends StatefulWidget {
+  const _AppUpdateDialog({
+    required this.info,
+    required this.parentContext,
+    this.urlOpener,
+    this.apkDownloader,
+    this.apkInstaller,
+  });
+
+  final AppUpdateInfo info;
+  final BuildContext parentContext;
+  final UpdateUrlOpener? urlOpener;
+  final UpdateApkDownloader? apkDownloader;
+  final UpdateApkInstaller? apkInstaller;
+
+  @override
+  State<_AppUpdateDialog> createState() => _AppUpdateDialogState();
+}
+
+class _AppUpdateDialogState extends State<_AppUpdateDialog> {
+  bool _downloading = false;
+  double? _progress;
+  int _receivedBytes = 0;
+  int _totalBytes = 0;
+  String? _downloadedPath;
+  String? _statusError;
+  CancelToken? _cancelToken;
+
+  @override
+  void dispose() {
+    _cancelToken?.cancel('dialog_closed');
+    super.dispose();
+  }
+
+  bool get _isDirectApkUrl =>
+      widget.info.downloadUrl.toLowerCase().contains('.apk') ||
+      widget.apkDownloader != null;
+
+  Future<void> _startUpdate() async {
+    if (_downloading) return;
+
+    // 已下载完成（例如刚授完「安装未知应用」权限）：直接再次调起安装器
+    if (_downloadedPath != null) {
+      await _triggerInstall(_downloadedPath!);
+      return;
+    }
+
+    if (!_isDirectApkUrl) {
+      await _openFallbackBrowser();
+      return;
+    }
+
+    final cancelToken = CancelToken();
+    setState(() {
+      _downloading = true;
+      _progress = 0;
+      _receivedBytes = 0;
+      _totalBytes = 0;
+      _statusError = null;
+      _cancelToken = cancelToken;
+    });
+
+    try {
+      final downloader = widget.apkDownloader ?? AppUpdateService.downloadApkInApp;
+      final path = await downloader(
+        widget.info.downloadUrl,
+        widget.info.tagName,
+        (received, total) {
+          if (!mounted) return;
+          setState(() {
+            _receivedBytes = received;
+            _totalBytes = total;
+            _progress = total > 0 ? (received / total).clamp(0.0, 1.0) : null;
+          });
+        },
+        cancelToken,
+      );
+      if (!mounted) return;
+      setState(() {
+        _downloading = false;
+        _progress = 1.0;
+        _downloadedPath = path;
+      });
+      await _triggerInstall(path);
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.cancel) return;
+      if (!mounted) return;
+      setState(() {
+        _downloading = false;
+        _statusError = tr('下载失败，请检查网络后重试');
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _downloading = false;
+        _statusError = tr('下载失败，请稍后重试');
+      });
+    }
+  }
+
+  Future<void> _triggerInstall(String apkPath) async {
+    final installer = widget.apkInstaller ?? AppUpdateService.installApk;
+    final res = await installer(apkPath);
+    if (!mounted) return;
+    if (res.ok) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _statusError = res.error ?? tr('调起安装器失败');
+    });
+  }
+
+  Future<void> _openFallbackBrowser() async {
+    Navigator.of(context).pop();
+    var opened = false;
+    try {
+      final opener =
+          widget.urlOpener ?? (Uri u, LaunchMode m) => launchUrl(u, mode: m);
+      opened = await opener(
+        Uri.parse(widget.info.downloadUrl),
+        LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened && widget.parentContext.mounted) {
+      showIosToast(widget.parentContext, tr('无法打开浏览器'));
+    }
+  }
+
+  String _formatProgressText() {
+    if (_totalBytes > 0) {
+      final pct = ((_receivedBytes / _totalBytes) * 100).clamp(0, 100).round();
+      final recMb = (_receivedBytes / (1024 * 1024)).toStringAsFixed(1);
+      final totMb = (_totalBytes / (1024 * 1024)).toStringAsFixed(1);
+      return '${tr('正在下载')} $pct%（$recMb / $totMb MB）';
+    }
+    final recMb = (_receivedBytes / (1024 * 1024)).toStringAsFixed(1);
+    return '${tr('正在下载')} $recMb MB…';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    final notesText = widget.info.notes.isEmpty
+        ? tr('包含功能更新与稳定性改进。')
+        : widget.info.notes;
+    final primaryLabel = _downloading
+        ? tr('下载中')
+        : (_downloadedPath != null ? tr('立即安装') : tr('现在更新'));
+
+    return AlertDialog(
       backgroundColor: h.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(HRadius.xl),
       ),
       title: Text(
-        '${tr('发现新版本')} ${info.tagName}',
+        '${tr('发现新版本')} ${widget.info.tagName}',
         style: TextStyle(
           fontSize: kTitleSize,
           fontWeight: FontWeight.w700,
@@ -231,60 +487,77 @@ Future<void> showAppUpdateDialog(
         ),
       ),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 320, minWidth: 260),
-        child: SingleChildScrollView(
-          child: Text(
-            notesText,
-            style: TextStyle(
-              fontSize: kBodySize,
-              height: 1.5,
-              color: h.textDim,
+        constraints: const BoxConstraints(maxHeight: 360, minWidth: 270),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                child: MarkdownLite(
+                  text: notesText,
+                  fontSize: kBodySize,
+                  color: h.textDim,
+                ),
+              ),
             ),
-          ),
+            if (_downloading) ...[
+              const SizedBox(height: HSpace.md),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(HRadius.pill),
+                child: LinearProgressIndicator(
+                  value: _progress,
+                  minHeight: 6,
+                  backgroundColor: h.surfaceAlt,
+                  valueColor: AlwaysStoppedAnimation<Color>(h.text),
+                ),
+              ),
+              const SizedBox(height: HSpace.sm),
+              Text(
+                _formatProgressText(),
+                style: TextStyle(fontSize: kBodySize, color: h.textDim),
+              ),
+            ],
+            if (_statusError != null) ...[
+              const SizedBox(height: HSpace.sm),
+              Text(
+                _statusError!,
+                style: TextStyle(fontSize: kBodySize, color: h.accent),
+              ),
+            ],
+          ],
         ),
       ),
+      actionsPadding: const EdgeInsets.fromLTRB(
+        HSpace.lg,
+        0,
+        HSpace.lg,
+        HSpace.lg,
+      ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogCtx).pop(),
-          child: Text(
-            tr('稍后'),
-            style: TextStyle(fontSize: kBodySize, color: h.textFaint),
-          ),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: h.text,
-            foregroundColor: h.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(HRadius.md),
+        HButtonRow(
+          children: [
+            HButton(
+              key: const Key('update-dialog-later'),
+              label: _downloading ? tr('取消') : tr('稍后'),
+              variant: HButtonVariant.secondary,
+              compact: true,
+              onPressed: () {
+                _cancelToken?.cancel('user_cancelled');
+                Navigator.of(context).pop();
+              },
             ),
-          ),
-          onPressed: () async {
-            Navigator.of(dialogCtx).pop();
-            var opened = false;
-            try {
-              final opener =
-                  urlOpener ?? (Uri u, LaunchMode m) => launchUrl(u, mode: m);
-              opened = await opener(
-                Uri.parse(info.downloadUrl),
-                LaunchMode.externalApplication,
-              );
-            } catch (_) {
-              opened = false;
-            }
-            if (!opened && context.mounted) {
-              showIosToast(context, tr('无法打开浏览器'));
-            }
-          },
-          child: Text(
-            tr('前往下载'),
-            style: const TextStyle(
-              fontSize: kBodySize,
-              fontWeight: FontWeight.w600,
+            HButton(
+              key: const Key('update-dialog-now'),
+              label: primaryLabel,
+              variant: HButtonVariant.primary,
+              compact: true,
+              busy: _downloading,
+              onPressed: _downloading ? null : () => _startUpdate(),
             ),
-          ),
+          ],
         ),
       ],
-    ),
-  );
+    );
+  }
 }

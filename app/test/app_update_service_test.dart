@@ -4,6 +4,8 @@ import 'package:heracles/models/settings.dart';
 import 'package:heracles/screens/settings_screen.dart';
 import 'package:heracles/services/app_update_service.dart';
 import 'package:heracles/theme/app_theme.dart';
+import 'package:heracles/widgets/h_ui/h_button.dart';
+import 'package:heracles/widgets/tool_call_card.dart' show MarkdownLite;
 import 'package:url_launcher/url_launcher.dart';
 
 void main() {
@@ -72,55 +74,67 @@ void main() {
       expect(openedMode, LaunchMode.externalApplication);
     });
 
-    testWidgets('tapping 检查更新 displays changelog dialog and downloads APK', (
+    testWidgets('showAppUpdateDialog renders Markdown, bouncy 现在更新 button, and installs APK in-app', (
       tester,
     ) async {
-      Uri? downloadedUri;
+      String? downloadedUrl;
+      String? installedPath;
 
       await tester.pumpWidget(
         MaterialApp(
           home: HueScope(
             hue: Hue.forTheme(AppThemeStyle.bw, false),
-            child: AboutPage(
-              urlOpener: (uri, mode) async {
-                downloadedUri = uri;
-                return true;
-              },
-              updateChecker: () async => const AppUpdateCheckResult(
-                hasUpdate: true,
-                currentVersion: '1.0.10',
-                info: AppUpdateInfo(
-                  version: '1.0.11',
-                  tagName: 'v1.0.11',
-                  title: 'Heracles v1.0.11',
-                  notes: '- 修复若干问题\n- 新增更新日志弹窗',
-                  downloadUrl:
-                      'https://gitee.com/theohowie/heracles/releases/download/v1.0.11/Heracles-v1.0.11-arm64.apk',
-                  source: 'Gitee',
+            child: Builder(
+              builder: (ctx) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => showAppUpdateDialog(
+                      ctx,
+                      const AppUpdateInfo(
+                        version: '1.0.12',
+                        tagName: 'v1.0.12',
+                        title: 'Heracles v1.0.12',
+                        notes: '## 更新亮点\n- **PPTX 视觉预览**\n- 微信主动关怀',
+                        downloadUrl:
+                            'https://gitee.com/theohowie/heracles/releases/download/v1.0.12/Heracles-v1.0.12-arm64.apk',
+                        source: 'Gitee',
+                      ),
+                      apkDownloader: (url, tag, onProgress, cancelToken) async {
+                        downloadedUrl = url;
+                        onProgress(50, 100);
+                        onProgress(100, 100);
+                        return '/cache/updates/Heracles-$tag-arm64.apk';
+                      },
+                      apkInstaller: (path) async {
+                        installedPath = path;
+                        return (ok: true, needsPermission: false, error: null);
+                      },
+                    ),
+                    child: const Text('open'),
+                  ),
                 ),
               ),
             ),
           ),
         ),
       );
+
+      await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(find.text('检查更新'), 200);
-      await tester.tap(find.text('检查更新'));
-      await tester.pumpAndSettle();
+      expect(find.text('发现新版本 v1.0.12'), findsOneWidget);
+      expect(find.byType(MarkdownLite), findsOneWidget);
+      expect(find.byType(HButton), findsNWidgets(2));
+      expect(find.text('现在更新'), findsOneWidget);
 
-      expect(find.text('发现新版本 v1.0.11'), findsOneWidget);
-      expect(find.textContaining('新增更新日志弹窗'), findsOneWidget);
-
-      await tester.tap(find.text('前往下载'));
+      await tester.tap(find.text('现在更新'));
       await tester.pumpAndSettle();
 
       expect(
-        downloadedUri,
-        Uri.parse(
-          'https://gitee.com/theohowie/heracles/releases/download/v1.0.11/Heracles-v1.0.11-arm64.apk',
-        ),
+        downloadedUrl,
+        'https://gitee.com/theohowie/heracles/releases/download/v1.0.12/Heracles-v1.0.12-arm64.apk',
       );
+      expect(installedPath, '/cache/updates/Heracles-v1.0.12-arm64.apk');
     });
   });
 }

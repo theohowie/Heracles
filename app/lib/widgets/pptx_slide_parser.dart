@@ -1,10 +1,13 @@
 // Copyright (C) 2026 The Heracles Authors
 // SPDX-License-Identifier: GPL-3.0
 //
-// 纯 Dart OOXML PPTX 视觉解析器：
-// 从 .pptx (ZIP) 中提取真实幻灯片画布尺寸、背景色/渐变/背景图、
-// 形状几何与填充描边、文字排版（字号/粗细/斜体/颜色/对齐）、
-// 嵌入图片（ppt/media/*）与表格，供预览组件按真实 16:9 / 4:3 画布逐页渲染。
+// 纯 Dart OOXML PPTX 高保真视觉解析器：
+// 支持：
+// · slideMaster / slideLayout / slide 三层背景与非占位装饰图层（遵循 showMasterSp）
+// · 主题配色（theme1.xml）+ clrMap / clrMapOvr 深浅主题映射 + tint / shade / lumMod / alpha
+// · 占位符（p:ph）坐标与默认文字样式从 layout / master 继承
+// · 形状样式引用（p:style 的 fillRef / lnRef / fontRef）、图片填充形状（blipFill）与连接线（cxnSp）
+// · 嵌入图片（p:pic）、表格（a:tbl）与组合形状（p:grpSp）坐标变换
 
 import 'dart:convert' show utf8;
 import 'dart:typed_data';
@@ -65,7 +68,7 @@ sealed class PptxVisualElement {
   final double rotationDeg;
 }
 
-/// 形状 / 文本框元素。
+/// 形状 / 文本框元素（支持纯色填充、渐变填充、图片填充、描边与富文本）。
 class PptxShapeElement extends PptxVisualElement {
   const PptxShapeElement({
     required super.left,
@@ -76,19 +79,23 @@ class PptxShapeElement extends PptxVisualElement {
     this.presetGeometry = 'rect',
     this.fillColor,
     this.fillGradient,
+    this.fillImage,
     this.strokeColor,
     this.strokeWidthPt = 0,
     this.verticalAlign = Alignment.topLeft,
     this.paragraphs = const [],
+    this.isLine = false,
   });
 
   final String presetGeometry;
   final Color? fillColor;
   final LinearGradient? fillGradient;
+  final Uint8List? fillImage;
   final Color? strokeColor;
   final double strokeWidthPt;
   final Alignment verticalAlign;
   final List<PptxParagraph> paragraphs;
+  final bool isLine;
 }
 
 /// 段落。
@@ -171,7 +178,7 @@ class PptxTableCell {
   final double fontSizePt;
 }
 
-/// 解析 .pptx 原始字节为可视觉渲染的 [PptxVisualDeck]；解析失败返回 null。
+/// 解析 .pptx 原始字节为高保真视觉 [PptxVisualDeck]；解析失败返回 null。
 PptxVisualDeck? parsePptxVisualDeck(Uint8List bytes) {
   Archive archive;
   try {
@@ -195,11 +202,11 @@ PptxVisualDeck? parsePptxVisualDeck(Uint8List bytes) {
   if (files.isEmpty) return null;
 
   // 1. 解析主题配色（ppt/theme/theme1.xml）
-  final themeColors = _parseThemeColors(files);
+  final baseThemeColors = _parseThemeColors(files);
 
   // 2. 解析幻灯片尺寸与播放顺序（ppt/presentation.xml）
-  double slideW = 12192000; // 默认 16:9 widescreen (13.333 in)
-  double slideH = 6858000; // (7.5 in)
+  double slideW = 12192000; // 默认 16:9 widescreen
+  double slideH = 6858000;
   final orderedSlidePaths = <String>[];
 
   final presXml = _parseXml(files['ppt/presentation.xml']);
@@ -244,54 +251,135 @@ PptxVisualDeck? parsePptxVisualDeck(Uint8List bytes) {
 
   if (orderedSlidePaths.isEmpty) return null;
 
-  // 3. 解析母版默认背景（作为单页无显式背景时的兜底）
-  final masterBg = _extractBgFromPath(
-    'ppt/slideMasters/slideMaster1.xml',
-    files,
-    themeColors,
-  );
-
-  // 4. 逐页解析幻灯片
+  // 3. 逐页解析（含 slideMaster -> slideLayout -> slide 三层背景、装饰元素、配色映射与占位符继承）
   final slides = <PptxVisualSlide>[];
   for (var i = 0; i < orderedSlidePaths.length; i++) {
     final slidePath = orderedSlidePaths[i];
     final slideXml = _parseXml(files[slidePath]);
     if (slideXml == null) continue;
-    final relsPath = _relsPathFor(slidePath);
-    final rels = _parseRels(files[relsPath]);
+    final slideRels = _parseRels(files[_relsPathFor(slidePath)]);
 
-    // 背景：本页 -> layout -> master -> 纯白
-    var bg = _extractBgFromDoc(slideXml, slidePath, rels, files, themeColors);
-    if (bg == null) {
-      for (final target in rels.values) {
-        if (target.contains('slideLayout')) {
-          final layoutPath = _resolveRelative(slidePath, target);
-          bg = _extractBgFromPath(layoutPath, files, themeColors);
-          if (bg != null) break;
-        }
+    // 找到关联的 slideLayout 和 slideMaster
+    String? layoutPath;
+    for (final target in slideRels.values) {
+      if (target.contains('slideLayout')) {
+        layoutPath = _resolveRelative(slidePath, target);
+        break;
       }
     }
-    bg ??= masterBg;
+    final layoutXml = layoutPath != null ? _parseXml(files[layoutPath]) : null;
+    final layoutRels = layoutPath != null
+        ? _parseRels(files[_relsPathFor(layoutPath)])
+        : const <String, String>{};
+
+    String? masterPath;
+    for (final target in layoutRels.values) {
+      if (target.contains('slideMaster')) {
+        masterPath = _resolveRelative(layoutPath!, target);
+        break;
+      }
+    }
+    masterPath ??= files.containsKey('ppt/slideMasters/slideMaster1.xml')
+        ? 'ppt/slideMasters/slideMaster1.xml'
+        : null;
+    final masterXml = masterPath != null ? _parseXml(files[masterPath]) : null;
+    final masterRels = masterPath != null
+        ? _parseRels(files[_relsPathFor(masterPath)])
+        : const <String, String>{};
+
+    // 应用 clrMap（master -> layout override -> slide override）
+    final themeColors = Map<String, Color>.from(baseThemeColors);
+    if (masterXml != null) {
+      _applyClrMap(masterXml, themeColors);
+    }
+    if (layoutXml != null) {
+      _applyClrMapOvr(layoutXml, themeColors);
+    }
+    _applyClrMapOvr(slideXml, themeColors);
+
+    // 解析背景：slide -> layout -> master -> theme bg1 -> white
+    var bg = _extractBgFromDoc(slideXml, slidePath, slideRels, files, themeColors);
+    if (bg == null && layoutXml != null && layoutPath != null) {
+      bg = _extractBgFromDoc(layoutXml, layoutPath, layoutRels, files, themeColors);
+    }
+    if (bg == null && masterXml != null && masterPath != null) {
+      bg = _extractBgFromDoc(masterXml, masterPath, masterRels, files, themeColors);
+    }
+    final slideBgColor = bg?.color ?? themeColors['bg1'] ?? Colors.white;
+
+    // 收集占位符模板（master -> layout 覆盖）供本页占位符继承 xfrm / 字体颜色 / 字号
+    final phTemplates = <String, _PlaceholderTemplate>{};
+    if (masterXml != null) {
+      _collectPlaceholders(masterXml, themeColors, slideBgColor, phTemplates);
+    }
+    if (layoutXml != null) {
+      _collectPlaceholders(layoutXml, themeColors, slideBgColor, phTemplates);
+    }
+
+    final slideShowMaster = _showMasterSp(slideXml);
+    final layoutShowMaster = layoutXml != null ? _showMasterSp(layoutXml) : true;
 
     final elements = <PptxVisualElement>[];
+
+    // Layer 1: slideMaster 非占位装饰形状与图片
+    if (slideShowMaster && layoutShowMaster && masterXml != null && masterPath != null) {
+      final masterTree = _firstDescendant(masterXml, 'spTree');
+      if (masterTree != null) {
+        _parseSpTree(
+          spTree: masterTree,
+          docPath: masterPath,
+          rels: masterRels,
+          files: files,
+          themeColors: themeColors,
+          slideBgColor: slideBgColor,
+          slideW: slideW,
+          slideH: slideH,
+          out: elements,
+          skipPlaceholders: true,
+        );
+      }
+    }
+
+    // Layer 2: slideLayout 非占位装饰形状与图片
+    if (slideShowMaster && layoutXml != null && layoutPath != null) {
+      final layoutTree = _firstDescendant(layoutXml, 'spTree');
+      if (layoutTree != null) {
+        _parseSpTree(
+          spTree: layoutTree,
+          docPath: layoutPath,
+          rels: layoutRels,
+          files: files,
+          themeColors: themeColors,
+          slideBgColor: slideBgColor,
+          slideW: slideW,
+          slideH: slideH,
+          out: elements,
+          skipPlaceholders: true,
+        );
+      }
+    }
+
+    // Layer 3: 本页真实元素
     final spTree = _firstDescendant(slideXml, 'spTree');
     if (spTree != null) {
       _parseSpTree(
         spTree: spTree,
-        slidePath: slidePath,
-        rels: rels,
+        docPath: slidePath,
+        rels: slideRels,
         files: files,
         themeColors: themeColors,
+        slideBgColor: slideBgColor,
         slideW: slideW,
         slideH: slideH,
         out: elements,
+        phTemplates: phTemplates,
       );
     }
 
     slides.add(
       PptxVisualSlide(
         index: i + 1,
-        backgroundColor: bg?.color ?? Colors.white,
+        backgroundColor: slideBgColor,
         backgroundGradient: bg?.gradient,
         backgroundImage: bg?.image,
         elements: elements,
@@ -333,15 +421,155 @@ class _XfrmBox {
   final double rotDeg;
 }
 
+class _PlaceholderTemplate {
+  const _PlaceholderTemplate({
+    this.box,
+    this.fillColor,
+    this.textColor,
+    this.fontSizePt,
+    this.bold,
+    this.textAlign,
+  });
+
+  final _XfrmBox? box;
+  final Color? fillColor;
+  final Color? textColor;
+  final double? fontSizePt;
+  final bool? bold;
+  final TextAlign? textAlign;
+}
+
+bool _showMasterSp(XmlDocument doc) {
+  final root = doc.rootElement;
+  final attr = root.getAttribute('showMasterSp');
+  return attr != '0' && attr != 'false';
+}
+
+void _applyClrMap(XmlDocument masterDoc, Map<String, Color> colors) {
+  final clrMap = _firstDescendant(masterDoc, 'clrMap');
+  if (clrMap == null) return;
+  _applyClrMapElement(clrMap, colors);
+}
+
+void _applyClrMapOvr(XmlDocument doc, Map<String, Color> colors) {
+  final ovr = _firstDescendant(doc, 'clrMapOvr');
+  if (ovr == null) return;
+  final mapping = _firstChild(ovr, 'overrideClrMapping');
+  if (mapping != null) {
+    _applyClrMapElement(mapping, colors);
+  }
+}
+
+void _applyClrMapElement(XmlElement mapEl, Map<String, Color> colors) {
+  final snapshot = Map<String, Color>.from(colors);
+  for (final key in const [
+    'bg1',
+    'tx1',
+    'bg2',
+    'tx2',
+    'accent1',
+    'accent2',
+    'accent3',
+    'accent4',
+    'accent5',
+    'accent6',
+  ]) {
+    final target = mapEl.getAttribute(key);
+    if (target != null && snapshot.containsKey(target)) {
+      colors[key] = snapshot[target]!;
+    }
+  }
+}
+
+void _collectPlaceholders(
+  XmlDocument doc,
+  Map<String, Color> themeColors,
+  Color slideBgColor,
+  Map<String, _PlaceholderTemplate> out,
+) {
+  final spTree = _firstDescendant(doc, 'spTree');
+  if (spTree == null) return;
+  for (final sp in _descendantsByLocalName(spTree, 'sp')) {
+    final ph = _firstDescendant(sp, 'ph');
+    if (ph == null) continue;
+    final type = ph.getAttribute('type') ?? '';
+    final idx = ph.getAttribute('idx') ?? '';
+    final spPr = _firstChild(sp, 'spPr');
+    final xfrmEl = spPr != null ? _firstChild(spPr, 'xfrm') : null;
+    final box = xfrmEl != null ? _readXfrm(xfrmEl) : null;
+
+    Color? fill;
+    if (spPr != null && _firstChild(spPr, 'noFill') == null) {
+      final solid = _firstChild(spPr, 'solidFill');
+      if (solid != null) fill = _extractColor(solid, themeColors);
+    }
+
+    Color? textColor;
+    double? fontSizePt;
+    bool? bold;
+    TextAlign? textAlign;
+    final txBody = _firstChild(sp, 'txBody');
+    if (txBody != null) {
+      final lstStyle = _firstChild(txBody, 'lstStyle');
+      final lvl1 = lstStyle != null ? _firstChild(lstStyle, 'lvl1pPr') : null;
+      final defRPr = lvl1 != null ? _firstChild(lvl1, 'defRPr') : null;
+      if (lvl1 != null) {
+        textAlign = _parseAlgn(lvl1.getAttribute('algn'));
+      }
+      if (defRPr != null) {
+        final sz = double.tryParse(defRPr.getAttribute('sz') ?? '');
+        if (sz != null) fontSizePt = (sz / 100.0).clamp(8.0, 96.0);
+        final b = defRPr.getAttribute('b');
+        if (b != null) bold = b == '1' || b == 'true';
+        final solid = _firstChild(defRPr, 'solidFill');
+        if (solid != null) textColor = _extractColor(solid, themeColors);
+      }
+    }
+
+    final tpl = _PlaceholderTemplate(
+      box: box,
+      fillColor: fill,
+      textColor: textColor,
+      fontSizePt: fontSizePt,
+      bold: bold,
+      textAlign: textAlign,
+    );
+    if (idx.isNotEmpty) {
+      out['idx:$idx'] = _mergePlaceholder(out['idx:$idx'], tpl);
+    }
+    if (type.isNotEmpty) {
+      out['type:$type'] = _mergePlaceholder(out['type:$type'], tpl);
+    }
+  }
+}
+
+_PlaceholderTemplate _mergePlaceholder(
+  _PlaceholderTemplate? base,
+  _PlaceholderTemplate over,
+) {
+  if (base == null) return over;
+  return _PlaceholderTemplate(
+    box: over.box ?? base.box,
+    fillColor: over.fillColor ?? base.fillColor,
+    textColor: over.textColor ?? base.textColor,
+    fontSizePt: over.fontSizePt ?? base.fontSizePt,
+    bold: over.bold ?? base.bold,
+    textAlign: over.textAlign ?? base.textAlign,
+  );
+}
+
 void _parseSpTree({
   required XmlElement spTree,
-  required String slidePath,
+  required String docPath,
   required Map<String, String> rels,
   required Map<String, Uint8List> files,
   required Map<String, Color> themeColors,
+  required Color slideBgColor,
   required double slideW,
   required double slideH,
   required List<PptxVisualElement> out,
+  Map<String, _PlaceholderTemplate>? phTemplates,
+  bool skipPlaceholders = false,
   _XfrmBox? groupOuter,
   _XfrmBox? groupChildSpace,
 }) {
@@ -362,8 +590,26 @@ void _parseSpTree({
   for (final node in spTree.childElements) {
     final name = node.name.local;
     if (name == 'sp') {
+      if (skipPlaceholders && _firstDescendant(node, 'ph') != null) {
+        continue;
+      }
       final el = _parseShape(
         sp: node,
+        docPath: docPath,
+        rels: rels,
+        files: files,
+        themeColors: themeColors,
+        slideBgColor: slideBgColor,
+        slideW: slideW,
+        slideH: slideH,
+        mapBox: mapBox,
+        phTemplates: phTemplates,
+        isDecorativeLayer: skipPlaceholders,
+      );
+      if (el != null) out.add(el);
+    } else if (name == 'cxnSp') {
+      final el = _parseConnector(
+        cxn: node,
         themeColors: themeColors,
         slideW: slideW,
         slideH: slideH,
@@ -373,7 +619,7 @@ void _parseSpTree({
     } else if (name == 'pic') {
       final el = _parsePic(
         pic: node,
-        slidePath: slidePath,
+        docPath: docPath,
         rels: rels,
         files: files,
         slideW: slideW,
@@ -398,13 +644,16 @@ void _parseSpTree({
       final mappedOuter = outerRaw != null ? mapBox(outerRaw) : groupOuter;
       _parseSpTree(
         spTree: node,
-        slidePath: slidePath,
+        docPath: docPath,
         rels: rels,
         files: files,
         themeColors: themeColors,
+        slideBgColor: slideBgColor,
         slideW: slideW,
         slideH: slideH,
         out: out,
+        phTemplates: phTemplates,
+        skipPlaceholders: skipPlaceholders,
         groupOuter: mappedOuter,
         groupChildSpace: chBox ?? outerRaw ?? groupChildSpace,
       );
@@ -412,24 +661,81 @@ void _parseSpTree({
   }
 }
 
-PptxShapeElement? _parseShape({
-  required XmlElement sp,
+PptxShapeElement? _parseConnector({
+  required XmlElement cxn,
   required Map<String, Color> themeColors,
   required double slideW,
   required double slideH,
   required _XfrmBox Function(_XfrmBox) mapBox,
 }) {
+  final spPr = _firstChild(cxn, 'spPr');
+  final xfrmEl = spPr != null ? _firstChild(spPr, 'xfrm') : null;
+  final rawBox = xfrmEl != null ? _readXfrm(xfrmEl) : null;
+  if (rawBox == null) return null;
+  final box = mapBox(rawBox);
+
+  Color? strokeColor;
+  double strokeWidthPt = 1.0;
+  final ln = spPr != null ? _firstChild(spPr, 'ln') : null;
+  if (ln != null && _firstChild(ln, 'noFill') == null) {
+    final lnSolid = _firstChild(ln, 'solidFill');
+    if (lnSolid != null) {
+      strokeColor = _extractColor(lnSolid, themeColors);
+    }
+    final wEmu = double.tryParse(ln.getAttribute('w') ?? '') ?? 12700;
+    strokeWidthPt = (wEmu / 12700.0).clamp(0.75, 8.0);
+  }
+  if (strokeColor == null) {
+    final style = _firstChild(cxn, 'style');
+    final lnRef = style != null ? _firstChild(style, 'lnRef') : null;
+    if (lnRef != null && (int.tryParse(lnRef.getAttribute('idx') ?? '0') ?? 0) > 0) {
+      strokeColor = _extractColor(lnRef, themeColors);
+    }
+  }
+  if (strokeColor == null) return null;
+
+  return PptxShapeElement(
+    left: box.x / slideW,
+    top: box.y / slideH,
+    width: (box.cx / slideW).clamp(0.002, 2.0),
+    height: (box.cy / slideH).clamp(0.002, 2.0),
+    rotationDeg: box.rotDeg,
+    strokeColor: strokeColor,
+    strokeWidthPt: strokeWidthPt,
+    isLine: true,
+  );
+}
+
+PptxShapeElement? _parseShape({
+  required XmlElement sp,
+  required String docPath,
+  required Map<String, String> rels,
+  required Map<String, Uint8List> files,
+  required Map<String, Color> themeColors,
+  required Color slideBgColor,
+  required double slideW,
+  required double slideH,
+  required _XfrmBox Function(_XfrmBox) mapBox,
+  Map<String, _PlaceholderTemplate>? phTemplates,
+  bool isDecorativeLayer = false,
+}) {
   final spPr = _firstChild(sp, 'spPr');
   final xfrmEl = spPr != null ? _firstChild(spPr, 'xfrm') : null;
   final rawBox = xfrmEl != null ? _readXfrm(xfrmEl) : null;
 
-  // 检测占位符类型（用于无显式 xfrm 或无显式字号时的合理默认值）
   final ph = _firstDescendant(sp, 'ph');
   final phType = ph?.getAttribute('type') ?? '';
+  final phIdx = ph?.getAttribute('idx') ?? '';
+  final tpl = (phIdx.isNotEmpty && phTemplates != null
+          ? phTemplates['idx:$phIdx']
+          : null) ??
+      (phType.isNotEmpty && phTemplates != null
+          ? phTemplates['type:$phType']
+          : null);
 
-  _XfrmBox? box = rawBox != null ? mapBox(rawBox) : null;
+  _XfrmBox? box = rawBox != null ? mapBox(rawBox) : tpl?.box;
   if (box == null) {
-    // 无坐标的占位符（继承自母版）：根据占位符类型给标准位置，避免丢失标题/正文
+    if (isDecorativeLayer) return null;
     if (phType == 'title' || phType == 'ctrTitle') {
       box = _XfrmBox(
         x: slideW * 0.07,
@@ -456,33 +762,55 @@ PptxShapeElement? _parseShape({
     }
   }
 
-  // 预设几何形状
   final prstGeom = spPr != null ? _firstChild(spPr, 'prstGeom') : null;
   final preset = prstGeom?.getAttribute('prst') ?? 'rect';
 
-  // 填充色 / 渐变
+  // 填充：显式 solidFill / gradFill / blipFill -> style.fillRef -> placeholder fill
+  final styleEl = _firstChild(sp, 'style');
   Color? fillColor;
   LinearGradient? fillGradient;
-  if (spPr != null) {
-    final noFill = _firstChild(spPr, 'noFill');
-    if (noFill == null) {
-      final solid = _firstChild(spPr, 'solidFill');
-      if (solid != null) {
-        fillColor = _extractColor(solid, themeColors);
+  Uint8List? fillImage;
+  final explicitNoFill = spPr != null && _firstChild(spPr, 'noFill') != null;
+
+  if (spPr != null && !explicitNoFill) {
+    final solid = _firstChild(spPr, 'solidFill');
+    if (solid != null) {
+      fillColor = _extractColor(solid, themeColors);
+    } else {
+      final grad = _firstChild(spPr, 'gradFill');
+      if (grad != null) {
+        fillGradient = _extractGradient(grad, themeColors);
       } else {
-        final grad = _firstChild(spPr, 'gradFill');
-        if (grad != null) {
-          fillGradient = _extractGradient(grad, themeColors);
+        final blipFill = _firstChild(spPr, 'blipFill');
+        if (blipFill != null) {
+          final blip = _firstDescendant(blipFill, 'blip');
+          final rId = blip != null ? _attrByLocalName(blip, 'embed') : null;
+          final target = rId != null ? rels[rId] : null;
+          if (target != null) {
+            fillImage = files[_resolveRelative(docPath, target)];
+          }
         }
       }
     }
   }
+  if (!explicitNoFill &&
+      fillColor == null &&
+      fillGradient == null &&
+      fillImage == null) {
+    final fillRef = styleEl != null ? _firstChild(styleEl, 'fillRef') : null;
+    final fillIdx = int.tryParse(fillRef?.getAttribute('idx') ?? '0') ?? 0;
+    if (fillRef != null && fillIdx > 0) {
+      fillColor = _extractColor(fillRef, themeColors);
+    }
+    fillColor ??= tpl?.fillColor;
+  }
 
-  // 边框描边
+  // 边框描边：显式 ln -> style.lnRef
   Color? strokeColor;
   double strokeWidthPt = 0;
   final ln = spPr != null ? _firstChild(spPr, 'ln') : null;
-  if (ln != null && _firstChild(ln, 'noFill') == null) {
+  final explicitNoLn = ln != null && _firstChild(ln, 'noFill') != null;
+  if (ln != null && !explicitNoLn) {
     final lnSolid = _firstChild(ln, 'solidFill');
     if (lnSolid != null) {
       strokeColor = _extractColor(lnSolid, themeColors);
@@ -490,8 +818,16 @@ PptxShapeElement? _parseShape({
       strokeWidthPt = (wEmu / 12700.0).clamp(0.5, 8.0);
     }
   }
+  if (!explicitNoLn && strokeColor == null) {
+    final lnRef = styleEl != null ? _firstChild(styleEl, 'lnRef') : null;
+    final lnIdx = int.tryParse(lnRef?.getAttribute('idx') ?? '0') ?? 0;
+    if (lnRef != null && lnIdx > 0) {
+      strokeColor = _extractColor(lnRef, themeColors);
+      if (strokeColor != null) strokeWidthPt = 1.0;
+    }
+  }
 
-  // 文本内容
+  // 文本内容（装饰母版层若有文字也保留，例如页眉/Logo文字，但忽略空占位提示文字）
   final txBody = _firstChild(sp, 'txBody');
   var verticalAlign = Alignment.topLeft;
   final paragraphs = <PptxParagraph>[];
@@ -504,26 +840,34 @@ PptxShapeElement? _parseShape({
       verticalAlign = Alignment.bottomLeft;
     }
 
-    final defaultPt = switch (phType) {
-      'title' || 'ctrTitle' => 34.0,
-      'subTitle' => 20.0,
-      _ => 16.0,
-    };
-    final defaultBold = phType == 'title' || phType == 'ctrTitle';
-    final defaultColor = _defaultTextColorForBg(fillColor);
+    final defaultPt = tpl?.fontSizePt ??
+        switch (phType) {
+          'title' || 'ctrTitle' => 34.0,
+          'subTitle' => 20.0,
+          _ => 16.0,
+        };
+    final defaultBold =
+        tpl?.bold ?? (phType == 'title' || phType == 'ctrTitle');
+
+    // 默认字色优先级：style.fontRef -> placeholder.textColor -> 根据形状填充色/幻灯片底色自动反差
+    Color? styleFontColor;
+    final fontRef = styleEl != null ? _firstChild(styleEl, 'fontRef') : null;
+    if (fontRef != null) {
+      styleFontColor = _extractColor(fontRef, themeColors);
+    }
+    final effectiveBg = fillColor ?? fillGradient?.colors.first ?? slideBgColor;
+    final defaultColor = styleFontColor ??
+        tpl?.textColor ??
+        _defaultTextColorForBg(effectiveBg);
 
     var autoNumIdx = 1;
     for (final p in _childrenByLocalName(txBody, 'p')) {
       final pPr = _firstChild(p, 'pPr');
-      final algn = pPr?.getAttribute('algn');
-      final textAlign = switch (algn) {
-        'ctr' => TextAlign.center,
-        'r' => TextAlign.right,
-        'just' => TextAlign.justify,
-        _ => (phType == 'ctrTitle' || phType == 'subTitle')
-            ? TextAlign.center
-            : TextAlign.left,
-      };
+      final textAlign = _parseAlgn(pPr?.getAttribute('algn')) ??
+          tpl?.textAlign ??
+          ((phType == 'ctrTitle' || phType == 'subTitle')
+              ? TextAlign.center
+              : TextAlign.left);
 
       String? bullet;
       if (pPr != null && _firstChild(pPr, 'buNone') == null) {
@@ -548,7 +892,8 @@ PptxShapeElement? _parseShape({
               ? (szHundredths / 100.0).clamp(8.0, 96.0)
               : defaultPt;
           final bAttr = rPr?.getAttribute('b');
-          final bold = bAttr != null ? (bAttr == '1' || bAttr == 'true') : defaultBold;
+          final bold =
+              bAttr != null ? (bAttr == '1' || bAttr == 'true') : defaultBold;
           final iAttr = rPr?.getAttribute('i');
           final italic = iAttr == '1' || iAttr == 'true';
           final uAttr = rPr?.getAttribute('u');
@@ -602,9 +947,9 @@ PptxShapeElement? _parseShape({
     }
   }
 
-  // 跳过完全不可见的空形状
   if (fillColor == null &&
       fillGradient == null &&
+      fillImage == null &&
       strokeColor == null &&
       paragraphs.isEmpty) {
     return null;
@@ -619,6 +964,7 @@ PptxShapeElement? _parseShape({
     presetGeometry: preset,
     fillColor: fillColor,
     fillGradient: fillGradient,
+    fillImage: fillImage,
     strokeColor: strokeColor,
     strokeWidthPt: strokeWidthPt,
     verticalAlign: verticalAlign,
@@ -626,9 +972,17 @@ PptxShapeElement? _parseShape({
   );
 }
 
+TextAlign? _parseAlgn(String? algn) => switch (algn) {
+      'ctr' => TextAlign.center,
+      'r' => TextAlign.right,
+      'l' => TextAlign.left,
+      'just' => TextAlign.justify,
+      _ => null,
+    };
+
 PptxImageElement? _parsePic({
   required XmlElement pic,
-  required String slidePath,
+  required String docPath,
   required Map<String, String> rels,
   required Map<String, Uint8List> files,
   required double slideW,
@@ -646,7 +1000,7 @@ PptxImageElement? _parsePic({
   if (rId == null) return null;
   final target = rels[rId];
   if (target == null) return null;
-  final resolved = _resolveRelative(slidePath, target);
+  final resolved = _resolveRelative(docPath, target);
   final imgBytes = files[resolved];
   if (imgBytes == null || imgBytes.isEmpty) return null;
 
@@ -769,17 +1123,6 @@ _XfrmBox? _readChildXfrm(XmlElement xfrm) {
   return _XfrmBox(x: x, y: y, cx: cx, cy: cy);
 }
 
-_SlideBg? _extractBgFromPath(
-  String path,
-  Map<String, Uint8List> files,
-  Map<String, Color> themeColors,
-) {
-  final doc = _parseXml(files[path]);
-  if (doc == null) return null;
-  final rels = _parseRels(files[_relsPathFor(path)]);
-  return _extractBgFromDoc(doc, path, rels, files, themeColors);
-}
-
 _SlideBg? _extractBgFromDoc(
   XmlDocument doc,
   String docPath,
@@ -874,13 +1217,40 @@ Color? _extractColor(XmlElement container, Map<String, Color> themeColors) {
   }
   final sys = _firstChild(container, 'sysClr');
   if (sys != null) {
-    return _parseHexColor(sys.getAttribute('lastClr'));
+    final base = _parseHexColor(sys.getAttribute('lastClr'));
+    return base != null ? _applyColorMods(base, sys) : null;
   }
   return null;
 }
 
 Color _applyColorMods(Color color, XmlElement clrEl) {
   var result = color;
+  final tint = _firstChild(clrEl, 'tint');
+  if (tint != null) {
+    final v = double.tryParse(tint.getAttribute('val') ?? '');
+    if (v != null) {
+      final f = (v / 100000.0).clamp(0.0, 1.0);
+      result = Color.fromARGB(
+        (result.a * 255).round(),
+        ((result.r * 255) * f + 255 * (1 - f)).round().clamp(0, 255),
+        ((result.g * 255) * f + 255 * (1 - f)).round().clamp(0, 255),
+        ((result.b * 255) * f + 255 * (1 - f)).round().clamp(0, 255),
+      );
+    }
+  }
+  final shade = _firstChild(clrEl, 'shade');
+  if (shade != null) {
+    final v = double.tryParse(shade.getAttribute('val') ?? '');
+    if (v != null) {
+      final f = (v / 100000.0).clamp(0.0, 1.0);
+      result = Color.fromARGB(
+        (result.a * 255).round(),
+        ((result.r * 255) * f).round().clamp(0, 255),
+        ((result.g * 255) * f).round().clamp(0, 255),
+        ((result.b * 255) * f).round().clamp(0, 255),
+      );
+    }
+  }
   final alpha = _firstChild(clrEl, 'alpha');
   if (alpha != null) {
     final v = double.tryParse(alpha.getAttribute('val') ?? '');
