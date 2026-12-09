@@ -1157,9 +1157,9 @@ function init() {
     });
   }
 
-  // 2. Split-Curtain Preloader — Centered H Line-Art Draw + Big Counter
+  // 2. Split-Curtain Preloader — Full-Screen H Line-Art Draw + Bottom-Right Counter
   const preloader = document.getElementById('preloader');
-  const centerWrap = preloader.querySelector('.preloader-center');
+  const logoWrap = preloader.querySelector('.preloader-logo-wrap');
   const counterEl = preloader.querySelector('.preloader-counter');
   const logoPath = document.getElementById('preloader-logo-path');
   const topCurtain = preloader.querySelector('.preloader-top');
@@ -1173,33 +1173,33 @@ function init() {
     });
     gsap.to(logoPath, {
       strokeDashoffset: 0,
-      duration: 1.15,
-      ease: 'power3.inOut',
+      duration: 2.25,
+      ease: 'power2.inOut',
     });
   }
 
   const counterObj = { val: 10 };
   gsap.to(counterObj, {
     val: 100,
-    duration: 1.15,
-    ease: 'power3.inOut',
+    duration: 2.25,
+    ease: 'power2.inOut',
     snap: { val: 10 },
     onUpdate: () => {
       counterEl.textContent = String(Math.round(counterObj.val));
     },
   });
 
-  gsap.to(centerWrap, {
+  gsap.to([logoWrap, counterEl], {
     opacity: 0,
-    scale: 0.92,
-    delay: 1.18,
-    duration: 0.35,
+    scale: 0.94,
+    delay: 2.35,
+    duration: 0.4,
     ease: 'power2.in',
   });
 
   gsap.to([topCurtain, bottomCurtain], {
     height: 0,
-    delay: 1.25,
+    delay: 2.45,
     duration: 0.85,
     ease: 'expoScale(0.5,7,none)',
     onComplete: () => {
@@ -1210,21 +1210,21 @@ function init() {
     },
   });
 
-  // 3. Hero Word Reveal
+  // 3. Hero Word Reveal (synced to play right as the curtains split at 2.45s)
   const h1Words = splitWords(document.querySelector('.hero-title'));
   const subWords = splitWords(document.querySelector('.hero-subtitle'));
 
   gsap.from('.hero-kicker', {
     opacity: 0,
     y: 16,
-    delay: 1.05,
+    delay: 2.55,
     duration: 0.8,
     ease: 'power3.out',
   });
 
   gsap.from(h1Words, {
     yPercent: 110,
-    delay: 1.0,
+    delay: 2.5,
     duration: 1.45,
     ease: 'power2.out',
     stagger: 0.22,
@@ -1233,7 +1233,7 @@ function init() {
 
   gsap.from(subWords, {
     yPercent: 110,
-    delay: 1.4,
+    delay: 2.85,
     skewY: 7,
     duration: 0.8,
     ease: 'power4.out',
@@ -1276,7 +1276,7 @@ function init() {
     });
   };
 
-  animateHeroCurves(1.15);
+  animateHeroCurves(2.65);
 
   // Subtle organic breathing motion on the entwining line layers
   gsap.to('.hero-ribbon-back', {
@@ -1333,7 +1333,7 @@ function init() {
   });
 
   const heroCardsTl = gsap.timeline({
-    delay: 1.25,
+    delay: 2.75,
     onComplete: () => attachHeroToAboutFlip(heroCards, spreadX, spreadY, isMobile),
   });
 

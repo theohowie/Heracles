@@ -116,29 +116,30 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="./assets/index-CFoDRNzR.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DUkbwnng.css">
+    <script type="module" crossorigin src="./assets/index-DOP5AjEt.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BrHIPRT4.css">
   </head>
   <body class="bg-white text-black antialiased selection:bg-[#990900] selection:text-white">
     <!-- ================================================================
-         1. SPLIT-CURTAIN PRELOADER — CENTERED H LINE LOGO + BIG COUNTER
+         1. SPLIT-CURTAIN PRELOADER — FULL-SCREEN H LINE LOGO + CORNER COUNTER
          ================================================================ -->
     <div id="preloader" class="fixed inset-0 z-50 pointer-events-auto" aria-hidden="true">
       <div class="preloader-top fixed top-0 left-0 w-full h-1/2 bg-black"></div>
       <div class="preloader-bottom fixed bottom-0 left-0 w-full h-1/2 bg-black"></div>
-      <div class="preloader-center fixed inset-0 z-10 flex flex-col items-center justify-center gap-4 sm:gap-6 select-none pointer-events-none">
-        <!-- Single-stroke calligraphic H logo drawing live in sync with counter -->
+
+      <!-- Full-screen centered single-stroke calligraphic H logo -->
+      <div class="preloader-logo-wrap fixed inset-0 z-10 flex items-center justify-center p-6 sm:p-10 select-none pointer-events-none">
         <svg
-          class="w-24 h-24 sm:w-28 sm:h-28 md:w-32 md:h-32 overflow-visible"
+          class="w-[82vmin] h-[82vmin] max-w-[92vw] max-h-[86vh] overflow-visible"
           viewBox="0 0 200 200"
           fill="none"
           aria-hidden="true"
         >
-          <!-- Subtle ghost guide -->
+          <!-- Subtle full-screen ghost guide -->
           <path
             d="M 46 44 C 66 26, 82 36, 78 68 C 74 106, 70 144, 54 162 C 38 176, 22 162, 32 134 C 42 106, 68 96, 102 95 C 138 94, 170 72, 168 44 C 166 24, 146 28, 138 56 C 130 86, 128 128, 134 152 C 140 170, 158 170, 170 158"
-            stroke="rgba(255, 255, 255, 0.14)"
-            stroke-width="11"
+            stroke="rgba(255, 255, 255, 0.1)"
+            stroke-width="8"
             stroke-linecap="round"
             stroke-linejoin="round"
           />
@@ -147,17 +148,18 @@
             id="preloader-logo-path"
             d="M 46 44 C 66 26, 82 36, 78 68 C 74 106, 70 144, 54 162 C 38 176, 22 162, 32 134 C 42 106, 68 96, 102 95 C 138 94, 170 72, 168 44 C 166 24, 146 28, 138 56 C 130 86, 128 128, 134 152 C 140 170, 158 170, 170 158"
             stroke="#ffffff"
-            stroke-width="11"
+            stroke-width="8"
             stroke-linecap="round"
             stroke-linejoin="round"
           />
         </svg>
+      </div>
 
-        <div
-          class="preloader-counter text-8xl sm:text-9xl md:text-[10.5rem] font-display font-bold text-white tracking-tighter tabular-nums leading-none"
-        >
-          10
-        </div>
+      <!-- Oversized counter pinned to bottom-right -->
+      <div
+        class="preloader-counter fixed bottom-6 right-6 sm:bottom-10 sm:right-12 z-20 text-7xl sm:text-8xl md:text-9xl font-display font-bold text-white tracking-tighter tabular-nums leading-none select-none pointer-events-none"
+      >
+        10
       </div>
     </div>
 
