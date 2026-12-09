@@ -12,6 +12,7 @@ import 'screens/chat_screen.dart';
 import 'screens/onboarding_wizard.dart';
 import 'screens/splash_screen.dart';
 import 'services/agent_docs_service.dart';
+import 'services/app_update_service.dart';
 import 'services/automation_wiring.dart';
 import 'services/bot_service.dart';
 import 'services/sandbox_service.dart';
@@ -132,11 +133,28 @@ class _HeraclesAppState extends State<HeraclesApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   String? _showingBotApprovalId;
   bool _botApprovalPoppedExternally = false;
+  static bool _autoUpdateCheckedThisSession = false;
 
   @override
   void initState() {
     super.initState();
     BotService.instance.pendingApproval.addListener(_onBotApprovalChanged);
+    if (!_autoUpdateCheckedThisSession) {
+      _autoUpdateCheckedThisSession = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_checkAutoUpdate());
+      });
+    }
+  }
+
+  Future<void> _checkAutoUpdate() async {
+    await Future<void>.delayed(const Duration(seconds: 3));
+    if (!mounted) return;
+    final result = await AppUpdateService.checkForUpdate();
+    if (!mounted || !result.hasUpdate || result.info == null) return;
+    final ctx = _navigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted) return;
+    await showAppUpdateDialog(ctx, result.info!);
   }
 
   @override

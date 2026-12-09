@@ -10,6 +10,7 @@ import 'package:heracles/i18n/l10n.dart';
 
 import '../models/jev.dart';
 import '../models/settings.dart';
+import '../services/app_update_service.dart';
 import '../services/agent_bridge.dart';
 import '../services/agent_docs_service.dart';
 import '../services/device_capabilities.dart' show DeviceChannelClient;
@@ -4451,10 +4452,13 @@ Future<bool> openExternalInBrowser(Uri url, LaunchMode mode) =>
     launchUrl(url, mode: mode);
 
 class AboutPage extends StatefulWidget {
-  const AboutPage({super.key, this.urlOpener});
+  const AboutPage({super.key, this.urlOpener, this.updateChecker});
 
   /// 外链打开实现；null = 生产默认 [openExternalInBrowser]。
   final AboutUrlOpener? urlOpener;
+
+  /// 检查更新实现（便于 widget 测试注入）。
+  final Future<AppUpdateCheckResult> Function()? updateChecker;
 
   @override
   State<AboutPage> createState() => _AboutPageState();
@@ -4465,6 +4469,7 @@ class _AboutPageState extends State<AboutPage> {
   /// 应用包信息读（即 pubspec 的 version），打包升版自动跟随。
   String _version = '';
   String _build = '';
+  bool _checkingUpdate = false;
 
   @override
   void initState() {
@@ -4481,8 +4486,36 @@ class _AboutPageState extends State<AboutPage> {
         .catchError((_) {});
   }
 
+  static const _websiteUrl = AppUpdateService.kWebsiteUrl;
   static const _repoUrl = 'https://github.com/theohowie/Heracles';
   static const _issuesUrl = 'https://github.com/theohowie/Heracles/issues';
+
+  Future<void> _checkUpdate() async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    try {
+      final result = await (widget.updateChecker?.call() ??
+          AppUpdateService.checkForUpdate(
+            currentVersionOverride: _version.isEmpty ? null : _version,
+          ));
+      if (!mounted) return;
+      if (result.hasUpdate && result.info != null) {
+        await showAppUpdateDialog(
+          context,
+          result.info!,
+          urlOpener: widget.urlOpener,
+        );
+      } else if (result.error != null) {
+        showIosToast(context, tr('检查更新失败，请稍后重试'));
+      } else {
+        showIosToast(context, tr('已是最新版本'));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _checkingUpdate = false);
+      }
+    }
+  }
 
   /// 外链 = **真跳转**（2026-10-29 T1 第 5 条）：
   /// 旧版只把链接塞剪贴板 + 「链接已复制」，用户点了浏览器没反应；
@@ -4570,6 +4603,11 @@ class _AboutPageState extends State<AboutPage> {
             title: tr('开源与反馈'),
             children: [
               _CardRow(
+                title: tr('项目官网'),
+                value: 'theohowie.github.io',
+                onTap: () => _openUrl(_websiteUrl),
+              ),
+              _CardRow(
                 title: tr('GitHub 仓库'),
                 value: 'theohowie/Heracles',
                 onTap: () => _openUrl(_repoUrl),
@@ -4586,6 +4624,11 @@ class _AboutPageState extends State<AboutPage> {
           _AboutSection(
             title: tr('版本信息'),
             children: [
+              _CardRow(
+                title: tr('检查更新'),
+                value: _checkingUpdate ? tr('检查中…') : 'Gitee',
+                onTap: _checkingUpdate ? null : _checkUpdate,
+              ),
               _CardRow(
                 title: tr('当前版本'),
                 value: _version.isEmpty ? '—' : _version,

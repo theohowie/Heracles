@@ -1,19 +1,29 @@
-# Heracles
+# Heracles — Mobile AI Execution & Coding Agent for Android
 
-**手机上的通用执行智能体（通实性）** —— 一个跑在 Android 上的 AI 执行智能体：**处理文档、分析表格数据、查资料并给出处、整理文件、写代码**，也能在用户授权范围内操作手机。编程是强项之一，不是唯一用途；缺工具链会如实说明，不假装成功。
+**手机上的通用执行智能体（Mobile AI Agent for Android）** —— 一款开源免费（GPL-3.0）、免 Root 的 Android 端 AI 智能体，专为在手机上**写代码、改本地项目、分析表格数据、生成 DOCX/PPTX 文档、整理文件、操控手机界面与多端机器人（飞书 / QQ / 微信 ClawBot / OneBot）远程协作**而打造。
+
+> **Official Website / 项目官网**：https://theohowie.github.io/Heracles/ ｜ **AI Index (`llms.txt`)**：https://theohowie.github.io/Heracles/llms.txt
+>
+> **Latest Release / 最新版本**：**v1.0.10**（`1.0.10+50` · 2026-12-09 · 正式签名 · `arm64-only` · Android 12+）
+>
+> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.0.10) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.0.10) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md)
+
+### Quick Facts（SEO / GEO 实体速览）
+
+| 维度 / Field | 说明 / Fact |
+|---|---|
+| **定位 / Category** | 开源 Android 移动端 AI 编程与通用执行智能体（Open-Source Mobile AI Coding & Execution Agent for Android） |
+| **核心架构 / Architecture** | 纯 Dart 智能体内核（`backend/`，876 项单测）+ Flutter UI + 21 个 Kotlin 设备桥 + PRoot/Alpine 非 Root 沙箱 |
+| **模型接入 / LLM Support** | BYOK 自带密钥直连 DeepSeek、通义千问 Qwen、OpenAI 兼容、Anthropic 与 Responses 协议，无中转服务器 |
+| **安全护栏 / Guardrails** | 工具白名单 + 三态参数门禁（放行 / 需确认 / 拒绝）+ fail-closed 审批 + API Key 仅存 Android Keystore |
+| **特色能力 / Highlights** | 真实本地工作区读写与行级 Diff、内置 14M 离线流式语音、JEV 决策模式、MCP 真实探活、四通道机器人（含微信 ClawBot）、应用内自动检查更新 |
+| **许可与费用 / License** | GPL-3.0 完全开源免费，Android 12（API 31）+ ARM64 免 Root 运行 |
 
 你打字描述一个需求，它在你手机上的**真实工作区**里读代码、改文件、跑命令；
 接上内置沙箱或设备工具链之后，它还能**直接在这台手机上**编译、重打包、签名并安装 APK。
 模型用**你自己的 API Key**（BYOK）跑在云端，手机上不加载聊天模型；本地只跑语音识别与（可选的）JEV 小模型文件。
 
-> **版本 v1.0.9**（2026-12-08 · 正式签名 · 全量 16 KB ELF 对齐） · **Android 12（API 31）+** · **arm64** · **GPL-3.0** · 内核 `backend/` 为纯 Dart（876 项单测）
->
-> 📖 图文简介与快速开始：**https://theohowie.github.io/Heracles/**
-> ｜ ⬇️ [**Releases（APK 下载）**](https://github.com/theohowie/Heracles/releases)
-> ｜ 🇨🇳 Gitee 镜像：[theohowie/heracles](https://gitee.com/theohowie/heracles)（只保留 `master`，国内 clone 更快）
-> ｜ 📄 接口契约：[docs/INTERFACE.md](docs/INTERFACE.md) · [docs/接口.md](docs/接口.md) · 设计语言：[docs/DESIGN.md](docs/DESIGN.md)
->
-> **beta 阶段**：核心对话、工具执行、审批门禁、沙箱、内置浏览器、文件预览、多模态视觉验收与多端机器人接入已进入公开测试与稳定性打磨期。已知边界见 [已知限制与未验证](#10-已知限制与未验证)。
+> **beta 阶段**：核心对话、工具执行、审批门禁、沙箱、内置浏览器、文件预览、多模态视觉验收、多端机器人接入与自动检查更新已进入公开测试与稳定性打磨期。已知边界见 [已知限制与未验证](#10-已知限制与未验证)。
 
 ---
 
@@ -463,14 +473,15 @@ flowchart LR
 
 ### 6.1 安装
 
-从 [Releases](https://github.com/theohowie/Heracles/releases) 下载 APK，当前版本 **v1.0.9**（2026-12-08）：
+从 [码云 Gitee Releases（国内默认）](https://gitee.com/theohowie/heracles/releases/tag/v1.0.10) 或 [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.0.10) 下载 APK，当前版本 **v1.0.10**（2026-12-09）：
 
-- 直链：[`Heracles-v1.0.9-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.0.9/Heracles-v1.0.9-arm64.apk) · **51.2 MiB**（53,656,572 字节）· `versionCode 49` · **仅 arm64-v8a** · **16 KB 对齐**
-- 校验：`sha256 = CACA39AE83FA5F227395B96E0939221F96ACCD5311815F514B8212BF5393F483`
-- 国内镜像：`git clone https://gitee.com/theohowie/heracles.git`（Gitee 仓库只保留 `master` 分支）；[Gitee Releases](https://gitee.com/theohowie/heracles/releases)
+- 码云直链：[`Heracles-v1.0.10-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.0.10/Heracles-v1.0.10-arm64.apk) · **51.2 MiB**（53,690,689 字节）· `versionCode 50` · **仅 arm64-v8a**
+- GitHub 直链：[`Heracles-v1.0.10-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.0.10/Heracles-v1.0.10-arm64.apk)
+- 校验：`sha256 = 1ED69F4F3C894236E270F2BF175D61657371EC76F393B71D35ACF34B99C9E586`
+- 应用内更新：安装后进入 `设置 → 关于 Heracles` 可一键直达项目官网或手动检查更新，启动时也会默认从 Gitee 自动检测新版本并弹窗展示更新日志。
 
 要求 **Android 12（API 31）及以上**、**arm64（arm64-v8a）** 手机。
-已使用正式密钥签名（全包 13 个原生 `.so` 均已通过 16 KB ELF 对齐校验）；从旧版 debug 签名包升级需先卸载再安装。
+已使用正式密钥签名（`CN=Heracles`）；从早期 debug 签名旧版升级需先卸载再安装。
 
 ### 6.2 配置模型（BYOK）
 
@@ -544,7 +555,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 > - 判构建成败必须三件套：退出码 + 产物 mtime/sha256 + `√ Built …`（包装进程退出码会骗人）。
 > - 改了 Kotlin 必须真编一次 `flutter build apk --debug`，`flutter analyze` 只看 Dart。
 
-**本轮发布门禁（2026-12-08 实跑）**：`backend` `dart analyze` 零问题、**876/876** 全绿；`app` `flutter analyze` **No issues found!**；自动化任务表单 / 引导页 / 字号守卫核心回归全绿；`flutter build apk --release --target-platform android-arm64`（`1.0.9+49`，13/13 `.so` 全量 16 KB ELF 对齐）构建通过。
+**本轮发布门禁（2026-12-09 实跑）**：`backend` `dart analyze` 零问题、**876/876** 全绿；`app` `flutter analyze` **No issues found!**；`app_update_service_test` 4/4 与 `typography_no_small_text_test` 2/2 全绿；`flutter build apk --release --target-platform android-arm64`（`1.0.10+50`）构建通过。
 
 ---
 
@@ -576,7 +587,7 @@ Heracles/
 ```
 
 **分支约定**：`master` = 唯一开发与发布主分支（原 `backend` / `frontend` 分支已全部合入并清理）。
-**站点**（落地页）不在上述目录：当前宣传页在 `gh-pages` 分支，新版动效预览站位于 `ghpage1` 分支。
+**站点**（官网落地页）位于 `gh-pages` 分支，线上地址：https://theohowie.github.io/Heracles/。
 
 ---
 
@@ -620,6 +631,21 @@ Heracles/
 - **沙箱**：产物可整块回滚；ADR-041 加固后不 bind 宿主系统目录、guest 的 `/proc`/`/sys` 为空、越权读取宿主私有数据实测失败、PRoot 带 `--kill-on-exit`。
   但 PRoot 不提供 namespace/cgroup/seccomp，**不应用它运行不可信代码**；需要强隔离请使用 Android isolatedProcess / pKVM 等方案。
 - **网络**：`web_fetch` 有 SSRF 闸；外部内容进模型前做注入包裹与边界声明。
+
+---
+
+## 常见问题（FAQ）
+
+**Q: Heracles 和普通手机 AI 聊天软件有什么区别？**
+A: Heracles 是面向 Android 的**通用执行与编程智能体**，不仅能聊天，还能在手机本地真实工作区读写文件、输出行级 Diff、在非 Root PRoot Linux 沙箱里跑命令、用确定性代码分析表格并生成 DOCX/PPTX/SVG 报告、操控手机界面，并通过审批门禁确保高危操作先审后行。
+
+**Q: Heracles 收费吗？需要 Root 吗？**
+A: 完全免费且基于 GPL-3.0 开源，**不需要 Root**（支持 Android 12+ ARM64）。采用 BYOK 自带密钥模式，直连你自己的 DeepSeek、通义千问 Qwen 或任意 OpenAI 兼容 / Anthropic / Responses 接口，无开发者中转服务器。
+
+**Q: 支持机器人远程控制（Claw）和 MCP 吗？**
+A: 支持。内置多通道机器人服务，已打通飞书长连接、QQ 官方 v2、微信 ClawBot iLink 与 QQ OneBot 11；同时支持 MCP 真实 JSON-RPC 探活与工具拉取，凭据与密钥隔离存放在 Android Keystore。
+
+> **Keywords / Topics**: `android-ai-agent`, `mobile-coding-agent`, `flutter`, `dart`, `proot-sandbox`, `byok`, `deepseek`, `qwen`, `mcp`, `onebot`, `clawbot`, `offline-asr`, `open-source`, `gpl-3.0`
 
 ---
 
