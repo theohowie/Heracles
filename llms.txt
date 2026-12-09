@@ -1,0 +1,33 @@
+# Heracles — Mobile AI Execution & Coding Agent for Android
+
+> Heracles is a free, open-source (GPL-3.0) general-purpose AI execution and coding agent built natively for Android 12+ (ARM64, no root required). It combines a pure Dart agent kernel (876 unit tests), a non-root PRoot + Alpine Linux sandbox, BYOK cloud LLM support (DeepSeek, Qwen, OpenAI-compatible, Anthropic, Responses), on-device offline streaming voice recognition (14M model), JEV structured decision mode, multi-channel bot control (Feishu, QQ Official v2, WeChat ClawBot iLink, QQ OneBot 11), real MCP JSON-RPC probing, and fail-closed approval guardrails.
+
+## Canonical Links
+- Official Website: https://theohowie.github.io/Heracles/
+- GitHub Repository: https://github.com/theohowie/Heracles
+- GitHub Releases: https://github.com/theohowie/Heracles/releases
+- Gitee Mirror (China Fast Download): https://gitee.com/theohowie/heracles
+- Gitee Releases: https://gitee.com/theohowie/heracles/releases
+- Latest Release: v1.0.10 (1.0.10+50, ARM64 signed APK)
+- Architecture & Interface Contract: https://github.com/theohowie/Heracles/blob/master/docs/INTERFACE.md
+- Design System: https://github.com/theohowie/Heracles/blob/master/docs/DESIGN.md
+
+## Core Capabilities
+1. **Mobile Coding & Local Workspace Editing**: Grants real folders on Android (`/sdcard` via SAF or app default workspace auto-mounted at `/opt/ws-real` inside PRoot) for reading files, surgical patches, line-level diff review, and codebase search.
+2. **Non-Root PRoot + Alpine Linux Sandbox**: Runs shell commands and developer toolchains in an isolated, rollback-friendly filesystem without requiring root access.
+3. **General-Purpose Execution**: Deterministic CSV/TSV/XLSX analysis (`analyze_table`, `join_tables`, `write_table`), SVG chart reports (`write_data_report`), DOCX/PPTX generation (`write_pptx`), batch file operations with reverse rollback (`apply_file_ops`), and Android UI interaction (`phone_ui`).
+4. **BYOK Privacy & Fail-Closed Guardrails**: API keys are stored exclusively in Android Keystore and sent only in request headers (never logged). All tool calls pass through a strict allowlist and three-state parameter gate (`Allow` / `NeedsApproval` / `Deny`). Sessions are strictly append-only for 90–99% cloud prompt cache hit rates.
+5. **On-Device Offline Voice & JEV Decision Mode**: Bundled 14M streaming speech recognition model works offline without uploading audio. JEV Decision Mode provides clear Recommend / Not Recommend verdicts with confidence scores.
+6. **Multi-Channel Bots & MCP**: Supports Feishu, QQ Official v2, WeChat ClawBot iLink, and QQ OneBot 11 remote control over the same fail-closed agent pipeline, plus live MCP JSON-RPC tool probing.
+7. **Built-in Auto Update**: Automatically checks Gitee Releases (with GitHub fallback) and displays release notes inside the app.
+
+## Target Audience & Use Cases
+- Developers looking for a mobile AI coding agent ("Codex / Claude Code on Android").
+- Power users who want an open-source, self-keyed (BYOK), privacy-first Android AI agent with no subscription fees or third-party relay servers.
+- Users automating data analysis, document generation (DOCX/PPTX), file organization, or remote bot tasks directly from an Android phone.
+
+## Technical Specifications
+- Package ID: `com.theohowie.heracles`
+- Minimum OS: Android 12 (API 31), ARM64 (`arm64-v8a`), non-root
+- Architecture: Pure Dart kernel (`backend/`, 876 unit tests) + Flutter UI (`app/`) + 21 Kotlin device bridge modules + PRoot Alpine sandbox
+- License: GNU General Public License v3.0 (GPL-3.0)

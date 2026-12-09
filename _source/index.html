@@ -3,11 +3,111 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Heracles — 手机上的开发智能体 · v1.0.9</title>
+    <title>Heracles — 手机上的开发与通用执行智能体 | Mobile AI Agent for Android</title>
     <meta
       name="description"
-      content="Heracles — 做一个移动端的 Agent。纯 Dart 智能体内核、PRoot Linux 沙箱、端侧离线语音与可验证审批门禁。"
+      content="Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android 移动端 AI 编程与通用执行智能体。纯 Dart 内核（876 项单测）、PRoot Linux 沙箱、BYOK 直连 DeepSeek/Qwen、14M 离线流式语音、JEV 决策模式、MCP 探活与四通道机器人远程控制。"
     />
+    <meta
+      name="keywords"
+      content="Heracles, Android AI Agent, 手机开发智能体, 移动端 Agent, Android 编程助手, PRoot 沙箱, BYOK, DeepSeek, Qwen, MCP, ClawBot, OneBot, 离线语音识别, 开源免费, GPL-3.0"
+    />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://theohowie.github.io/Heracles/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://theohowie.github.io/Heracles/" />
+    <link rel="alternate" hreflang="en" href="https://theohowie.github.io/Heracles/" />
+    <link rel="alternate" hreflang="x-default" href="https://theohowie.github.io/Heracles/" />
+
+    <!-- Open Graph (Social & AI Crawler Discovery) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Heracles" />
+    <meta property="og:title" content="Heracles — 手机上的开发与通用执行智能体 (Android AI Agent)" />
+    <meta
+      property="og:description"
+      content="开源免费的 Android 移动端 AI 智能体：纯 Dart 内核、PRoot 非 Root 沙箱、BYOK 云端大模型、离线流式语音、JEV 决策模式与多端机器人控制。"
+    />
+    <meta property="og:url" content="https://theohowie.github.io/Heracles/" />
+    <meta property="og:image" content="https://theohowie.github.io/Heracles/logo.png" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale:alternate" content="en_US" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Heracles — Mobile AI Execution & Coding Agent for Android" />
+    <meta
+      name="twitter:description"
+      content="Open-source non-root Android AI agent with pure Dart kernel, PRoot Linux sandbox, BYOK LLMs, offline voice, JEV decision mode, MCP & multi-channel bots."
+    />
+    <meta name="twitter:image" content="https://theohowie.github.io/Heracles/logo.png" />
+
+    <!-- GEO / SEO Structured Data (SoftwareApplication + FAQPage JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "Heracles",
+            "alternateName": "Heracles Android AI Agent",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "Android 12+ (ARM64, Non-Root)",
+            "softwareVersion": "1.0.10",
+            "datePublished": "2026-12-09",
+            "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+            "url": "https://theohowie.github.io/Heracles/",
+            "downloadUrl": "https://gitee.com/theohowie/heracles/releases/download/v1.0.10/Heracles-v1.0.10-arm64.apk",
+            "codeRepository": "https://github.com/theohowie/Heracles",
+            "description": "Free open-source (GPL-3.0) mobile AI coding and general-purpose execution agent for Android featuring a pure Dart kernel (876 unit tests), non-root PRoot Alpine Linux sandbox, BYOK cloud LLM integration, offline 14M streaming ASR, JEV decision mode, real MCP JSON-RPC probing, and multi-channel bot control.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "featureList": [
+              "Pure Dart Agent Kernel (876 unit tests)",
+              "Non-Root PRoot + Alpine Linux Sandbox",
+              "BYOK Support for DeepSeek, Qwen, OpenAI-compatible, Anthropic, and Responses APIs",
+              "Strict Append-Only Session Logs & Three-State Fail-Closed Approval Guardrails",
+              "Bundled 14M Offline Streaming Speech Recognition",
+              "JEV Structured Decision Mode",
+              "Multi-Channel Bots (Feishu, QQ Official v2, WeChat ClawBot iLink, QQ OneBot 11)",
+              "Real MCP JSON-RPC Probing & Tool Discovery",
+              "In-App Automatic Update Checker (Gitee Default)"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Heracles 是免费的吗？需要自己准备 API Key 吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Heracles 客户端完全免费且基于 GPL-3.0 协议开源，无订阅费、无中转抽成。应用采用 BYOK（自带密钥）模式，填入 DeepSeek、Qwen 或任意 OpenAI 兼容服务商的 API Key 即可直连使用。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "对安卓手机系统和芯片有什么要求？需要 Root 吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "最低要求 Android 12（API 31）及 ARM64（arm64-v8a）芯片，完全不需要 Root，通过 PRoot 用户态容器与 SAF 授权即可稳定运行。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "支持像 Claw 一样用聊天机器人（飞书 / QQ / 微信 ClawBot / OneBot）远程控制，或接入 MCP 吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "均已接入落地。多端机器人服务支持飞书长连接、QQ 官方 v2、微信 ClawBot iLink 与 QQ OneBot 11，凭据隔离存于 Android Keystore；MCP 支持真实 JSON-RPC 探活与工具拉取。"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
     <link rel="icon" type="image/png" href="./logo-96.png" />
     <link rel="apple-touch-icon" href="./logo-180.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -94,9 +194,9 @@
             </button>
           </div>
 
-          <span class="hidden sm:inline text-gray-400 font-mono">v1.0.9</span>
+          <span class="hidden sm:inline text-gray-400 font-mono">v1.0.10</span>
           <a
-            href="https://gitee.com/theohowie/heracles/releases/download/v1.0.9/Heracles-v1.0.9-arm64.apk"
+            href="https://gitee.com/theohowie/heracles/releases/download/v1.0.10/Heracles-v1.0.10-arm64.apk"
             data-i18n="nav.download"
             class="inline-flex items-center justify-center w-[76px] sm:w-[94px] h-[28px] sm:h-[30px] border border-black text-[11px] sm:text-xs font-medium whitespace-nowrap hover:bg-black hover:text-white transition-colors"
           >
@@ -275,7 +375,7 @@
               class="cta-extra text-xs font-mono tracking-[0.24em] text-[#990900] mb-5 opacity-0"
               data-i18n="features.ctaEyebrow"
             >
-              HERACLES v1.0.9 正式版
+              HERACLES v1.0.10 正式版
             </p>
             <h3
               id="featured-cta-text"
@@ -291,14 +391,14 @@
             </p>
             <div class="cta-extra mt-8 flex flex-wrap items-center justify-center gap-3 sm:gap-4 opacity-0">
               <a
-                href="https://gitee.com/theohowie/heracles/releases/download/v1.0.9/Heracles-v1.0.9-arm64.apk"
+                href="https://gitee.com/theohowie/heracles/releases/download/v1.0.10/Heracles-v1.0.10-arm64.apk"
                 data-i18n="features.giteeBtn"
                 class="bg-black text-white px-6 py-3.5 text-xs tracking-[0.16em] font-medium hover:bg-[#990900] transition-colors"
               >
                 码云 Gitee 下载（国内）
               </a>
               <a
-                href="https://github.com/theohowie/Heracles/releases/download/v1.0.9/Heracles-v1.0.9-arm64.apk"
+                href="https://github.com/theohowie/Heracles/releases/download/v1.0.10/Heracles-v1.0.10-arm64.apk"
                 data-i18n="features.downloadBtn"
                 class="border border-black text-black px-6 py-3.5 text-xs tracking-[0.16em] font-medium hover:bg-black hover:text-white transition-colors"
               >
@@ -504,14 +604,14 @@
 
                 <div class="mt-8 flex flex-wrap gap-3.5">
                   <a
-                    href="https://gitee.com/theohowie/heracles/releases/download/v1.0.9/Heracles-v1.0.9-arm64.apk"
+                    href="https://gitee.com/theohowie/heracles/releases/download/v1.0.10/Heracles-v1.0.10-arm64.apk"
                     class="inline-flex items-center gap-2.5 bg-white text-black px-6 py-3.5 rounded-full text-xs sm:text-sm font-bold hover:bg-[#e6dbff] transition-colors"
                   >
                     <span>↓</span>
-                    <span data-i18n="install.giteeBtn">下载 v1.0.9（51.2 MiB · 码云）</span>
+                    <span data-i18n="install.giteeBtn">下载 v1.0.10（51.2 MiB · 码云）</span>
                   </a>
                   <a
-                    href="https://github.com/theohowie/Heracles/releases/download/v1.0.9/Heracles-v1.0.9-arm64.apk"
+                    href="https://github.com/theohowie/Heracles/releases/download/v1.0.10/Heracles-v1.0.10-arm64.apk"
                     class="inline-flex items-center gap-2.5 bg-white/5 border border-white/25 text-white px-6 py-3.5 rounded-full text-xs sm:text-sm font-medium hover:bg-white hover:text-black transition-colors"
                   >
                     <span data-i18n="install.githubBtn">从 GitHub 源站下载</span>
@@ -589,7 +689,7 @@
                     </button>
                   </div>
                   <code class="block text-[11px] font-mono text-gray-200 break-all leading-relaxed">
-                    CACA39AE83FA5F227395B96E0939221F96ACCD5311815F514B8212BF5393F483
+                    1ED69F4F3C894236E270F2BF175D61657371EC76F393B71D35ACF34B99C9E586
                   </code>
                   <p class="text-[10px] font-mono text-gray-500 mt-2" data-i18n="install.sameFileNote">
                     Gitee / GitHub 同一份正式签名包
@@ -612,7 +712,7 @@
             <div class="flex items-center gap-3 mb-4">
               <img src="./logo-96.png" alt="Heracles" class="w-8 h-8 rounded-lg" />
               <span class="text-lg font-bold tracking-widest uppercase">Heracles</span>
-              <span class="text-xs font-mono text-gray-400 border border-gray-200 px-2 py-0.5">v1.0.9+49</span>
+              <span class="text-xs font-mono text-gray-400 border border-gray-200 px-2 py-0.5">v1.0.10+50</span>
             </div>
             <p class="text-sm text-gray-600 max-w-md leading-relaxed" data-i18n="footer.desc">
               做一个移动端的 Agent。开源、极简黑白设计语言、纯 Dart 内核与真机验证的端侧开发智能体。
@@ -640,13 +740,13 @@
                 码云 Gitee
               </a>
               <a
-                href="https://github.com/theohowie/Heracles/releases/tag/v1.0.9"
+                href="https://github.com/theohowie/Heracles/releases/tag/v1.0.10"
                 target="_blank"
                 rel="noopener noreferrer"
                 data-i18n="footer.release"
                 class="hover:text-black underline underline-offset-4"
               >
-                v1.0.9 发布页
+                v1.0.10 发布页
               </a>
               <a
                 href="https://github.com/theohowie/Heracles/blob/master/README.md"
@@ -676,7 +776,7 @@
                 type="button"
                 class="text-[11px] font-mono text-gray-500 hover:text-black transition-colors break-all"
               >
-                CACA39AE83FA5F227395B96E0939221F96ACCD5311815F514B8212BF5393F483
+                1ED69F4F3C894236E270F2BF175D61657371EC76F393B71D35ACF34B99C9E586
               </button>
             </div>
           </div>

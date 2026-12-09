@@ -1,6 +1,6 @@
 export const I18N = {
   zh: {
-    pageTitle: 'Heracles — 手机上的开发智能体 · v1.0.9',
+    pageTitle: 'Heracles — 手机上的开发智能体 · v1.0.10',
     nav: {
       overview: '概览',
       screens: '精选界面',
@@ -35,16 +35,16 @@ export const I18N = {
       paragraphs: [
         'Heracles 将完整的开发智能体工作流装进安卓手机。它采用纯 Dart 编写的独立内核，坚持严格 append-only 会话上下文与工具白名单架构，不靠提示词赌博，而是用工程门禁保证每一次代码修改与命令执行都清晰可控。',
         '通过 BYOK 直连 DeepSeek、Qwen 及任意 OpenAI 兼容大模型，结合端侧 PRoot + Alpine Linux 沙箱、21 个 Kotlin 设备桥模块与内置 14M 离线中文流式语音模型，在手机上即可完成代码审阅、原地改文件与命令执行。',
-        '最新 v1.0.9 版本重构了设置同源的六步引导与自动化任务表单，落地多端机器人（飞书 / QQ / 微信 ClawBot / OneBot）、MCP 真实探活与通用文档/表格/手机操控能力，并附带 876 项纯 Dart 内核单测持续回归。',
+        '最新 v1.0.10 版本重构了设置同源的六步引导与自动化任务表单，落地多端机器人（飞书 / QQ / 微信 ClawBot / OneBot）、MCP 真实探活与通用文档/表格/手机操控能力，并附带 876 项纯 Dart 内核单测持续回归。',
       ],
-      badges: ['v1.0.9+49', '51.2 MiB ARM64', '免 Root 沙箱', '876 项内核单测', 'BYOK 云端大模型'],
+      badges: ['v1.0.10+50', '51.2 MiB ARM64', '免 Root 沙箱', '876 项内核单测', 'BYOK 云端大模型'],
     },
     features: {
       title: '精选界面',
       subtitle: '07 组真机界面 · 点击任意卡片查看大图',
       browseAllBtn: '全部 15 张界面总览',
       cardHint: '点击查看大图',
-      ctaEyebrow: 'HERACLES v1.0.9 正式版',
+      ctaEyebrow: 'HERACLES v1.0.10 正式版',
       ctaText: '准备好用手机写代码了吗？把自主开发智能体装进口袋。',
       ctaSub: '开源免费 · 支持 DeepSeek / Qwen / 任意 OpenAI 兼容接口 · 免 Root 即装即用',
       downloadBtn: 'GitHub 下载 · 51.2 MB',
@@ -54,7 +54,7 @@ export const I18N = {
     guide: {
       title: '上手指南',
       subtitle: '四步开始在手机上用智能体写代码',
-      downloadTitle: '选择下载线路 · Heracles v1.0.9 (51.2 MiB · ARM64)',
+      downloadTitle: '选择下载线路 · Heracles v1.0.10 (51.2 MiB · ARM64)',
       giteeDesc: '国内直连高速下载',
       githubDesc: 'GitHub 官方源站',
     },
@@ -78,7 +78,7 @@ export const I18N = {
     status: {
       title: '能用的，和还不能用的',
       subtitle: '真实状态台账 · 左边是已经跑通的，右边是还没验证的',
-      changelogTitle: 'v1.0.9 这一版改了什么',
+      changelogTitle: 'v1.0.10 这一版改了什么',
       runsTitle: '最近实测',
       worksTitle: '已跑通',
       worksNote: '每条均有实测或单测依据，绝不夸大。',
@@ -89,7 +89,7 @@ export const I18N = {
       eyebrow: 'GET THE APK',
       title: '装到手机上，今天让它改一个文件',
       desc: '首个会话只需要三件事：一个 API Key、一个被授权的目录、一句你想改什么。模型在云端（BYOK），Key 只存本机、只进请求头。',
-      giteeBtn: '下载 v1.0.9（51.2 MiB · 码云）',
+      giteeBtn: '下载 v1.0.10（51.2 MiB · 码云）',
       githubBtn: '从 GitHub 源站下载',
       routeGitee: 'Gitee 国内线路 · 51.2 MiB · arm64-only',
       routeGithub: 'GitHub 源站 · 51.2 MiB · arm64-only',
@@ -107,7 +107,7 @@ export const I18N = {
       desc: '做一个移动端的 Agent。开源、极简黑白设计语言、纯 Dart 内核与真机验证的端侧开发智能体。',
       github: 'GitHub 仓库',
       gitee: '码云 Gitee',
-      release: 'v1.0.9 发布页',
+      release: 'v1.0.10 发布页',
       docs: '使用文档',
       backToTop: '返回顶部 ↑',
       shaLabel: 'APK SHA-256 校验值 (ARM64)',
@@ -119,13 +119,13 @@ export const I18N = {
       close: '关闭',
       prev: '上一张',
       next: '下一张',
-      galleryTitle: 'Heracles v1.0.9 全部界面实拍',
+      galleryTitle: 'Heracles v1.0.10 全部界面实拍',
       gallerySub: '点击任意截图放大查看高清原图，支持键盘左右方向键切换',
       inspectBtn: '放大查看',
     },
   },
   en: {
-    pageTitle: 'Heracles — Android AI Coding Agent · v1.0.9',
+    pageTitle: 'Heracles — Android AI Coding Agent · v1.0.10',
     nav: {
       overview: 'Overview',
       screens: 'Screens',
@@ -160,16 +160,16 @@ export const I18N = {
       paragraphs: [
         'Heracles brings a full AI coding agent workflow directly to Android. Powered by an independent pure Dart kernel, it enforces strict append-only session logs and a tool allowlist — guaranteeing predictable code edits and command execution through architecture rather than prompt luck.',
         'Connect directly to DeepSeek, Qwen, or any OpenAI-compatible provider via BYOK. Paired with a non-root PRoot + Alpine Linux sandbox, 21 Kotlin device bridge modules, and a bundled 14M offline streaming speech model, you can review code, patch files, and run commands anywhere.',
-        'Release v1.0.9 unifies the 6-step onboarding wizard and automation composer, ships multi-channel bots (Feishu / QQ / WeChat ClawBot / OneBot), real MCP JSON-RPC probing, data/doc/phone_ui tools, and 876 passing pure Dart kernel tests.',
+        'Release v1.0.10 unifies the 6-step onboarding wizard and automation composer, ships multi-channel bots (Feishu / QQ / WeChat ClawBot / OneBot), real MCP JSON-RPC probing, data/doc/phone_ui tools, and 876 passing pure Dart kernel tests.',
       ],
-      badges: ['v1.0.9+49', '51.2 MiB ARM64', 'Non-Root Sandbox', '876 Kernel Tests', 'BYOK Cloud API'],
+      badges: ['v1.0.10+50', '51.2 MiB ARM64', 'Non-Root Sandbox', '876 Kernel Tests', 'BYOK Cloud API'],
     },
     features: {
       title: 'FEATURED SCREENS',
       subtitle: '07 REAL INTERFACE PAIRS · CLICK ANY CARD TO INSPECT',
       browseAllBtn: 'Browse All 15 Screens',
       cardHint: 'Click to inspect',
-      ctaEyebrow: 'HERACLES RELEASE v1.0.9',
+      ctaEyebrow: 'HERACLES RELEASE v1.0.10',
       ctaText: 'Ready to code from your phone? Put an autonomous agent in your pocket.',
       ctaSub: 'Free & open source · DeepSeek / Qwen / any OpenAI-compatible endpoint · Non-root ready',
       downloadBtn: 'GitHub APK · 51.2 MB',
@@ -179,7 +179,7 @@ export const I18N = {
     guide: {
       title: 'HOW TO USE',
       subtitle: 'FOUR STEPS TO START CODING ON ANDROID',
-      downloadTitle: 'Choose Download Mirror · Heracles v1.0.9 (51.2 MiB · ARM64)',
+      downloadTitle: 'Choose Download Mirror · Heracles v1.0.10 (51.2 MiB · ARM64)',
       giteeDesc: 'Fast direct mirror for mainland China',
       githubDesc: 'Official GitHub Releases',
     },
@@ -203,7 +203,7 @@ export const I18N = {
     status: {
       title: 'WHAT WORKS & LIMITS',
       subtitle: 'TRANSPARENT LEDGER · VERIFIED ON LEFT, UNVERIFIED ON RIGHT',
-      changelogTitle: 'What Changed in v1.0.9',
+      changelogTitle: 'What Changed in v1.0.10',
       runsTitle: 'Recent Verification Runs',
       worksTitle: 'Verified',
       worksNote: 'Every item is backed by unit tests or real-device runs.',
@@ -214,7 +214,7 @@ export const I18N = {
       eyebrow: 'GET THE APK',
       title: 'Install it today. Let it edit a real file.',
       desc: 'Your first session only needs three things: an API key, a granted project folder, and one sentence describing what to change. Models run in the cloud (BYOK); keys never leave your phone.',
-      giteeBtn: 'Download v1.0.9 (51.2 MiB · Gitee)',
+      giteeBtn: 'Download v1.0.10 (51.2 MiB · Gitee)',
       githubBtn: 'Download from GitHub',
       routeGitee: 'Gitee Mirror (CN) · 51.2 MiB · arm64-only',
       routeGithub: 'GitHub Direct · 51.2 MiB · arm64-only',
@@ -232,7 +232,7 @@ export const I18N = {
       desc: 'Building a Mobile-First Agent. Open source, minimalist monochrome design, pure Dart kernel, and device-verified autonomous workflows.',
       github: 'GitHub',
       gitee: 'Gitee Mirror',
-      release: 'Release v1.0.9',
+      release: 'Release v1.0.10',
       docs: 'Documentation',
       backToTop: 'Back to Top ↑',
       shaLabel: 'APK SHA-256 CHECKSUM (ARM64)',
@@ -244,7 +244,7 @@ export const I18N = {
       close: 'Close',
       prev: 'Prev',
       next: 'Next',
-      galleryTitle: 'Heracles v1.0.9 — All 15 Real Screens',
+      galleryTitle: 'Heracles v1.0.10 — All 15 Real Screens',
       gallerySub: 'Click any screenshot to inspect full-size, or use ← / → arrow keys to navigate',
       inspectBtn: 'Inspect',
     },
@@ -771,8 +771,8 @@ export const GUIDE_STEPS = [
     tag: { zh: '安装与六步引导', en: 'INSTALL & ONBOARDING' },
     title: { zh: '下载安装包，完成初始引导', en: 'Install APK & Finish 6-Step Setup' },
     desc: {
-      zh: '通过码云 Gitee（国内直连）或 GitHub 下载 Heracles v1.0.9 安装包（ARM64，免 Root）。首次打开按 6 步向导依次完成存储权限体检、离线语音与基础偏好配置。',
-      en: 'Download Heracles v1.0.9 (ARM64, non-root) from GitHub or Gitee. On first launch, follow the 6-step onboarding wizard to check permissions, offline voice, and defaults.',
+      zh: '通过码云 Gitee（国内直连）或 GitHub 下载 Heracles v1.0.10 安装包（ARM64，免 Root）。首次打开按 6 步向导依次完成存储权限体检、离线语音与基础偏好配置。',
+      en: 'Download Heracles v1.0.10 (ARM64, non-root) from GitHub or Gitee. On first launch, follow the 6-step onboarding wizard to check permissions, offline voice, and defaults.',
     },
     tips: {
       zh: ['Android 12+ (API 31) 免 Root 直接安装', '内置 14M 离线语音模型随包可用'],
@@ -906,8 +906,8 @@ export const ARCHITECTURE_ROWS = [
       ],
     },
     tech: ['Local 14M Voice', 'JEV Decision', 'Stream Events', 'Cupertino Minimal UI'],
-    linkLabel: { zh: '查看 v1.0.9 发布说明 ↗', en: 'View Release Notes v1.0.9 ↗' },
-    linkUrl: 'https://github.com/theohowie/Heracles/releases/tag/v1.0.9',
+    linkLabel: { zh: '查看 v1.0.10 发布说明 ↗', en: 'View Release Notes v1.0.10 ↗' },
+    linkUrl: 'https://github.com/theohowie/Heracles/releases/tag/v1.0.10',
   },
   {
     index: '04',
@@ -941,6 +941,10 @@ export const ARCHITECTURE_ROWS = [
 
 export const STATUS_CHANGELOG = [
   {
+    zh: '「关于 Heracles」新增项目官网直链与检查更新功能：启动自动静默检测（默认走 Gitee，失败回退 GitHub），发现新版本自动弹窗展示本次更新内容',
+    en: 'Added Official Website link and automatic Update Checker in About Heracles (Gitee default with GitHub fallback, showing release notes in-app).',
+  },
+  {
     zh: '六步引导与设置页完全对齐：第 3 步支持 DeepSeek / Qwen 与自定义第三方服务商，点击直接弹出底部抽屉填写配置',
     en: 'Unified 6-step onboarding with Settings pages: Step 3 supports DeepSeek, Qwen, and custom third-party providers via bottom sheet.',
   },
@@ -949,8 +953,8 @@ export const STATUS_CHANGELOG = [
     en: 'Redesigned automation composer: tighter card spacing, side-by-side start/end dates, and 4 recurrence modes.',
   },
   {
-    zh: '正式签名发布包（CN=Heracles，v1.0.9+49，51.2 MiB arm64-only），与旧 debug 签名不兼容，旧 debug 版需先卸载重装',
-    en: 'Signed release build (CN=Heracles, v1.0.9+49, 51.2 MiB arm64-only); uninstall old debug builds before installing.',
+    zh: '正式签名发布包（CN=Heracles，v1.0.10+50，51.2 MiB arm64-only），与旧 debug 签名不兼容，旧 debug 版需先卸载重装',
+    en: 'Signed release build (CN=Heracles, v1.0.10+50, 51.2 MiB arm64-only); uninstall old debug builds before installing.',
   },
   {
     zh: 'Anthropic / Responses / Chat Completions 三条轨共用 URL 拼接器：baseUrl 已带 /v1 不再重复拼接',
@@ -968,15 +972,15 @@ export const STATUS_CHANGELOG = [
 
 export const STATUS_RUNS = [
   {
-    date: '2026-12-08',
+    date: '2026-12-09',
     tag: { zh: '构建', en: 'Build' },
     text: {
-      zh: 'v1.0.9 正式签包出包：53,656,572 B = 51.2 MiB，versionCode 49，CN=Heracles',
-      en: 'v1.0.9 signed release built: 53,656,572 B (51.2 MiB), versionCode 49, CN=Heracles',
+      zh: 'v1.0.10 正式签包出包：53,690,689 B = 51.2 MiB，versionCode 50，CN=Heracles',
+      en: 'v1.0.10 signed release built: 53,690,689 B (51.2 MiB), versionCode 50, CN=Heracles',
     },
   },
   {
-    date: '2026-12-08',
+    date: '2026-12-09',
     tag: { zh: '单测', en: 'Tests' },
     text: {
       zh: '引导页、自动化表单与无小字守卫 35/35 全绿；flutter analyze 零告警',
@@ -1034,13 +1038,13 @@ export const STATUS_LIMITS = [
   { zh: 'APK 构建 / 逆向专用五件套（build_apk / apk_*）未接线，调用明确回报「尚未接线」', en: 'Dedicated APK build/repack toolset explicitly reports unwired (shell commands work in sandbox)' },
   { zh: '记忆三作用域（私有 / 工作区 / 全局）：后端与单测完成，注入顺序端到端真机台账待补', en: '3-scope memory backend & tests complete; live-device injection-order audit pending' },
   { zh: '流式语音质量未做长句 / 强噪声 / 方言系统评测（更高精度可另下 SenseVoice）', en: 'Streaming ASR not yet benchmarked on noisy/dialect long speech' },
-  { zh: '旧版 debug 签名包迁移：v1.0.9 使用正式签名 CN=Heracles，早期 debug 包需卸载重装', en: 'Migrating from early debug builds requires uninstalling before installing signed v1.0.9' },
+  { zh: '旧版 debug 签名包迁移：v1.0.10 使用正式签名 CN=Heracles，早期 debug 包需卸载重装', en: 'Migrating from early debug builds requires uninstalling before installing signed v1.0.10' },
   { zh: '测试环境：flutter test 多文件并发偶发加载失败，门禁以纯 Dart 876 项内核单测为主', en: 'CI gate anchored on 876 pure Dart kernel tests due to local concurrent flutter test flakiness' },
 ];
 
 export const BUILD_MANIFEST = [
-  { key: { zh: '版本', en: 'Version' }, val: 'v1.0.9' },
-  { key: { zh: '版本码', en: 'Version Code' }, val: '49' },
+  { key: { zh: '版本', en: 'Version' }, val: 'v1.0.10' },
+  { key: { zh: '版本码', en: 'Version Code' }, val: '50' },
   { key: { zh: '体积', en: 'Size' }, val: '51.2 MiB · arm64-only' },
   { key: { zh: '包名', en: 'Package' }, val: 'com.theohowie.heracles' },
   { key: { zh: '系统', en: 'Platform' }, val: 'Android 12+ · arm64' },

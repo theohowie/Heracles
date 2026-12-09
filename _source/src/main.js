@@ -1509,7 +1509,7 @@ function init() {
   manifestCopyBtn?.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(
-        'CACA39AE83FA5F227395B96E0939221F96ACCD5311815F514B8212BF5393F483'
+        '1ED69F4F3C894236E270F2BF175D61657371EC76F393B71D35ACF34B99C9E586'
       );
       manifestCopyBtn.textContent = t('install.copiedBtn');
       setTimeout(() => {
