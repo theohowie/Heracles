@@ -518,6 +518,9 @@ class _ChatScreenState extends State<ChatScreen> {
   /// `InputBar` 实测总高度，供桌面像素宠物把脚部精准内嵌到输入框上边框线上。
   final ValueNotifier<double> _inputBarHeight = ValueNotifier<double>(0);
 
+  /// 任务完成时递增，触发桌面像素宠物执行「任务完成庆祝动作」。
+  final ValueNotifier<int> _petCelebrateTick = ValueNotifier<int>(0);
+
   /// 工作区文件检查点服务（每轮用户发送前自动快照，用于「撤销到此消息」回滚 AI 改动）。
   final WorkspaceCheckpointService _checkpoints =
       const WorkspaceCheckpointService();
@@ -3879,6 +3882,9 @@ class _ChatScreenState extends State<ChatScreen> {
       // 避免同一条回答出现两次。
       case AgentEvent.kFinished:
       case AgentEvent.kFailed:
+        if (e.type == AgentEvent.kFinished) {
+          _petCelebrateTick.value++;
+        }
         _lastFailureMessage = e.message;
         setState(() {
           _appendAllPendingRaw();
@@ -6570,6 +6576,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _clearStreamState();
     _liveSubAgentsNotifier.dispose();
     _inputBarHeight.dispose();
+    _petCelebrateTick.dispose();
     _scroll.dispose();
     _jevInputCtrl.dispose();
     super.dispose();
@@ -7309,6 +7316,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     spriteSize: 64,
                     groundHeightListenable: _inputBarHeight,
                     groundInset: 16.0,
+                    celebrateTrigger: _petCelebrateTick,
                   ),
                 );
               },

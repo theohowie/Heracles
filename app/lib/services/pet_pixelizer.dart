@@ -279,10 +279,13 @@ PetSprite? pixelizeRgbaToPetSprite(
       ].join(),
   ];
 
-  // 6. 自动合成 4 帧像素动画（walk1 轻弹抬步 / walk2 落步反向 / drag 悬空微抬）
+  // 6. 自动合成 6 套动作帧（idle / walk1 / walk2 / tap / drag / fall / celebrate）
   final walk1 = _synthesizeWalkFrame(idle, liftBody: true, footShift: 1);
   final walk2 = _synthesizeWalkFrame(idle, liftBody: false, footShift: -1);
+  final tap = _shiftUp(idle, 1);
   final drag = _shiftUp(idle, 1);
+  final fall = _shiftUp(idle, 2);
+  final celebrate = _synthesizeWalkFrame(idle, liftBody: true, footShift: 0);
 
   return PetSprite(
     id: id,
@@ -292,6 +295,9 @@ PetSprite? pixelizeRgbaToPetSprite(
     walk1: walk1,
     walk2: walk2,
     drag: drag,
+    tap: tap,
+    fall: fall,
+    celebrate: celebrate,
     isCustom: true,
   );
 }

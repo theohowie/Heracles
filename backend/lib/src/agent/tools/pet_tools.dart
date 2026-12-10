@@ -70,6 +70,21 @@ List<Tool> buildPetTools() {
             'items': {'type': 'string'},
             'description': '被拖拽悬空时的动作帧（与 idle 同尺寸，可选）',
           },
+          'tap': {
+            'type': 'array',
+            'items': {'type': 'string'},
+            'description': '被点击时的反应动作帧（与 idle 同尺寸，可选）',
+          },
+          'fall': {
+            'type': 'array',
+            'items': {'type': 'string'},
+            'description': '自由下落时的动作帧（与 idle 同尺寸，可选）',
+          },
+          'celebrate': {
+            'type': 'array',
+            'items': {'type': 'string'},
+            'description': '任务完成时的庆祝动作帧（与 idle 同尺寸，可选）',
+          },
         },
         'required': ['name'],
       },
@@ -169,6 +184,9 @@ List<Tool> buildPetTools() {
         final walk1 = parseFrame(args['walk1'], expectedRows: rows, expectedCols: cols) ?? idle;
         final walk2 = parseFrame(args['walk2'], expectedRows: rows, expectedCols: cols) ?? idle;
         final drag = parseFrame(args['drag'], expectedRows: rows, expectedCols: cols) ?? idle;
+        final tap = parseFrame(args['tap'], expectedRows: rows, expectedCols: cols) ?? idle;
+        final fall = parseFrame(args['fall'], expectedRows: rows, expectedCols: cols) ?? drag;
+        final celebrate = parseFrame(args['celebrate'], expectedRows: rows, expectedCols: cols) ?? tap;
 
         return jsonEncode(<String, Object?>{
           'ok': true,
@@ -183,6 +201,9 @@ List<Tool> buildPetTools() {
             'walk1': walk1,
             'walk2': walk2,
             'drag': drag,
+            'tap': tap,
+            'fall': fall,
+            'celebrate': celebrate,
           },
         });
       },
