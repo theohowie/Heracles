@@ -80,14 +80,19 @@ List<SubAgentRunItem> parseSubAgentsFromToolResult(String? rawResult) {
   }
 }
 
-/// DSH 风格子智能体团队抽屉（从右侧工作台点击「子智能体团队」打开）：
-/// · 上半部：子智能体列表（状态圆点 + 任务标题 + 角色/ID + 工具数/耗时 + ›，点击直达全屏子会话页）；
+/// DSH 风格多智能体团队抽屉（从右侧工作台点击「多智能体团队」打开）：
+/// · 上半部：团队成员列表（主智能体 Lead + 子智能体，每项带明确身份标签、状态圆点、模型/耗时，点击原地切换）；
 /// · 下半部：共享任务列表（T1 / T2 … 及进行中/待处理统计）；
 /// · 点返回箭头返回 `'back'`（调用方关闭后重开右侧工作台）；下滑或点关闭正常收起。
 Future<String?> showSubAgentTeamSheet(
   BuildContext context, {
   required ValueListenable<List<SubAgentRunItem>> liveItems,
   required void Function(SubAgentRunItem item) onOpenSubAgent,
+  String leadTitle = '',
+  String leadModel = '',
+  bool leadRunning = false,
+  String? viewingSubAgentId,
+  VoidCallback? onSelectLead,
   List<String> sharedTasks = const <String>[],
   int sharedDone = 0,
   int sharedActive = -1,
@@ -96,15 +101,23 @@ Future<String?> showSubAgentTeamSheet(
 }) {
   return showHSheet<String>(
     context,
-    title: tr('子智能体团队'),
+    title: tr('多智能体团队'),
     maxHeightFactor: 0.85,
     onBack: showBack ? (ctx) => Navigator.of(ctx).pop('back') : null,
     builder: (sheetCtx) => _SubAgentTeamSheetBody(
       liveItems: liveItems,
+      leadTitle: leadTitle,
+      leadModel: leadModel,
+      leadRunning: leadRunning,
+      viewingSubAgentId: viewingSubAgentId,
       sharedTasks: sharedTasks,
       sharedDone: sharedDone,
       sharedActive: sharedActive,
       sharedCancelled: sharedCancelled,
+      onSelectLead: () {
+        Navigator.of(sheetCtx).pop('opened');
+        onSelectLead?.call();
+      },
       onSelect: (item) {
         Navigator.of(sheetCtx).pop('opened');
         onOpenSubAgent(item);
@@ -113,21 +126,86 @@ Future<String?> showSubAgentTeamSheet(
   );
 }
 
+class _AgentRoleBadge extends StatelessWidget {
+  const _AgentRoleBadge({required this.role});
+
+  final String role;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    final lower = role.trim().toLowerCase();
+    final (String label, Color fg, Color bg) = switch (lower) {
+      'lead' => (
+          tr('Lead'),
+          h.bg,
+          h.text,
+        ),
+      'researcher' => (
+          tr('调研员'),
+          const Color(0xFF2563EB),
+          const Color(0xFF2563EB).withValues(alpha: 0.12),
+        ),
+      'coder' => (
+          tr('实现员'),
+          const Color(0xFF16A34A),
+          const Color(0xFF16A34A).withValues(alpha: 0.12),
+        ),
+      'reviewer' => (
+          tr('审查员'),
+          const Color(0xFFD97706),
+          const Color(0xFFD97706).withValues(alpha: 0.12),
+        ),
+      _ => (
+          tr('成员'),
+          h.textDim,
+          h.bg,
+        ),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: kBodySize,
+          fontWeight: FontWeight.w600,
+          color: fg,
+          height: 1.2,
+        ),
+      ),
+    );
+  }
+}
+
 class _SubAgentTeamSheetBody extends StatelessWidget {
   const _SubAgentTeamSheetBody({
     required this.liveItems,
+    required this.leadTitle,
+    required this.leadModel,
+    required this.leadRunning,
+    required this.viewingSubAgentId,
     required this.sharedTasks,
     required this.sharedDone,
     required this.sharedActive,
     required this.sharedCancelled,
+    required this.onSelectLead,
     required this.onSelect,
   });
 
   final ValueListenable<List<SubAgentRunItem>> liveItems;
+  final String leadTitle;
+  final String leadModel;
+  final bool leadRunning;
+  final String? viewingSubAgentId;
   final List<String> sharedTasks;
   final int sharedDone;
   final int sharedActive;
   final Set<int> sharedCancelled;
+  final VoidCallback onSelectLead;
   final void Function(SubAgentRunItem item) onSelect;
 
   String _fmtZhDuration(int ms) {
@@ -145,8 +223,9 @@ class _SubAgentTeamSheetBody extends StatelessWidget {
     return ValueListenableBuilder<List<SubAgentRunItem>>(
       valueListenable: liveItems,
       builder: (context, items, _) {
-        final doneCount = items.where((e) => !e.running).length;
-        final runningCount = items.where((e) => e.running).length;
+        final totalMembers = items.length + 1;
+        final runningCount =
+            items.where((e) => e.running).length + (leadRunning ? 1 : 0);
 
         final inProgressTasks = sharedActive >= 0 &&
                 sharedActive < sharedTasks.length &&
@@ -157,18 +236,21 @@ class _SubAgentTeamSheetBody extends StatelessWidget {
                 sharedDone -
                 inProgressTasks)
             .clamp(0, sharedTasks.length);
+        final resolvedLeadTitle =
+            leadTitle.trim().isEmpty ? tr('主会话') : leadTitle.trim();
+        final isViewingLead = viewingSubAgentId == null;
 
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // ---- 子智能体分区 ----
+            // ---- 团队成员分区（主智能体 Lead + 子智能体）----
             Row(
               children: [
                 Icon(Icons.groups_outlined, size: 18, color: h.textDim),
                 const SizedBox(width: 8),
                 Text(
-                  tr('子智能体'),
+                  tr('团队成员'),
                   style: TextStyle(
                     fontSize: kBodySize,
                     fontWeight: FontWeight.w600,
@@ -178,7 +260,9 @@ class _SubAgentTeamSheetBody extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    '$doneCount ${tr('已完成')} · $runningCount ${tr('运行中')}',
+                    runningCount > 0
+                        ? '$totalMembers ${tr('成员')} · $runningCount ${tr('运行中')}'
+                        : '$totalMembers ${tr('成员')}',
                     style: TextStyle(fontSize: kBodySize, color: h.textDim),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -187,91 +271,161 @@ class _SubAgentTeamSheetBody extends StatelessWidget {
               ],
             ),
             const SizedBox(height: HSpace.sm),
-            if (items.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(HSpace.md),
+
+            // 主智能体（Lead）
+            GestureDetector(
+              key: const Key('team-sheet-lead'),
+              behavior: HitTestBehavior.opaque,
+              onTap: onSelectLead,
+              child: Container(
+                margin: const EdgeInsets.only(bottom: HSpace.xs + 2),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: HSpace.md,
+                  vertical: HSpace.sm + 2,
+                ),
                 decoration: BoxDecoration(
                   color: h.surfaceAlt,
                   borderRadius: BorderRadius.circular(HRadius.md),
+                  border: isViewingLead
+                      ? Border.all(
+                          color: h.text.withValues(alpha: 0.35),
+                          width: 1.2,
+                        )
+                      : null,
                 ),
-                child: Text(
-                  tr('暂无子智能体运行记录'),
-                  style: TextStyle(fontSize: kBodySize, color: h.textDim),
-                ),
-              )
-            else
-              for (final item in items)
-                GestureDetector(
-                  key: ValueKey<String>('team-sheet-subagent-${item.id}'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onSelect(item),
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: HSpace.xs + 2),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: HSpace.md,
-                      vertical: HSpace.sm + 2,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: leadRunning
+                            ? const Color(0xFFF59E0B)
+                            : const Color(0xFF22C55E),
+                      ),
                     ),
-                    decoration: BoxDecoration(
-                      color: h.surfaceAlt,
-                      borderRadius: BorderRadius.circular(HRadius.md),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: item.running
-                                ? const Color(0xFFF59E0B)
-                                : (item.ok
-                                    ? const Color(0xFF22C55E)
-                                    : h.accent),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
                             children: [
-                              Text(
-                                item.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: kBodySize,
-                                  fontWeight: FontWeight.w600,
-                                  color: h.text,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${item.roleLabel} · ${item.model.isNotEmpty ? item.model : item.id}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: kBodySize,
-                                  color: h.textDim,
+                              const _AgentRoleBadge(role: 'lead'),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  resolvedLeadTitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: kBodySize,
+                                    fontWeight: FontWeight.w600,
+                                    color: h.text,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
+                          if (leadModel.trim().isNotEmpty) ...[
+                            const SizedBox(height: 4),
                             Text(
-                              '${item.toolCalls} ${tr('工具')}',
+                              leadModel.trim(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: kBodySize,
                                 color: h.textDim,
                               ),
                             ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      leadRunning ? tr('运行中') : tr('主智能体'),
+                      style: TextStyle(
+                        fontSize: kBodySize,
+                        color: h.textDim,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: h.textFaint,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // 子智能体成员
+            for (final item in items)
+              GestureDetector(
+                key: ValueKey<String>('team-sheet-subagent-${item.id}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onSelect(item),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: HSpace.xs + 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: HSpace.md,
+                    vertical: HSpace.sm + 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: h.surfaceAlt,
+                    borderRadius: BorderRadius.circular(HRadius.md),
+                    border: viewingSubAgentId == item.id
+                        ? Border.all(
+                            color: h.text.withValues(alpha: 0.35),
+                            width: 1.2,
+                          )
+                        : null,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: item.running
+                              ? const Color(0xFFF59E0B)
+                              : (item.ok
+                                  ? const Color(0xFF22C55E)
+                                  : h.accent),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                _AgentRoleBadge(role: item.role),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    item.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: kBodySize,
+                                      fontWeight: FontWeight.w600,
+                                      color: h.text,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
                             Text(
-                              item.running
-                                  ? tr('运行中')
-                                  : _fmtZhDuration(item.elapsedMs),
+                              item.model.isNotEmpty ? item.model : item.id,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: kBodySize,
                                 color: h.textDim,
@@ -279,16 +433,39 @@ class _SubAgentTeamSheetBody extends StatelessWidget {
                             ),
                           ],
                         ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: h.textFaint,
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 8),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            '${item.toolCalls} ${tr('工具')}',
+                            style: TextStyle(
+                              fontSize: kBodySize,
+                              color: h.textDim,
+                            ),
+                          ),
+                          Text(
+                            item.running
+                                ? tr('运行中')
+                                : _fmtZhDuration(item.elapsedMs),
+                            style: TextStyle(
+                              fontSize: kBodySize,
+                              color: h.textDim,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: h.textFaint,
+                      ),
+                    ],
                   ),
                 ),
+              ),
 
             // ---- 共享任务分区 ----
             if (sharedTasks.isNotEmpty) ...[

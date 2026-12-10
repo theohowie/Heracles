@@ -161,6 +161,8 @@ class RunOptions {
     this.approvalMode = ApprovalMode.fullAccess,
     this.enableSubAgents = false,
     this.subAgentConfigs = const <SubAgentRole, BackendConfig>{},
+    this.maxSubAgentDepth = ContractAgent.maxSubAgentDepth,
+    this.maxParallelSubAgents = ContractAgent.maxParallelSubAgents,
     this.enableSkills = false,
 
     /// **全链路 trace 目录**（E4，2026-10-24；默认 null = 不记录）。
@@ -295,6 +297,12 @@ class RunOptions {
   /// 可选的专职子代理独立模型配置（`researcher` / `coder` / `reviewer`）。
   /// 未配置的角色默认跟随主控模型。
   final Map<SubAgentRole, BackendConfig> subAgentConfigs;
+
+  /// 多智能体最大递归深度（1 = 仅 Lead 派生子代理，2+ 允许子代理继续派生）。
+  final int maxSubAgentDepth;
+
+  /// 单次 `spawn_agents` 允许并行派发的子代理数量上限。
+  final int maxParallelSubAgents;
 
   /// **内置技能**（2026-10-24 接线，S1/S2/S3 的 Skill 层）。
   ///
@@ -2492,21 +2500,30 @@ class HeraclesAgent {
     required _Emitter emit,
     required String parentSessionId,
     required List<AgentController> activeSubControllers,
+    int currentDepth = 0,
   }) {
+    final effectiveMaxParallel = _options.maxParallelSubAgents.clamp(
+      ContractAgent.minParallelSubAgents,
+      ContractAgent.maxParallelSubAgentsLimit,
+    );
+    final effectiveMaxDepth = _options.maxSubAgentDepth.clamp(
+      ContractAgent.minSubAgentDepth,
+      ContractAgent.maxSubAgentDepthLimit,
+    );
     return Tool(
       name: 'spawn_agents',
       parameterMode: ToolParameterMode.object,
       description:
-          '并行派发 1~${ContractAgent.maxParallelSubAgents} 个专职子代理协同执行子任务。'
+          '并行派发 1~$effectiveMaxParallel 个专职子代理协同执行子任务。'
           '支持三种角色：researcher（纯只读调研）、coder（编码实现，建议声明 scope_paths 以便无冲突并行）、'
           'reviewer（只读审查与运行测试）。每个子代理拥有独立干净上下文（看不到主对话），'
           '请把任务背景和预期产出写清楚。',
-      parameters: const {
+      parameters: {
         'type': 'object',
         'properties': {
           'tasks': {
             'type': 'array',
-            'description': '要派发的 1~4 个子任务数组',
+            'description': '要派发的 1~$effectiveMaxParallel 个子任务数组',
             'items': {
               'type': 'object',
               'properties': {
@@ -2576,7 +2593,10 @@ class HeraclesAgent {
           return jsonEncode({'ok': false, 'error': '没有有效的子任务'});
         }
 
-        final waves = SubAgentScheduler.planWaves(specs);
+        final waves = SubAgentScheduler.planWaves(
+          specs,
+          maxParallel: effectiveMaxParallel,
+        );
         final results = <Map<String, Object?>>[];
         final teamHandoffs = <Map<String, Object?>>[];
         final completedOutputs = <({SubAgentRole role, String title, String summary})>[];
@@ -2669,10 +2689,24 @@ class HeraclesAgent {
                 },
               );
 
+              final canSpawnNested = currentDepth + 1 < effectiveMaxDepth;
               final filteredTools = <Tool>[
                 ...(spec.role == SubAgentRole.researcher
                     ? parentTools.where((t) => isReadOnlyToolName(t.name))
                     : parentTools.where((t) => t.name != 'spawn_agents')),
+                if (canSpawnNested)
+                  _buildSpawnAgentsTool(
+                    parentTools: parentTools,
+                    parentClient: roleClient,
+                    parentModelConfig: roleModelCfg,
+                    parentSystemPrompts: parentSystemPrompts,
+                    compressor: compressor,
+                    sharedHooks: sharedHooks,
+                    emit: emit,
+                    parentSessionId: '${parentSessionId}_$subId',
+                    activeSubControllers: activeSubControllers,
+                    currentDepth: currentDepth + 1,
+                  ),
                 handoffTool,
               ];
 

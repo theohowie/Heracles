@@ -134,11 +134,16 @@ abstract final class SubAgentScheduler {
   /// · 声明 `dependsOn` 的任务排在被依赖任务之后的波次（实现上游→下游交接）；
   /// · `researcher` / `reviewer` 无依赖时可自由并发；
   /// · 多个 `coder` 若声明的路径互不重叠则同波次并发，否则自动错开到下一波次串行，防写冲突。
-  static List<List<SubAgentTaskSpec>> planWaves(List<SubAgentTaskSpec> tasks) {
+  static List<List<SubAgentTaskSpec>> planWaves(
+    List<SubAgentTaskSpec> tasks, {
+    int maxParallel = ContractAgent.maxParallelSubAgents,
+  }) {
     if (tasks.isEmpty) return const [];
-    final capped = tasks.length > ContractAgent.maxParallelSubAgents
-        ? tasks.sublist(0, ContractAgent.maxParallelSubAgents)
-        : tasks;
+    final cap = maxParallel.clamp(
+      ContractAgent.minParallelSubAgents,
+      ContractAgent.maxParallelSubAgentsLimit,
+    );
+    final capped = tasks.length > cap ? tasks.sublist(0, cap) : tasks;
 
     bool matchesDep(SubAgentTaskSpec candidate, String dep) {
       final d = dep.trim().toLowerCase();

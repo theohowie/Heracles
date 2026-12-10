@@ -117,6 +117,8 @@ class SettingsController extends ValueNotifier<AppSettings> {
   static const _kMultiAgentEnabled = 'multiAgentEnabled';
   static const _kMultiAgentDirectChatEnabled = 'multiAgentDirectChatEnabled';
   static const _kSubAgentModels = 'subAgentModels';
+  static const _kSubAgentMaxDepth = 'subAgentMaxDepth';
+  static const _kSubAgentMaxParallel = 'subAgentMaxParallel';
 
   static late SharedPreferences _prefs;
 
@@ -289,6 +291,9 @@ class SettingsController extends ValueNotifier<AppSettings> {
       multiAgentDirectChatEnabled:
           _prefs.getBool(_kMultiAgentDirectChatEnabled) ?? true,
       subAgentModelOverrides: _decodeStringMap(_prefs.getString(_kSubAgentModels)),
+      subAgentMaxDepthOverride: _prefs.getInt(_kSubAgentMaxDepth)?.clamp(1, 8),
+      subAgentMaxParallelOverride:
+          _prefs.getInt(_kSubAgentMaxParallel)?.clamp(1, 32),
       providers: providers,
       // 用户选定的后端 id（null = 没选过 → effectiveProvider 走自动顺序）。
       // 空串 = 曾选后清除 → 同样当 null 处理。
@@ -461,6 +466,30 @@ class SettingsController extends ValueNotifier<AppSettings> {
         _kMultiAgentDirectChatEnabled,
         v,
       );
+
+  /// **最大递归深度**（传 `null` 恢复默认）。
+  Future<void> setSubAgentMaxDepth(int? v) async {
+    if (v == null) {
+      value = value.copyWith(clearSubAgentMaxDepth: true);
+      await _prefs.remove(_kSubAgentMaxDepth);
+      return;
+    }
+    final clamped = v.clamp(1, 8);
+    value = value.copyWith(subAgentMaxDepthOverride: clamped);
+    await _prefs.setInt(_kSubAgentMaxDepth, clamped);
+  }
+
+  /// **子智能体并行数量上限**（传 `null` 恢复默认）。
+  Future<void> setSubAgentMaxParallel(int? v) async {
+    if (v == null) {
+      value = value.copyWith(clearSubAgentMaxParallel: true);
+      await _prefs.remove(_kSubAgentMaxParallel);
+      return;
+    }
+    final clamped = v.clamp(1, 32);
+    value = value.copyWith(subAgentMaxParallelOverride: clamped);
+    await _prefs.setInt(_kSubAgentMaxParallel, clamped);
+  }
 
   /// 为指定子代理角色设置独立模型（传 null 表示恢复跟随主模型）。
   Future<void> setSubAgentModel(

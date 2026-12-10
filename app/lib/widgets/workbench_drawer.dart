@@ -65,20 +65,19 @@ class WorkbenchDrawer extends StatelessWidget {
               ),
             ),
 
-            // 1. 子智能体团队（DSH 风格二级抽屉：子智能体列表 + 共享任务）
+            // 1. 多智能体团队（DSH 风格二级抽屉：主智能体 Lead + 子智能体列表 + 共享任务）
             ValueListenableBuilder<List<SubAgentRunItem>>(
               valueListenable: liveSubAgents,
               builder: (context, items, _) {
                 final runningCount = items.where((e) => e.running).length;
-                final trailingLabel = items.isEmpty
-                    ? null
-                    : (runningCount > 0
-                        ? '$runningCount/${items.length}'
-                        : '${items.length}');
+                final totalMembers = items.length + 1;
+                final trailingLabel = runningCount > 0
+                    ? '$runningCount/$totalMembers'
+                    : '$totalMembers';
                 return _WorkbenchTile(
                   key: const Key('workbench-entry-subagents'),
                   icon: Icons.hub_outlined,
-                  title: tr('子智能体团队'),
+                  title: tr('多智能体团队'),
                   trailing: trailingLabel,
                   onTap: () {
                     Navigator.of(context).pop();

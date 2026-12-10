@@ -69,10 +69,21 @@ abstract final class ContractAgent {
   /// 同上：次数不该成为"任务做不完"的理由；死循环由 loop detector 兜底。
   static const int maxToolCalls = 1000000;
 
-  /// 单次 `spawn_agents` 允许并行派发的子代理上限。
+  /// 单次 `spawn_agents` 允许并行派发的子代理默认上限。
   static const int maxParallelSubAgents = 4;
 
-  /// 每个专职子代理的单次执行最大轮次（深度恒为 1，防无限循环）。
+  /// 子智能体并行数量上限的合法区间（供设置页与运行期兜底）。
+  static const int minParallelSubAgents = 1;
+  static const int maxParallelSubAgentsLimit = 32;
+
+  /// 子智能体默认最大递归深度（1 = 仅 Lead 派发子代理，2+ 允许子代理继续派发下级）。
+  static const int maxSubAgentDepth = 1;
+
+  /// 最大递归深度的合法区间。
+  static const int minSubAgentDepth = 1;
+  static const int maxSubAgentDepthLimit = 8;
+
+  /// 每个专职子代理的单次执行最大轮次（防无限循环）。
   static const int subAgentMaxTurns = 12;
 }
 

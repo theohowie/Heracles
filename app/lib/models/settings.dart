@@ -702,6 +702,8 @@ class AppSettings {
     this.multiAgentEnabled = true,
     this.multiAgentDirectChatEnabled = true,
     this.subAgentModelOverrides = const <String, String>{},
+    this.subAgentMaxDepthOverride,
+    this.subAgentMaxParallelOverride,
     this.providers = defaultProviders,
     this.activeProviderId,
   });
@@ -767,6 +769,22 @@ class AppSettings {
 
   /// 专职子代理独立模型覆写（`roleId -> 'providerId::modelId'`；空 = 跟随主模型）。
   final Map<String, String> subAgentModelOverrides;
+
+  /// 多智能体默认最大递归深度与默认并行数量上限（与 `ContractAgent` 一致）。
+  static const int defaultSubAgentMaxDepth = 1;
+  static const int defaultSubAgentMaxParallel = 4;
+
+  /// 最大递归深度用户覆写值（`null` = 未覆写，使用默认值）。
+  final int? subAgentMaxDepthOverride;
+
+  /// 子智能体并行数量上限用户覆写值（`null` = 未覆写，使用默认值）。
+  final int? subAgentMaxParallelOverride;
+
+  int get effectiveSubAgentMaxDepth =>
+      (subAgentMaxDepthOverride ?? defaultSubAgentMaxDepth).clamp(1, 8);
+
+  int get effectiveSubAgentMaxParallel =>
+      (subAgentMaxParallelOverride ?? defaultSubAgentMaxParallel).clamp(1, 32);
 
   /// **记忆解析池化**（2026-10-29；默认 `false`）。
   ///
@@ -927,6 +945,10 @@ class AppSettings {
     bool? multiAgentEnabled,
     bool? multiAgentDirectChatEnabled,
     Map<String, String>? subAgentModelOverrides,
+    int? subAgentMaxDepthOverride,
+    bool clearSubAgentMaxDepth = false,
+    int? subAgentMaxParallelOverride,
+    bool clearSubAgentMaxParallel = false,
     List<ModelProviderConfig>? providers,
     String? activeProviderId,
     ConfirmMode? confirmMode,
@@ -953,6 +975,12 @@ class AppSettings {
             multiAgentDirectChatEnabled ?? this.multiAgentDirectChatEnabled,
         subAgentModelOverrides:
             subAgentModelOverrides ?? this.subAgentModelOverrides,
+        subAgentMaxDepthOverride: clearSubAgentMaxDepth
+            ? null
+            : (subAgentMaxDepthOverride ?? this.subAgentMaxDepthOverride),
+        subAgentMaxParallelOverride: clearSubAgentMaxParallel
+            ? null
+            : (subAgentMaxParallelOverride ?? this.subAgentMaxParallelOverride),
         providers: providers ?? this.providers,
         // ★ 显式传 null = 清除选中（回自动选择）；不传 = 保持原值
         activeProviderId:

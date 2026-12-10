@@ -1692,6 +1692,8 @@ class LocalAgentExecutor {
             //   researcher（只读）/ coder / reviewer / worker 专职子代理与真并行 spawn_agents。
             enableSubAgents: settings.multiAgentEnabled,
             subAgentConfigs: _buildSubAgentConfigs(settings),
+            maxSubAgentDepth: settings.effectiveSubAgentMaxDepth,
+            maxParallelSubAgents: settings.effectiveSubAgentMaxParallel,
             // ★ 内置技能（S1/S2，2026-10-24）：目录常驻（每条一行），
             //   模型按任务用 activate_skills 按需加载全文。
             enableSkills: true,

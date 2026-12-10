@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -5411,6 +5412,13 @@ class MultiAgentTeamSettingsPage extends StatelessWidget {
                   child: const SizedBox.shrink(),
                 ),
                 _SettingsCard(
+                  title: tr('运行限制'),
+                  child: _MultiAgentLimitsSection(
+                    settings: s,
+                    controller: controller,
+                  ),
+                ),
+                _SettingsCard(
                   title: tr('团队角色模型'),
                   child: _SubAgentRoleModelsList(
                     settings: s,
@@ -5422,6 +5430,216 @@ class MultiAgentTeamSettingsPage extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// 多智能体运行限制（最大递归深度 · 子智能体并行数量上限，支持「已覆盖 / 恢复默认」）。
+class _MultiAgentLimitsSection extends StatefulWidget {
+  const _MultiAgentLimitsSection({
+    required this.settings,
+    required this.controller,
+  });
+
+  final AppSettings settings;
+  final SettingsController controller;
+
+  @override
+  State<_MultiAgentLimitsSection> createState() =>
+      _MultiAgentLimitsSectionState();
+}
+
+class _MultiAgentLimitsSectionState extends State<_MultiAgentLimitsSection> {
+  late final TextEditingController _depthCtrl;
+  late final TextEditingController _parallelCtrl;
+  late final FocusNode _depthFocus;
+  late final FocusNode _parallelFocus;
+
+  @override
+  void initState() {
+    super.initState();
+    _depthCtrl = TextEditingController(
+      text: '${widget.settings.effectiveSubAgentMaxDepth}',
+    );
+    _parallelCtrl = TextEditingController(
+      text: '${widget.settings.effectiveSubAgentMaxParallel}',
+    );
+    _depthFocus = FocusNode();
+    _parallelFocus = FocusNode();
+  }
+
+  @override
+  void didUpdateWidget(covariant _MultiAgentLimitsSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextDepth = '${widget.settings.effectiveSubAgentMaxDepth}';
+    if (!_depthFocus.hasFocus && _depthCtrl.text != nextDepth) {
+      _depthCtrl.text = nextDepth;
+    }
+    final nextParallel = '${widget.settings.effectiveSubAgentMaxParallel}';
+    if (!_parallelFocus.hasFocus && _parallelCtrl.text != nextParallel) {
+      _parallelCtrl.text = nextParallel;
+    }
+  }
+
+  @override
+  void dispose() {
+    _depthCtrl.dispose();
+    _parallelCtrl.dispose();
+    _depthFocus.dispose();
+    _parallelFocus.dispose();
+    super.dispose();
+  }
+
+  void _commitDepth(String raw) {
+    final parsed = int.tryParse(raw.trim());
+    if (parsed == null) return;
+    final clamped = parsed.clamp(1, 8);
+    if (clamped == AppSettings.defaultSubAgentMaxDepth &&
+        widget.settings.subAgentMaxDepthOverride == null) {
+      return;
+    }
+    unawaited(widget.controller.setSubAgentMaxDepth(clamped));
+  }
+
+  void _commitParallel(String raw) {
+    final parsed = int.tryParse(raw.trim());
+    if (parsed == null) return;
+    final clamped = parsed.clamp(1, 32);
+    if (clamped == AppSettings.defaultSubAgentMaxParallel &&
+        widget.settings.subAgentMaxParallelOverride == null) {
+      return;
+    }
+    unawaited(widget.controller.setSubAgentMaxParallel(clamped));
+  }
+
+  Widget _buildLimitField({
+    required Key fieldKey,
+    required String label,
+    required TextEditingController textController,
+    required FocusNode focusNode,
+    required bool overridden,
+    required VoidCallback onReset,
+    required ValueChanged<String> onChanged,
+  }) {
+    final h = Hue.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: kBodySize,
+                  fontWeight: FontWeight.w500,
+                  color: h.text,
+                ),
+              ),
+            ),
+            if (overridden) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: h.surfaceAlt,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  tr('已覆盖'),
+                  style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                ),
+              ),
+              const SizedBox(width: 8),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onReset,
+                child: Text(
+                  tr('恢复默认'),
+                  style: TextStyle(
+                    fontSize: kBodySize,
+                    fontWeight: FontWeight.w500,
+                    color: h.text,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: HSpace.xs + 2),
+        TextField(
+          key: fieldKey,
+          controller: textController,
+          focusNode: focusNode,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          style: TextStyle(fontSize: kBodySize, color: h.text),
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor: h.surfaceAlt,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: HSpace.md,
+              vertical: 11,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(HRadius.md),
+              borderSide: BorderSide(color: h.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(HRadius.md),
+              borderSide: BorderSide(color: h.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(HRadius.md),
+              borderSide: BorderSide(color: h.text, width: 1.2),
+            ),
+          ),
+          onChanged: onChanged,
+          onSubmitted: onChanged,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.settings;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: HSpace.sm),
+        _buildLimitField(
+          fieldKey: const Key('settings-subagent-max-depth'),
+          label: tr('最大递归深度'),
+          textController: _depthCtrl,
+          focusNode: _depthFocus,
+          overridden: s.subAgentMaxDepthOverride != null,
+          onReset: () {
+            _depthFocus.unfocus();
+            _depthCtrl.text = '${AppSettings.defaultSubAgentMaxDepth}';
+            unawaited(widget.controller.setSubAgentMaxDepth(null));
+          },
+          onChanged: _commitDepth,
+        ),
+        const SizedBox(height: HSpace.md),
+        _buildLimitField(
+          fieldKey: const Key('settings-subagent-max-parallel'),
+          label: tr('子智能体并行数量上限'),
+          textController: _parallelCtrl,
+          focusNode: _parallelFocus,
+          overridden: s.subAgentMaxParallelOverride != null,
+          onReset: () {
+            _parallelFocus.unfocus();
+            _parallelCtrl.text = '${AppSettings.defaultSubAgentMaxParallel}';
+            unawaited(widget.controller.setSubAgentMaxParallel(null));
+          },
+          onChanged: _commitParallel,
+        ),
+      ],
     );
   }
 }

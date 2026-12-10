@@ -6700,6 +6700,16 @@ class _ChatScreenState extends State<ChatScreen> {
             () => showSubAgentTeamSheet(
               context,
               liveItems: _liveSubAgentsNotifier,
+              leadTitle: _activeSession?.title ?? _workspaceName,
+              leadModel: widget.settings.value.effectiveProvider?.model ?? '',
+              leadRunning: _busy,
+              viewingSubAgentId: _viewingSubAgentId,
+              onSelectLead: () {
+                if (_viewingSubAgentId != null) {
+                  setState(() => _viewingSubAgentId = null);
+                  _scrollToBottom(force: true, settle: true);
+                }
+              },
               onOpenSubAgent: _openSubAgentScreen,
               sharedTasks: _planSteps ?? const <String>[],
               sharedDone: _planDone,
