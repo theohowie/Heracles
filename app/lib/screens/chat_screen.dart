@@ -7301,6 +7301,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 return Positioned.fill(
                   child: PixelPetOverlay(
                     sprite: s.activePetSprite,
+                    spriteSize: 64,
                     groundHeightListenable: _inputBarHeight,
                     groundInset: 16.0,
                   ),
@@ -7528,7 +7529,7 @@ class _ChatScreenState extends State<ChatScreen> {
         final id = (decoded['id'] ?? '').toString().trim();
         final name = (decoded['name'] ?? '自定义宠物').toString().trim();
         final rawGrid = decoded['grid_size'];
-        final gridSize = (rawGrid is num ? rawGrid.toInt() : 28).clamp(16, 32);
+        final gridSize = (rawGrid is num ? rawGrid.toInt() : 32).clamp(24, 40);
         String? imagePath;
         for (var i = _messages.length - 1; i >= 0; i--) {
           final msg = _messages[i];

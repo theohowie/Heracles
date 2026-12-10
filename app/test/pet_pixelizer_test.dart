@@ -96,4 +96,51 @@ void main() {
     expect(sprite.idle.first.replaceAll('.', '').length, greaterThanOrEqualTo(24));
     expect(sprite.idle.last.replaceAll('.', '').length, greaterThanOrEqualTo(24));
   });
+
+  test('pixelizeRgbaToPetSprite strips white background even with 2px black screenshot top bar', () {
+    const w = 48;
+    const h = 48;
+    final rgba = Uint8List(w * h * 4);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final idx = (y * w + x) * 4;
+        if (y < 2) {
+          // 2px black screenshot frame at top edge
+          rgba[idx] = 0;
+          rgba[idx + 1] = 0;
+          rgba[idx + 2] = 0;
+          rgba[idx + 3] = 255;
+        } else {
+          // Opaque white background
+          rgba[idx] = 255;
+          rgba[idx + 1] = 255;
+          rgba[idx + 2] = 255;
+          rgba[idx + 3] = 255;
+        }
+      }
+    }
+    // Draw a blue circular/square character in the middle (x=14..33, y=14..33)
+    for (var y = 14; y < 34; y++) {
+      for (var x = 14; x < 34; x++) {
+        final idx = (y * w + x) * 4;
+        rgba[idx] = 50;
+        rgba[idx + 1] = 90;
+        rgba[idx + 2] = 170;
+        rgba[idx + 3] = 255;
+      }
+    }
+
+    final sprite = pixelizeRgbaToPetSprite(
+      rgba,
+      width: w,
+      height: h,
+      id: 'custom-shot',
+      name: '截图去底测试',
+      gridSize: 32,
+    );
+
+    expect(sprite, isNotNull);
+    // Corners must NOT be white background; the character was tightly cropped and has zero white box
+    expect(sprite!.palette.values.where((c) => c != null && c.r > 0.9 && c.g > 0.9 && c.b > 0.9), isEmpty);
+  });
 }
