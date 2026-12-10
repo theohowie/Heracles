@@ -555,12 +555,16 @@ class SubAgentStepLog {
     required this.status,
     required this.tool,
     this.detail = '',
+    this.args = const <String, String>{},
+    this.result,
   });
 
   /// `'tool_start'` / `'tool_done'` / `'tool_error'` / `'handoff'` / `'user_message'`
   final String status;
   final String tool;
   final String detail;
+  final Map<String, String> args;
+  final String? result;
 
   String get displayLine {
     if (status == 'handoff') {

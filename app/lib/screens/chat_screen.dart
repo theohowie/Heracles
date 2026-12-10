@@ -53,7 +53,6 @@ import '../widgets/bw_model_sheet.dart' show showModelCatalogSheet;
 import '../widgets/subagent_card.dart';
 import '../widgets/terminal_sheet.dart';
 import '../widgets/workbench_drawer.dart';
-import 'subagent_chat_screen.dart';
 import '../widgets/chat_plus_sheet.dart';
 import '../widgets/in_app_browser_sheet.dart';
 import '../widgets/run_stop_banner.dart';
@@ -507,6 +506,19 @@ class _ChatScreenState extends State<ChatScreen> {
   final List<SubAgentRunItem> _liveSubAgents = <SubAgentRunItem>[];
   final ValueNotifier<List<SubAgentRunItem>> _liveSubAgentsNotifier =
       ValueNotifier<List<SubAgentRunItem>>(const <SubAgentRunItem>[]);
+
+  /// 当前在主页中直接查看的子智能体 ID（null = 主会话；非空 = 直接在主页内渲染该子会话，
+  /// 完整保留主页顶栏指标、左右侧边栏、MessageRow/Diff/工具卡与 InputBar）。
+  String? _viewingSubAgentId;
+
+  SubAgentRunItem? get _activeSubAgent {
+    final id = _viewingSubAgentId;
+    if (id == null) return null;
+    for (final item in _liveSubAgents) {
+      if (item.id == id) return item;
+    }
+    return null;
+  }
 
   void _syncSubAgentsNotifier() {
     if (!mounted) return;
@@ -2088,6 +2100,7 @@ class _ChatScreenState extends State<ChatScreen> {
           ..clear()
           ..addAll(_toMessages(raw,
               goalObjective: goalForHistory?.objective));
+        _viewingSubAgentId = null;
         _liveSubAgents.clear();
         for (final msg in _messages) {
           if (msg is HToolCall &&
@@ -2867,6 +2880,7 @@ class _ChatScreenState extends State<ChatScreen> {
     // ignore: avoid_print
     _progressId = null;
     _liveToolIds.clear();
+    _viewingSubAgentId = null;
     _liveSubAgents.clear();
     _syncSubAgentsNotifier();
     _pendingRaw.clear();
@@ -3451,6 +3465,8 @@ class _ChatScreenState extends State<ChatScreen> {
               status: st,
               tool: e.tool ?? '',
               detail: msg,
+              args: e.args ?? const <String, String>{},
+              result: e.result,
             );
             final nextSteps = <SubAgentStepLog>[...prev.steps, step];
             if (nextSteps.length > 60) {
@@ -4393,6 +4409,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _eventSub = null;
     _progressId = null;
     _liveToolIds.clear();
+    _viewingSubAgentId = null;
     _liveSubAgents.clear();
     _syncSubAgentsNotifier();
     _pendingRaw.clear();
@@ -4644,6 +4661,25 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _onSend(String request) {
+    final sub = _activeSubAgent;
+    if (sub != null) {
+      final trimmed = request.trim();
+      if (trimmed.isEmpty) return;
+      if (!widget.settings.value.multiAgentDirectChatEnabled) {
+        showIosToast(context, tr('请在多智能体设置中开启直接对话'));
+        return;
+      }
+      if (sub.running) {
+        final ok = _bridge.steerSubAgent(sub.id, trimmed);
+        showIosToast(
+          context,
+          ok ? '${tr('已发送给')}${sub.roleLabel}' : tr('子智能体已结束'),
+        );
+        return;
+      }
+      setState(() => _viewingSubAgentId = null);
+      request = '@${sub.roleLabel} $trimmed';
+    }
     // ★ 2026-10-29 修「排队发送失效」：以前只判 `_busy` —— 那是**屏幕级**标志，
     //   而"有运行在途"的真相是 `_runInFlight`。两者在一个窗口内会不一致
     //   （收尾时 `_busy` 已复位、run 还没返回）⇒ 用户的"排队"会掉进 `_runAgent`
@@ -6792,17 +6828,72 @@ class _ChatScreenState extends State<ChatScreen> {
         // 里，AppBar 把整列垂直居中 —— 胶囊出现/展开收起都会
         // 改变列高，标题被顶着上下挪。现在胶囊与展开面板都在
         // body 的 Stack 悬浮层（顶栏下方正中），标题位置钉死。
-        title: Text(
-          _decisionMode ? tr('决策') : (_activeSession?.title ?? _workspaceName),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.start,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            color: h.text,
-          ),
-        ),
+        title: _activeSubAgent != null
+            ? Row(
+                children: [
+                  Flexible(
+                    flex: 2,
+                    child: GestureDetector(
+                      key: const Key('subagent-breadcrumb-main'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        setState(() => _viewingSubAgentId = null);
+                        _scrollToBottom(force: true, settle: true);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Text(
+                          _activeSession?.title ?? _workspaceName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                            color: h.textDim,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    child: Text(
+                      '/',
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: h.textFaint,
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    flex: 3,
+                    child: Text(
+                      '${_activeSubAgent!.roleLabel} · ${_activeSubAgent!.title}',
+                      key: const Key('subagent-breadcrumb-sub'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: h.text,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : Text(
+                _decisionMode
+                    ? tr('决策')
+                    : (_activeSession?.title ?? _workspaceName),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.start,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: h.text,
+                ),
+              ),
         actions: [_decisionMode ? _jevTopStatus(h) : _topMetrics(h)],
       ),
       body: Column(
@@ -6881,7 +6972,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     children: [
                       if (_historyHasEarlier) _earlierMessagesBanner(h),
                       Expanded(
-                        child: _messages.isEmpty
+                        child: _activeMessages.isEmpty
                             ? _emptyState(h)
                             // ★ `ListView.builder` = **惰性构建**：视口外的条目根本
                             //   不会被创建。逐字场景下这很重要 —— 一轮可能生成几百个
@@ -7162,30 +7253,130 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _openSubAgentScreen(SubAgentRunItem item) {
-    final mainTitle = _activeSession?.title ?? _workspaceName;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SubAgentChatScreen(
-          mainSessionTitle: mainTitle,
-          initialItem: item,
-          liveItems: _liveSubAgentsNotifier,
-          directChatEnabled: widget.settings.value.multiAgentDirectChatEnabled,
-          onDirectMessage: (currentItem, msg) {
-            if (currentItem.running) {
-              final ok = _bridge.steerSubAgent(currentItem.id, msg);
-              showIosToast(
-                context,
-                ok
-                    ? '${tr('已发送给')}${currentItem.roleLabel}'
-                    : tr('子智能体已结束'),
-              );
-            } else {
-              _onSend('@${currentItem.roleLabel} $msg');
-            }
-          },
+    setState(() {
+      if (!_liveSubAgents.any((x) => x.id == item.id)) {
+        _liveSubAgents.add(item);
+        _syncSubAgentsNotifier();
+      }
+      _viewingSubAgentId = item.id;
+    });
+    _scrollToBottom(force: true, settle: true);
+  }
+
+  /// 当前视口应展示的消息源：主会话用 `_messages`，切进子智能体后把该子智能体的
+  /// 思考/正文汇报/工具调用(含 diff)/直接对话/最终总结实时投影为同款 [HMessage] 列表，
+  /// 直接复用主页的 `MessageRow`、`ListView.builder`、左右侧边栏与顶栏指标。
+  List<HMessage> get _activeMessages {
+    final sub = _activeSubAgent;
+    if (sub == null) return _messages;
+    return _buildSubAgentMessages(sub);
+  }
+
+  List<HMessage> _buildSubAgentMessages(SubAgentRunItem sub) {
+    final out = <HMessage>[];
+    // 1) 思考与流式正文汇报（复用主会话 HStepStream）
+    final hasThought = sub.thoughtText.trim().isNotEmpty;
+    final hasStream = sub.streamText.trim().isNotEmpty;
+    if (hasThought || (sub.running && hasStream)) {
+      out.add(
+        HStepStream(
+          id: 'sub-stream-${sub.id}',
+          stepId: 'sub-stream-${sub.id}',
+          reasoning: sub.thoughtText,
+          text: sub.running ? sub.streamText : '',
+          finished: !sub.running,
+          status: sub.running ? 'ok' : (sub.ok ? 'ok' : 'error'),
         ),
-      ),
-    );
+      );
+    }
+
+    // 2) 工具调用 / 团队交付 / 用户直接消息（配对 tool_start 与 tool_done/error 渲染真实 HToolCall + Diff）
+    final openTools = <String, List<int>>{};
+    var seq = 0;
+    for (final step in sub.steps) {
+      seq++;
+      if (step.status == 'user_message') {
+        out.add(
+          HUserMessage(
+            id: 'sub-user-${sub.id}-$seq',
+            text: step.detail,
+          ),
+        );
+        continue;
+      }
+      if (step.status == 'handoff') {
+        out.add(
+          HToolCall(
+            id: 'sub-handoff-${sub.id}-$seq',
+            tool: 'team_handoff',
+            args: <String, String>{'summary': step.detail},
+            result: step.detail,
+            status: ToolStatus.success,
+          ),
+        );
+        continue;
+      }
+      if (step.status == 'tool_start') {
+        final callIdx = out.length;
+        out.add(
+          HToolCall(
+            id: 'sub-tool-${sub.id}-$seq',
+            tool: step.tool,
+            args: step.args.isNotEmpty
+                ? step.args
+                : (step.detail.isNotEmpty
+                    ? <String, String>{'path': step.detail}
+                    : const <String, String>{}),
+            status: ToolStatus.running,
+          ),
+        );
+        openTools.putIfAbsent(step.tool, () => <int>[]).add(callIdx);
+        continue;
+      }
+      if (step.status == 'tool_done' || step.status == 'tool_error') {
+        final ok = step.status == 'tool_done';
+        final bucket = openTools[step.tool];
+        if (bucket != null && bucket.isNotEmpty) {
+          final idx = bucket.removeAt(0);
+          final prev = out[idx] as HToolCall;
+          out[idx] = prev.copyWith(
+            result: step.result ?? step.detail,
+            status: ok ? ToolStatus.success : ToolStatus.failure,
+          );
+        } else {
+          out.add(
+            HToolCall(
+              id: 'sub-tool-${sub.id}-$seq',
+              tool: step.tool,
+              args: const <String, String>{},
+              result: step.result ?? step.detail,
+              status: ok ? ToolStatus.success : ToolStatus.failure,
+            ),
+          );
+        }
+      }
+    }
+
+    // 3) 最终汇报总结（复用主会话 HAssistantMessage，自动支持 Markdown 与 3×2 图片宫格）
+    if (!sub.running && sub.summary.trim().isNotEmpty) {
+      out.add(
+        HAssistantMessage(
+          id: 'sub-summary-${sub.id}',
+          text: sub.summary,
+        ),
+      );
+    } else if (sub.running && out.isEmpty) {
+      out.add(
+        HStepStream(
+          id: 'sub-init-${sub.id}',
+          stepId: 'sub-init-${sub.id}',
+          reasoning: '',
+          text: sub.currentAction.isNotEmpty ? sub.currentAction : tr('正在执行…'),
+          finished: false,
+        ),
+      );
+    }
+    return out;
   }
 
   /// **单条消息的渲染** —— 从 `ListView.builder` 里抽出来（2026-10-23）。
@@ -7258,6 +7449,8 @@ class _ChatScreenState extends State<ChatScreen> {
   /// · 其它任何消息（用户 / 回答 / 变更卡 / 被拦截）都是**边界**，会打断一组。
   List<_DisplayRow> get _displayRows {
     final out = <_DisplayRow>[];
+    final inSubAgent = _activeSubAgent != null;
+    final msgs = _activeMessages;
 
     // ★ 2026-11-26（用户反馈「间距很大」+ 截图里同一段话出现两次）：
     //   真机重复的是「**步骤正文汇报**」与「**最终回答**」这一对 ——
@@ -7266,7 +7459,7 @@ class _ChatScreenState extends State<ChatScreen> {
     //   这里先把所有助手消息的正文收成集合，随后跳过"正文与某条回答逐字相同"的步骤行。
     //   判定保守：只比去空白后的全文相等，且要求长度 ≥ 12，避免把短句/常用语误吞。
     final answerTexts = <String>{
-      for (final m in _messages)
+      for (final m in msgs)
         if (m is HAssistantMessage && m.text.trim().length >= 12) m.text.trim(),
     };
 
@@ -7275,6 +7468,7 @@ class _ChatScreenState extends State<ChatScreen> {
     //   事件可能在 run 中间到达（框架每轮循环开头检查），所以必须按到达位置插。
     var note = 0;
     void flushNotes(int at) {
+      if (inSubAgent) return;
       while (note < _compressedNotes.length &&
           _compressedNotes[note].anchor <= at) {
         out.add(_ContextCompressedRow(_compressedNotes[note]));
@@ -7289,25 +7483,25 @@ class _ChatScreenState extends State<ChatScreen> {
     }
 
     var i = 0;
-    while (i < _messages.length) {
+    while (i < msgs.length) {
       flushNotes(i);
-      final m = _messages[i];
+      final m = msgs[i];
       if ((m is HToolCall &&
               m.tool != 'spawn_agents' &&
               m.tool != 'delegate_task') ||
           isCollapsibleThinking(m)) {
         var j = i;
-        while (j < _messages.length &&
-            ((_messages[j] is HToolCall &&
-                    (_messages[j] as HToolCall).tool != 'spawn_agents' &&
-                    (_messages[j] as HToolCall).tool != 'delegate_task') ||
-                isCollapsibleThinking(_messages[j]))) {
+        while (j < msgs.length &&
+            ((msgs[j] is HToolCall &&
+                    (msgs[j] as HToolCall).tool != 'spawn_agents' &&
+                    (msgs[j] as HToolCall).tool != 'delegate_task') ||
+                isCollapsibleThinking(msgs[j]))) {
           j++;
         }
         final visibleItems = <HMessage>[];
         final toolCalls = <HToolCall>[];
         for (var k = i; k < j; k++) {
-          final item = _messages[k];
+          final item = msgs[k];
           if (item is HToolCall) {
             if (item.tool == 'render_html_to_image') continue;
             visibleItems.add(item);
@@ -7360,7 +7554,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     // 兜底：消息可能被删过（进度占位行等）⇒ 锚点可能 ≥ 当前长度，
     // 剩下的提示补在末尾，**绝不静默丢**（用户看不到 = 等于没做）。
-    while (note < _compressedNotes.length) {
+    while (!inSubAgent && note < _compressedNotes.length) {
       out.add(_ContextCompressedRow(_compressedNotes[note]));
       note++;
     }

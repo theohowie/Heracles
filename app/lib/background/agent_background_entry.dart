@@ -495,6 +495,8 @@ Map<String, Object?>? encodeUiAgentEvent(AgentEvent e) {
         'subagentToolCalls': ?e.subagentToolCalls,
         'status': ?e.status,
         'tool': ?e.tool,
+        'args': ?_safeArgs(e.args),
+        'result': ?e.result,
         'message': ?e.message,
         'summary': ?e.summary,
         'raw': ?e.raw,

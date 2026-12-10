@@ -2720,14 +2720,16 @@ class HeraclesAgent {
               });
               subController.on<AfterToolCallEvent>((e) {
                 toolCount++;
-                final rawOut = _flattenContent(e.result.content)
-                    .replaceAll(RegExp(r'\s+'), ' ')
-                    .trim();
+                final fullOut = _flattenContent(e.result.content).trim();
+                final rawOut = fullOut.replaceAll(RegExp(r'\s+'), ' ');
                 final preview = rawOut.isEmpty
                     ? (e.result.isError ? '执行出错' : '完成')
                     : (rawOut.length > 72
                         ? '${rawOut.substring(0, 71)}…'
                         : rawOut);
+                final clippedResult = fullOut.length > 4000
+                    ? '${fullOut.substring(0, 4000)}\n…(已截断)'
+                    : fullOut;
                 emit(
                   HeraclesSubAgentProgress(
                     subagentId: subId,
@@ -2737,6 +2739,7 @@ class HeraclesAgent {
                     tool: e.result.name,
                     detail: preview,
                     toolCalls: toolCount,
+                    result: clippedResult,
                   ),
                 );
               });
@@ -2840,6 +2843,10 @@ class HeraclesAgent {
                               '')
                           .toString()
                           .trim();
+                      final strArgs = <String, String>{
+                        for (final entry in parsed.entries)
+                          entry.key: '${entry.value ?? ''}',
+                      };
                       emit(
                         HeraclesSubAgentProgress(
                           subagentId: subId,
@@ -2851,6 +2858,7 @@ class HeraclesAgent {
                               ? '${hint.substring(0, 59)}…'
                               : hint,
                           toolCalls: toolCount,
+                          arguments: strArgs,
                         ),
                       );
                     }
@@ -4283,7 +4291,7 @@ final class HeraclesSubAgentStarted extends HeraclesEvent {
   final String model;
 }
 
-/// 多智能体子代理实时进展事件（工具调用开始/完成，供 UI 展示子代理工作流）。
+/// 多智能体子代理实时进展事件（工具调用开始/完成/思考/正文/交付，供 UI 展示子代理工作流）。
 final class HeraclesSubAgentProgress extends HeraclesEvent {
   const HeraclesSubAgentProgress({
     required this.subagentId,
@@ -4293,17 +4301,21 @@ final class HeraclesSubAgentProgress extends HeraclesEvent {
     required this.tool,
     required this.detail,
     required this.toolCalls,
+    this.arguments,
+    this.result,
   });
 
   final String subagentId;
   final String role;
   final String title;
 
-  /// `'tool_start'` / `'tool_done'` / `'tool_error'`
+  /// `'tool_start'` / `'tool_done'` / `'tool_error'` / `'thought_delta'` / `'text_delta'` / `'handoff'` / `'user_message'`
   final String status;
   final String tool;
   final String detail;
   final int toolCalls;
+  final Map<String, String>? arguments;
+  final String? result;
 }
 
 /// 多智能体子代理结束事件。

@@ -2537,6 +2537,8 @@ class LocalAgentExecutor {
               :final tool,
               :final detail,
               :final toolCalls,
+              :final arguments,
+              :final result,
             ):
             tr.rawEvent(
               AgentEvent(
@@ -2548,6 +2550,8 @@ class LocalAgentExecutor {
                 status: status,
                 tool: tool,
                 message: detail,
+                args: arguments,
+                result: result,
                 subagentToolCalls: toolCalls,
               ),
             );
