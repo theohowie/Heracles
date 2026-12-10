@@ -43,4 +43,17 @@ void main() {
     }) as String) as Map<String, dynamic>;
     expect(badGrid['ok'], isFalse);
   });
+
+  test('create_pet_sprite supports use_latest_image without manual ASCII grid', () async {
+    final tool = buildPetTools().single;
+    final decoded = jsonDecode(await tool.executable!({
+      'name': '参考图宠物',
+      'use_latest_image': true,
+      'grid_size': 24,
+    }) as String) as Map<String, dynamic>;
+    expect(decoded['ok'], isTrue);
+    expect(decoded['action'], 'pet_sprite_from_image');
+    expect(decoded['name'], '参考图宠物');
+    expect(decoded['grid_size'], 24);
+  });
 }

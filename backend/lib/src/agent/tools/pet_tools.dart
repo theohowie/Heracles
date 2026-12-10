@@ -19,14 +19,23 @@ List<Tool> buildPetTools() {
       parameterMode: ToolParameterMode.object,
       description:
           '创建并立即应用一只自定义像素风桌面宠物（显示在输入框上边框，支持散步、拖拽和下落）。'
-          '请根据用户描述设计 16x16 或 20x20 的像素字符矩阵（`.` 代表透明，其余单字符映射到 palette 中的 `#RRGGBB` 颜色），'
-          '并提供 idle（待机）、walk1/walk2（散步两帧）、drag（拖拽悬空）四个动作帧。',
+          '【强烈优先】如果用户附带了参考图片，只需传 `name` 和 `use_latest_image: true`，'
+          '系统会自动去底并精准像素化为 24x24 精灵与动作帧，效果远好于手写字符矩阵；'
+          '仅在用户没有发图、纯文字描述时，才手动提供 `palette` 和 `idle`/`walk1`/`walk2`/`drag` 像素字符矩阵。',
       parameters: const {
         'type': 'object',
         'properties': {
           'name': {
             'type': 'string',
             'description': '宠物名称（2~12字，例如「像素企鹅」「赛博猫头鹰」）',
+          },
+          'use_latest_image': {
+            'type': 'boolean',
+            'description': '用户发了参考图时设为 true，直接基于用户刚发的图片高精度像素化并自动去底生成 4 帧动画',
+          },
+          'grid_size': {
+            'type': 'integer',
+            'description': '图片像素化分辨率（16~28，默认 24；仅 use_latest_image=true 时有效）',
           },
           'id': {
             'type': 'string',
@@ -35,13 +44,13 @@ List<Tool> buildPetTools() {
           'palette': {
             'type': 'object',
             'description':
-                '单字符到 #RRGGBB 十六进制颜色的映射，例如 {"k":"#111827","w":"#F9FAFB","g":"#22C55E"}（`.` 固定表示透明）',
+                '纯文字绘制时使用：单字符到 #RRGGBB 十六进制颜色的映射（`.` 固定表示透明）',
             'additionalProperties': {'type': 'string'},
           },
           'idle': {
             'type': 'array',
             'items': {'type': 'string'},
-            'description': '待机帧像素矩阵：16 或 20 行等长字符串（每行 16 或 20 字符）',
+            'description': '纯文字绘制时使用：16~24 行等长像素矩阵',
           },
           'walk1': {
             'type': 'array',
@@ -59,12 +68,34 @@ List<Tool> buildPetTools() {
             'description': '被拖拽悬空时的动作帧（与 idle 同尺寸，可选）',
           },
         },
-        'required': ['name', 'palette', 'idle'],
+        'required': ['name'],
       },
       executable: (Map<String, dynamic> args) async {
         final name = (args['name'] ?? '').toString().trim();
         if (name.isEmpty) {
           return jsonEncode({'ok': false, 'error': 'name 不能为空'});
+        }
+
+        final rawId = (args['id'] ?? '').toString().trim().toLowerCase();
+        final safeId = rawId
+            .replaceAll(RegExp(r'[^a-z0-9_-]'), '-')
+            .replaceAll(RegExp(r'-+'), '-')
+            .replaceAll(RegExp(r'^-|-$'), '');
+        final id = safeId.isNotEmpty
+            ? (safeId.startsWith('custom-') ? safeId : 'custom-$safeId')
+            : 'custom-${DateTime.now().millisecondsSinceEpoch}';
+
+        if (args['use_latest_image'] == true) {
+          final rawGrid = args['grid_size'];
+          final gridSize = (rawGrid is num ? rawGrid.toInt() : 24).clamp(16, 28);
+          return jsonEncode(<String, Object?>{
+            'ok': true,
+            'action': 'pet_sprite_from_image',
+            'id': id,
+            'name': name,
+            'grid_size': gridSize,
+            'message': '已基于用户图片高精度像素化生成宠物「$name」（${gridSize}x$gridSize），并应用到输入框上方地面。',
+          });
         }
 
         final rawPalette = args['palette'];
@@ -133,15 +164,6 @@ List<Tool> buildPetTools() {
         final walk1 = parseFrame(args['walk1'], expectedRows: rows, expectedCols: cols) ?? idle;
         final walk2 = parseFrame(args['walk2'], expectedRows: rows, expectedCols: cols) ?? idle;
         final drag = parseFrame(args['drag'], expectedRows: rows, expectedCols: cols) ?? idle;
-
-        final rawId = (args['id'] ?? '').toString().trim().toLowerCase();
-        final safeId = rawId
-            .replaceAll(RegExp(r'[^a-z0-9_-]'), '-')
-            .replaceAll(RegExp(r'-+'), '-')
-            .replaceAll(RegExp(r'^-|-$'), '');
-        final id = safeId.isNotEmpty
-            ? (safeId.startsWith('custom-') ? safeId : 'custom-$safeId')
-            : 'custom-${DateTime.now().millisecondsSinceEpoch}';
 
         return jsonEncode(<String, Object?>{
           'ok': true,

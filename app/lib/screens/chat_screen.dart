@@ -28,6 +28,7 @@ import '../services/jev_service.dart';
 import '../services/model_context_table.dart';
 import '../services/session_store.dart';
 import '../services/settings_controller.dart';
+import '../services/pet_pixelizer.dart';
 import '../services/workspace_checkpoint.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
@@ -2716,12 +2717,13 @@ class _ChatScreenState extends State<ChatScreen> {
     if (_viewingSubAgentId != null) {
       setState(() => _viewingSubAgentId = null);
     }
-    const prompt = '帮我调用 create_pet_sprite 工具设计一只新的像素风桌面宠物，我想要的形象是：';
+    const prompt =
+        '帮我调用 create_pet_sprite 工具设计一只像素风桌面宠物（如果我附带了参考图请直接传 use_latest_image: true 精准像素化）：';
     _inputCtrl.value = const TextEditingValue(
       text: prompt,
       selection: TextSelection.collapsed(offset: prompt.length),
     );
-    showIosToast(context, tr('请补充你想要的像素宠物形象并发送'));
+    showIosToast(context, tr('可附带参考图或补充描述后发送'));
   }
 
   /// **自动化任务页**（2026-11-02：入口从设置页移到抽屉 —— 用户裁定三个
@@ -3588,11 +3590,7 @@ class _ChatScreenState extends State<ChatScreen> {
           }
         });
         if (tool == 'create_pet_sprite' && e.ok == true) {
-          final created = PetSprite.tryParseFromToolResult(e.result);
-          if (created != null) {
-            unawaited(widget.settings.saveCustomPetSprite(created));
-            showIosToast(context, '${tr('已切换宠物')}：${created.name}');
-          }
+          unawaited(_applyCreatedPetSprite(e.result));
         }
         _followBottomIfNeeded();
 
@@ -7514,6 +7512,68 @@ class _ChatScreenState extends State<ChatScreen> {
             ? () => unawaited(_revertToMessage(m))
             : null,
       );
+  }
+
+  /// 处理 `create_pet_sprite` 工具返回结果：
+  /// · `pet_sprite_from_image`：读取用户最近发送的参考图字节，原生高精度去底像素化为 24x24 精灵；
+  /// · `pet_sprite_created`：直接解析模型生成的像素矩阵 JSON。
+  Future<void> _applyCreatedPetSprite(String? rawResult) async {
+    if (rawResult == null || rawResult.trim().isEmpty) return;
+    try {
+      final decoded = jsonDecode(rawResult);
+      if (decoded is! Map || decoded['ok'] != true) return;
+      final action = decoded['action']?.toString() ?? '';
+
+      if (action == 'pet_sprite_from_image') {
+        final id = (decoded['id'] ?? '').toString().trim();
+        final name = (decoded['name'] ?? '自定义宠物').toString().trim();
+        final rawGrid = decoded['grid_size'];
+        final gridSize = (rawGrid is num ? rawGrid.toInt() : 24).clamp(16, 28);
+        String? imagePath;
+        for (var i = _messages.length - 1; i >= 0; i--) {
+          final msg = _messages[i];
+          if (msg is HUserMessage) {
+            for (final a in msg.attachments.reversed) {
+              if (a.isImage && a.path.isNotEmpty && File(a.path).existsSync()) {
+                imagePath = a.path;
+                break;
+              }
+            }
+          }
+          if (imagePath != null) break;
+        }
+        if (imagePath == null) {
+          if (mounted) showIosToast(context, tr('未找到参考图片文件'));
+          return;
+        }
+        final rawBytes = await File(imagePath).readAsBytes();
+        final sprite = await pixelizeImageToPetSprite(
+          rawBytes,
+          id: id.isNotEmpty
+              ? id
+              : 'custom-${DateTime.now().millisecondsSinceEpoch}',
+          name: name.isEmpty ? '自定义宠物' : name,
+          gridSize: gridSize,
+        );
+        if (sprite == null) {
+          if (mounted) showIosToast(context, tr('图片像素化失败'));
+          return;
+        }
+        await widget.settings.saveCustomPetSprite(sprite);
+        if (mounted) {
+          showIosToast(context, '${tr('已切换宠物')}：${sprite.name}');
+        }
+        return;
+      }
+
+      final created = PetSprite.tryParseFromToolResult(rawResult);
+      if (created != null) {
+        await widget.settings.saveCustomPetSprite(created);
+        if (mounted) {
+          showIosToast(context, '${tr('已切换宠物')}：${created.name}');
+        }
+      }
+    } catch (_) {}
   }
 
   /// 把某条用户消息的文字与所含附件（图片、文件）完整恢复到输入框。
