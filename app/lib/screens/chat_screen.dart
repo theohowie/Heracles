@@ -51,6 +51,9 @@ import '../services/github_config.dart';
 import '../widgets/bw_approval.dart';
 import '../widgets/bw_model_sheet.dart' show showModelCatalogSheet;
 import '../widgets/subagent_card.dart';
+import '../widgets/workbench_drawer.dart';
+import 'sandbox_screen.dart';
+import 'subagent_chat_screen.dart';
 import '../widgets/chat_plus_sheet.dart';
 import '../widgets/in_app_browser_sheet.dart';
 import '../widgets/run_stop_banner.dart';
@@ -6277,8 +6280,8 @@ class _ChatScreenState extends State<ChatScreen> {
         _liveOrigin = null;
         _progressId = null;
         _liveToolIds.clear();
-    _liveSubAgents.clear();
-    _syncSubAgentsNotifier();
+        // ★ 2026-12-10：运行结束后保留 _liveSubAgents 进度卡，方便用户随时点开
+        //   查看各子智能体完整工作步骤并直接对话；新一轮开始、切会话或点关闭时再清理。
         _pendingRaw.clear();
         _drawnBlockedKeys.clear();
       }
@@ -6644,6 +6647,48 @@ class _ChatScreenState extends State<ChatScreen> {
         searchQuery: _search,
         onSearchChanged: (q) => setState(() => _search = q),
       ),
+      endDrawer: WorkbenchDrawer(
+        liveSubAgents: _liveSubAgentsNotifier,
+        workspaceName: _activeWorkspace?.name,
+        gitBranch: _gitBranch,
+        onOpenSubAgent: _openSubAgentScreen,
+        onOpenMultiAgentSettings: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                MultiAgentTeamSettingsPage(controller: widget.settings),
+          ),
+        ),
+        onOpenFiles: () {
+          final ws = _activeWorkspace;
+          if (ws == null) {
+            showIosToast(context, tr('请先选择工作区'));
+            return;
+          }
+          unawaited(
+            showWorkspaceFilesSheet(
+              context,
+              workspaceName: ws.name,
+              rootPath: ws.path,
+            ),
+          );
+        },
+        onOpenBrowser: () => unawaited(showInAppBrowserSheet(context)),
+        onOpenTerminal: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const SandboxScreen()),
+        ),
+        onOpenGit: () {
+          final ws = _activeWorkspace;
+          if (ws == null) {
+            showIosToast(context, tr('请先选择工作区'));
+            return;
+          }
+          unawaited(
+            showGitPanel(context, workspacePath: ws.path).then((_) {
+              if (mounted) unawaited(_refreshGitBranch());
+            }),
+          );
+        },
+      ),
       appBar: AppBar(
         // 有光晕的主题：顶栏也透明，光斑从屏幕顶部透出来（同图一）
         backgroundColor: h.glowColors.isEmpty ? null : Colors.transparent,
@@ -6940,26 +6985,9 @@ class _ChatScreenState extends State<ChatScreen> {
                 _retryLastRun();
               },
             ),
-          if (_liveSubAgents.isNotEmpty)
-            SubAgentGroupCard(
-              items: _liveSubAgents,
-              liveItems: _liveSubAgentsNotifier,
-              directChatEnabled:
-                  widget.settings.value.multiAgentDirectChatEnabled,
-              onDirectMessage: (item, msg) {
-                if (item.running) {
-                  final ok = _bridge.steerSubAgent(item.id, msg);
-                  showIosToast(
-                    context,
-                    ok
-                        ? '${tr('已发送给')}${item.roleLabel}'
-                        : tr('子智能体已结束'),
-                  );
-                } else {
-                  _onSend('@${item.roleLabel} $msg');
-                }
-              },
-            ),
+          // ★ 2026-12-10：多智能体派发卡片已改为内联在主会话消息流中（对齐文件编辑卡样式），
+          //   运行中显示「将任务交给子智能体，等待返回结果」，完成后显示「已收到子智能体结果，继续完成」，
+          //   点击任意子智能体行直接打开与主页同风格的全屏子会话界面（主会话 / 次会话）。
           InputBar(
             // ★ 输入可用性按【当前会话】判，不是全局 `_busy`（2026-10-11 修 t14）
             //
@@ -7087,12 +7115,62 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  void _openSubAgentScreen(SubAgentRunItem item) {
+    final mainTitle = _activeSession?.title ?? _workspaceName;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SubAgentChatScreen(
+          mainSessionTitle: mainTitle,
+          initialItem: item,
+          liveItems: _liveSubAgentsNotifier,
+          directChatEnabled: widget.settings.value.multiAgentDirectChatEnabled,
+          onDirectMessage: (currentItem, msg) {
+            if (currentItem.running) {
+              final ok = _bridge.steerSubAgent(currentItem.id, msg);
+              showIosToast(
+                context,
+                ok
+                    ? '${tr('已发送给')}${currentItem.roleLabel}'
+                    : tr('子智能体已结束'),
+              );
+            } else {
+              _onSend('@${currentItem.roleLabel} $msg');
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   /// **单条消息的渲染** —— 从 `ListView.builder` 里抽出来（2026-10-23）。
   ///
   /// 抽出来的唯一原因：[_buildDisplayRow] 有**两个**分支（单条 / 折叠组展开），
   /// 两边都要渲染同一种 `MessageRow`。复制一份参数表就等于制造第二份真相 ——
   /// 以后加一个回调（比如"重试"）必然漏掉一边。
-  Widget _messageRow(HMessage m) => MessageRow(
+  Widget _messageRow(HMessage m) {
+    if (m is HToolCall &&
+        (m.tool == 'spawn_agents' || m.tool == 'delegate_task')) {
+      final isRunning = m.status == ToolStatus.running;
+      final parsedFromResult = parseSubAgentsFromToolResult(m.result);
+      // 优先展示实时流式快照（含思考/正文/全部步骤），历史会话回退用工具结果 JSON 解析。
+      final items = isRunning
+          ? _liveSubAgents
+          : (parsedFromResult.isNotEmpty
+              ? [
+                  for (final p in parsedFromResult)
+                    _liveSubAgents.firstWhere(
+                      (live) => live.id == p.id,
+                      orElse: () => p,
+                    ),
+                ]
+              : _liveSubAgents);
+      return SubAgentDelegationCard(
+        running: isRunning,
+        items: items,
+        onOpenSubAgent: _openSubAgentScreen,
+      );
+    }
+    return MessageRow(
         message: m,
         metrics: m is HAssistantMessage ? _metrics[m.id] : null,
         // ★ 工作步骤展示档位 —— 直接驱动工具卡片的渲染密度
@@ -7116,6 +7194,7 @@ class _ChatScreenState extends State<ChatScreen> {
               TextSelection.fromPosition(TextPosition(offset: text.length));
         },
       );
+  }
 
   /// **折叠后的显示行**（2026-10-23，用户要求）。
   ///
@@ -7167,10 +7246,16 @@ class _ChatScreenState extends State<ChatScreen> {
     while (i < _messages.length) {
       flushNotes(i);
       final m = _messages[i];
-      if (m is HToolCall || isCollapsibleThinking(m)) {
+      if ((m is HToolCall &&
+              m.tool != 'spawn_agents' &&
+              m.tool != 'delegate_task') ||
+          isCollapsibleThinking(m)) {
         var j = i;
         while (j < _messages.length &&
-            (_messages[j] is HToolCall || isCollapsibleThinking(_messages[j]))) {
+            ((_messages[j] is HToolCall &&
+                    (_messages[j] as HToolCall).tool != 'spawn_agents' &&
+                    (_messages[j] as HToolCall).tool != 'delegate_task') ||
+                isCollapsibleThinking(_messages[j]))) {
           j++;
         }
         final visibleItems = <HMessage>[];

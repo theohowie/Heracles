@@ -7,6 +7,8 @@
 //   思考过程（折叠）· 工具调用与队友交付时间线 · 正文汇报/流式总结 · 直接与该子智能体对话；
 // · 严格遵守两级字号（kTitleSize = 21 / kBodySize = 15）。
 
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -14,6 +16,256 @@ import '../i18n/l10n.dart';
 import '../theme/app_theme.dart';
 import 'h_ui/h_ui.dart';
 import 'tool_call_card.dart' show MarkdownLite;
+
+/// 从 `spawn_agents` 工具结果 JSON 解析历史子代理列表（用于重开历史会话后仍可点进查看）。
+List<SubAgentRunItem> parseSubAgentsFromToolResult(String? rawResult) {
+  if (rawResult == null || rawResult.trim().isEmpty) {
+    return const <SubAgentRunItem>[];
+  }
+  try {
+    final decoded = jsonDecode(rawResult);
+    if (decoded is! Map) return const <SubAgentRunItem>[];
+    final results = decoded['results'];
+    if (results is! List) return const <SubAgentRunItem>[];
+    final handoffs = decoded['handoffs'] is List
+        ? (decoded['handoffs'] as List).whereType<Map>().toList()
+        : const <Map>[];
+    final out = <SubAgentRunItem>[];
+    for (final item in results) {
+      if (item is! Map) continue;
+      final id = (item['subagent_id'] ?? '').toString().trim();
+      final role = (item['role'] ?? 'researcher').toString();
+      final title = (item['title'] ?? '').toString().trim();
+      final model = (item['model'] ?? '').toString();
+      final ok = item['ok'] != false;
+      final elapsedMs = item['elapsed_ms'] is num
+          ? (item['elapsed_ms'] as num).toInt()
+          : 0;
+      final toolCalls = item['tool_calls'] is num
+          ? (item['tool_calls'] as num).toInt()
+          : 0;
+      final summary = (item['summary'] ?? '').toString();
+      final myHandoffs = handoffs
+          .where((h) => h['from_role'] == role && h['from_title'] == title)
+          .toList();
+      final steps = <SubAgentStepLog>[
+        for (final h in myHandoffs)
+          SubAgentStepLog(
+            status: 'handoff',
+            tool: 'team_handoff',
+            detail:
+                '${h['from_label'] ?? role} → ${h['to_label'] ?? h['to_role'] ?? ''} · ${h['summary'] ?? ''}',
+          ),
+      ];
+      out.add(
+        SubAgentRunItem(
+          id: id.isNotEmpty ? id : 'hist-$role-$title',
+          role: role,
+          title: title.isEmpty ? role : title,
+          model: model,
+          running: false,
+          ok: ok,
+          elapsedMs: elapsedMs,
+          toolCalls: toolCalls,
+          handoffCount: myHandoffs.length,
+          currentAction: ok ? '已完成 · $toolCalls 次工具' : '执行失败',
+          steps: steps,
+          summary: summary,
+        ),
+      );
+    }
+    return out;
+  } catch (_) {
+    return const <SubAgentRunItem>[];
+  }
+}
+
+/// 主会话流内联的子智能体任务交付卡片（样式对齐编辑文件/变更卡片）：
+/// · 运行中显示「将任务交给子智能体，等待返回结果」；
+/// · 完成后显示「已收到子智能体结果，继续完成」；
+/// · 点击任意子智能体行打开与主页一致的全屏子会话界面。
+class SubAgentDelegationCard extends StatelessWidget {
+  const SubAgentDelegationCard({
+    super.key,
+    required this.running,
+    required this.items,
+    required this.onOpenSubAgent,
+  });
+
+  final bool running;
+  final List<SubAgentRunItem> items;
+  final void Function(SubAgentRunItem item) onOpenSubAgent;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    final statusTitle = running
+        ? tr('将任务交给子智能体，等待返回结果')
+        : tr('已收到子智能体结果，继续完成');
+
+    return Container(
+      key: const Key('subagent-delegation-card'),
+      margin: const EdgeInsets.symmetric(vertical: HSpace.sm),
+      padding: const EdgeInsets.all(HSpace.md),
+      decoration: BoxDecoration(
+        color: h.surface,
+        borderRadius: BorderRadius.circular(HRadius.lg),
+        border: Border.all(color: h.border),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: h.surfaceAlt,
+                  borderRadius: BorderRadius.circular(HRadius.sm),
+                  border: Border.all(color: h.border),
+                ),
+                child: Icon(Icons.hub_outlined, size: 16, color: h.text),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  statusTitle,
+                  style: TextStyle(
+                    fontSize: kBodySize,
+                    fontWeight: FontWeight.w600,
+                    color: h.text,
+                  ),
+                ),
+              ),
+              if (running)
+                SizedBox(
+                  width: 15,
+                  height: 15,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: h.textDim,
+                  ),
+                )
+              else
+                Icon(Icons.check_rounded, size: 18, color: h.textDim),
+            ],
+          ),
+          if (items.isNotEmpty) ...[
+            const SizedBox(height: HSpace.sm),
+            for (final item in items)
+              GestureDetector(
+                key: ValueKey<String>('subagent-inline-row-${item.id}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onOpenSubAgent(item),
+                child: Container(
+                  margin: const EdgeInsets.only(top: HSpace.xs + 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: HSpace.sm + 2,
+                    vertical: HSpace.sm,
+                  ),
+                  decoration: BoxDecoration(
+                    color: h.surfaceAlt,
+                    borderRadius: BorderRadius.circular(HRadius.md),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: h.surface,
+                              borderRadius: BorderRadius.circular(HRadius.pill),
+                              border: Border.all(color: h.border),
+                            ),
+                            child: Text(
+                              item.roleLabel,
+                              style: TextStyle(
+                                fontSize: kBodySize,
+                                fontWeight: FontWeight.w600,
+                                color: h.text,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              item.title,
+                              style: TextStyle(
+                                fontSize: kBodySize,
+                                fontWeight: FontWeight.w600,
+                                color: h.text,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          if (item.handoffCount > 0) ...[
+                            Text(
+                              '⇄${item.handoffCount}',
+                              style: TextStyle(
+                                fontSize: kBodySize,
+                                color: h.textDim,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          if (item.running)
+                            SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: h.textDim,
+                              ),
+                            )
+                          else
+                            Text(
+                              item.ok
+                                  ? '✓ ${SubAgentGroupCard.fmtDuration(item.elapsedMs)}'
+                                  : '✗ ${SubAgentGroupCard.fmtDuration(item.elapsedMs)}',
+                              style: TextStyle(
+                                fontSize: kBodySize,
+                                color: item.ok ? h.textDim : h.accent,
+                              ),
+                            ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                            color: h.textFaint,
+                          ),
+                        ],
+                      ),
+                      if (item.currentAction.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          item.currentAction,
+                          style: TextStyle(
+                            fontSize: kBodySize,
+                            color: h.textDim,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
 
 /// 子代理单条实时工作步骤日志。
 class SubAgentStepLog {
@@ -116,13 +368,14 @@ class SubAgentRunItem {
 }
 
 /// 实时多智能体团队协作进度卡（支持看到每个子代理当下正在干什么，点击实时看全步骤并直接对话）。
-class SubAgentGroupCard extends StatelessWidget {
+class SubAgentGroupCard extends StatefulWidget {
   const SubAgentGroupCard({
     super.key,
     required this.items,
     this.liveItems,
     this.directChatEnabled = false,
     this.onDirectMessage,
+    this.onDismiss,
   });
 
   final List<SubAgentRunItem> items;
@@ -136,10 +389,20 @@ class SubAgentGroupCard extends StatelessWidget {
   /// 用户在子代理详情抽屉直接发消息时的回调。
   final void Function(SubAgentRunItem item, String message)? onDirectMessage;
 
+  /// 全部子代理完成后，允许用户手动关闭进度卡。
+  final VoidCallback? onDismiss;
+
   static String fmtDuration(int ms) {
     if (ms < 1000) return '${ms}ms';
     return '${(ms / 1000).toStringAsFixed(1)}s';
   }
+
+  @override
+  State<SubAgentGroupCard> createState() => _SubAgentGroupCardState();
+}
+
+class _SubAgentGroupCardState extends State<SubAgentGroupCard> {
+  bool _collapsed = false;
 
   void _openDetail(BuildContext context, SubAgentRunItem initialItem) {
     showHSheet<void>(
@@ -148,10 +411,11 @@ class SubAgentGroupCard extends StatelessWidget {
       maxHeightFactor: 0.85,
       builder: (sheetCtx) => _SubAgentDetailBody(
         initialItem: initialItem,
-        liveItems: liveItems,
-        directChatEnabled: directChatEnabled && onDirectMessage != null,
+        liveItems: widget.liveItems,
+        directChatEnabled:
+            widget.directChatEnabled && widget.onDirectMessage != null,
         onSend: (currentItem, text) {
-          onDirectMessage?.call(currentItem, text);
+          widget.onDirectMessage?.call(currentItem, text);
           if (!currentItem.running && Navigator.of(sheetCtx).canPop()) {
             Navigator.of(sheetCtx).pop();
           }
@@ -162,9 +426,11 @@ class SubAgentGroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final items = widget.items;
     if (items.isEmpty) return const SizedBox.shrink();
     final h = Hue.of(context);
     final doneCount = items.where((e) => !e.running).length;
+    final allDone = doneCount == items.length;
     return Container(
       key: const Key('subagent-group-card'),
       margin: const EdgeInsets.fromLTRB(
@@ -183,88 +449,109 @@ class SubAgentGroupCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(Icons.hub_outlined, size: 18, color: h.text),
-              const SizedBox(width: 8),
-              Text(
-                '${tr('多智能体团队协作')} · $doneCount / ${items.length}',
-                style: TextStyle(
-                  fontSize: kBodySize,
-                  fontWeight: FontWeight.w600,
-                  color: h.text,
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _collapsed = !_collapsed),
+            child: Row(
+              children: [
+                Icon(Icons.hub_outlined, size: 18, color: h.text),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${tr('多智能体团队协作')} · $doneCount / ${items.length}',
+                    style: TextStyle(
+                      fontSize: kBodySize,
+                      fontWeight: FontWeight.w600,
+                      color: h.text,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
-            ],
+                Icon(
+                  _collapsed
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  size: 20,
+                  color: h.textDim,
+                ),
+                if (allDone && widget.onDismiss != null) ...[
+                  const SizedBox(width: 4),
+                  GestureDetector(
+                    key: const Key('subagent-group-dismiss'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onDismiss,
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: h.textDim,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
-          const SizedBox(height: HSpace.sm),
-          for (final item in items)
-            GestureDetector(
-              key: ValueKey<String>('subagent-row-${item.id}'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _openDetail(context, item),
-              child: Container(
-                margin: const EdgeInsets.only(bottom: HSpace.xs + 2),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: HSpace.sm + 2,
-                  vertical: HSpace.sm,
-                ),
-                decoration: BoxDecoration(
-                  color: h.surfaceAlt,
-                  borderRadius: BorderRadius.circular(HRadius.md),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: h.surface,
-                            borderRadius: BorderRadius.circular(HRadius.pill),
-                            border: Border.all(color: h.border),
-                          ),
-                          child: Text(
-                            item.roleLabel,
-                            style: TextStyle(
-                              fontSize: kBodySize,
-                              fontWeight: FontWeight.w600,
-                              color: h.text,
+          if (!_collapsed) ...[
+            const SizedBox(height: HSpace.sm),
+            for (final item in items)
+              GestureDetector(
+                key: ValueKey<String>('subagent-row-${item.id}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _openDetail(context, item),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: HSpace.xs + 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: HSpace.sm + 2,
+                    vertical: HSpace.sm,
+                  ),
+                  decoration: BoxDecoration(
+                    color: h.surfaceAlt,
+                    borderRadius: BorderRadius.circular(HRadius.md),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: h.surface,
+                              borderRadius: BorderRadius.circular(HRadius.pill),
+                              border: Border.all(color: h.border),
+                            ),
+                            child: Text(
+                              item.roleLabel,
+                              style: TextStyle(
+                                fontSize: kBodySize,
+                                fontWeight: FontWeight.w600,
+                                color: h.text,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            item.title,
-                            style: TextStyle(
-                              fontSize: kBodySize,
-                              fontWeight: FontWeight.w600,
-                              color: h.text,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        if (item.handoffCount > 0) ...[
-                          Text(
-                            '⇄${item.handoffCount}',
-                            style: TextStyle(
-                              fontSize: kBodySize,
-                              color: h.textDim,
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              item.title,
+                              style: TextStyle(
+                                fontSize: kBodySize,
+                                fontWeight: FontWeight.w600,
+                                color: h.text,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          const SizedBox(width: 6),
-                        ],
-                        if (item.running) ...[
-                          if (item.toolCalls > 0) ...[
+                          const SizedBox(width: 8),
+                          if (item.handoffCount > 0) ...[
                             Text(
-                              '${item.toolCalls}',
+                              '⇄${item.handoffCount}',
                               style: TextStyle(
                                 fontSize: kBodySize,
                                 color: h.textDim,
@@ -272,42 +559,60 @@ class SubAgentGroupCard extends StatelessWidget {
                             ),
                             const SizedBox(width: 6),
                           ],
-                          SizedBox(
-                            width: 15,
-                            height: 15,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: h.textDim,
+                          if (item.running) ...[
+                            if (item.toolCalls > 0) ...[
+                              Text(
+                                '${item.toolCalls}',
+                                style: TextStyle(
+                                  fontSize: kBodySize,
+                                  color: h.textDim,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: h.textDim,
+                              ),
                             ),
-                          ),
-                        ] else
-                          Text(
-                            item.ok
-                                ? '✓ ${fmtDuration(item.elapsedMs)}'
-                                : '✗ ${fmtDuration(item.elapsedMs)}',
-                            style: TextStyle(
-                              fontSize: kBodySize,
-                              color: item.ok ? h.textDim : h.accent,
+                          ] else
+                            Text(
+                              item.ok
+                                  ? '✓ ${SubAgentGroupCard.fmtDuration(item.elapsedMs)}'
+                                  : '✗ ${SubAgentGroupCard.fmtDuration(item.elapsedMs)}',
+                              style: TextStyle(
+                                fontSize: kBodySize,
+                                color: item.ok ? h.textDim : h.accent,
+                              ),
                             ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                            color: h.textFaint,
                           ),
-                      ],
-                    ),
-                    if (item.currentAction.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        item.currentAction,
-                        style: TextStyle(
-                          fontSize: kBodySize,
-                          color: h.textDim,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        ],
                       ),
+                      if (item.currentAction.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          item.currentAction,
+                          style: TextStyle(
+                            fontSize: kBodySize,
+                            color: h.textDim,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
+          ],
         ],
       ),
     );

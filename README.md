@@ -475,9 +475,9 @@ flowchart LR
 
 从 [码云 Gitee Releases（国内默认）](https://gitee.com/theohowie/heracles/releases/tag/v1.0.14) 或 [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.0.14) 下载 APK，当前版本 **v1.0.14**（2026-12-10）：
 
-- 码云直链：[`Heracles-v1.0.14-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.0.14/Heracles-v1.0.14-arm64.apk) · **51.4 MiB**（53,912,491 字节）· `versionCode 54` · **仅 arm64-v8a**
+- 码云直链：[`Heracles-v1.0.14-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.0.14/Heracles-v1.0.14-arm64.apk) · **51.4 MiB**（53,933,085 字节）· `versionCode 54` · **仅 arm64-v8a**
 - GitHub 直链：[`Heracles-v1.0.14-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.0.14/Heracles-v1.0.14-arm64.apk)
-- 校验：`sha256 = 1BA203E3B5A0857999D20137C72C81E43BB4FB0D8F0DB53E560740303BDD2F4A`
+- 校验：`sha256 = E78E03B090140DE89117A99029E78FC3DD97F84D198D9F36C58E1D57206112F0`
 - 应用内更新：安装后进入 `设置 → 关于 Heracles` 可一键直达项目官网或手动检查更新，启动时也会默认从 Gitee 自动检测新版本并弹窗展示更新日志。
 
 要求 **Android 12（API 31）及以上**、**arm64（arm64-v8a）** 手机。
