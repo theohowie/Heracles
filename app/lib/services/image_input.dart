@@ -42,7 +42,8 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:heracles_backend/heracles_backend.dart' show ImageInput;
+import 'package:heracles_backend/heracles_backend.dart'
+    show ImageInput, detectImageMime;
 
 import '../models/attachment.dart';
 
@@ -85,13 +86,13 @@ Future<ImagePrepareResult> prepareImageParts(
     if (!a.isImage) continue;
     try {
       final raw = await File(a.path).readAsBytes();
-      final shrunk = await _shrinkToPng(raw);
-      if (shrunk == null) {
+      final prepared = await _prepareImageBytes(raw);
+      if (prepared == null) {
         notes.add('图片「${a.name}」读不出来或格式不支持，已跳过。');
         continue;
       }
-      if (shrunk.length > kMaxImageBytes) {
-        final mb = (shrunk.length / 1024 / 1024).toStringAsFixed(1);
+      if (prepared.bytes.length > kMaxImageBytes) {
+        final mb = (prepared.bytes.length / 1024 / 1024).toStringAsFixed(1);
         notes.add(
           '图片「${a.name}」压缩后仍有 $mb MB，'
           '超过 ${(kMaxImageBytes / 1024 / 1024).toStringAsFixed(0)} MB 上限，已跳过。'
@@ -100,8 +101,8 @@ Future<ImagePrepareResult> prepareImageParts(
         continue;
       }
       images.add(ImageInput(
-        base64Data: base64Encode(shrunk),
-        mimeType: 'image/png',
+        base64Data: base64Encode(prepared.bytes),
+        mimeType: prepared.mimeType,
       ));
     } catch (e) {
       notes.add('图片「${a.name}」处理失败：${e.runtimeType}。');
@@ -111,42 +112,68 @@ Future<ImagePrepareResult> prepareImageParts(
   return ImagePrepareResult(images: images, notes: notes);
 }
 
-/// 用 `dart:ui` 原生解码 + 等比缩放到长边 ≤ [kMaxImageEdge]，输出 PNG 字节。
+/// 用 `dart:ui` 原生解码 + 等比缩放到长边 ≤ [kMaxImageEdge]，输出标准格式字节。
 ///
-/// 解码失败（格式不支持 / 文件损坏）⇒ `null`（调用方记一条说明并跳过）。
-Future<Uint8List?> _shrinkToPng(Uint8List raw) async {
+/// 修复：
+/// 1. 旧实现在 `if (needShrink)` 之前就调用了 `first.image.dispose()`，导致所有
+///    长边 ≤ 1568px 的正常 PNG/JPG 走到 `first.image.toByteData()` 时必抛异常，
+///    被吞成「读不出来或格式不支持」；
+/// 2. 后台 headless FlutterEngine 可能缺少 GPU 上下文导致 `dart:ui` 编解码失败：
+///    若原字节本身就是合法 PNG/JPEG/WebP/GIF 且未超体积上限，直接透传原字节兜底。
+Future<({Uint8List bytes, String mimeType})?> _prepareImageBytes(
+  Uint8List raw,
+) async {
+  final detectedMime = detectImageMime(raw);
   ui.Codec? codec;
+  ui.Image? firstImage;
+  ui.Image? scaledImage;
   try {
-    // 先只解尺寸（不分配整张位图），据此算目标边长
     codec = await ui.instantiateImageCodec(raw);
     final first = await codec.getNextFrame();
-    final w = first.image.width;
-    final h = first.image.height;
+    firstImage = first.image;
+    final w = firstImage.width;
+    final h = firstImage.height;
     final longEdge = w > h ? w : h;
 
-    // 小图直接用原帧；大图按比例给 targetWidth/targetHeight（原生缩放）
     final needShrink = longEdge > kMaxImageEdge;
-    final tw = needShrink ? (w >= h ? kMaxImageEdge : (w * kMaxImageEdge / h).round()) : w;
-    final th = needShrink ? (h > w ? kMaxImageEdge : (h * kMaxImageEdge / w).round()) : h;
-
-    first.image.dispose();
-
-    if (needShrink) {
-      codec.dispose();
-      codec = await ui.instantiateImageCodec(raw, targetWidth: tw, targetHeight: th);
-      final scaled = await codec.getNextFrame();
-      final data = await scaled.image.toByteData(format: ui.ImageByteFormat.png);
-      scaled.image.dispose();
-      return data?.buffer.asUint8List();
+    if (!needShrink) {
+      // 标准格式（PNG/JPEG/WebP/GIF）且体积合规直接透传，避免无意义重编码膨胀
+      if (detectedMime != null && raw.length <= kMaxImageBytes) {
+        return (bytes: raw, mimeType: detectedMime);
+      }
+      final data = await firstImage.toByteData(format: ui.ImageByteFormat.png);
+      final png = data?.buffer.asUint8List();
+      if (png != null) return (bytes: png, mimeType: 'image/png');
+      return detectedMime != null
+          ? (bytes: raw, mimeType: detectedMime)
+          : null;
     }
 
-    // 不需要缩放时，仍然重新编码成 PNG —— 统一格式，避免 provider 对
-    // heic/webp 支持不一致（heic 尤其：多数云端不认）
-    final data = await first.image.toByteData(format: ui.ImageByteFormat.png);
-    return data?.buffer.asUint8List();
+    final tw = w >= h ? kMaxImageEdge : (w * kMaxImageEdge / h).round();
+    final th = h > w ? kMaxImageEdge : (h * kMaxImageEdge / w).round();
+    firstImage.dispose();
+    firstImage = null;
+    codec.dispose();
+    codec = await ui.instantiateImageCodec(
+      raw,
+      targetWidth: tw,
+      targetHeight: th,
+    );
+    final scaled = await codec.getNextFrame();
+    scaledImage = scaled.image;
+    final data = await scaledImage.toByteData(format: ui.ImageByteFormat.png);
+    final png = data?.buffer.asUint8List();
+    if (png != null) return (bytes: png, mimeType: 'image/png');
+    return detectedMime != null ? (bytes: raw, mimeType: detectedMime) : null;
   } catch (_) {
+    // 后台 headless Engine 无 GPU 上下文时，只要文件头是合法 PNG/JPEG/WebP/GIF 且体积合规就直接透传
+    if (detectedMime != null && raw.length <= kMaxImageBytes) {
+      return (bytes: raw, mimeType: detectedMime);
+    }
     return null;
   } finally {
+    firstImage?.dispose();
+    scaledImage?.dispose();
     codec?.dispose();
   }
 }
