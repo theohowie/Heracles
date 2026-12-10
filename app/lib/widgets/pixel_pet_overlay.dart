@@ -2,28 +2,83 @@
 // SPDX-License-Identifier: GPL-3.0
 //
 // 输入框上边框像素宠物浮层：
-// · 叠放在 ChatScreen 消息区域 Stack 顶部，bottom = 0 即输入框上边框（活动地面）；
-// · 平时自主散步、停顿休息、随机转向；
-// · 仅宠物本体响应拖拽（其余区域手势完全穿透，不挡聊天滚动）；
+// · 叠放在 ChatScreen body 外层 Stack 顶部，绘制在 InputBar 上边框之前；
+// · 通过 [PetGroundMeasurer] 实时读取 InputBar 高度，减去 [groundInset]（上外边距 + 脚部微内嵌），
+//   使宠物双脚与地面投影自然踩在输入框上边框线上（内嵌 5dp，贴合参考图质感）；
+// · 仅宠物本体响应拖拽（其余区域手势完全穿透，不挡聊天滚动与输入）；
 // · 拖拽纵向严格限制 y >= 0（绝不能拖到输入框上边框以下），松手后受重力下落并轻弹落地。
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../models/pet_sprite.dart';
 import '../theme/app_theme.dart';
 
+/// 零额外重建开销的高度测量器：把子组件（如 `InputBar`）的实际渲染高度同步写入 [heightNotifier]。
+class PetGroundMeasurer extends SingleChildRenderObjectWidget {
+  const PetGroundMeasurer({
+    super.key,
+    required this.heightNotifier,
+    required super.child,
+  });
+
+  final ValueNotifier<double> heightNotifier;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderPetGroundMeasurer(heightNotifier);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderObject renderObject,
+  ) {
+    (renderObject as _RenderPetGroundMeasurer).heightNotifier = heightNotifier;
+  }
+}
+
+class _RenderPetGroundMeasurer extends RenderProxyBox {
+  _RenderPetGroundMeasurer(this.heightNotifier);
+
+  ValueNotifier<double> heightNotifier;
+  double _lastReported = -1;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final h = size.height;
+    if ((h - _lastReported).abs() > 0.5) {
+      _lastReported = h;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if ((heightNotifier.value - h).abs() > 0.5) {
+          heightNotifier.value = h;
+        }
+      });
+    }
+  }
+}
+
 class PixelPetOverlay extends StatefulWidget {
   const PixelPetOverlay({
     super.key,
     required this.sprite,
-    this.spriteSize = 54,
+    this.spriteSize = 52,
+    this.groundHeightListenable,
+    this.groundInset = 16.0,
   });
 
   final PetSprite sprite;
   final double spriteSize;
+
+  /// `InputBar` 实测总高度（含顶部外边距）。
+  final ValueListenable<double>? groundHeightListenable;
+
+  /// 从 `InputBar` 顶部向下内嵌的像素：10dp 上外边距 + 6dp 脚部微微嵌入上边框线。
+  final double groundInset;
 
   @override
   State<PixelPetOverlay> createState() => _PixelPetOverlayState();
@@ -36,7 +91,7 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
   late final Ticker _ticker;
   final math.Random _rng = math.Random();
 
-  double _x = 28;
+  double _x = 36;
   double _y = 0; // 距输入框上边框（地面）的高度，严格 >= 0
   double _vx = 42;
   double _vy = 0;
@@ -46,10 +101,11 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
   double _animTime = 0;
   Duration _lastTick = Duration.zero;
   double _stageW = 360;
-  double _stageH = 300;
+  double _stageH = 600;
   bool _initializedX = false;
 
-  static const double _edgePad = 8;
+  /// 避开输入卡左右圆角，让宠物稳稳踩在平坦的上边框线上。
+  static const double _edgePad = 24;
   static const double _hitPad = 10;
 
   @override
@@ -62,6 +118,13 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
   void dispose() {
     _ticker.dispose();
     super.dispose();
+  }
+
+  double _currentGroundBottom() {
+    final raw = widget.groundHeightListenable?.value ?? 0.0;
+    if (raw <= 0) return 0.0;
+    final maxGround = math.max(0.0, _stageH - widget.spriteSize - 8);
+    return (raw - widget.groundInset).clamp(0.0, maxGround);
   }
 
   void _onTick(Duration elapsed) {
@@ -138,10 +201,11 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
 
   void _onPanUpdate(DragUpdateDetails details) {
     final maxX = math.max(_edgePad, _stageW - widget.spriteSize - _edgePad);
-    final maxY = math.max(0.0, _stageH - widget.spriteSize - 8);
+    final groundBottom = _currentGroundBottom();
+    final maxY = math.max(0.0, _stageH - groundBottom - widget.spriteSize - 8);
     setState(() {
       _x = (_x + details.delta.dx).clamp(_edgePad, maxX);
-      // 向上拖 delta.dy < 0 ⇒ 高度 _y 增加；严格限制 _y >= 0，不能拖到输入框上边框下面！
+      // 向上拖 delta.dy < 0 ⇒ 高度 _y 增加；严格限制 _y >= 0，不能拖到输入框上边框以下！
       _y = (_y - details.delta.dy).clamp(0.0, maxY);
       if (details.delta.dx.abs() > 0.5) {
         _facingLeft = details.delta.dx < 0;
@@ -187,15 +251,19 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildStage(BuildContext context, double groundBottom) {
     final h = Hue.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         _stageW = constraints.maxWidth.isFinite ? constraints.maxWidth : 360;
-        _stageH = constraints.maxHeight.isFinite ? constraints.maxHeight : 300;
+        _stageH = constraints.maxHeight.isFinite ? constraints.maxHeight : 600;
         final maxX = math.max(_edgePad, _stageW - widget.spriteSize - _edgePad);
-        final maxY = math.max(0.0, _stageH - widget.spriteSize - 8);
+        final effectiveGround = groundBottom.clamp(
+          0.0,
+          math.max(0.0, _stageH - widget.spriteSize - 8),
+        );
+        final maxY =
+            math.max(0.0, _stageH - effectiveGround - widget.spriteSize - 8);
         if (!_initializedX) {
           _initializedX = true;
           _x = (_stageW * 0.25).clamp(_edgePad, maxX);
@@ -205,20 +273,20 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
         }
 
         final shadowScale = (1.0 - _y / 220.0).clamp(0.35, 1.0);
-        final shadowW = (widget.spriteSize * 0.62 * shadowScale);
+        final shadowW = widget.spriteSize * 0.56 * shadowScale;
 
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            // 地面投影（贴在输入框上边框，不拦截触摸）
+            // 脚底地面投影（贴合内嵌在输入框上边框内侧，不拦截触摸）
             Positioned(
               left: _x + (widget.spriteSize - shadowW) / 2,
-              bottom: 1,
+              bottom: (effectiveGround - 2).clamp(0.0, _stageH).toDouble(),
               child: IgnorePointer(
                 child: Container(
                   width: shadowW,
                   height: 3,
-                  color: h.text.withValues(alpha: 0.14 * shadowScale),
+                  color: h.text.withValues(alpha: 0.20 * shadowScale),
                 ),
               ),
             ),
@@ -226,7 +294,7 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
             Positioned(
               key: const Key('pixel-pet-actor'),
               left: _x - _hitPad,
-              bottom: _y,
+              bottom: effectiveGround + _y,
               width: widget.spriteSize + _hitPad * 2,
               height: widget.spriteSize + _hitPad,
               child: GestureDetector(
@@ -248,6 +316,22 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
             ),
           ],
         );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final listenable = widget.groundHeightListenable;
+    if (listenable == null) {
+      return _buildStage(context, 0);
+    }
+    return ValueListenableBuilder<double>(
+      valueListenable: listenable,
+      builder: (context, rawHeight, _) {
+        if (rawHeight <= 0) return const SizedBox.shrink();
+        final groundBottom = math.max(0.0, rawHeight - widget.groundInset);
+        return _buildStage(context, groundBottom);
       },
     );
   }

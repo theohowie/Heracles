@@ -513,6 +513,9 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 完整保留主页顶栏指标、左右侧边栏、MessageRow/Diff/工具卡与 InputBar）。
   String? _viewingSubAgentId;
 
+  /// `InputBar` 实测总高度，供桌面像素宠物把脚部精准内嵌到输入框上边框线上。
+  final ValueNotifier<double> _inputBarHeight = ValueNotifier<double>(0);
+
   SubAgentRunItem? get _activeSubAgent {
     final id = _viewingSubAgentId;
     if (id == null) return null;
@@ -6546,6 +6549,7 @@ class _ChatScreenState extends State<ChatScreen> {
     // 顺带把缓冲一起丢掉：里面的字属于已经离开的这个页面。
     _clearStreamState();
     _liveSubAgentsNotifier.dispose();
+    _inputBarHeight.dispose();
     _scroll.dispose();
     _jevInputCtrl.dispose();
     super.dispose();
@@ -6933,7 +6937,9 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
         actions: [_decisionMode ? _jevTopStatus(h) : _topMetrics(h)],
       ),
-      body: Column(
+      body: Stack(
+        children: [
+          Column(
         children: [
           // ★ 2026-12-01（目标模式）：目标条常驻，显示**状态 + 轮次**。
           //   点它打开操作面板（暂停/恢复、改目标、删除、看判据）；✕ = 删除。
@@ -7117,18 +7123,6 @@ class _ChatScreenState extends State<ChatScreen> {
                       ),
                     ),
                   ),
-                // ★ 2026-12-10：像素风桌面宠物（输入框上边框即地面，支持散步、拖拽、重力下落）
-                ValueListenableBuilder<AppSettings>(
-                  valueListenable: widget.settings,
-                  builder: (context, s, _) {
-                    if (!s.petEnabled) return const SizedBox.shrink();
-                    return Positioned.fill(
-                      child: PixelPetOverlay(
-                        sprite: s.activePetSprite,
-                      ),
-                    );
-                  },
-                ),
               ],
                   ),
                 ),
@@ -7158,7 +7152,9 @@ class _ChatScreenState extends State<ChatScreen> {
           // ★ 2026-12-10：多智能体派发卡片已改为内联在主会话消息流中（对齐文件编辑卡样式），
           //   运行中显示「将任务交给子智能体，等待返回结果」，完成后显示「已收到子智能体结果，继续完成」，
           //   点击任意子智能体行直接打开与主页同风格的全屏子会话界面（主会话 / 次会话）。
-          InputBar(
+          PetGroundMeasurer(
+            heightNotifier: _inputBarHeight,
+            child: InputBar(
             // ★ 输入可用性按【当前会话】判，不是全局 `_busy`（2026-10-11 修 t14）
             //
             // ## 用户报的"切换会话就不工作"的真身
@@ -7277,7 +7273,25 @@ class _ChatScreenState extends State<ChatScreen> {
                 unawaited(_pickFromCatalog(context, id)),
             onModelTap: () => Navigator.of(context).pushNamed('/settings'),
           ),
+          ),
           ],
+        ],
+      ),
+          // ★ 2026-12-10：像素风桌面宠物（绘在 InputBar 上边框之前，脚部微内嵌进上边框线）
+          if (!_decisionMode)
+            ValueListenableBuilder<AppSettings>(
+              valueListenable: widget.settings,
+              builder: (context, s, _) {
+                if (!s.petEnabled) return const SizedBox.shrink();
+                return Positioned.fill(
+                  child: PixelPetOverlay(
+                    sprite: s.activePetSprite,
+                    groundHeightListenable: _inputBarHeight,
+                    groundInset: 16.0,
+                  ),
+                );
+              },
+            ),
         ],
       ),
     ),
