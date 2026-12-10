@@ -2543,16 +2543,19 @@ String resolveMarkdownImageSrc(String rawSrc, {String? baseDir}) {
   return '$cleanRoot/$s';
 }
 
-/// 工作区输出图片的 2×2 正方形圆角网格：
+/// 工作区输出图片的 3×2 正方形圆角网格：
 /// · 每张图强制 1:1 正方形 + 圆角（BoxFit.cover），避免不同比例参差不齐；
-/// · 一行最多 2 张，最多展示 4 张（2 行）；
-/// · 超过 4 张时，在第 4 张上叠加半透明蒙版显示 `+x`，点击打开多图画廊浏览全部图片。
+/// · 一行最多 3 张，最多展示 6 张（2 行）；
+/// · 超过 6 张时，在第 6 张上叠加半透明蒙版显示 `+x`，点击打开多图画廊浏览全部图片。
 class MarkdownImageGrid extends StatelessWidget {
   const MarkdownImageGrid({
     super.key,
     required this.images,
     this.baseDir,
   });
+
+  static const int _kColumns = 3;
+  static const int _kMaxVisible = 6;
 
   final List<({String alt, String rawSrc})> images;
   final String? baseDir;
@@ -2576,12 +2579,15 @@ class MarkdownImageGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (images.isEmpty) return const SizedBox.shrink();
-    final visibleCount = images.length > 4 ? 4 : images.length;
-    final extraCount = images.length > 4 ? images.length - 4 : 0;
+    final visibleCount =
+        images.length > _kMaxVisible ? _kMaxVisible : images.length;
+    final extraCount =
+        images.length > _kMaxVisible ? images.length - _kMaxVisible : 0;
 
     Widget buildTile(int idx) {
       final img = images[idx];
-      final badge = (idx == 3 && extraCount > 0) ? extraCount : 0;
+      final badge =
+          (idx == _kMaxVisible - 1 && extraCount > 0) ? extraCount : 0;
       return Expanded(
         child: MarkdownInlineImage(
           key: ValueKey<String>('md-grid-img-$idx-${img.rawSrc}'),
@@ -2596,21 +2602,19 @@ class MarkdownImageGrid extends StatelessWidget {
     }
 
     final rows = <Widget>[];
-    for (var start = 0; start < visibleCount; start += 2) {
-      final hasSecond = start + 1 < visibleCount;
-      rows.add(
-        Row(
-          children: [
-            buildTile(start),
-            const SizedBox(width: HSpace.sm),
-            if (hasSecond)
-              buildTile(start + 1)
-            else
-              const Expanded(child: SizedBox.shrink()),
-          ],
-        ),
-      );
-      if (start + 2 < visibleCount) {
+    for (var start = 0; start < visibleCount; start += _kColumns) {
+      final rowChildren = <Widget>[];
+      for (var col = 0; col < _kColumns; col++) {
+        if (col > 0) rowChildren.add(const SizedBox(width: HSpace.sm));
+        final idx = start + col;
+        if (idx < visibleCount) {
+          rowChildren.add(buildTile(idx));
+        } else {
+          rowChildren.add(const Expanded(child: SizedBox.shrink()));
+        }
+      }
+      rows.add(Row(children: rowChildren));
+      if (start + _kColumns < visibleCount) {
         rows.add(const SizedBox(height: HSpace.sm));
       }
     }
