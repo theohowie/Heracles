@@ -201,7 +201,7 @@ class MessageRow extends StatelessWidget {
       }
     }
     final stripped = text.replaceAll(_mdImgTagRe, ' ');
-    final widgets = <Widget>[];
+    final items = <({String alt, String rawSrc})>[];
     final seen = <String>{...alreadyShown};
     for (final m in _mentionedImgRe.allMatches(stripped)) {
       final raw = (m.group(1) ?? '').trim();
@@ -211,13 +211,12 @@ class MessageRow extends StatelessWidget {
       final resolved = resolveMarkdownImageSrc(raw, baseDir: baseDir);
       if (resolved.isEmpty || !seen.add(resolved)) continue;
       if (!File(resolved).existsSync()) continue;
-      widgets.add(MarkdownInlineImage(
-        alt: raw,
-        rawSrc: raw,
-        baseDir: baseDir,
-      ));
+      items.add((alt: raw, rawSrc: raw));
     }
-    return widgets;
+    if (items.isEmpty) return const [];
+    return <Widget>[
+      MarkdownImageGrid(images: items, baseDir: baseDir),
+    ];
   }
 
   /// **变更报告卡片**（2026-10-22，用户点名要参考界面那个"已编辑 N 个文件"）。
