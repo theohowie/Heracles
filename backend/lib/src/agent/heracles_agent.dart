@@ -60,6 +60,7 @@ import 'tools/apk_tools.dart';
 import 'tools/git_tools.dart';
 import 'tools/file_manage_tools.dart';
 import 'tools/file_tools.dart';
+import 'tools/pet_tools.dart';
 import 'tools/image_tools.dart';
 import 'tools/info_tools.dart';
 import 'tools/interaction_tools.dart';
@@ -849,6 +850,7 @@ class HeraclesAgent {
         'save_memory',
         'activate_skills',
         'deactivate_skills',
+        'create_pet_sprite',
       }.contains(tool);
 
   /// **上下文构成**（C5，2026-10-24）—— 三块的**估算** token。
@@ -1022,6 +1024,8 @@ class HeraclesAgent {
       ...buildFileOpsTools(factory, _caps),
       // ★ 1.0 SHARE-01（2026-11-17）：export_session_markdown（脱敏导出）
       ...buildSessionExportTools(factory, _caps),
+      // ★ 2026-12-10：create_pet_sprite（自定义像素风桌面宠物）
+      ...buildPetTools(),
       // ★ 2026-11-27（用户要求）：自我扩展 —— 让用户"发一句提示词"就能
       //   让 agent 自己装 skill / 连 MCP（写工作区 .heracles/ 约定目录）。
       ...buildSelfExtensionTools(factory, _caps),  // 2 个：install_skill / connect_mcp

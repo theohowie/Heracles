@@ -12,6 +12,7 @@ import 'package:heracles_backend/heracles_backend.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/attachment.dart';
+import '../models/pet_sprite.dart';
 import '../models/jev.dart';
 import '../models/message.dart';
 import '../models/session_usage.dart';
@@ -53,6 +54,7 @@ import '../widgets/bw_model_sheet.dart' show showModelCatalogSheet;
 import '../widgets/subagent_card.dart';
 import '../widgets/terminal_sheet.dart';
 import '../widgets/workbench_drawer.dart';
+import '../widgets/pixel_pet_overlay.dart';
 import '../widgets/chat_plus_sheet.dart';
 import '../widgets/in_app_browser_sheet.dart';
 import '../widgets/run_stop_banner.dart';
@@ -2692,8 +2694,26 @@ class _ChatScreenState extends State<ChatScreen> {
             .where((s) => s.archived)
             .length,
         onOpenArchived: _openArchivedPage,
+        onCustomizePet: _startCustomizePetFlow,
       ),
     ));
+  }
+
+  /// 从设置页「桌面宠物 → 自定义样式」跳回主页，关闭设置与抽屉并在输入框预填引导语。
+  void _startCustomizePetFlow() {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    if (_scaffoldKey.currentState?.isDrawerOpen == true) {
+      Navigator.of(context).pop();
+    }
+    if (_viewingSubAgentId != null) {
+      setState(() => _viewingSubAgentId = null);
+    }
+    const prompt = '帮我调用 create_pet_sprite 工具设计一只新的像素风桌面宠物，我想要的形象是：';
+    _inputCtrl.value = const TextEditingValue(
+      text: prompt,
+      selection: TextSelection.collapsed(offset: prompt.length),
+    );
+    showIosToast(context, tr('请补充你想要的像素宠物形象并发送'));
   }
 
   /// **自动化任务页**（2026-11-02：入口从设置页移到抽屉 —— 用户裁定三个
@@ -3559,6 +3579,13 @@ class _ChatScreenState extends State<ChatScreen> {
             }
           }
         });
+        if (tool == 'create_pet_sprite' && e.ok == true) {
+          final created = PetSprite.tryParseFromToolResult(e.result);
+          if (created != null) {
+            unawaited(widget.settings.saveCustomPetSprite(created));
+            showIosToast(context, '${tr('已切换宠物')}：${created.name}');
+          }
+        }
         _followBottomIfNeeded();
 
       // ---- 被拦截：**不是**工具失败，单独一类 ----
@@ -7090,6 +7117,18 @@ class _ChatScreenState extends State<ChatScreen> {
                       ),
                     ),
                   ),
+                // ★ 2026-12-10：像素风桌面宠物（输入框上边框即地面，支持散步、拖拽、重力下落）
+                ValueListenableBuilder<AppSettings>(
+                  valueListenable: widget.settings,
+                  builder: (context, s, _) {
+                    if (!s.petEnabled) return const SizedBox.shrink();
+                    return Positioned.fill(
+                      child: PixelPetOverlay(
+                        sprite: s.activePetSprite,
+                      ),
+                    );
+                  },
+                ),
               ],
                   ),
                 ),

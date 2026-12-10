@@ -1,0 +1,590 @@
+// Copyright (C) 2026 The Heracles Authors
+// SPDX-License-Identifier: GPL-3.0
+//
+// 像素风桌面宠物模型、4 套 Heracles 专属内置形象与无抗锯齿像素渲染器。
+
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+/// 一只像素风桌面宠物（支持 8x8 ~ 24x24 任意正方形/矩形像素网格）。
+class PetSprite {
+  const PetSprite({
+    required this.id,
+    required this.name,
+    required this.palette,
+    required this.idle,
+    required this.walk1,
+    required this.walk2,
+    required this.drag,
+    this.isCustom = false,
+  });
+
+  final String id;
+  final String name;
+  final Map<String, Color?> palette;
+  final List<String> idle;
+  final List<String> walk1;
+  final List<String> walk2;
+  final List<String> drag;
+  final bool isCustom;
+
+  List<String> frameOf(String frameName) => switch (frameName) {
+        'walk1' => walk1.isNotEmpty ? walk1 : idle,
+        'walk2' => walk2.isNotEmpty ? walk2 : idle,
+        'drag' => drag.isNotEmpty ? drag : idle,
+        _ => idle,
+      };
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'id': id,
+        'name': name,
+        'isCustom': isCustom,
+        'palette': <String, String?>{
+          for (final e in palette.entries)
+            e.key: e.value == null ? null : _colorToHex(e.value!),
+        },
+        'idle': idle,
+        'walk1': walk1,
+        'walk2': walk2,
+        'drag': drag,
+      };
+
+  static String _colorToHex(Color c) {
+    final argb = c.toARGB32();
+    final rgb = argb & 0x00FFFFFF;
+    return '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
+  }
+
+  static Color? _parseHexColor(Object? raw) {
+    if (raw == null) return null;
+    final s = raw.toString().trim();
+    if (s.isEmpty || s.toLowerCase() == 'transparent') return null;
+    final cleaned = s.startsWith('#') ? s.substring(1) : s;
+    if (cleaned.length == 6) {
+      final v = int.tryParse('FF$cleaned', radix: 16);
+      return v == null ? null : Color(v);
+    }
+    if (cleaned.length == 8) {
+      final v = int.tryParse(cleaned, radix: 16);
+      return v == null ? null : Color(v);
+    }
+    return null;
+  }
+
+  static List<String> _parseRows(Object? raw) {
+    if (raw is! List) return const <String>[];
+    return raw.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
+  }
+
+  static PetSprite? fromJson(Map<String, dynamic> m, {bool? forceCustom}) {
+    final id = (m['id'] ?? '').toString().trim();
+    final name = (m['name'] ?? '').toString().trim();
+    final idle = _parseRows(m['idle']);
+    if (id.isEmpty || name.isEmpty || idle.isEmpty) return null;
+    final rawPal = m['palette'];
+    if (rawPal is! Map) return null;
+    final palette = <String, Color?>{'.': null};
+    for (final entry in rawPal.entries) {
+      final k = entry.key.toString();
+      if (k.length != 1) continue;
+      palette[k] = k == '.' ? null : _parseHexColor(entry.value);
+    }
+    final walk1 = _parseRows(m['walk1']);
+    final walk2 = _parseRows(m['walk2']);
+    final drag = _parseRows(m['drag']);
+    return PetSprite(
+      id: id,
+      name: name,
+      palette: palette,
+      idle: idle,
+      walk1: walk1.isNotEmpty ? walk1 : idle,
+      walk2: walk2.isNotEmpty ? walk2 : idle,
+      drag: drag.isNotEmpty ? drag : idle,
+      isCustom: forceCustom ?? (m['isCustom'] == true),
+    );
+  }
+
+  /// 从 `create_pet_sprite` 工具返回的 JSON 字符串解析出新创建的自定义宠物。
+  static PetSprite? tryParseFromToolResult(String? rawResult) {
+    if (rawResult == null || rawResult.trim().isEmpty) return null;
+    try {
+      final decoded = jsonDecode(rawResult);
+      if (decoded is! Map) return null;
+      if (decoded['ok'] != true) return null;
+      if (decoded['action'] != 'pet_sprite_created') return null;
+      final spriteMap = decoded['sprite'];
+      if (spriteMap is! Map) return null;
+      return fromJson(
+        Map<String, dynamic>.from(spriteMap),
+        forceCustom: true,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// 4 套 Heracles 专属内置像素风宠物（默认：大力神赫拉克勒斯）。
+const List<PetSprite> kBuiltinPetSprites = <PetSprite>[
+  // 1. 大力神赫拉克勒斯（20x20：尼米亚雄狮头盔 + 肌肉胸甲 + 扛肩巨型橄榄木大棒）
+  PetSprite(
+    id: 'heracles',
+    name: '大力神赫拉克勒斯',
+    palette: <String, Color?>{
+      '.': null,
+      'k': Color(0xFF111827),
+      'm': Color(0xFF92400E),
+      'g': Color(0xFFD97706),
+      'y': Color(0xFFFBBF24),
+      's': Color(0xFFF59E6C),
+      'd': Color(0xFFC2714F),
+      'b': Color(0xFF3F2316),
+      'c': Color(0xFF78350F),
+      'l': Color(0xFFA16207),
+      'w': Color(0xFFF9FAFB),
+      'p': Color(0xFF374151),
+    },
+    idle: <String>[
+      '.....kk..kk....kk...',
+      '....kggkkggk..kcck..',
+      '...kggmggmggkkclck..',
+      '..kggmggggmggkclck..',
+      '..kmmgssssgmmkcck...',
+      '..kmgbskksbgmkcck...',
+      '..kmgssssssgmkck....',
+      '..kmmgbbbbgmmkck....',
+      '.kkmmksssskmmkck....',
+      'kggkssdsdssdskck....',
+      'kgkksddddddsskyk....',
+      'kpkksdssssdssksk....',
+      '.kkkyyyyyyyyykkk....',
+      '..kkwwwwwwwwwwk.....',
+      '..kpwwkwwwwkwwk.....',
+      '...ksskk..kkssk.....',
+      '...kssk....kssk.....',
+      '...kyyk....kyyk.....',
+      '..kgggk....kgggk....',
+      '..kkkkk....kkkkk....',
+    ],
+    walk1: <String>[
+      '.....kk..kk.....kk..',
+      '....kggkkggk...kcck.',
+      '...kggmggmggk.kclck.',
+      '..kggmggggmggkkclck.',
+      '..kmmgssssgmmkkcck..',
+      '..kmgbskksbgmkcck...',
+      '..kmgssssssgmkck....',
+      '..kmmgbbbbgmmkck....',
+      '.kkmmksssskmmkck....',
+      'kggkssdsdssdskck....',
+      'kgkksddddddsskyk....',
+      'kpkksdssssdssksk....',
+      '.kkkyyyyyyyyykkk....',
+      '..kkwwwwwwwwwwk.....',
+      '.kppwwkwwwwkwwk.....',
+      '..ksskk....kkssk....',
+      '..kssk......kssk....',
+      '..kyyk......kyyk....',
+      '.kgggk......kgggk...',
+      '.kkkkk......kkkkk...',
+    ],
+    walk2: <String>[
+      '.....kk..kk....kk...',
+      '....kggkkggk..kcck..',
+      '...kggmggmggkkclck..',
+      '..kggmggggmggkclck..',
+      '..kmmgssssgmmkcck...',
+      '..kmgbskksbgmkcck...',
+      '..kmgssssssgmkck....',
+      '..kmmgbbbbgmmkck....',
+      '..kmmksssskmmkck....',
+      '.kggkssdsdssdskk....',
+      '.kgkksddddddssyk....',
+      '..kkksdssssdsssk....',
+      '..kkyyyyyyyyykkk....',
+      '...kwwwwwwwwwwk.....',
+      '...kwwkwwwwkwwk.....',
+      '....ksskkkkssk......',
+      '....kssk..kssk......',
+      '....kyyk..kyyk......',
+      '...kgggk..kgggk.....',
+      '...kkkkk..kkkkk.....',
+    ],
+    drag: <String>[
+      '.....kk..kk......kk.',
+      '....kggkkggk....kcck',
+      '...kggmggmggk..kclck',
+      '..kggmggggmggkkclck.',
+      '..kmmgssssgmmkkcck..',
+      '..kmgbskksbgmkcck...',
+      '..kmgssssssgmkck....',
+      '..kmmgbbbbgmmkck....',
+      'kk.mmksssskmmkyk....',
+      'ksgkssdsdssdsksk....',
+      'kykksddddddsskkk....',
+      '.kkksdssssdssk......',
+      '..kkyyyyyyyyyk......',
+      '..kkwwwwwwwwwwk.....',
+      '...kwwkwwwwkwwk.....',
+      '...kssk....kssk.....',
+      '..kssk......kssk....',
+      '..kyyk......kyyk....',
+      '..kggk......kggk....',
+      '....................',
+    ],
+  ),
+
+  // 2. 尼米亚雄狮（16x16：赫拉克勒斯第一功绩伙伴）
+  PetSprite(
+    id: 'lion',
+    name: '尼米亚雄狮',
+    palette: <String, Color?>{
+      '.': null,
+      'k': Color(0xFF18181B),
+      'm': Color(0xFF3F3F46),
+      'g': Color(0xFFD97706),
+      'y': Color(0xFFFBBF24),
+      'w': Color(0xFFFEF3C7),
+      'e': Color(0xFF111827),
+    },
+    idle: <String>[
+      '....kk....kk....',
+      '..kkggkkkkggkk..',
+      '.kggmmmmmmmmggk.',
+      '.kgmmyyyyyymmgk.',
+      '.kmmyeyyyyeymmk.',
+      '.kmmyyywwyyymmk.',
+      '.kgmmywkkwymmgk.',
+      '..kggmwwwwmggk..',
+      '...kkggggggkk...',
+      '...kyywwwwyyk.k.',
+      '...kyywwwwyyk.gk',
+      '...kyyyyyyyyk.k.',
+      '....kkkkkkkkkk..',
+      '....yy....yy....',
+      '....ww....ww....',
+      '................',
+    ],
+    walk1: <String>[
+      '....kk....kk....',
+      '..kkggkkkkggkk..',
+      '.kggmmmmmmmmggk.',
+      '.kgmmyyyyyymmgk.',
+      '.kmmyeyyyyeymmk.',
+      '.kmmyyywwyyymmk.',
+      '.kgmmywkkwymmgk.',
+      '..kggmwwwwmggk..',
+      '...kkggggggkk.k.',
+      '...kyywwwwyyk.gk',
+      '...kyywwwwyykk..',
+      '...kyyyyyyyyk...',
+      '....kkkkkkkk....',
+      '...yy......yy...',
+      '...ww......ww...',
+      '................',
+    ],
+    walk2: <String>[
+      '....kk....kk....',
+      '..kkggkkkkggkk..',
+      '.kggmmmmmmmmggk.',
+      '.kgmmyyyyyymmgk.',
+      '.kmmyeyyyyeymmk.',
+      '.kmmyyywwyyymmk.',
+      '.kgmmywkkwymmgk.',
+      '..kggmwwwwmggk..',
+      '...kkggggggkk...',
+      '...kyywwwwyyk.k.',
+      '...kyywwwwyykk..',
+      '...kyyyyyyyyk...',
+      '....kkkkkkkk....',
+      '.....yy..yy.....',
+      '.....ww..ww.....',
+      '................',
+    ],
+    drag: <String>[
+      '....kk....kk....',
+      '..kkggkkkkggkk..',
+      '.kggmmmmmmmmggk.',
+      '.kgmmyyyyyymmgk.',
+      '.kmmyeyyyyeymmk.',
+      '.kmmyyywwyyymmk.',
+      '.kgmmywkkwymmgk.',
+      '..kggmwwwwmggk..',
+      '...kkggggggkk...',
+      '..y.kywwwwyk.y..',
+      '....kywwwwyk....',
+      '....kyyyyyyk....',
+      '....yy....yy....',
+      '....yy....yy....',
+      '....ww....ww....',
+      '................',
+    ],
+  ),
+
+  // 3. 极简墨猫（16x16：纯黑白墨水风格 + Heracles 状态绿瞳）
+  PetSprite(
+    id: 'ink_cat',
+    name: '极简墨猫',
+    palette: <String, Color?>{
+      '.': null,
+      'k': Color(0xFF111827),
+      'd': Color(0xFF374151),
+      'w': Color(0xFFF9FAFB),
+      'g': Color(0xFF22C55E),
+    },
+    idle: <String>[
+      '................',
+      '...kk......kk...',
+      '..kwk......kwk..',
+      '..kwwkkkkkkwwk..',
+      '..kkkkkkkkkkkk..',
+      '..kkdkkkkkkdkk..',
+      '..kkgwkkkkwgkk..',
+      '..kkwwkkkkwwkk..',
+      '...kkwwwwwwkk...',
+      '....kkwwwwkk....',
+      '...kkwwwwwwkk..k',
+      '...kkwwwwwwkk.kk',
+      '...kkkkkkkkkk.k.',
+      '....kkkkkkkkkk..',
+      '....kk....kk....',
+      '....ww....ww....',
+    ],
+    walk1: <String>[
+      '................',
+      '...kk......kk...',
+      '..kwk......kwk..',
+      '..kwwkkkkkkwwk..',
+      '..kkkkkkkkkkkk..',
+      '..kkdkkkkkkdkk..',
+      '..kkgwkkkkwgkk..',
+      '..kkwwkkkkwwkk..',
+      '...kkwwwwwwkk...',
+      '....kkwwwwkk..k.',
+      '...kkwwwwwwkk.kk',
+      '...kkwwwwwwkkk..',
+      '...kkkkkkkkkk...',
+      '....kkkkkkkk....',
+      '...kk......kk...',
+      '...ww......ww...',
+    ],
+    walk2: <String>[
+      '................',
+      '...kk......kk...',
+      '..kwk......kwk..',
+      '..kwwkkkkkkwwk..',
+      '..kkkkkkkkkkkk..',
+      '..kkdkkkkkkdkk..',
+      '..kkgwkkkkwgkk..',
+      '..kkwwkkkkwwkk..',
+      '...kkwwwwwwkk...',
+      '....kkwwwwkk....',
+      '...kkwwwwwwkk.k.',
+      '...kkwwwwwwkkk..',
+      '...kkkkkkkkkk...',
+      '....kkkkkkkk....',
+      '.....kk..kk.....',
+      '.....ww..ww.....',
+    ],
+    drag: <String>[
+      '...kk......kk...',
+      '..kwk......kwk..',
+      '..kwwkkkkkkwwk..',
+      '..kkkkkkkkkkkk..',
+      '..kkwwkkkkwwkk..',
+      '..kgwkwwwwkwgk..',
+      '..kkwwkkkkwwkk..',
+      '...kkwwwwwwkk...',
+      '....kkwwwwkk....',
+      '...kkwwwwwwkk...',
+      '..k.kwwwwwwk.k..',
+      '....kkkkkkkk....',
+      '....kk....kk....',
+      '....kk....kk....',
+      '....ww....ww....',
+      '................',
+    ],
+  ),
+
+  // 4. H-内核机甲（16x16：胸口像素 H 徽章 + 绿灯天线）
+  PetSprite(
+    id: 'h_bot',
+    name: 'H-内核机甲',
+    palette: <String, Color?>{
+      '.': null,
+      'k': Color(0xFF111827),
+      'w': Color(0xFFF9FAFB),
+      's': Color(0xFFD1D5DB),
+      'd': Color(0xFF4B5563),
+      'g': Color(0xFF22C55E),
+    },
+    idle: <String>[
+      '.......gg.......',
+      '.......kk.......',
+      '...kkkkkkkkkk...',
+      '..kwwwwwwwwwwk..',
+      '..kwddddddddwk..',
+      '..kwdggddggdwk..',
+      '..kwddddddddwk..',
+      '..kssssssssssk..',
+      '...kkkkkkkkkk...',
+      '..kwwkwwwwkwwk..',
+      '..kwwkkkkkkwwk..',
+      '..kwwkwwwwkwwk..',
+      '...kssssssssk...',
+      '....kkkkkkkk....',
+      '....kk....kk....',
+      '...kkk....kkk...',
+    ],
+    walk1: <String>[
+      '.......gg.......',
+      '.......kk.......',
+      '...kkkkkkkkkk...',
+      '..kwwwwwwwwwwk..',
+      '..kwddddddddwk..',
+      '..kwdggddggdwk..',
+      '..kwddddddddwk..',
+      '..kssssssssssk..',
+      '...kkkkkkkkkk...',
+      '..kwwkwwwwkwwk..',
+      '..kwwkkkkkkwwk..',
+      '..kwwkwwwwkwwk..',
+      '...kssssssssk...',
+      '....kkkkkkkk....',
+      '...kk......kk...',
+      '..kkk......kkk..',
+    ],
+    walk2: <String>[
+      '.......gg.......',
+      '.......kk.......',
+      '...kkkkkkkkkk...',
+      '..kwwwwwwwwwwk..',
+      '..kwddddddddwk..',
+      '..kwdggddggdwk..',
+      '..kwddddddddwk..',
+      '..kssssssssssk..',
+      '...kkkkkkkkkk...',
+      '..kwwkwwwwkwwk..',
+      '..kwwkkkkkkwwk..',
+      '..kwwkwwwwkwwk..',
+      '...kssssssssk...',
+      '....kkkkkkkk....',
+      '.....kk..kk.....',
+      '....kkk..kkk....',
+    ],
+    drag: <String>[
+      '.......gg.......',
+      '.......kk.......',
+      '...kkkkkkkkkk...',
+      '..kwwwwwwwwwwk..',
+      '..kwddddddddwk..',
+      '..kwdggddggdwk..',
+      '..kwddddddddwk..',
+      '..kssssssssssk..',
+      '.k.kkkkkkkkkk.k.',
+      '...kwkwwwwkwk...',
+      '...kwkkkkkkwk...',
+      '...kwkwwwwkwk...',
+      '....kkkkkkkk....',
+      '....kk....kk....',
+      '...kkk....kkk...',
+      '................',
+    ],
+  ),
+];
+
+/// 无抗锯齿像素精灵绘制器（任意 8~24 网格自动等比缩放到 [size]）。
+class PetSpritePainter extends CustomPainter {
+  const PetSpritePainter({
+    required this.sprite,
+    this.frame = 'idle',
+    this.flipX = false,
+  });
+
+  final PetSprite sprite;
+  final String frame;
+  final bool flipX;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final grid = sprite.frameOf(frame);
+    if (grid.isEmpty) return;
+    final rows = grid.length;
+    final cols = grid.fold<int>(0, (m, r) => math.max(m, r.length));
+    if (cols == 0) return;
+
+    final dim = math.max(rows, cols);
+    final px = math.min(size.width, size.height) / dim;
+    final drawW = cols * px;
+    final drawH = rows * px;
+    final offsetX = (size.width - drawW) / 2;
+    final offsetY = size.height - drawH;
+
+    canvas.save();
+    if (flipX) {
+      canvas.translate(offsetX + drawW, offsetY);
+      canvas.scale(-1, 1);
+    } else {
+      canvas.translate(offsetX, offsetY);
+    }
+
+    final paint = Paint()
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = false;
+
+    for (var r = 0; r < rows; r++) {
+      final row = grid[r];
+      for (var c = 0; c < row.length; c++) {
+        final col = sprite.palette[row[c]];
+        if (col == null) continue;
+        paint.color = col;
+        final left = (c * px).floorToDouble();
+        final top = (r * px).floorToDouble();
+        final right = ((c + 1) * px).ceilToDouble();
+        final bottom = ((r + 1) * px).ceilToDouble();
+        canvas.drawRect(Rect.fromLTRB(left, top, right, bottom), paint);
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant PetSpritePainter oldDelegate) =>
+      oldDelegate.sprite.id != sprite.id ||
+      oldDelegate.frame != frame ||
+      oldDelegate.flipX != flipX ||
+      oldDelegate.sprite != sprite;
+}
+
+/// 静态/预览用像素精灵组件。
+class PetSpriteView extends StatelessWidget {
+  const PetSpriteView({
+    super.key,
+    required this.sprite,
+    this.frame = 'idle',
+    this.size = 48,
+    this.flipX = false,
+  });
+
+  final PetSprite sprite;
+  final String frame;
+  final double size;
+  final bool flipX;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: PetSpritePainter(
+          sprite: sprite,
+          frame: frame,
+          flipX: flipX,
+        ),
+      ),
+    );
+  }
+}

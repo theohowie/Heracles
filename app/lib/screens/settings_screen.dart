@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:heracles/i18n/l10n.dart';
 
 import '../models/jev.dart';
+import '../models/pet_sprite.dart';
 import '../models/settings.dart';
 import '../services/app_update_service.dart';
 import '../services/agent_bridge.dart';
@@ -56,9 +57,13 @@ class SettingsScreen extends StatelessWidget {
     this.archivedCountLoader,
     this.onOpenArchived,
     this.memorySource,
+    this.onCustomizePet,
   });
 
   final SettingsController controller;
+
+  /// 点击桌面宠物「自定义样式」后跳回主页并预填提示词。
+  final VoidCallback? onCustomizePet;
 
   /// 收藏对话入口：数量借读 + 打开二级页，都由聊天页提供。
   final int Function()? starredCountLoader;
@@ -121,6 +126,18 @@ class SettingsScreen extends StatelessWidget {
                     onTap: () => _push(
                       context,
                       AppearanceSettingsPage(controller: controller),
+                    ),
+                  ),
+                  _HomeRow(
+                    key: const Key('settings-pet-entry'),
+                    title: tr('桌面宠物'),
+                    subtitle: s.petEnabled ? s.activePetSprite.name : tr('已关闭'),
+                    onTap: () => _push(
+                      context,
+                      PetSettingsPage(
+                        controller: controller,
+                        onCustomizePet: onCustomizePet,
+                      ),
                     ),
                   ),
                 ],
@@ -5741,6 +5758,252 @@ class _SubAgentRoleModelsList extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+
+/// 桌面像素宠物设置页：
+/// · 开关；
+/// · 4 套 Heracles 专属内置像素形象选择；
+/// · 已保存的自定义像素宠物切换/删除；
+/// · 「自定义样式」入口：跳回主页辅助调用 `create_pet_sprite` 工具生成新形象。
+class PetSettingsPage extends StatelessWidget {
+  const PetSettingsPage({
+    super.key,
+    required this.controller,
+    this.onCustomizePet,
+  });
+
+  final SettingsController controller;
+  final VoidCallback? onCustomizePet;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return Scaffold(
+      backgroundColor: h.bg,
+      appBar: AppBar(
+        title: Text(tr('桌面宠物')),
+        leading: _iosBackLeading(context),
+      ),
+      body: ValueListenableBuilder<AppSettings>(
+        valueListenable: controller,
+        builder: (context, s, _) {
+          return ListView(
+            padding: const EdgeInsets.all(HSpace.lg),
+            children: [
+              _SettingsCard(
+                title: tr('桌面宠物'),
+                trailing: HSwitch(
+                  key: const Key('settings-pet-switch'),
+                  value: s.petEnabled,
+                  onChanged: (v) => unawaited(controller.setPetEnabled(v)),
+                ),
+                child: const SizedBox.shrink(),
+              ),
+              if (s.petEnabled) ...[
+                _SettingsCard(
+                  title: tr('内置样式'),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: HSpace.sm),
+                    child: GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: kBuiltinPetSprites.length,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        crossAxisSpacing: HSpace.sm,
+                        mainAxisSpacing: HSpace.sm,
+                        childAspectRatio: 1.35,
+                      ),
+                      itemBuilder: (context, idx) {
+                        final sprite = kBuiltinPetSprites[idx];
+                        final selected = s.activePetSprite.id == sprite.id;
+                        return GestureDetector(
+                          key: ValueKey<String>('pet-preset-${sprite.id}'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () =>
+                              unawaited(controller.setPetStyleId(sprite.id)),
+                          child: Container(
+                            padding: const EdgeInsets.all(HSpace.sm),
+                            decoration: BoxDecoration(
+                              color: h.surfaceAlt,
+                              borderRadius: BorderRadius.circular(HRadius.md),
+                              border: Border.all(
+                                color: selected ? h.text : h.border,
+                                width: selected ? 1.5 : 1,
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                PetSpriteView(sprite: sprite, size: 52),
+                                const SizedBox(height: HSpace.xs + 2),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        sprite.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: kBodySize,
+                                          fontWeight: selected
+                                              ? FontWeight.w600
+                                              : FontWeight.w400,
+                                          color: h.text,
+                                        ),
+                                      ),
+                                    ),
+                                    if (selected) ...[
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        Icons.check_rounded,
+                                        size: 16,
+                                        color: h.text,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                if (s.customPetSprites.isNotEmpty)
+                  _SettingsCard(
+                    title: tr('我的自定义'),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: HSpace.sm),
+                        for (final sprite in s.customPetSprites)
+                          GestureDetector(
+                            key: ValueKey<String>('pet-custom-${sprite.id}'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () =>
+                                unawaited(controller.setPetStyleId(sprite.id)),
+                            child: Container(
+                              margin: const EdgeInsets.only(bottom: HSpace.xs),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: HSpace.sm,
+                                vertical: HSpace.xs + 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: h.surfaceAlt,
+                                borderRadius: BorderRadius.circular(HRadius.md),
+                                border: Border.all(
+                                  color: s.activePetSprite.id == sprite.id
+                                      ? h.text
+                                      : h.border,
+                                  width:
+                                      s.activePetSprite.id == sprite.id ? 1.5 : 1,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  PetSpriteView(sprite: sprite, size: 42),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      sprite.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: kBodySize,
+                                        fontWeight: FontWeight.w500,
+                                        color: h.text,
+                                      ),
+                                    ),
+                                  ),
+                                  if (s.activePetSprite.id == sprite.id)
+                                    Icon(
+                                      Icons.check_rounded,
+                                      size: 18,
+                                      color: h.text,
+                                    ),
+                                  const SizedBox(width: 8),
+                                  GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => unawaited(
+                                      controller
+                                          .deleteCustomPetSprite(sprite.id),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(4),
+                                      child: Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 19,
+                                        color: h.textDim,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                GestureDetector(
+                  key: const Key('settings-pet-customize-btn'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (onCustomizePet != null) {
+                      onCustomizePet!();
+                    } else {
+                      Navigator.of(context).pop();
+                    }
+                  },
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: HSpace.md),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: HSpace.lg,
+                      vertical: HSpace.md,
+                    ),
+                    decoration: BoxDecoration(
+                      color: h.surface,
+                      borderRadius: BorderRadius.circular(HRadius.lg),
+                      border: Border.all(color: h.border),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.auto_awesome_outlined,
+                          size: 20,
+                          color: h.text,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            tr('自定义样式'),
+                            style: TextStyle(
+                              fontSize: kBodySize,
+                              fontWeight: FontWeight.w600,
+                              color: h.text,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: h.textFaint,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
     );
   }
 }

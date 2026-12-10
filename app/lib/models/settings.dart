@@ -4,6 +4,8 @@
 /// 有明确的**行为落点**，见各字段注释。
 library;
 
+import 'pet_sprite.dart';
+
 /// 权限模式 —— 对应 `00-需求文档.md` §2.13.2 的三档。
 ///
 /// **行为落点**：工具执行前的判定。危险操作是否需要用户确认。
@@ -704,6 +706,9 @@ class AppSettings {
     this.subAgentModelOverrides = const <String, String>{},
     this.subAgentMaxDepthOverride,
     this.subAgentMaxParallelOverride,
+    this.petEnabled = true,
+    this.petStyleId = 'heracles',
+    this.customPetSprites = const <PetSprite>[],
     this.providers = defaultProviders,
     this.activeProviderId,
   });
@@ -785,6 +790,27 @@ class AppSettings {
 
   int get effectiveSubAgentMaxParallel =>
       (subAgentMaxParallelOverride ?? defaultSubAgentMaxParallel).clamp(1, 32);
+
+  /// 桌面像素宠物开关（默认开启，显示在输入框上边框）。
+  final bool petEnabled;
+
+  /// 当前选中的像素宠物 ID（内置：`heracles` / `lion` / `ink_cat` / `h_bot`，或 `custom-*`）。
+  final String petStyleId;
+
+  /// 用户通过 `create_pet_sprite` 工具创建的自定义像素宠物列表。
+  final List<PetSprite> customPetSprites;
+
+  List<PetSprite> get allPetSprites => <PetSprite>[
+        ...kBuiltinPetSprites,
+        ...customPetSprites,
+      ];
+
+  PetSprite get activePetSprite {
+    for (final s in allPetSprites) {
+      if (s.id == petStyleId) return s;
+    }
+    return kBuiltinPetSprites.first;
+  }
 
   /// **记忆解析池化**（2026-10-29；默认 `false`）。
   ///
@@ -949,6 +975,9 @@ class AppSettings {
     bool clearSubAgentMaxDepth = false,
     int? subAgentMaxParallelOverride,
     bool clearSubAgentMaxParallel = false,
+    bool? petEnabled,
+    String? petStyleId,
+    List<PetSprite>? customPetSprites,
     List<ModelProviderConfig>? providers,
     String? activeProviderId,
     ConfirmMode? confirmMode,
@@ -981,6 +1010,9 @@ class AppSettings {
         subAgentMaxParallelOverride: clearSubAgentMaxParallel
             ? null
             : (subAgentMaxParallelOverride ?? this.subAgentMaxParallelOverride),
+        petEnabled: petEnabled ?? this.petEnabled,
+        petStyleId: petStyleId ?? this.petStyleId,
+        customPetSprites: customPetSprites ?? this.customPetSprites,
         providers: providers ?? this.providers,
         // ★ 显式传 null = 清除选中（回自动选择）；不传 = 保持原值
         activeProviderId:

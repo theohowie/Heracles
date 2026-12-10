@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/pet_sprite.dart';
 import '../models/settings.dart';
 
 /// **API Key 的安全存储**（2026-10-14，FR-11.7 落地）。
@@ -119,6 +120,9 @@ class SettingsController extends ValueNotifier<AppSettings> {
   static const _kSubAgentModels = 'subAgentModels';
   static const _kSubAgentMaxDepth = 'subAgentMaxDepth';
   static const _kSubAgentMaxParallel = 'subAgentMaxParallel';
+  static const _kPetEnabled = 'petEnabled';
+  static const _kPetStyleId = 'petStyleId';
+  static const _kCustomPetSprites = 'customPetSprites';
 
   static late SharedPreferences _prefs;
 
@@ -294,6 +298,9 @@ class SettingsController extends ValueNotifier<AppSettings> {
       subAgentMaxDepthOverride: _prefs.getInt(_kSubAgentMaxDepth)?.clamp(1, 8),
       subAgentMaxParallelOverride:
           _prefs.getInt(_kSubAgentMaxParallel)?.clamp(1, 32),
+      petEnabled: _prefs.getBool(_kPetEnabled) ?? true,
+      petStyleId: _prefs.getString(_kPetStyleId) ?? 'heracles',
+      customPetSprites: _decodePetSprites(_prefs.getString(_kCustomPetSprites)),
       providers: providers,
       // 用户选定的后端 id（null = 没选过 → effectiveProvider 走自动顺序）。
       // 空串 = 曾选后清除 → 同样当 null 处理。
@@ -489,6 +496,74 @@ class SettingsController extends ValueNotifier<AppSettings> {
     final clamped = v.clamp(1, 32);
     value = value.copyWith(subAgentMaxParallelOverride: clamped);
     await _prefs.setInt(_kSubAgentMaxParallel, clamped);
+  }
+
+  /// **桌面像素宠物开关**。
+  Future<void> setPetEnabled(bool v) =>
+      _apply(value.copyWith(petEnabled: v), _kPetEnabled, v);
+
+  /// **切换当前桌面像素宠物样式**。
+  Future<void> setPetStyleId(String id) async {
+    final trimmed = id.trim();
+    if (trimmed.isEmpty) return;
+    value = value.copyWith(petStyleId: trimmed);
+    await _prefs.setString(_kPetStyleId, trimmed);
+  }
+
+  /// **保存并立即激活一只自定义像素宠物**（由 `create_pet_sprite` 工具结果触发）。
+  Future<void> saveCustomPetSprite(PetSprite sprite) async {
+    final next = <PetSprite>[
+      for (final existing in value.customPetSprites)
+        if (existing.id != sprite.id) existing,
+      sprite,
+    ];
+    value = value.copyWith(
+      petEnabled: true,
+      petStyleId: sprite.id,
+      customPetSprites: next,
+    );
+    await _prefs.setBool(_kPetEnabled, true);
+    await _prefs.setString(_kPetStyleId, sprite.id);
+    await _prefs.setString(
+      _kCustomPetSprites,
+      jsonEncode([for (final s in next) s.toJson()]),
+    );
+  }
+
+  /// **删除自定义像素宠物**（若正在使用则回退到默认 `heracles`）。
+  Future<void> deleteCustomPetSprite(String id) async {
+    final next = value.customPetSprites.where((s) => s.id != id).toList();
+    final nextStyleId = value.petStyleId == id ? 'heracles' : value.petStyleId;
+    value = value.copyWith(
+      petStyleId: nextStyleId,
+      customPetSprites: next,
+    );
+    await _prefs.setString(_kPetStyleId, nextStyleId);
+    await _prefs.setString(
+      _kCustomPetSprites,
+      jsonEncode([for (final s in next) s.toJson()]),
+    );
+  }
+
+  static List<PetSprite> _decodePetSprites(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return const <PetSprite>[];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const <PetSprite>[];
+      final out = <PetSprite>[];
+      for (final item in decoded) {
+        if (item is Map) {
+          final parsed = PetSprite.fromJson(
+            Map<String, dynamic>.from(item),
+            forceCustom: true,
+          );
+          if (parsed != null) out.add(parsed);
+        }
+      }
+      return out;
+    } catch (_) {
+      return const <PetSprite>[];
+    }
   }
 
   /// 为指定子代理角色设置独立模型（传 null 表示恢复跟随主模型）。

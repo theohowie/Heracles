@@ -47,6 +47,7 @@ export 'src/agent/tools/document_tools.dart';
 export 'src/agent/tools/image_tools.dart';
 export 'src/agent/tools/research_tools.dart';
 export 'src/agent/tools/file_ops_tools.dart';
+export 'src/agent/tools/pet_tools.dart';
 export 'src/agent/tools/session_export_tools.dart';
 export 'src/agent/tools/phone_tools.dart';
 export 'src/agent/session_export.dart';
