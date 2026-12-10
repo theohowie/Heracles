@@ -51,8 +51,8 @@ import '../services/github_config.dart';
 import '../widgets/bw_approval.dart';
 import '../widgets/bw_model_sheet.dart' show showModelCatalogSheet;
 import '../widgets/subagent_card.dart';
+import '../widgets/terminal_sheet.dart';
 import '../widgets/workbench_drawer.dart';
-import 'sandbox_screen.dart';
 import 'subagent_chat_screen.dart';
 import '../widgets/chat_plus_sheet.dart';
 import '../widgets/in_app_browser_sheet.dart';
@@ -2088,6 +2088,14 @@ class _ChatScreenState extends State<ChatScreen> {
           ..clear()
           ..addAll(_toMessages(raw,
               goalObjective: goalForHistory?.objective));
+        _liveSubAgents.clear();
+        for (final msg in _messages) {
+          if (msg is HToolCall &&
+              (msg.tool == 'spawn_agents' || msg.tool == 'delegate_task')) {
+            _liveSubAgents.addAll(parseSubAgentsFromToolResult(msg.result));
+          }
+        }
+        _syncSubAgentsNotifier();
         // ★ T0-2：记下这次读了多少**文件行** —— 翻页 offset 从这里起算。
         _historyLinesLoaded = _sessionLinesOf(raw);
         _historyLoadingEarlier = false;
@@ -6651,43 +6659,65 @@ class _ChatScreenState extends State<ChatScreen> {
         liveSubAgents: _liveSubAgentsNotifier,
         workspaceName: _activeWorkspace?.name,
         gitBranch: _gitBranch,
-        onOpenSubAgent: _openSubAgentScreen,
-        onOpenMultiAgentSettings: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) =>
-                MultiAgentTeamSettingsPage(controller: widget.settings),
+        onOpenSubAgentTeam: () => unawaited(
+          _openFromWorkbench(
+            () => showSubAgentTeamSheet(
+              context,
+              liveItems: _liveSubAgentsNotifier,
+              onOpenSubAgent: _openSubAgentScreen,
+              sharedTasks: _planSteps ?? const <String>[],
+              sharedDone: _planDone,
+              sharedActive: _planActive,
+              sharedCancelled: _planCancelled,
+              showBack: true,
+            ),
           ),
         ),
-        onOpenFiles: () {
-          final ws = _activeWorkspace;
-          if (ws == null) {
-            showIosToast(context, tr('请先选择工作区'));
-            return;
-          }
-          unawaited(
-            showWorkspaceFilesSheet(
+        onOpenFiles: () => unawaited(
+          _openFromWorkbench(() async {
+            final ws = _activeWorkspace;
+            if (ws == null) {
+              showIosToast(context, tr('请先选择工作区'));
+              return null;
+            }
+            return showWorkspaceFilesSheet(
               context,
               workspaceName: ws.name,
               rootPath: ws.path,
-            ),
-          );
-        },
-        onOpenBrowser: () => unawaited(showInAppBrowserSheet(context)),
-        onOpenTerminal: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const SandboxScreen()),
+              showBack: true,
+            );
+          }),
         ),
-        onOpenGit: () {
-          final ws = _activeWorkspace;
-          if (ws == null) {
-            showIosToast(context, tr('请先选择工作区'));
-            return;
-          }
-          unawaited(
-            showGitPanel(context, workspacePath: ws.path).then((_) {
-              if (mounted) unawaited(_refreshGitBranch());
-            }),
-          );
-        },
+        onOpenBrowser: () => unawaited(
+          _openFromWorkbench(
+            () => showInAppBrowserSheet(context, showBack: true),
+          ),
+        ),
+        onOpenTerminal: () => unawaited(
+          _openFromWorkbench(
+            () => showTerminalSheet(
+              context,
+              showBack: true,
+              workdir: _activeWorkspace?.path,
+            ),
+          ),
+        ),
+        onOpenGit: () => unawaited(
+          _openFromWorkbench(() async {
+            final ws = _activeWorkspace;
+            if (ws == null) {
+              showIosToast(context, tr('请先选择工作区'));
+              return null;
+            }
+            final res = await showGitPanel(
+              context,
+              workspacePath: ws.path,
+              showBack: true,
+            );
+            if (mounted) unawaited(_refreshGitBranch());
+            return res;
+          }),
+        ),
       ),
       appBar: AppBar(
         // 有光晕的主题：顶栏也透明，光斑从屏幕顶部透出来（同图一）
@@ -7113,6 +7143,22 @@ class _ChatScreenState extends State<ChatScreen> {
     ),
     ),
     );
+  }
+
+  /// 右侧工作台 → 二级抽屉的标准动效编排：
+  /// 1) 等待右侧边栏收起完成（~220ms），再弹出二级抽屉；
+  /// 2) 若用户点二级抽屉的返回箭头（返回 `'back'`），待抽屉下滑关闭（~180ms）后重开右侧边栏；
+  /// 3) 若用户下滑或点关闭/蒙层，正常关闭不再重开侧边栏。
+  Future<void> _openFromWorkbench(Future<String?> Function() openSheet) async {
+    await Future<void>.delayed(const Duration(milliseconds: 220));
+    if (!mounted) return;
+    final res = await openSheet();
+    if (!mounted) return;
+    if (res == 'back') {
+      await Future<void>.delayed(const Duration(milliseconds: 180));
+      if (!mounted) return;
+      _scaffoldKey.currentState?.openEndDrawer();
+    }
   }
 
   void _openSubAgentScreen(SubAgentRunItem item) {

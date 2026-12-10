@@ -3,7 +3,8 @@
 //
 // 右侧功能侧边栏（仿 VS Code 工作台入口）：
 // · 左侧边栏管「菜单与会话」；右侧边栏管「功能工具入口」：
-//   子智能体（含实时子代理列表，点击直接进入全屏子会话页）· 文件 · 浏览器 · 终端 · Git 提交管理；
+//   子智能体团队 · 文件 · 浏览器 · 终端 · Git 提交管理；
+// · 点击入口先收起右侧边栏，再弹出对应二级抽屉；
 // · 严格遵守两级字号（kTitleSize = 21 / kBodySize = 15），无说明性标语。
 
 import 'package:flutter/foundation.dart';
@@ -17,8 +18,7 @@ class WorkbenchDrawer extends StatelessWidget {
   const WorkbenchDrawer({
     super.key,
     required this.liveSubAgents,
-    required this.onOpenSubAgent,
-    required this.onOpenMultiAgentSettings,
+    required this.onOpenSubAgentTeam,
     required this.onOpenFiles,
     required this.onOpenBrowser,
     required this.onOpenTerminal,
@@ -28,8 +28,7 @@ class WorkbenchDrawer extends StatelessWidget {
   });
 
   final ValueListenable<List<SubAgentRunItem>> liveSubAgents;
-  final void Function(SubAgentRunItem item) onOpenSubAgent;
-  final VoidCallback onOpenMultiAgentSettings;
+  final VoidCallback onOpenSubAgentTeam;
   final VoidCallback onOpenFiles;
   final VoidCallback onOpenBrowser;
   final VoidCallback onOpenTerminal;
@@ -66,7 +65,7 @@ class WorkbenchDrawer extends StatelessWidget {
               ),
             ),
 
-            // 1. 子智能体（含实时/最近子代理列表，点击直达全屏子会话页）
+            // 1. 子智能体团队（DSH 风格二级抽屉：子智能体列表 + 共享任务）
             ValueListenableBuilder<List<SubAgentRunItem>>(
               valueListenable: liveSubAgents,
               builder: (context, items, _) {
@@ -76,107 +75,15 @@ class WorkbenchDrawer extends StatelessWidget {
                     : (runningCount > 0
                         ? '$runningCount/${items.length}'
                         : '${items.length}');
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _WorkbenchTile(
-                      key: const Key('workbench-entry-subagents'),
-                      icon: Icons.hub_outlined,
-                      title: tr('子智能体'),
-                      trailing: trailingLabel,
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        if (items.isNotEmpty) {
-                          onOpenSubAgent(items.last);
-                        } else {
-                          onOpenMultiAgentSettings();
-                        }
-                      },
-                    ),
-                    if (items.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          left: HSpace.md,
-                          bottom: HSpace.sm,
-                        ),
-                        child: Column(
-                          children: [
-                            for (final item in items)
-                              GestureDetector(
-                                key: ValueKey<String>(
-                                  'workbench-subagent-${item.id}',
-                                ),
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () {
-                                  Navigator.of(context).pop();
-                                  onOpenSubAgent(item);
-                                },
-                                child: Container(
-                                  margin: const EdgeInsets.only(top: HSpace.xs),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: HSpace.sm + 2,
-                                    vertical: HSpace.sm,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: h.surfaceAlt,
-                                    borderRadius: BorderRadius.circular(
-                                      HRadius.md,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Text(
-                                        item.roleLabel,
-                                        style: TextStyle(
-                                          fontSize: kBodySize,
-                                          fontWeight: FontWeight.w600,
-                                          color: h.text,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          item.title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: kBodySize,
-                                            color: h.textDim,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      if (item.running)
-                                        SizedBox(
-                                          width: 14,
-                                          height: 14,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: h.textDim,
-                                          ),
-                                        )
-                                      else
-                                        Icon(
-                                          item.ok
-                                              ? Icons.check_rounded
-                                              : Icons.close_rounded,
-                                          size: 16,
-                                          color: item.ok ? h.textDim : h.accent,
-                                        ),
-                                      const SizedBox(width: 2),
-                                      Icon(
-                                        Icons.chevron_right_rounded,
-                                        size: 18,
-                                        color: h.textFaint,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                  ],
+                return _WorkbenchTile(
+                  key: const Key('workbench-entry-subagents'),
+                  icon: Icons.hub_outlined,
+                  title: tr('子智能体团队'),
+                  trailing: trailingLabel,
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    onOpenSubAgentTeam();
+                  },
                 );
               },
             ),
@@ -204,7 +111,7 @@ class WorkbenchDrawer extends StatelessWidget {
               },
             ),
 
-            // 4. 终端
+            // 4. 终端（交互式命令抽屉）
             _WorkbenchTile(
               key: const Key('workbench-entry-terminal'),
               icon: Icons.terminal_rounded,

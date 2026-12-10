@@ -80,6 +80,288 @@ List<SubAgentRunItem> parseSubAgentsFromToolResult(String? rawResult) {
   }
 }
 
+/// DSH 风格子智能体团队抽屉（从右侧工作台点击「子智能体团队」打开）：
+/// · 上半部：子智能体列表（状态圆点 + 任务标题 + 角色/ID + 工具数/耗时 + ›，点击直达全屏子会话页）；
+/// · 下半部：共享任务列表（T1 / T2 … 及进行中/待处理统计）；
+/// · 点返回箭头返回 `'back'`（调用方关闭后重开右侧工作台）；下滑或点关闭正常收起。
+Future<String?> showSubAgentTeamSheet(
+  BuildContext context, {
+  required ValueListenable<List<SubAgentRunItem>> liveItems,
+  required void Function(SubAgentRunItem item) onOpenSubAgent,
+  List<String> sharedTasks = const <String>[],
+  int sharedDone = 0,
+  int sharedActive = -1,
+  Set<int> sharedCancelled = const <int>{},
+  bool showBack = false,
+}) {
+  return showHSheet<String>(
+    context,
+    title: tr('子智能体团队'),
+    maxHeightFactor: 0.85,
+    onBack: showBack ? (ctx) => Navigator.of(ctx).pop('back') : null,
+    builder: (sheetCtx) => _SubAgentTeamSheetBody(
+      liveItems: liveItems,
+      sharedTasks: sharedTasks,
+      sharedDone: sharedDone,
+      sharedActive: sharedActive,
+      sharedCancelled: sharedCancelled,
+      onSelect: (item) {
+        Navigator.of(sheetCtx).pop('opened');
+        onOpenSubAgent(item);
+      },
+    ),
+  );
+}
+
+class _SubAgentTeamSheetBody extends StatelessWidget {
+  const _SubAgentTeamSheetBody({
+    required this.liveItems,
+    required this.sharedTasks,
+    required this.sharedDone,
+    required this.sharedActive,
+    required this.sharedCancelled,
+    required this.onSelect,
+  });
+
+  final ValueListenable<List<SubAgentRunItem>> liveItems;
+  final List<String> sharedTasks;
+  final int sharedDone;
+  final int sharedActive;
+  final Set<int> sharedCancelled;
+  final void Function(SubAgentRunItem item) onSelect;
+
+  String _fmtZhDuration(int ms) {
+    if (ms <= 0) return '0秒';
+    final totalSec = (ms / 1000).round();
+    if (totalSec < 60) return '$totalSec秒';
+    final m = totalSec ~/ 60;
+    final s = totalSec % 60;
+    return '$m分$s秒';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return ValueListenableBuilder<List<SubAgentRunItem>>(
+      valueListenable: liveItems,
+      builder: (context, items, _) {
+        final doneCount = items.where((e) => !e.running).length;
+        final runningCount = items.where((e) => e.running).length;
+
+        final inProgressTasks = sharedActive >= 0 &&
+                sharedActive < sharedTasks.length &&
+                !sharedCancelled.contains(sharedActive)
+            ? 1
+            : 0;
+        final pendingTasks = (sharedTasks.length -
+                sharedDone -
+                inProgressTasks)
+            .clamp(0, sharedTasks.length);
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // ---- 子智能体分区 ----
+            Row(
+              children: [
+                Icon(Icons.groups_outlined, size: 18, color: h.textDim),
+                const SizedBox(width: 8),
+                Text(
+                  tr('子智能体'),
+                  style: TextStyle(
+                    fontSize: kBodySize,
+                    fontWeight: FontWeight.w600,
+                    color: h.text,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '$doneCount ${tr('已完成')} · $runningCount ${tr('运行中')}',
+                    style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: HSpace.sm),
+            if (items.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(HSpace.md),
+                decoration: BoxDecoration(
+                  color: h.surfaceAlt,
+                  borderRadius: BorderRadius.circular(HRadius.md),
+                ),
+                child: Text(
+                  tr('暂无子智能体运行记录'),
+                  style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                ),
+              )
+            else
+              for (final item in items)
+                GestureDetector(
+                  key: ValueKey<String>('team-sheet-subagent-${item.id}'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onSelect(item),
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: HSpace.xs + 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: HSpace.md,
+                      vertical: HSpace.sm + 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: h.surfaceAlt,
+                      borderRadius: BorderRadius.circular(HRadius.md),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: item.running
+                                ? const Color(0xFFF59E0B)
+                                : (item.ok
+                                    ? const Color(0xFF22C55E)
+                                    : h.accent),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: kBodySize,
+                                  fontWeight: FontWeight.w600,
+                                  color: h.text,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${item.roleLabel} · ${item.model.isNotEmpty ? item.model : item.id}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: kBodySize,
+                                  color: h.textDim,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              '${item.toolCalls} ${tr('工具')}',
+                              style: TextStyle(
+                                fontSize: kBodySize,
+                                color: h.textDim,
+                              ),
+                            ),
+                            Text(
+                              item.running
+                                  ? tr('运行中')
+                                  : _fmtZhDuration(item.elapsedMs),
+                              style: TextStyle(
+                                fontSize: kBodySize,
+                                color: h.textDim,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: h.textFaint,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+            // ---- 共享任务分区 ----
+            if (sharedTasks.isNotEmpty) ...[
+              const SizedBox(height: HSpace.md),
+              Row(
+                children: [
+                  Icon(Icons.checklist_rounded, size: 18, color: h.textDim),
+                  const SizedBox(width: 8),
+                  Text(
+                    tr('共享任务'),
+                    style: TextStyle(
+                      fontSize: kBodySize,
+                      fontWeight: FontWeight.w600,
+                      color: h.text,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '$inProgressTasks ${tr('进行中')} · $pendingTasks ${tr('待处理')}',
+                      style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: HSpace.sm),
+              for (var i = 0; i < sharedTasks.length; i++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      Icon(
+                        sharedCancelled.contains(i)
+                            ? Icons.remove_circle_outline_rounded
+                            : (i < sharedDone
+                                ? Icons.check_circle_rounded
+                                : (i == sharedActive
+                                    ? Icons.radio_button_checked_rounded
+                                    : Icons.radio_button_unchecked_rounded)),
+                        size: 18,
+                        color: i < sharedDone
+                            ? const Color(0xFF22C55E)
+                            : (i == sharedActive
+                                ? const Color(0xFFF59E0B)
+                                : h.textFaint),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'T${i + 1} ${sharedTasks[i]}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: kBodySize,
+                            color: sharedCancelled.contains(i)
+                                ? h.textFaint
+                                : h.text,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
 /// 主会话流内联的子智能体任务交付卡片（样式对齐编辑文件/变更卡片）：
 /// · 运行中显示「将任务交给子智能体，等待返回结果」；
 /// · 完成后显示「已收到子智能体结果，继续完成」；

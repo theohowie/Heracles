@@ -52,15 +52,16 @@ String normalizeBrowserInput(String raw) {
 }
 
 /// 打开内置浏览器上拉抽屉（支持在线 URL 或本地 HTML）。
-Future<void> showInAppBrowserSheet(
+Future<String?> showInAppBrowserSheet(
   BuildContext context, {
   String? initialUrl,
   String? initialHtml,
   String? baseUrl,
   String? title,
   bool initialFullscreen = false,
+  bool showBack = false,
 }) {
-  return showModalBottomSheet<void>(
+  return showModalBottomSheet<String>(
     context: context,
     backgroundColor: Colors.transparent,
     barrierColor: HSheet.defaultBarrierColor,
@@ -75,6 +76,7 @@ Future<void> showInAppBrowserSheet(
       initialTitle: title,
       initialFullscreen: initialFullscreen,
       onClose: () => Navigator.of(sheetCtx).pop(),
+      onBack: showBack ? () => Navigator.of(sheetCtx).pop('back') : null,
     ),
   );
 }
@@ -88,6 +90,7 @@ class InAppBrowserSheet extends StatefulWidget {
     this.initialTitle,
     this.initialFullscreen = false,
     required this.onClose,
+    this.onBack,
   });
 
   final String? initialUrl;
@@ -96,6 +99,7 @@ class InAppBrowserSheet extends StatefulWidget {
   final String? initialTitle;
   final bool initialFullscreen;
   final VoidCallback onClose;
+  final VoidCallback? onBack;
 
   @override
   State<InAppBrowserSheet> createState() => _InAppBrowserSheetState();
@@ -236,6 +240,7 @@ class _InAppBrowserSheetState extends State<InAppBrowserSheet> {
 
     return BwSheetShell(
       title: _title,
+      onBack: widget.onBack,
       fullscreen: _fullscreen,
       maxHeightFactor: 0.92,
       trailing: Semantics(

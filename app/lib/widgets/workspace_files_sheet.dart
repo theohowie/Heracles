@@ -52,12 +52,13 @@ String formatFileSize(int bytes) {
 }
 
 /// 弹出工作区文件浏览器（模态底部抽屉）。
-Future<void> showWorkspaceFilesSheet(
+Future<String?> showWorkspaceFilesSheet(
   BuildContext context, {
   required String rootPath,
   required String workspaceName,
+  bool showBack = false,
 }) {
-  return showModalBottomSheet<void>(
+  return showModalBottomSheet<String>(
     context: context,
     backgroundColor: Colors.transparent,
     barrierColor: HSheet.defaultBarrierColor,
@@ -69,6 +70,7 @@ Future<void> showWorkspaceFilesSheet(
       rootPath: rootPath,
       workspaceName: workspaceName,
       onClose: () => Navigator.of(ctx).pop(),
+      onRootBack: showBack ? () => Navigator.of(ctx).pop('back') : null,
     ),
   );
 }
@@ -79,11 +81,13 @@ class WorkspaceFilesSheet extends StatefulWidget {
     required this.rootPath,
     required this.workspaceName,
     required this.onClose,
+    this.onRootBack,
   });
 
   final String rootPath;
   final String workspaceName;
   final VoidCallback onClose;
+  final VoidCallback? onRootBack;
 
   @override
   State<WorkspaceFilesSheet> createState() => _WorkspaceFilesSheetState();
@@ -219,7 +223,7 @@ class _WorkspaceFilesSheetState extends State<WorkspaceFilesSheet> {
               _showCode = false;
               _fullscreen = false;
             })
-        : (_stack.length > 1 ? _up : null);
+        : (_stack.length > 1 ? _up : widget.onRootBack);
 
     final headerTrailing = preview != null
         ? FilePreviewHeaderActions(

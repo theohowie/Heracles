@@ -559,6 +559,7 @@ Future<T?> showHSheet<T>(
   required Widget Function(BuildContext sheetCtx) builder,
   String? title,
   Widget? trailing,
+  void Function(BuildContext sheetCtx)? onBack,
   Widget Function(BuildContext sheetCtx)? footerBuilder,
   bool isDismissible = true,
   bool showHandle = true,
@@ -583,6 +584,7 @@ Future<T?> showHSheet<T>(
     builder: (sheetCtx) => HSheet(
       title: title,
       trailing: trailing,
+      onBack: onBack == null ? null : () => onBack(sheetCtx),
       showHandle: showHandle,
       showCloseButton: showCloseButton,
       dismissible: isDismissible,

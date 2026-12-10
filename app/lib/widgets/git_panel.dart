@@ -40,21 +40,24 @@ import '../widgets/bw_approval.dart';
 /// 弹出 git 面板。
 ///
 /// [workspacePath] 是当前工作区的**绝对路径**（由调用方从原生拿到）。
-Future<void> showGitPanel(
+Future<String?> showGitPanel(
   BuildContext context, {
   required String workspacePath,
   String? repoFullName,
   /// 打开时就显示的提示（例如"切分支失败：有未提交改动"）。
   /// 用内联提示代替气泡弹窗（2026-10-28 用户要求）。
   String? initialNotice,
+  bool showBack = false,
 }) async {
-  await showModalBottomSheet<void>(
-      enableDrag: false,
+  return showModalBottomSheet<String>(
+    enableDrag: false,
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(),
     builder: (sheetCtx) => BwSheetShell(
+      title: showBack ? 'Git 提交管理' : null,
+      onBack: showBack ? () => Navigator.of(sheetCtx).pop('back') : null,
       onDismissRequest: () => Navigator.of(sheetCtx).pop(),
       // ★ 避让键盘（2026-10-28 真机 bug）
       //
