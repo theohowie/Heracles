@@ -1,62 +1,166 @@
-/// 全屏看图（2026-10-29）—— 已发送的图片、输入框里待发送
-/// 的图片附件，点开都是这一页：黑底、双指缩放/拖动、点任意
-/// 处或右上 × 关闭。文件已被清掉时如实占位，不崩。
+/// 全屏看图（2026-10-29；2026-12-10 扩展多图画廊浏览）——
+/// 已发送的图片、输入框待发送附件、工作区输出的 2×2 宫格图片，
+/// 点开都是全屏黑底、双指缩放/拖动、多图左右滑动切换。
 library;
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 
-/// 打开全屏看图。path = 本地文件绝对路径；name 仅用于
-/// 文件不存在时的占位文案。
+/// 画廊单张图片描述符（支持本地文件 / 网络 URL / 内存字节）。
+class ImageGalleryItem {
+  const ImageGalleryItem({
+    required this.src,
+    this.name,
+    this.bytes,
+  });
+
+  final String src;
+  final String? name;
+  final Uint8List? bytes;
+}
+
+/// 打开单张全屏看图（向后兼容旧调用）。
 void showImageViewer(BuildContext context, String path, {String? name}) {
+  showImageGalleryViewer(
+    context,
+    <ImageGalleryItem>[ImageGalleryItem(src: path, name: name)],
+  );
+}
+
+/// 打开多图全屏画廊（支持左右滑动切换与双指缩放）。
+void showImageGalleryViewer(
+  BuildContext context,
+  List<ImageGalleryItem> items, {
+  int initialIndex = 0,
+}) {
+  if (items.isEmpty) return;
+  final safeIndex = initialIndex.clamp(0, items.length - 1);
   Navigator.of(context).push(
     PageRouteBuilder<void>(
       opaque: true,
       barrierColor: Colors.black,
-      pageBuilder: (_, _, _) => _ImageViewerPage(path: path, name: name),
+      pageBuilder: (_, _, _) => _ImageGalleryPage(
+        items: items,
+        initialIndex: safeIndex,
+      ),
       transitionsBuilder: (_, anim, _, child) =>
           FadeTransition(opacity: anim, child: child),
     ),
   );
 }
 
-class _ImageViewerPage extends StatelessWidget {
-  const _ImageViewerPage({required this.path, this.name});
+class _ImageGalleryPage extends StatefulWidget {
+  const _ImageGalleryPage({
+    required this.items,
+    required this.initialIndex,
+  });
 
-  final String path;
-  final String? name;
+  final List<ImageGalleryItem> items;
+  final int initialIndex;
+
+  @override
+  State<_ImageGalleryPage> createState() => _ImageGalleryPageState();
+}
+
+class _ImageGalleryPageState extends State<_ImageGalleryPage> {
+  late final PageController _pageCtrl;
+  late int _current;
+
+  @override
+  void initState() {
+    super.initState();
+    _current = widget.initialIndex;
+    _pageCtrl = PageController(initialPage: widget.initialIndex);
+  }
+
+  @override
+  void dispose() {
+    _pageCtrl.dispose();
+    super.dispose();
+  }
+
+  Widget _buildImage(BuildContext context, ImageGalleryItem item) {
+    final src = item.src.trim();
+    if (item.bytes != null && item.bytes!.isNotEmpty) {
+      return Image.memory(
+        item.bytes!,
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) => _missing(context, item.name),
+      );
+    }
+    if (src.startsWith('http://') || src.startsWith('https://')) {
+      return Image.network(
+        src,
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) => _missing(context, item.name),
+      );
+    }
+    final file = File(src);
+    if (!file.existsSync()) {
+      return _missing(context, item.name);
+    }
+    return Image.file(
+      file,
+      fit: BoxFit.contain,
+      errorBuilder: (_, _, _) => _missing(context, item.name),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final file = File(path);
-    final exists = file.existsSync();
+    final topPad = MediaQuery.of(context).padding.top + 10;
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
         children: [
           Positioned.fill(
-            child: GestureDetector(
-              onTap: () => Navigator.of(context).pop(),
-              child: exists
-                  ? InteractiveViewer(
-                      minScale: 1,
-                      maxScale: 4,
-                      child: Center(
-                        child: Image.file(
-                          file,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => _missing(context),
-                        ),
-                      ),
-                    )
-                  : _missing(context),
+            child: PageView.builder(
+              controller: _pageCtrl,
+              itemCount: widget.items.length,
+              onPageChanged: (i) => setState(() => _current = i),
+              itemBuilder: (context, index) {
+                final item = widget.items[index];
+                return GestureDetector(
+                  onTap: () => Navigator.of(context).pop(),
+                  child: InteractiveViewer(
+                    minScale: 1,
+                    maxScale: 4,
+                    child: Center(child: _buildImage(context, item)),
+                  ),
+                );
+              },
             ),
           ),
+          if (widget.items.length > 1)
+            Positioned(
+              top: topPad,
+              left: 16,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(HRadius.pill),
+                ),
+                child: Text(
+                  '${_current + 1} / ${widget.items.length}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: kBodySize,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
           Positioned(
-            top: MediaQuery.of(context).padding.top + 10,
+            top: topPad,
             right: 14,
             child: GestureDetector(
               onTap: () => Navigator.of(context).pop(),
@@ -76,7 +180,7 @@ class _ImageViewerPage extends StatelessWidget {
     );
   }
 
-  Widget _missing(BuildContext context) {
+  Widget _missing(BuildContext context, String? name) {
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -86,11 +190,11 @@ class _ImageViewerPage extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 40),
             child: Text(
-              name == null || name!.isEmpty
+              name == null || name.isEmpty
                   ? '图片文件已不存在'
                   : '图片文件已不存在\n$name',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white70, fontSize: 15),
+              style: const TextStyle(color: Colors.white70, fontSize: kBodySize),
             ),
           ),
         ],

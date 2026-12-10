@@ -1924,29 +1924,64 @@ class MarkdownLite extends StatelessWidget {
         continue;
       }
 
-      // ---- 内联图片 `![alt](src)` ----
+      // ---- 内联图片 `![alt](src)`：相邻图片自动聚合成 2×2 正方形圆角网格 ----
       if (_imgPattern.hasMatch(line)) {
         final baseDir = imageBaseDir ?? MarkdownImageScope.maybeOf(context);
-        var pos = 0;
-        for (final m in _imgPattern.allMatches(line)) {
-          if (m.start > pos) {
-            final before = line.substring(pos, m.start).trim();
-            if (before.isNotEmpty) spans.add(_line(h, before));
+        final batch = <({String alt, String rawSrc})>[];
+
+        void flushBatch() {
+          if (batch.isEmpty) return;
+          spans.add(
+            MarkdownImageGrid(
+              images: List<({String alt, String rawSrc})>.of(batch),
+              baseDir: baseDir,
+            ),
+          );
+          batch.clear();
+        }
+
+        while (i < lines.length) {
+          final cur = lines[i];
+          final curTrim = cur.trim();
+          if (curTrim.isEmpty) {
+            // 仅在空行后面紧跟图片行时继续合并同一组网格。
+            var look = i + 1;
+            while (look < lines.length && lines[look].trim().isEmpty) {
+              look++;
+            }
+            if (look < lines.length && _imgPattern.hasMatch(lines[look])) {
+              i = look;
+              continue;
+            }
+            break;
           }
-          final alt = (m.group(1) ?? '').trim();
-          final rawSrc = (m.group(2) ?? '').trim();
-          spans.add(MarkdownInlineImage(
-            alt: alt,
-            rawSrc: rawSrc,
-            baseDir: baseDir,
-          ));
-          pos = m.end;
+          if (!_imgPattern.hasMatch(cur)) break;
+
+          var pos = 0;
+          for (final m in _imgPattern.allMatches(cur)) {
+            if (m.start > pos) {
+              final before = cur.substring(pos, m.start).trim();
+              if (before.isNotEmpty) {
+                flushBatch();
+                spans.add(_line(h, before));
+              }
+            }
+            batch.add((
+              alt: (m.group(1) ?? '').trim(),
+              rawSrc: (m.group(2) ?? '').trim(),
+            ));
+            pos = m.end;
+          }
+          if (pos < cur.length) {
+            final after = cur.substring(pos).trim();
+            if (after.isNotEmpty) {
+              flushBatch();
+              spans.add(_line(h, after));
+            }
+          }
+          i++;
         }
-        if (pos < line.length) {
-          final after = line.substring(pos).trim();
-          if (after.isNotEmpty) spans.add(_line(h, after));
-        }
-        i++;
+        flushBatch();
         continue;
       }
 
@@ -2508,6 +2543,89 @@ String resolveMarkdownImageSrc(String rawSrc, {String? baseDir}) {
   return '$cleanRoot/$s';
 }
 
+/// 工作区输出图片的 2×2 正方形圆角网格：
+/// · 每张图强制 1:1 正方形 + 圆角（BoxFit.cover），避免不同比例参差不齐；
+/// · 一行最多 2 张，最多展示 4 张（2 行）；
+/// · 超过 4 张时，在第 4 张上叠加半透明蒙版显示 `+x`，点击打开多图画廊浏览全部图片。
+class MarkdownImageGrid extends StatelessWidget {
+  const MarkdownImageGrid({
+    super.key,
+    required this.images,
+    this.baseDir,
+  });
+
+  final List<({String alt, String rawSrc})> images;
+  final String? baseDir;
+
+  void _openGallery(BuildContext context, int index) {
+    final gallery = <ImageGalleryItem>[
+      for (final img in images)
+        ImageGalleryItem(
+          src: resolveMarkdownImageSrc(img.rawSrc, baseDir: baseDir),
+          name: img.alt.isNotEmpty
+              ? img.alt
+              : resolveMarkdownImageSrc(img.rawSrc, baseDir: baseDir)
+                  .split('/')
+                  .where((e) => e.isNotEmpty)
+                  .lastOrNull,
+        ),
+    ];
+    showImageGalleryViewer(context, gallery, initialIndex: index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (images.isEmpty) return const SizedBox.shrink();
+    final visibleCount = images.length > 4 ? 4 : images.length;
+    final extraCount = images.length > 4 ? images.length - 4 : 0;
+
+    Widget buildTile(int idx) {
+      final img = images[idx];
+      final badge = (idx == 3 && extraCount > 0) ? extraCount : 0;
+      return Expanded(
+        child: MarkdownInlineImage(
+          key: ValueKey<String>('md-grid-img-$idx-${img.rawSrc}'),
+          alt: img.alt,
+          rawSrc: img.rawSrc,
+          baseDir: baseDir,
+          square: true,
+          overflowCount: badge,
+          onTap: () => _openGallery(context, idx),
+        ),
+      );
+    }
+
+    final rows = <Widget>[];
+    for (var start = 0; start < visibleCount; start += 2) {
+      final hasSecond = start + 1 < visibleCount;
+      rows.add(
+        Row(
+          children: [
+            buildTile(start),
+            const SizedBox(width: HSpace.sm),
+            if (hasSecond)
+              buildTile(start + 1)
+            else
+              const Expanded(child: SizedBox.shrink()),
+          ],
+        ),
+      );
+      if (start + 2 < visibleCount) {
+        rows.add(const SizedBox(height: HSpace.sm));
+      }
+    }
+
+    return Padding(
+      key: const Key('markdown-image-grid'),
+      padding: const EdgeInsets.symmetric(vertical: HSpace.sm),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: rows,
+      ),
+    );
+  }
+}
+
 /// 输出流内联图片块（支持本地工作区路径、设备通道回退读取、网络图与点击全屏查看）。
 class MarkdownInlineImage extends StatefulWidget {
   const MarkdownInlineImage({
@@ -2515,11 +2633,17 @@ class MarkdownInlineImage extends StatefulWidget {
     required this.alt,
     required this.rawSrc,
     this.baseDir,
+    this.square = true,
+    this.overflowCount = 0,
+    this.onTap,
   });
 
   final String alt;
   final String rawSrc;
   final String? baseDir;
+  final bool square;
+  final int overflowCount;
+  final VoidCallback? onTap;
 
   @override
   State<MarkdownInlineImage> createState() => _MarkdownInlineImageState();
@@ -2572,24 +2696,51 @@ class _MarkdownInlineImageState extends State<MarkdownInlineImage> {
   }
 
   Widget _frame(Hue h, Widget child, {VoidCallback? onTap}) {
-    final card = ClipRRect(
+    final effectiveTap = widget.onTap ?? onTap;
+    final content = Stack(
+      fit: widget.square ? StackFit.expand : StackFit.loose,
+      children: [
+        child,
+        if (widget.overflowCount > 0)
+          Positioned.fill(
+            child: Container(
+              key: const Key('markdown-image-overflow-mask'),
+              color: Colors.black.withValues(alpha: 0.54),
+              alignment: Alignment.center,
+              child: Text(
+                '+${widget.overflowCount}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: kTitleSize,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+    final inner = ClipRRect(
       borderRadius: BorderRadius.circular(HRadius.md),
       child: Container(
-        constraints: const BoxConstraints(maxHeight: 360),
+        constraints:
+            widget.square ? null : const BoxConstraints(maxHeight: 360),
         decoration: BoxDecoration(
           color: h.surfaceAlt,
           borderRadius: BorderRadius.circular(HRadius.md),
           border: Border.all(color: h.border, width: 0.75),
         ),
-        child: child,
+        child: content,
       ),
     );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: HSpace.sm),
-      child: onTap == null
-          ? card
-          : GestureDetector(onTap: onTap, child: card),
-    );
+    final shaped = widget.square
+        ? AspectRatio(aspectRatio: 1, child: inner)
+        : Padding(
+            padding: const EdgeInsets.symmetric(vertical: HSpace.sm),
+            child: inner,
+          );
+    return effectiveTap == null
+        ? shaped
+        : GestureDetector(onTap: effectiveTap, child: shaped);
   }
 
   Widget _fallback(Hue h) {
@@ -2623,12 +2774,14 @@ class _MarkdownInlineImageState extends State<MarkdownInlineImage> {
     final resolved = _resolved;
     if (resolved.isEmpty) return const SizedBox.shrink();
 
+    final fit = widget.square ? BoxFit.cover : BoxFit.contain;
+
     if (_isNetwork) {
       return _frame(
         h,
         Image.network(
           resolved,
-          fit: BoxFit.contain,
+          fit: fit,
           errorBuilder: (_, _, _) => _fallback(h),
         ),
       );
@@ -2643,7 +2796,7 @@ class _MarkdownInlineImageState extends State<MarkdownInlineImage> {
         h,
         Image.file(
           file,
-          fit: BoxFit.contain,
+          fit: fit,
           errorBuilder: (_, _, _) => _fallback(h),
         ),
         onTap: () => showImageViewer(context, resolved, name: displayName),
@@ -2659,7 +2812,7 @@ class _MarkdownInlineImageState extends State<MarkdownInlineImage> {
             h,
             Image.memory(
               bytes,
-              fit: BoxFit.contain,
+              fit: fit,
               errorBuilder: (_, _, _) => _fallback(h),
             ),
           );
