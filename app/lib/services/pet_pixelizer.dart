@@ -20,6 +20,32 @@ import '../models/pet_sprite.dart';
 const String _kPaletteChars =
     'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
+/// 将 [PetSprite] 无抗锯齿渲染为高清像素 PNG 字节（默认 512×512，供对话预览与点击查看大图）。
+Future<Uint8List?> renderPetSpriteToPng(
+  PetSprite sprite, {
+  int size = 512,
+  String frame = 'idle',
+}) async {
+  ui.Image? image;
+  try {
+    final dim = size.clamp(128, 1024).toDouble();
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder, Rect.fromLTWH(0, 0, dim, dim));
+    PetSpritePainter(sprite: sprite, frame: frame).paint(
+      canvas,
+      Size(dim, dim),
+    );
+    final picture = recorder.endRecording();
+    image = await picture.toImage(dim.toInt(), dim.toInt());
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    return data?.buffer.asUint8List();
+  } catch (_) {
+    return null;
+  } finally {
+    image?.dispose();
+  }
+}
+
 /// 将任意 PNG/JPEG/WebP 字节精准像素化为可直接运行的 [PetSprite]。
 Future<PetSprite?> pixelizeImageToPetSprite(
   Uint8List rawBytes, {

@@ -97,7 +97,9 @@ List<Tool> buildPetTools() {
             'id': id,
             'name': name,
             'grid_size': gridSize,
-            'message': '已基于用户图片抗黑边去底、剔除水印并高精度像素化生成宠物「$name」（${gridSize}x$gridSize），已应用到输入框上方地面。',
+            'message':
+                '已基于用户图片抗黑边去底、剔除水印并高精度像素化生成宠物「$name」（${gridSize}x$gridSize），'
+                '已应用到输入框上方地面，且前端已在工具卡片中自动渲染 512x512 清晰像素预览大图（点击可全屏放大查看，无需再引用工作区旧预览图）。',
           });
         }
 
@@ -171,7 +173,8 @@ List<Tool> buildPetTools() {
         return jsonEncode(<String, Object?>{
           'ok': true,
           'action': 'pet_sprite_created',
-          'message': '已生成像素宠物「$name」（${cols}x$rows），并应用到输入框上方地面。',
+          'message':
+              '已生成像素宠物「$name」（${cols}x$rows），已应用到输入框上方地面，且前端已在工具卡片中自动渲染 512x512 清晰像素预览大图（点击可全屏放大查看）。',
           'sprite': <String, Object?>{
             'id': id,
             'name': name,

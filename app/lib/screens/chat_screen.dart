@@ -3571,8 +3571,10 @@ class _ChatScreenState extends State<ChatScreen> {
       // ---- 工具结束：把那张卡片改成成功/失败 ----
       case AgentEvent.kToolFinished:
         final tool = e.tool ?? '';
+        String? finishedToolMsgId;
         setState(() {
           final id = _liveToolIds[_toolKey(e.index, tool, e.args)];
+          finishedToolMsgId = id;
           if (id != null) {
             final i = _messages.indexWhere((m) => m.id == id);
             if (i >= 0 && _messages[i] is HToolCall) {
@@ -3590,7 +3592,10 @@ class _ChatScreenState extends State<ChatScreen> {
           }
         });
         if (tool == 'create_pet_sprite' && e.ok == true) {
-          unawaited(_applyCreatedPetSprite(e.result));
+          unawaited(_applyCreatedPetSprite(
+            e.result,
+            toolMessageId: finishedToolMsgId,
+          ));
         }
         _followBottomIfNeeded();
 
@@ -7516,15 +7521,20 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// 处理 `create_pet_sprite` 工具返回结果：
-  /// · `pet_sprite_from_image`：读取用户最近发送的参考图字节，原生高精度去底像素化为 24x24 精灵；
-  /// · `pet_sprite_created`：直接解析模型生成的像素矩阵 JSON。
-  Future<void> _applyCreatedPetSprite(String? rawResult) async {
+  /// · `pet_sprite_from_image`：读取用户最近发送的参考图字节，原生高精度去底像素化为 32x32 精灵；
+  /// · `pet_sprite_created`：直接解析模型生成的像素矩阵 JSON；
+  /// · 无论哪种方式，同步导出 512x512 清晰无抗锯齿预览 PNG 并挂回工具卡片，支持对话内直看与点开查看大图。
+  Future<void> _applyCreatedPetSprite(
+    String? rawResult, {
+    String? toolMessageId,
+  }) async {
     if (rawResult == null || rawResult.trim().isEmpty) return;
     try {
       final decoded = jsonDecode(rawResult);
       if (decoded is! Map || decoded['ok'] != true) return;
       final action = decoded['action']?.toString() ?? '';
 
+      PetSprite? sprite;
       if (action == 'pet_sprite_from_image') {
         final id = (decoded['id'] ?? '').toString().trim();
         final name = (decoded['name'] ?? '自定义宠物').toString().trim();
@@ -7548,7 +7558,7 @@ class _ChatScreenState extends State<ChatScreen> {
           return;
         }
         final rawBytes = await File(imagePath).readAsBytes();
-        final sprite = await pixelizeImageToPetSprite(
+        sprite = await pixelizeImageToPetSprite(
           rawBytes,
           id: id.isNotEmpty
               ? id
@@ -7560,19 +7570,47 @@ class _ChatScreenState extends State<ChatScreen> {
           if (mounted) showIosToast(context, tr('图片像素化失败'));
           return;
         }
-        await widget.settings.saveCustomPetSprite(sprite);
-        if (mounted) {
-          showIosToast(context, '${tr('已切换宠物')}：${sprite.name}');
-        }
-        return;
+      } else {
+        sprite = PetSprite.tryParseFromToolResult(rawResult);
       }
 
-      final created = PetSprite.tryParseFromToolResult(rawResult);
-      if (created != null) {
-        await widget.settings.saveCustomPetSprite(created);
-        if (mounted) {
-          showIosToast(context, '${tr('已切换宠物')}：${created.name}');
+      if (sprite == null) return;
+      await widget.settings.saveCustomPetSprite(sprite);
+
+      // 导出 512×512 无抗锯齿清晰预览大图 PNG
+      String? previewPath;
+      final wsPath = _activeWorkspace?.path;
+      if (wsPath != null && wsPath.trim().isNotEmpty) {
+        final pngBytes = await renderPetSpriteToPng(sprite, size: 512);
+        if (pngBytes != null && pngBytes.isNotEmpty) {
+          final dir = Directory(
+            '$wsPath${Platform.pathSeparator}.heracles${Platform.pathSeparator}pet_previews',
+          );
+          if (!dir.existsSync()) dir.createSync(recursive: true);
+          final safeId = sprite.id.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+          final file = File('${dir.path}${Platform.pathSeparator}$safeId.png');
+          await file.writeAsBytes(pngBytes, flush: true);
+          previewPath = file.path;
         }
+      }
+
+      if (previewPath != null && toolMessageId != null && mounted) {
+        final enriched = Map<String, dynamic>.from(decoded)
+          ..['preview_path'] = previewPath
+          ..['sprite_name'] = sprite.name;
+        final enrichedJson = jsonEncode(enriched);
+        setState(() {
+          final idx = _messages.indexWhere((m) => m.id == toolMessageId);
+          if (idx >= 0 && _messages[idx] is HToolCall) {
+            _messages[idx] = (_messages[idx] as HToolCall).copyWith(
+              result: enrichedJson,
+            );
+          }
+        });
+      }
+
+      if (mounted) {
+        showIosToast(context, '${tr('已切换宠物')}：${sprite.name}');
       }
     } catch (_) {}
   }

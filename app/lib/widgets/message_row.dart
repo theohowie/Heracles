@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
@@ -141,6 +142,56 @@ class MessageRow extends StatelessWidget {
         stat: stat,
       );
     }
+    if (!failed && !running && call.tool == 'create_pet_sprite') {
+      final petPreview = _extractPetPreviewPath(call.result);
+      final line = PlainToolLine(
+        icon: AppIcons.image,
+        summary: toolCallLabel(call.tool, call.args,
+            running: running, failed: failed),
+        detailLines: lines,
+        initialExpanded: detail == StepDetail.fullyExpanded,
+        openOnRowTap: petPreview != null,
+        onOpen: petPreview == null
+            ? null
+            : () => showImageGalleryViewer(
+                  context,
+                  [ImageGalleryItem(src: petPreview, name: '像素宠物预览')],
+                ),
+      );
+      if (petPreview == null) return line;
+      final h = Hue.of(context);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          line,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(HSpace.lg, 4, HSpace.lg, 8),
+            child: GestureDetector(
+              key: const Key('pet-tool-preview-card'),
+              onTap: () => showImageGalleryViewer(
+                context,
+                [ImageGalleryItem(src: petPreview, name: '像素宠物预览')],
+              ),
+              child: Container(
+                width: 140,
+                height: 140,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: h.surfaceAlt,
+                  borderRadius: BorderRadius.circular(HRadius.lg),
+                  border: Border.all(color: h.border),
+                ),
+                child: Image.file(
+                  File(petPreview),
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.none,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return PlainToolLine(
       icon: call.tool == 'view_image'
           ? AppIcons.eye
@@ -160,6 +211,18 @@ class MessageRow extends StatelessWidget {
           ? null
           : () => showFilePreview(context, previewPath, name: previewPath),
     );
+  }
+
+  /// 从 `create_pet_sprite` 工具结果 JSON 中提取 512×512 清晰预览 PNG 路径。
+  String? _extractPetPreviewPath(String? rawResult) {
+    if (rawResult == null || rawResult.trim().isEmpty) return null;
+    try {
+      final decoded = jsonDecode(rawResult);
+      if (decoded is! Map) return null;
+      final p = (decoded['preview_path'] ?? '').toString().trim();
+      if (p.isNotEmpty && File(p).existsSync()) return p;
+    } catch (_) {}
+    return null;
   }
 
   /// 文件类工具的 `path`（没有就 null；只认会产出/读取真实文件的工具）。
