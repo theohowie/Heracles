@@ -28,6 +28,7 @@ import '../services/jev_service.dart';
 import '../services/model_context_table.dart';
 import '../services/session_store.dart';
 import '../services/settings_controller.dart';
+import '../services/workspace_checkpoint.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../theme/pressable.dart';
@@ -515,6 +516,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// `InputBar` 实测总高度，供桌面像素宠物把脚部精准内嵌到输入框上边框线上。
   final ValueNotifier<double> _inputBarHeight = ValueNotifier<double>(0);
+
+  /// 工作区文件检查点服务（每轮用户发送前自动快照，用于「撤销到此消息」回滚 AI 改动）。
+  final WorkspaceCheckpointService _checkpoints =
+      const WorkspaceCheckpointService();
 
   SubAgentRunItem? get _activeSubAgent {
     final id = _viewingSubAgentId;
@@ -5968,6 +5973,18 @@ class _ChatScreenState extends State<ChatScreen> {
 
     final snapshot = List<HAttachment>.of(_attachments);
 
+    // ★ 2026-12-10：在 AI 执行前为工作区拍摄轻量内容寻址快照（用于长按气泡「撤销到此消息」回滚代码）
+    if (showUserBubble && _activeSessionId != null && _activeSessionId!.isNotEmpty) {
+      final turnIdx =
+          (_messages.whereType<HUserMessage>().length - 1).clamp(0, 1000000);
+      await _checkpoints.captureBeforeTurn(
+        workspacePath: ws.path,
+        sessionId: _activeSessionId!,
+        turnIndex: turnIdx,
+        userText: displayText ?? rawRequest,
+      );
+    }
+
     // ★★ 用第一句话当会话标题（2026-10-21 用户报的 bug）★★
     //
     // ## 现象
@@ -7485,15 +7502,232 @@ class _ChatScreenState extends State<ChatScreen> {
           _feedback[m.id] = _feedback[m.id] == f ? null : f;
         }),
         onBranch: () => unawaited(_branchFrom(m)),
-        // ★ 编辑重发（2026-10-13，DeepSeek 移动端同款）：
-        //   原文放回输入框 + 聚焦 —— 用户改完自己点发送。
-        //   不做历史改写（append-only）
+        // ★ 编辑重发（2026-10-13；2026-12-10 修复：连同图片/文件附件一并恢复到输入框）：
         onEdit: (text) {
-          _inputCtrl.text = text;
-          _inputCtrl.selection =
-              TextSelection.fromPosition(TextPosition(offset: text.length));
+          _restoreMessageToInput(
+            text,
+            m is HUserMessage ? m.attachments : const <HAttachment>[],
+          );
         },
+        // ★ 2026-12-10：长按用户消息「撤销到此消息」—— 回滚 AI 文件改动并回退对话
+        onRevert: m is HUserMessage && _activeSubAgent == null
+            ? () => unawaited(_revertToMessage(m))
+            : null,
       );
+  }
+
+  /// 把某条用户消息的文字与所含附件（图片、文件）完整恢复到输入框。
+  void _restoreMessageToInput(String text, List<HAttachment> attachments) {
+    _inputCtrl.text = text;
+    _inputCtrl.selection =
+        TextSelection.fromPosition(TextPosition(offset: text.length));
+    if (attachments.isEmpty) return;
+    final restored = <HAttachment>[];
+    var missing = 0;
+    for (final a in attachments) {
+      if (a.path.isNotEmpty && File(a.path).existsSync()) {
+        restored.add(a);
+      } else {
+        missing++;
+      }
+    }
+    setState(() {
+      _attachments
+        ..clear()
+        ..addAll(restored);
+    });
+    if (missing > 0 && mounted) {
+      showIosToast(
+        context,
+        '已恢复 ${restored.length} 个附件（$missing 个原文件已不存在）',
+      );
+    }
+  }
+
+  /// 长按用户消息「撤销到此消息」：
+  /// 1) 如有运行中任务先停止；
+  /// 2) 预览将恢复/清理的工作区文件数并弹确认抽屉；
+  /// 3) 确认后恢复工作区文件到该消息发送前的快照，并回退对话到该消息之前、
+  ///    同时把该消息的文字与附件放回输入框，方便修改重发。
+  Future<void> _revertToMessage(HUserMessage target) async {
+    final ws = _activeWorkspace;
+    if (ws == null) return;
+    final cut = _messages.indexOf(target);
+    if (cut < 0) return;
+
+    if (_busy) {
+      await _stopRun();
+    }
+    if (!mounted) return;
+
+    final sid = _activeSessionId;
+    final turnIdx = _messages.sublist(0, cut).whereType<HUserMessage>().length;
+    final preview = (sid != null && sid.isNotEmpty)
+        ? await _checkpoints.previewRestore(
+            workspacePath: ws.path,
+            sessionId: sid,
+            turnIndex: turnIdx,
+          )
+        : null;
+    if (!mounted) return;
+
+    final h = Hue.of(context);
+    final summaryText = preview == null
+        ? tr('此历史消息暂无工作区文件快照，将回退对话到此消息前并把内容与附件放回输入框。')
+        : (preview.hasChanges
+            ? '将恢复 ${preview.willRestore} 个文件'
+                '${preview.willDelete > 0 ? '、删除 ${preview.willDelete} 个新建文件' : ''}'
+                '，并回退对话到此消息前。'
+            : tr('工作区文件未发生变化，将回退对话到此消息前并把内容与附件放回输入框。'));
+
+    final confirmed = await showHSheet<bool>(
+      context,
+      title: tr('撤销到此消息'),
+      builder: (sheetCtx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            summaryText,
+            style: TextStyle(fontSize: kBodySize, color: h.text, height: 1.5),
+          ),
+          const SizedBox(height: HSpace.lg),
+          Row(
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(sheetCtx).pop(false),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: h.surfaceAlt,
+                      borderRadius: BorderRadius.circular(HRadius.md),
+                      border: Border.all(color: h.border),
+                    ),
+                    child: Text(
+                      tr('取消'),
+                      style: TextStyle(fontSize: kBodySize, color: h.text),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: HSpace.sm),
+              Expanded(
+                child: GestureDetector(
+                  key: const Key('confirm-revert-message-btn'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(sheetCtx).pop(true),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: h.text,
+                      borderRadius: BorderRadius.circular(HRadius.md),
+                    ),
+                    child: Text(
+                      tr('确认撤销'),
+                      style: TextStyle(
+                        fontSize: kBodySize,
+                        fontWeight: FontWeight.w600,
+                        color: h.bg,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    // 1. 回滚工作区文件
+    CheckpointDiffPreview? restored;
+    if (sid != null && sid.isNotEmpty && preview != null) {
+      restored = await _checkpoints.restoreToTurn(
+        workspacePath: ws.path,
+        sessionId: sid,
+        turnIndex: turnIdx,
+      );
+    }
+
+    // 2. 回退会话到 target 之前（遵循 append-only：以 target 之前的消息新建分支会话）
+    final prefix = _messages.sublist(0, cut);
+    if (prefix.isEmpty) {
+      await _newSession(ws.id);
+    } else {
+      final title = prefix
+              .whereType<HUserMessage>()
+              .map((e) => e.text)
+              .firstOrNull ??
+          tr('新会话');
+      final newId = await _bridge.seedBranch(
+        workspacePath: ws.path,
+        title: title.length > 24 ? '${title.substring(0, 24)}…' : title,
+        treeUri: ws.treeUri,
+        entries: [
+          for (final old in prefix)
+            ...[
+              if (old is HStepStream &&
+                  (old.reasoning.isNotEmpty || old.text.isNotEmpty))
+                {
+                  'role': 'step',
+                  'text': old.text,
+                  'think': old.reasoning,
+                  'stepId': old.stepId,
+                  'title': old.title,
+                  if (old.index != null) 'i': old.index.toString(),
+                  'stage': old.status ?? StepStage.ok.wire,
+                  if (old.durationMs != null) 'ms': old.durationMs.toString(),
+                },
+              if (old is HUserMessage)
+                {
+                  'role': 'user',
+                  'text': old.text,
+                }
+              else if (old is HAssistantMessage)
+                {
+                  'role': 'assistant',
+                  'text': old.text,
+                },
+            ],
+        ],
+      );
+      if (!mounted) return;
+      if (newId != null) {
+        if (sid != null && sid.isNotEmpty) {
+          await _checkpoints.copyPrefixCheckpoints(
+            workspacePath: ws.path,
+            fromSessionId: sid,
+            toSessionId: newId,
+            beforeTurnIndex: turnIdx,
+          );
+        }
+        _invalidateSessionCache();
+        await _reload();
+        _switchContext();
+        setState(() {
+          _activeSessionId = newId;
+          _messages
+            ..clear()
+            ..addAll(prefix);
+        });
+      }
+    }
+
+    if (!mounted) return;
+    // 3. 把目标消息的文字和附件恢复到输入框，方便用户直接修改重发
+    _restoreMessageToInput(target.text, target.attachments);
+    _scrollToBottom(force: true, settle: true);
+
+    final toastMsg = (restored != null && restored.hasChanges)
+        ? '已撤销：恢复 ${restored.willRestore} 个文件'
+            '${restored.willDelete > 0 ? '，清理 ${restored.willDelete} 个新建文件' : ''}'
+        : tr('已撤销到此消息');
+    showIosToast(context, toastMsg);
   }
 
   /// **折叠后的显示行**（2026-10-23，用户要求）。

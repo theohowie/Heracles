@@ -32,6 +32,7 @@ class MessageRow extends StatelessWidget {
     this.onFeedback,
     this.onBranch,
     this.onEdit,
+    this.onRevert,
   });
 
   final HMessage message;
@@ -54,9 +55,12 @@ class MessageRow extends StatelessWidget {
   /// 用户点了「新会话分支」—— 以这条回答为起点开一个新会话
   final VoidCallback? onBranch;
 
-  /// 用户点了「编辑重发」—— 把这条**用户消息**的文本放进输入框
+  /// 用户点了「编辑重发」—— 把这条**用户消息**的文本与附件放进输入框
   /// （2026-10-13，参考 DeepSeek 移动端：长按消息 → 编辑）
   final ValueChanged<String>? onEdit;
+
+  /// 用户点了「撤销到此消息」—— 回滚此消息之后的工作区文件改动并回退对话
+  final VoidCallback? onRevert;
 
   @override
   Widget build(BuildContext context) {
@@ -584,6 +588,16 @@ class MessageRow extends StatelessWidget {
                     onTap: () => Navigator.of(sheetCtx).pop('edit'),
                   ),
                 ],
+                if (onRevert != null) ...[
+                  const SizedBox(height: 8),
+                  BwActionCard(
+                    key: const Key('msg-menu-revert'),
+                    h: h,
+                    icon: Icons.undo_rounded,
+                    label: '撤销到此消息',
+                    onTap: () => Navigator.of(sheetCtx).pop('revert'),
+                  ),
+                ],
               ],
             ),
           ),
@@ -600,6 +614,8 @@ class MessageRow extends StatelessWidget {
       showIosToast(context, '已复制');
     } else if (action == 'edit') {
       onEdit?.call(text);
+    } else if (action == 'revert') {
+      onRevert?.call();
     }
   }
 
