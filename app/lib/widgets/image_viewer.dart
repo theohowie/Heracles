@@ -84,19 +84,21 @@ class _ImageGalleryPageState extends State<_ImageGalleryPage> {
     super.dispose();
   }
 
-  Widget _buildImage(BuildContext context, ImageGalleryItem item) {
+  Widget _buildImage(BuildContext context, ImageGalleryItem item, double width) {
     final src = item.src.trim();
     if (item.bytes != null && item.bytes!.isNotEmpty) {
       return Image.memory(
         item.bytes!,
-        fit: BoxFit.contain,
+        width: width,
+        fit: BoxFit.fitWidth,
         errorBuilder: (_, _, _) => _missing(context, item.name),
       );
     }
     if (src.startsWith('http://') || src.startsWith('https://')) {
       return Image.network(
         src,
-        fit: BoxFit.contain,
+        width: width,
+        fit: BoxFit.fitWidth,
         errorBuilder: (_, _, _) => _missing(context, item.name),
       );
     }
@@ -106,14 +108,18 @@ class _ImageGalleryPageState extends State<_ImageGalleryPage> {
     }
     return Image.file(
       file,
-      fit: BoxFit.contain,
+      width: width,
+      fit: BoxFit.fitWidth,
       errorBuilder: (_, _, _) => _missing(context, item.name),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final topPad = MediaQuery.of(context).padding.top + 10;
+    final mq = MediaQuery.of(context);
+    final topPad = mq.padding.top + 10;
+    final screenW = mq.size.width;
+    final screenH = mq.size.height;
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
@@ -130,7 +136,18 @@ class _ImageGalleryPageState extends State<_ImageGalleryPage> {
                   child: InteractiveViewer(
                     minScale: 1,
                     maxScale: 4,
-                    child: Center(child: _buildImage(context, item)),
+                    child: SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: screenW,
+                          minHeight: screenH,
+                        ),
+                        child: Center(
+                          child: _buildImage(context, item, screenW),
+                        ),
+                      ),
+                    ),
                   ),
                 );
               },
