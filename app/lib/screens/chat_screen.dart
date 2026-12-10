@@ -7528,7 +7528,7 @@ class _ChatScreenState extends State<ChatScreen> {
         final id = (decoded['id'] ?? '').toString().trim();
         final name = (decoded['name'] ?? '自定义宠物').toString().trim();
         final rawGrid = decoded['grid_size'];
-        final gridSize = (rawGrid is num ? rawGrid.toInt() : 24).clamp(16, 28);
+        final gridSize = (rawGrid is num ? rawGrid.toInt() : 28).clamp(16, 32);
         String? imagePath;
         for (var i = _messages.length - 1; i >= 0; i--) {
           final msg = _messages[i];

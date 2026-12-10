@@ -18,24 +18,27 @@ List<Tool> buildPetTools() {
       name: 'create_pet_sprite',
       parameterMode: ToolParameterMode.object,
       description:
-          '创建并立即应用一只自定义像素风桌面宠物（显示在输入框上边框，支持散步、拖拽和下落）。'
-          '【强烈优先】如果用户附带了参考图片，只需传 `name` 和 `use_latest_image: true`，'
-          '系统会自动去底并精准像素化为 24x24 精灵与动作帧，效果远好于手写字符矩阵；'
-          '仅在用户没有发图、纯文字描述时，才手动提供 `palette` 和 `idle`/`walk1`/`walk2`/`drag` 像素字符矩阵。',
+          '创建并立即应用一只自定义像素风桌面宠物（显示在输入框上边框，支持散步、拖拽和下落）。\n'
+          '【有参考图时（强烈优先）】直接传 `name` 和 `use_latest_image: true`（可配 `grid_size`: 16~32，默认 28），'
+          '系统会自动去白底、剔除水印并众数采样像素化为 28x28 高还原精灵与 4 帧动画，绝不要看图手敲 ASCII。\n'
+          '【无图纯文字创作时】手写 `palette` 与 20x20 或 24x24 的 `idle`/`walk1`/`walk2`/`drag`，必须遵循像素画法：\n'
+          '1. 统一 1px 深墨色外描边（如 k:#1E293B），禁止无描边糊块；\n'
+          '2. Q版二头身（上半 55% 为大头+发型/耳朵/帽子+对称大眼+白色高光点+腮红，下半 45% 为服饰+小手+尾巴/道具，双脚紧贴最底行）；\n'
+          '3. 控制 8~12 个协调色（主色+阴影+高光+皮肤+眼瞳+点缀色），保证脸部与躯干左右严格对称。',
       parameters: const {
         'type': 'object',
         'properties': {
           'name': {
             'type': 'string',
-            'description': '宠物名称（2~12字，例如「像素企鹅」「赛博猫头鹰」）',
+            'description': '宠物名称（2~12字，例如「鲸鱼女仆」「像素企鹅」）',
           },
           'use_latest_image': {
             'type': 'boolean',
-            'description': '用户发了参考图时设为 true，直接基于用户刚发的图片高精度像素化并自动去底生成 4 帧动画',
+            'description': '用户发了参考图时必须设为 true，直接基于用户刚发的图片去底去水印高精度像素化',
           },
           'grid_size': {
             'type': 'integer',
-            'description': '图片像素化分辨率（16~28，默认 24；仅 use_latest_image=true 时有效）',
+            'description': '图片像素化分辨率（16~32，默认 28；仅 use_latest_image=true 时有效）',
           },
           'id': {
             'type': 'string',
@@ -87,14 +90,14 @@ List<Tool> buildPetTools() {
 
         if (args['use_latest_image'] == true) {
           final rawGrid = args['grid_size'];
-          final gridSize = (rawGrid is num ? rawGrid.toInt() : 24).clamp(16, 28);
+          final gridSize = (rawGrid is num ? rawGrid.toInt() : 28).clamp(16, 32);
           return jsonEncode(<String, Object?>{
             'ok': true,
             'action': 'pet_sprite_from_image',
             'id': id,
             'name': name,
             'grid_size': gridSize,
-            'message': '已基于用户图片高精度像素化生成宠物「$name」（${gridSize}x$gridSize），并应用到输入框上方地面。',
+            'message': '已基于用户图片去底去水印并高精度像素化生成宠物「$name」（${gridSize}x$gridSize），已应用到输入框上方地面。',
           });
         }
 
@@ -130,9 +133,9 @@ List<Tool> buildPetTools() {
         List<String>? parseFrame(Object? raw, {int? expectedRows, int? expectedCols}) {
           if (raw is! List || raw.isEmpty) return null;
           final lines = raw.map((e) => e.toString()).toList();
-          if (lines.length < 8 || lines.length > 24) return null;
+          if (lines.length < 8 || lines.length > 32) return null;
           final maxLen = lines.fold<int>(0, (m, s) => s.length > m ? s.length : m);
-          if (maxLen < 8 || maxLen > 24) return null;
+          if (maxLen < 8 || maxLen > 32) return null;
           final targetCols = expectedCols ?? maxLen;
           final normalized = lines.map((line) {
             if (line.length == targetCols) return line;

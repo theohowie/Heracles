@@ -49,4 +49,51 @@ void main() {
     expect(sprite.idle.first.replaceAll('.', ''), isNotEmpty);
     expect(sprite.idle.last.replaceAll('.', ''), isNotEmpty);
   });
+
+  test('pixelizeRgbaToPetSprite strips small disconnected watermark at bottom', () {
+    const w = 40;
+    const h = 48;
+    final rgba = Uint8List(w * h * 4);
+    for (var i = 0; i < w * h; i++) {
+      rgba[i * 4] = 255;
+      rgba[i * 4 + 1] = 255;
+      rgba[i * 4 + 2] = 255;
+      rgba[i * 4 + 3] = 255;
+    }
+
+    // Main 20x20 character at top/center (y=6..25, x=10..29)
+    for (var y = 6; y < 26; y++) {
+      for (var x = 10; x < 30; x++) {
+        final idx = (y * w + x) * 4;
+        rgba[idx] = 40;
+        rgba[idx + 1] = 80;
+        rgba[idx + 2] = 160;
+        rgba[idx + 3] = 255;
+      }
+    }
+
+    // Disconnected dark-gray watermark pixels at bottom (y=44, 4 tiny dots)
+    for (var x = 14; x < 24; x += 3) {
+      final idx = (44 * w + x) * 4;
+      rgba[idx] = 120;
+      rgba[idx + 1] = 120;
+      rgba[idx + 2] = 120;
+      rgba[idx + 3] = 255;
+    }
+
+    final sprite = pixelizeRgbaToPetSprite(
+      rgba,
+      width: w,
+      height: h,
+      id: 'custom-wm',
+      name: '去水印测试',
+      gridSize: 28,
+    );
+
+    expect(sprite, isNotNull);
+    expect(sprite!.idle.length, 28);
+    // Because watermark was stripped, the 20x20 main body fills the 28x28 grid tightly!
+    expect(sprite.idle.first.replaceAll('.', '').length, greaterThanOrEqualTo(24));
+    expect(sprite.idle.last.replaceAll('.', '').length, greaterThanOrEqualTo(24));
+  });
 }
