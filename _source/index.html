@@ -593,7 +593,7 @@
           </div>
 
           <div id="architecture-list" class="border-b border-gray-200">
-            <article><h3>01 纯 Dart 智能体内核（heracles_backend）</h3><p>零 Flutter 依赖，严格 append-only 会话日志实现 90–99% 云端 Prompt Cache 命中率，含 876 项纯 Dart 单元测试。</p></article>
+            <article><h3>01 纯 Dart 智能体内核（heracles_backend）</h3><p>零 Flutter 依赖，严格 append-only 会话日志实现 90–99% 云端 Prompt Cache 命中率，含 891 项纯 Dart 单元测试。</p></article>
             <article><h3>02 PRoot 沙箱与 21 个 Kotlin 设备桥模块</h3><p>免 Root 运行 Alpine Linux 容器，支持文件读写、Shell 执行、44.0 °C 温度熔断与进程内 ZipAligner。</p></article>
             <article><h3>03 多模型群聊模式、离线语音与 JEV 决策模式</h3><p>多房间隔离群聊擂台（支持抢着发言与长按头像 @ 角色）、14M 端侧流式语音、JEV 结构化决策与四态周期自动化。</p></article>
             <article><h3>04 架构级门禁与 BYOK 隐私</h3><p>工具白名单 + 三态参数门禁（允许 / 需审批 / 拒绝），API Key 仅驻留 Android Keystore 与请求头，GPL-3.0 开源。</p></article>
@@ -645,7 +645,7 @@
 
           <div id="status-content" class="space-y-6">
             <article>
-              <h3>最新版本：Heracles v1.1.0（1.1.0+53 · 2026-12-12 正式发布）</h3>
+              <h3>最新版本：Heracles v1.1.0（1.1.0+55 · 2026-12-12 正式发布）</h3>
               <ul>
                 <li>全新多模型开放群聊模式（Group Chat Arena）：多房间隔离、微信风格头像气泡、抢着发言并发流式、长按头像 @ 角色、群聊信息页。</li>
                 <li>多智能体专职分工底座与真并行 spawn_agents 调度（researcher 只读 / coder / reviewer）。</li>
@@ -793,7 +793,7 @@
             <div class="flex items-center gap-3 mb-4">
               <img src="./logo-96.png" alt="Heracles" class="w-8 h-8 rounded-lg" />
               <span class="text-lg font-bold tracking-widest uppercase">Heracles</span>
-              <span class="text-xs font-mono text-gray-400 border border-gray-200 px-2 py-0.5">v1.1.0+53</span>
+              <span class="text-xs font-mono text-gray-400 border border-gray-200 px-2 py-0.5">v1.1.0+55</span>
             </div>
             <p class="text-sm text-gray-600 max-w-md leading-relaxed" data-i18n="footer.desc">
               做一个移动端的 Agent。开源、极简黑白设计语言、纯 Dart 内核与真机验证的端侧开发智能体。
@@ -802,15 +802,6 @@
 
           <div class="md:col-span-6 flex flex-col md:items-end justify-between gap-6">
             <div class="flex flex-wrap gap-6 text-xs tracking-[0.16em] text-gray-600">
-              <a
-                href="https://qun.qq.com/universal-share/share?ac=1&authKey=2b69KyLoZfHoK%2FPEybw9cNLVo7vwmbMxy3YRRV15h7BTU9%2FQ5%2BmHlS3kU8bkvrdw&busi_data=eyJncm91cENvZGUiOiIxMTMyMDkyNjg2IiwidG9rZW4iOiIxWGRyY0Z5V2piREJMMFVXN0NEZGlvR0J0djcvSWVNUnRIaDJPUkF2Y1JYOHVySzR3S1M2dlZLelBVS0NZbDd3IiwidWluIjoiMzIwMjk1ODA1OCJ9&data=JMHGCMOP7hB8bYoYDDk_MfeHg-d1plCMo5R-c9mSUavA9DhgJa6K2JLMu6v7BP7_Q_Gn6oBGl5JwWoP5IwuwqQ&svctype=4&tempid=h5_group_info"
-                target="_blank"
-                rel="noopener noreferrer"
-                data-i18n="footer.qq"
-                class="hover:text-black underline underline-offset-4"
-              >
-                QQ 交流群 1132092686
-              </a>
               <a
                 href="https://github.com/theohowie/Heracles"
                 target="_blank"
@@ -846,6 +837,15 @@
                 class="hover:text-black underline underline-offset-4"
               >
                 使用文档
+              </a>
+              <a
+                href="https://qun.qq.com/universal-share/share?ac=1&amp;authKey=2b69KyLoZfHoK%2FPEybw9cNLVo7vwmbMxy3YRRV15h7BTU9%2FQ5%2BmHlS3kU8bkvrdw&amp;busi_data=eyJncm91cENvZGUiOiIxMTMyMDkyNjg2IiwidG9rZW4iOiIxWGRyY0Z5V2piREJMMFVXN0NEZGlvR0J0djcvSWVNUnRIaDJPUkF2Y1JYOHVySzR3S1M2dlZLelBVS0NZbDd3IiwidWluIjoiMzIwMjk1ODA1OCJ9&amp;data=JMHGCMOP7hB8bYoYDDk_MfeHg-d1plCMo5R-c9mSUavA9DhgJa6K2JLMu6v7BP7_Q_Gn6oBGl5JwWoP5IwuwqQ&amp;svctype=4&amp;tempid=h5_group_info"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-i18n="footer.qq"
+                class="hover:text-black underline underline-offset-4"
+              >
+                QQ 交流群 1132092686
               </a>
               <button
                 id="back-to-top"
