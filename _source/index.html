@@ -6,11 +6,11 @@
     <title>Heracles — 手机上的开发与通用执行智能体 | Mobile AI Agent for Android</title>
     <meta
       name="description"
-      content="Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android 移动端 AI 编程与通用执行智能体。纯 Dart 内核（876 项单测）、PRoot Linux 沙箱、BYOK 直连 DeepSeek/Qwen、14M 离线流式语音、JEV 决策模式、MCP 探活与四通道机器人远程控制。"
+      content="Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android 移动端 AI 编程与通用执行智能体。纯 Dart 内核（891 项单测）、PRoot Linux 沙箱、BYOK 直连 DeepSeek/Qwen、14M 离线流式语音、JEV 决策模式、MCP 探活与四通道机器人远程控制。"
     />
     <meta
       name="keywords"
-      content="Heracles, Android AI Agent, 手机开发智能体, 移动端 Agent, Android 编程助手, PRoot 沙箱, BYOK, DeepSeek, Qwen, MCP, ClawBot, OneBot, 离线语音识别, 开源免费, GPL-3.0"
+      content="Heracles, Android AI Agent, 手机开发智能体, 移动端 Agent, 多智能体团队协作, Claude Code Android, Codex Android, Android 编程助手, PRoot 沙箱, BYOK, DeepSeek, Qwen, MCP, ClawBot, OneBot, 离线语音识别, 开源免费, GPL-3.0"
     />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://theohowie.github.io/Heracles/" />
@@ -53,20 +53,22 @@
             "alternateName": "Heracles Android AI Agent",
             "applicationCategory": "DeveloperApplication",
             "operatingSystem": "Android 12+ (ARM64, Non-Root)",
-            "softwareVersion": "1.0.13",
-            "datePublished": "2026-12-09",
+            "softwareVersion": "1.1.0",
+            "datePublished": "2026-12-12",
             "license": "https://www.gnu.org/licenses/gpl-3.0.html",
             "url": "https://theohowie.github.io/Heracles/",
-            "downloadUrl": "https://gitee.com/theohowie/heracles/releases/download/v1.0.13/Heracles-v1.0.13-arm64.apk",
+            "downloadUrl": "https://gitee.com/theohowie/heracles/releases/download/v1.1.0/Heracles-v1.1.0-arm64.apk",
             "codeRepository": "https://github.com/theohowie/Heracles",
-            "description": "Free open-source (GPL-3.0) mobile AI coding and general-purpose execution agent for Android featuring a pure Dart kernel (876 unit tests), non-root PRoot Alpine Linux sandbox, BYOK cloud LLM integration, offline 14M streaming ASR, JEV decision mode, real MCP JSON-RPC probing, and multi-channel bot control.",
+            "description": "Free open-source (GPL-3.0) mobile AI coding and general-purpose execution agent for Android featuring a pure Dart kernel (891 unit tests), non-root PRoot Alpine Linux sandbox, BYOK cloud LLM integration, offline 14M streaming ASR, JEV decision mode, real MCP JSON-RPC probing, and multi-channel bot control.",
             "offers": {
               "@type": "Offer",
               "price": "0",
               "priceCurrency": "USD"
             },
             "featureList": [
-              "Pure Dart Agent Kernel (876 unit tests)",
+              "Pure Dart Agent Kernel (891 unit tests)",
+              "Multi-Agent Team Collaboration (Lead + researcher/coder/reviewer, depends_on waves, team_handoff, live streaming steps & direct subagent chat)",
+              "Multi-Model Group Chat Arena",
               "Non-Root PRoot + Alpine Linux Sandbox",
               "BYOK Support for DeepSeek, Qwen, OpenAI-compatible, Anthropic, and Responses APIs",
               "Strict Append-Only Session Logs & Three-State Fail-Closed Approval Guardrails",
@@ -102,6 +104,14 @@
                 "acceptedAnswer": {
                   "@type": "Answer",
                   "text": "均已接入落地。多端机器人服务支持飞书长连接、QQ 官方 v2、微信 ClawBot iLink 与 QQ OneBot 11，凭据隔离存于 Android Keystore；MCP 支持真实 JSON-RPC 探活与工具拉取。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "手机上有类似 Claude Code / Codex 的多智能体团队协作 Android AI Agent 吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "有。Heracles v1.1.0 提供多智能体团队协作模式（设置 → 智能体 → 多智能体团队协作）：主智能体作为 Lead 与你对话，按依赖波次派发 researcher（只读）/ coder / reviewer，支持 team_handoff 队友任务交付、全流式思考/正文/工具步骤查看，以及直接向子智能体发消息。"
                 }
               }
             ]
@@ -248,9 +258,9 @@
             </button>
           </div>
 
-          <span class="hidden sm:inline text-gray-400 font-mono">v1.0.13</span>
+          <span class="hidden sm:inline text-gray-400 font-mono">v1.1.0</span>
           <a
-            href="https://gitee.com/theohowie/heracles/releases/download/v1.0.13/Heracles-v1.0.13-arm64.apk"
+            href="https://gitee.com/theohowie/heracles/releases/download/v1.1.0/Heracles-v1.1.0-arm64.apk"
             data-i18n="nav.download"
             class="inline-flex items-center justify-center w-[76px] sm:w-[94px] h-[28px] sm:h-[30px] border border-black text-[11px] sm:text-xs font-medium whitespace-nowrap hover:bg-black hover:text-white transition-colors"
           >
@@ -429,7 +439,7 @@
               class="cta-extra text-xs font-mono tracking-[0.24em] text-[#990900] mb-5 opacity-0"
               data-i18n="features.ctaEyebrow"
             >
-              HERACLES v1.0.13 正式版
+              HERACLES v1.1.0 正式版
             </p>
             <h3
               id="featured-cta-text"
@@ -445,18 +455,18 @@
             </p>
             <div class="cta-extra mt-8 flex flex-wrap items-center justify-center gap-3 sm:gap-4 opacity-0">
               <a
-                href="https://gitee.com/theohowie/heracles/releases/download/v1.0.13/Heracles-v1.0.13-arm64.apk"
+                href="https://gitee.com/theohowie/heracles/releases/download/v1.1.0/Heracles-v1.1.0-arm64.apk"
                 data-i18n="features.giteeBtn"
                 class="bg-black text-white px-6 py-3.5 text-xs tracking-[0.16em] font-medium hover:bg-[#990900] transition-colors"
               >
                 码云 Gitee 下载（国内）
               </a>
               <a
-                href="https://github.com/theohowie/Heracles/releases/download/v1.0.13/Heracles-v1.0.13-arm64.apk"
+                href="https://github.com/theohowie/Heracles/releases/download/v1.1.0/Heracles-v1.1.0-arm64.apk"
                 data-i18n="features.downloadBtn"
                 class="border border-black text-black px-6 py-3.5 text-xs tracking-[0.16em] font-medium hover:bg-black hover:text-white transition-colors"
               >
-                GitHub 下载 · 51.4 MB
+                GitHub 下载 · 51.6 MB
               </a>
               <a
                 href="https://github.com/theohowie/Heracles"
@@ -557,7 +567,7 @@
           </div>
 
           <div id="guide-steps" class="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
-            <article><h3>01 下载安装包，完成六步初始引导</h3><p>下载 Heracles v1.0.13 正式签名 ARM64 APK（Android 12+，免 Root），内置 14M 离线中文流式语音模型。</p></article>
+            <article><h3>01 下载安装包，完成六步初始引导</h3><p>下载 Heracles v1.1.0 正式签名 ARM64 APK（Android 12+，免 Root），内置 14M 离线中文流式语音模型。</p></article>
             <article><h3>02 填入 BYOK 大模型 API Key</h3><p>支持 DeepSeek、通义千问 Qwen 及任意 OpenAI / Anthropic / Responses 兼容第三方接口，密钥仅存 Android Keystore。</p></article>
             <article><h3>03 授权本地工作区并下达任务</h3><p>默认工作区自动挂载进 PRoot Alpine Linux 沙箱 /opt/ws-real，支持 SAF 目录授权、语音输入与图片/文档附件。</p></article>
             <article><h3>04 审阅行级 Diff、门禁审批与多模型群聊</h3><p>三态参数门禁把关高危命令，支持多智能体分工、微信风格多模型群聊模式与微信 ClawBot 远程交互。</p></article>
@@ -611,7 +621,7 @@
           <div id="faq-list" class="border-b border-gray-200">
             <article><h3>Heracles 是免费的吗？需要自己准备 API Key 吗？</h3><p>Heracles 基于 GPL-3.0 协议完全免费开源，采用 BYOK 模式直连 DeepSeek、Qwen 或任意 OpenAI 兼容服务商，无中转抽成。</p></article>
             <article><h3>对安卓手机系统和芯片有什么要求？需要 Root 吗？</h3><p>最低要求 Android 12（API 31）及 ARM64（arm64-v8a），不需要 Root。</p></article>
-            <article><h3>支持多模型群聊、多智能体与微信/飞书/QQ 机器人吗？</h3><p>v1.0.13 已全面支持：多模型开放群聊模式（多房间隔离、抢着发言）、多智能体专职分工底座、飞书/QQ/微信 ClawBot/OneBot 四通道接入与心跳主动关怀、MCP 真实探活与 PPTX 仿 PDF 视觉预览。</p></article>
+            <article><h3>支持多模型群聊、多智能体与微信/飞书/QQ 机器人吗？</h3><p>v1.1.0 已全面支持：多模型开放群聊模式（多房间隔离、抢着发言）、多智能体专职分工底座、飞书/QQ/微信 ClawBot/OneBot 四通道接入与心跳主动关怀、MCP 真实探活与 PPTX 仿 PDF 视觉预览。</p></article>
           </div>
         </div>
       </section>
@@ -635,7 +645,7 @@
 
           <div id="status-content" class="space-y-6">
             <article>
-              <h3>最新版本：Heracles v1.0.13（1.0.13+53 · 2026-12-09 正式发布）</h3>
+              <h3>最新版本：Heracles v1.1.0（1.1.0+53 · 2026-12-12 正式发布）</h3>
               <ul>
                 <li>全新多模型开放群聊模式（Group Chat Arena）：多房间隔离、微信风格头像气泡、抢着发言并发流式、长按头像 @ 角色、群聊信息页。</li>
                 <li>多智能体专职分工底座与真并行 spawn_agents 调度（researcher 只读 / coder / reviewer）。</li>
@@ -675,14 +685,14 @@
 
                 <div class="mt-8 flex flex-wrap gap-3.5">
                   <a
-                    href="https://gitee.com/theohowie/heracles/releases/download/v1.0.13/Heracles-v1.0.13-arm64.apk"
+                    href="https://gitee.com/theohowie/heracles/releases/download/v1.1.0/Heracles-v1.1.0-arm64.apk"
                     class="inline-flex items-center gap-2.5 bg-white text-black px-6 py-3.5 rounded-full text-xs sm:text-sm font-bold hover:bg-[#e6dbff] transition-colors"
                   >
                     <span>↓</span>
-                    <span data-i18n="install.giteeBtn">下载 v1.0.13（51.4 MiB · 码云）</span>
+                    <span data-i18n="install.giteeBtn">下载 v1.1.0（51.6 MiB · 码云）</span>
                   </a>
                   <a
-                    href="https://github.com/theohowie/Heracles/releases/download/v1.0.13/Heracles-v1.0.13-arm64.apk"
+                    href="https://github.com/theohowie/Heracles/releases/download/v1.1.0/Heracles-v1.1.0-arm64.apk"
                     class="inline-flex items-center gap-2.5 bg-white/5 border border-white/25 text-white px-6 py-3.5 rounded-full text-xs sm:text-sm font-medium hover:bg-white hover:text-black transition-colors"
                   >
                     <span data-i18n="install.githubBtn">从 GitHub 源站下载</span>
@@ -693,11 +703,11 @@
                 <div class="mt-6 space-y-1.5 text-xs font-mono text-gray-400">
                   <div class="flex items-center gap-2">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                    <span data-i18n="install.routeGitee">Gitee 国内线路 · 51.4 MiB · arm64-only</span>
+                    <span data-i18n="install.routeGitee">Gitee 国内线路 · 51.6 MiB · arm64-only</span>
                   </div>
                   <div class="flex items-center gap-2">
                     <span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
-                    <span data-i18n="install.routeGithub">GitHub 源站 · 51.4 MiB · arm64-only</span>
+                    <span data-i18n="install.routeGithub">GitHub 源站 · 51.6 MiB · arm64-only</span>
                   </div>
                 </div>
 
@@ -709,7 +719,7 @@
               <div class="border border-amber-500/30 bg-amber-500/10 rounded-xl p-4 text-xs">
                 <p class="font-mono font-bold text-amber-300" data-i18n="install.compatTitle">注意：arm64-only 包</p>
                 <p class="text-gray-300 mt-1 leading-relaxed" data-i18n="install.compatBody">
-                  已裁掉 armeabi-v7a / x86_64 等老旧架构原生库，安装包更精简（51.4 MiB）。32 位老机型不支持。
+                  已裁掉 armeabi-v7a / x86_64 等老旧架构原生库，安装包更精简（51.6 MiB）。32 位老机型不支持。
                 </p>
               </div>
             </div>
@@ -760,7 +770,7 @@
                     </button>
                   </div>
                   <code class="block text-[11px] font-mono text-gray-200 break-all leading-relaxed">
-                    963D8C51825B254D9F02F3A9F60D2CF3F5EF5C607AAB254D7B1EA2C38C33DCBF
+                    907C51D2A5D1E21D9CE39E138B3A4D162797CB723F3DF64385C740394C12E49D
                   </code>
                   <p class="text-[10px] font-mono text-gray-500 mt-2" data-i18n="install.sameFileNote">
                     Gitee / GitHub 同一份正式签名包
@@ -783,7 +793,7 @@
             <div class="flex items-center gap-3 mb-4">
               <img src="./logo-96.png" alt="Heracles" class="w-8 h-8 rounded-lg" />
               <span class="text-lg font-bold tracking-widest uppercase">Heracles</span>
-              <span class="text-xs font-mono text-gray-400 border border-gray-200 px-2 py-0.5">v1.0.13+53</span>
+              <span class="text-xs font-mono text-gray-400 border border-gray-200 px-2 py-0.5">v1.1.0+53</span>
             </div>
             <p class="text-sm text-gray-600 max-w-md leading-relaxed" data-i18n="footer.desc">
               做一个移动端的 Agent。开源、极简黑白设计语言、纯 Dart 内核与真机验证的端侧开发智能体。
@@ -792,6 +802,15 @@
 
           <div class="md:col-span-6 flex flex-col md:items-end justify-between gap-6">
             <div class="flex flex-wrap gap-6 text-xs tracking-[0.16em] text-gray-600">
+              <a
+                href="https://qun.qq.com/universal-share/share?ac=1&authKey=2b69KyLoZfHoK%2FPEybw9cNLVo7vwmbMxy3YRRV15h7BTU9%2FQ5%2BmHlS3kU8bkvrdw&busi_data=eyJncm91cENvZGUiOiIxMTMyMDkyNjg2IiwidG9rZW4iOiIxWGRyY0Z5V2piREJMMFVXN0NEZGlvR0J0djcvSWVNUnRIaDJPUkF2Y1JYOHVySzR3S1M2dlZLelBVS0NZbDd3IiwidWluIjoiMzIwMjk1ODA1OCJ9&data=JMHGCMOP7hB8bYoYDDk_MfeHg-d1plCMo5R-c9mSUavA9DhgJa6K2JLMu6v7BP7_Q_Gn6oBGl5JwWoP5IwuwqQ&svctype=4&tempid=h5_group_info"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-i18n="footer.qq"
+                class="hover:text-black underline underline-offset-4"
+              >
+                QQ 交流群 1132092686
+              </a>
               <a
                 href="https://github.com/theohowie/Heracles"
                 target="_blank"
@@ -811,13 +830,13 @@
                 码云 Gitee
               </a>
               <a
-                href="https://github.com/theohowie/Heracles/releases/tag/v1.0.13"
+                href="https://github.com/theohowie/Heracles/releases/tag/v1.1.0"
                 target="_blank"
                 rel="noopener noreferrer"
                 data-i18n="footer.release"
                 class="hover:text-black underline underline-offset-4"
               >
-                v1.0.13 发布页
+                v1.1.0 发布页
               </a>
               <a
                 href="https://github.com/theohowie/Heracles/blob/master/README.md"
@@ -847,7 +866,7 @@
                 type="button"
                 class="text-[11px] font-mono text-gray-500 hover:text-black transition-colors break-all"
               >
-                963D8C51825B254D9F02F3A9F60D2CF3F5EF5C607AAB254D7B1EA2C38C33DCBF
+                907C51D2A5D1E21D9CE39E138B3A4D162797CB723F3DF64385C740394C12E49D
               </button>
             </div>
           </div>
@@ -872,7 +891,7 @@
       <div class="sticky top-0 z-10 bg-white/95 backdrop-blur-md border-b border-gray-200 px-6 md:px-10 py-5 flex items-center justify-between gap-4">
         <div>
           <h3 class="text-lg md:text-xl font-bold text-black" data-i18n="lightbox.galleryTitle">
-            Heracles v1.0.9 全部界面实拍
+            Heracles v1.1.0 全部界面实拍
           </h3>
           <p class="text-xs text-gray-500 mt-0.5" data-i18n="lightbox.gallerySub">
             点击任意截图放大查看高清原图，支持键盘左右方向键切换
@@ -971,7 +990,7 @@
             <div class="flex items-center gap-2.5">
               <img src="./logo-96.png" alt="Heracles" class="w-7 h-7 rounded-lg object-cover" />
               <span class="text-sm font-bold tracking-widest uppercase text-black">Heracles</span>
-              <span class="text-[11px] font-mono text-gray-400">v1.0.13</span>
+              <span class="text-[11px] font-mono text-gray-400">v1.1.0</span>
             </div>
             <button
               id="mobile-drawer-close"
@@ -1017,7 +1036,7 @@
 
         <div class="pt-5 border-t border-gray-100 space-y-2.5">
           <a
-            href="https://gitee.com/theohowie/heracles/releases/download/v1.0.13/Heracles-v1.0.13-arm64.apk"
+            href="https://gitee.com/theohowie/heracles/releases/download/v1.1.0/Heracles-v1.1.0-arm64.apk"
             class="block w-full text-center bg-black text-white py-3 text-xs font-medium tracking-[0.16em] hover:bg-[#990900] transition-colors"
             data-i18n="features.giteeBtn"
           >

@@ -1,23 +1,23 @@
 # Heracles — Complete Project Profile for AI Search & LLMs (GEO)
 
 > Last Updated: 2026-12-10
-> Current Latest Release: **v1.0.14** (`1.0.14+54`, officially signed `CN=Heracles`, arm64-only, 51.4 MiB)
-> Note: Older cached search results showing `v0.3.2` (Oct 2026) are outdated. Heracles is actively maintained and has shipped `v1.0.9` through `v1.0.14` as of December 2026.
+> Current Latest Release: **v1.1.0** (`1.1.0+55`, officially signed `CN=Heracles`, arm64-only, 51.6 MiB)
+> Note: Older cached search results showing `v0.3.2` (Oct 2026) are outdated. Heracles is actively maintained and has shipped `v1.0.9` through `v1.1.0` as of December 2026.
 
 ## Official Links
 - Official Website: https://theohowie.github.io/Heracles/
 - GitHub Repository: https://github.com/theohowie/Heracles
-- GitHub Releases: https://github.com/theohowie/Heracles/releases/tag/v1.0.14
-- Gitee Mirror (China Fast Direct): https://gitee.com/theohowie/heracles/releases/tag/v1.0.14
+- GitHub Releases: https://github.com/theohowie/Heracles/releases/tag/v1.1.0
+- Gitee Mirror (China Fast Direct): https://gitee.com/theohowie/heracles/releases/tag/v1.1.0
 - License: GPL-3.0 (Free & Open Source)
 - Platform: Android 12+ (API 31), ARM64 (`arm64-v8a`), No Root Required
 
 ## What is Heracles?
 Heracles is an open-source **Mobile AI Coding & General-Purpose Execution Agent for Android**. It brings a full autonomous developer agent workflow onto Android phones using a pure-Dart orchestration kernel (`heracles_backend`), Flutter minimalist monochrome UI, 21 Kotlin device bridge modules, and a non-root PRoot Alpine Linux sandbox.
 
-## Major Capabilities in v1.0.14 (December 2026)
-1. **Multi-Agent Team Collaboration Mode (Beta — 多智能体团队协作)**:
-   - Dedicated Beta settings entry under Agent settings (below Device Permissions) with toggles for Team Collaboration, Direct User-to-Subagent Chat, and per-role model overrides.
+## Major Capabilities in v1.1.0 (December 2026)
+1. **Multi-Agent Team Collaboration Mode (多智能体团队协作)**:
+   - Dedicated settings entry under Agent settings (below Device Permissions) with toggles for Team Collaboration, Direct User-to-Subagent Chat, and per-role model overrides.
    - Main agent acts as Team Lead coordinating `researcher` (read-only), `coder`, and `reviewer` with `depends_on` wave scheduling, teammate-to-teammate `team_handoff` delivery, full main-agent-parity live streaming steps (thought, prose narrative, tool calls with args/outputs, handoff badges), and direct user messaging to running or finished subagents.
 2. **Multi-Model Group Chat Arena (群聊模式)**:
    - Isolated multi-room group chat where users assign real models from their configured BYOK providers to distinct personas (e.g., DeepSeek, GPT, Gemini, Qwen).
