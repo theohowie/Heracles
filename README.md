@@ -506,11 +506,11 @@ flowchart LR
 
 ### 6.1 安装
 
-从 [码云 Gitee Releases（国内默认）](https://gitee.com/theohowie/heracles/releases/tag/v1.0.14) 或 [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.0.14) 下载 APK，当前版本 **v1.0.14**（2026-12-10）：
+从 [码云 Gitee Releases（国内默认）](https://gitee.com/theohowie/heracles/releases/tag/v1.1.0) 或 [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.1.0) 下载 APK，当前版本 **v1.1.0**（2026-12-12 · 正式版首版）：
 
-- 码云直链：[`Heracles-v1.0.14-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.0.14/Heracles-v1.0.14-arm64.apk) · **51.4 MiB**（53,933,085 字节）· `versionCode 54` · **仅 arm64-v8a**
-- GitHub 直链：[`Heracles-v1.0.14-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.0.14/Heracles-v1.0.14-arm64.apk)
-- 校验：`sha256 = E78E03B090140DE89117A99029E78FC3DD97F84D198D9F36C58E1D57206112F0`
+- 码云直链：[`Heracles-v1.1.0-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.1.0/Heracles-v1.1.0-arm64.apk) · **51.6 MiB**（54,075,447 字节）· `versionCode 55` · **仅 arm64-v8a**
+- GitHub 直链：[`Heracles-v1.1.0-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.1.0/Heracles-v1.1.0-arm64.apk)
+- 校验：`sha256 = 907C51D2A5D1E21D9CE39E138B3A4D162797CB723F3DF64385C740394C12E49D`
 - 应用内更新：安装后进入 `设置 → 关于 Heracles` 可一键直达项目官网或手动检查更新，启动时也会默认从 Gitee 自动检测新版本并弹窗展示更新日志。
 
 要求 **Android 12（API 31）及以上**、**arm64（arm64-v8a）** 手机。
@@ -562,7 +562,7 @@ SenseVoice（整段识别，约 231 MB）是可选项，适合长句高精度。
 ```bash
 # 1) 内核（编排 / 工具 / 契约 / 记忆 / 提示词）—— 纯 Dart，最快最稳
 cd backend
-dart test                      # 888 项（当前主线实测全绿）
+dart test                      # 891 项（v1.1.0 发布门禁实跑全绿）
 
 # 2) App 静态检查
 cd ../app
@@ -588,7 +588,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 > - 判构建成败必须三件套：退出码 + 产物 mtime/sha256 + `√ Built …`（包装进程退出码会骗人）。
 > - 改了 Kotlin 必须真编一次 `flutter build apk --debug`，`flutter analyze` 只看 Dart。
 
-**本轮发布门禁（2026-12-10 实跑）**：`backend` `dart analyze` 零问题、**888/888** 全绿；`app` `flutter analyze` **No issues found!**；`typography_no_small_text_test`、`subagent_card_test`、`dynamic_island_step_track_test`、`session_guard_test` 25/25 全绿；真机实测多智能体 `researcher → team_handoff → reviewer` 全流式工作流通过；`flutter build apk --release --target-platform android-arm64`（`1.0.14+54`）构建通过。
+**v1.1.0 发布门禁（2026-12-12 实跑）**：`backend` `dart analyze` 零问题、**891/891** 全绿（本轮复核 `All tests passed!`，计数 891）；`app` `flutter analyze` **No issues found!**；`typography_no_small_text_test`、`subagent_card_test`、`dynamic_island_step_track_test`、`session_guard_test` 25/25 全绿；真机实测多智能体 `researcher → team_handoff → reviewer` 全流式工作流通过；`flutter build apk --release --target-platform android-arm64`（`1.1.0+55`）构建通过。
 
 ---
 
@@ -604,7 +604,7 @@ Heracles/
 │   ├── lib/src/guard/      护栏：shell 禁令、SSRF、注入包裹、预算
 │   ├── lib/src/prompt/     人设/系统提示/技能/记忆渲染
 │   ├── lib/src/tools/      33 个工具的实现与 schema
-│   ├── test/               888 项单测
+│   ├── test/               891 项单测
 │   └── tool/               Headless CLI 与评测跑分器
 ├── app/                    Flutter App
 │   ├── lib/screens|widgets|theme   UI（前端线）
@@ -679,7 +679,7 @@ A: 完全免费且基于 GPL-3.0 开源，**不需要 Root**（支持 Android 12
 A: 支持。内置多通道机器人服务，已打通飞书长连接、QQ 官方 v2、微信 ClawBot iLink 与 QQ OneBot 11；同时支持 MCP 真实 JSON-RPC 探活与工具拉取，凭据与密钥隔离存放在 Android Keystore。
 
 **Q: 手机上有类似 Claude Code / Codex 的多智能体团队协作 Android AI Agent 吗？**
-A: 有，Heracles `v1.0.14` 内置**多智能体团队协作模式（Beta）**（可在「设置 → 智能体 → 多智能体团队协作」配置）。主智能体作为 Lead 与你直接对话，按需派生 `researcher`（只读调研员）、`coder`（实现员）、`reviewer`（审查员）按依赖波次并行或接力协作，支持 `team_handoff` 队友间任务交付、全流式查看每个子智能体的思考/正文/工具步骤，并支持在详情抽屉中直接与子智能体对话。
+A: 有，Heracles `v1.1.0` 内置**多智能体团队协作模式**（可在「设置 → 智能体 → 多智能体团队协作」配置）。主智能体作为 Lead 与你直接对话，按需派生 `researcher`（只读调研员）、`coder`（实现员）、`reviewer`（审查员）按依赖波次并行或接力协作，支持 `team_handoff` 队友间任务交付、全流式查看每个子智能体的思考/正文/工具步骤，并支持在详情抽屉中直接与子智能体对话。
 
 > **Keywords / Topics**: `android-ai-agent`, `mobile-coding-agent`, `claude-code-android`, `codex-android`, `multi-agent`, `agent-team`, `flutter`, `dart`, `proot-sandbox`, `byok`, `deepseek`, `qwen`, `mcp`, `onebot`, `clawbot`, `offline-asr`, `open-source`, `gpl-3.0`
 
