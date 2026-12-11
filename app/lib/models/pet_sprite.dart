@@ -36,6 +36,7 @@ class PetSprite {
   final List<String> celebrate;
   final bool isCustom;
 
+  /// 按动作名称获取对应帧像素网格，缺失时回退至待机或相近帧。
   List<String> frameOf(String frameName) => switch (frameName) {
         'walk1' => walk1.isNotEmpty ? walk1 : idle,
         'walk2' => walk2.isNotEmpty ? walk2 : idle,
@@ -47,6 +48,7 @@ class PetSprite {
         _ => idle,
       };
 
+  /// 将宠物模型序列化为 JSON 映射。
   Map<String, Object?> toJson() => <String, Object?>{
         'id': id,
         'name': name,
@@ -64,12 +66,14 @@ class PetSprite {
         if (celebrate.isNotEmpty) 'celebrate': celebrate,
       };
 
+  /// 将 [Color] 转为 `#RRGGBB` 十六进制颜色串。
   static String _colorToHex(Color c) {
     final argb = c.toARGB32();
     final rgb = argb & 0x00FFFFFF;
     return '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
   }
 
+  /// 解析十六进制颜色串或透明标识为 [Color]。
   static Color? _parseHexColor(Object? raw) {
     if (raw == null) return null;
     final s = raw.toString().trim();
@@ -86,11 +90,13 @@ class PetSprite {
     return null;
   }
 
+  /// 解析并过滤非空像素行字符串列表。
   static List<String> _parseRows(Object? raw) {
     if (raw is! List) return const <String>[];
     return raw.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
   }
 
+  /// 从 JSON 映射解析宠物模型，字段缺失或无效时返回 null。
   static PetSprite? fromJson(Map<String, dynamic> m, {bool? forceCustom}) {
     final id = (m['id'] ?? '').toString().trim();
     final name = (m['name'] ?? '').toString().trim();
@@ -754,6 +760,7 @@ class PetSpritePainter extends CustomPainter {
   final String frame;
   final bool flipX;
 
+  /// 按无抗锯齿像素网格等比绘制当前动画帧。
   @override
   void paint(Canvas canvas, Size size) {
     final grid = sprite.frameOf(frame);
@@ -797,6 +804,7 @@ class PetSpritePainter extends CustomPainter {
     canvas.restore();
   }
 
+  /// 当精灵图、帧名或水平翻转状态变化时触发重绘。
   @override
   bool shouldRepaint(covariant PetSpritePainter oldDelegate) =>
       oldDelegate.sprite.id != sprite.id ||
@@ -820,6 +828,7 @@ class PetSpriteView extends StatelessWidget {
   final double size;
   final bool flipX;
 
+  /// 构建用于展示宠物静态帧的 [CustomPaint] 视图。
   @override
   Widget build(BuildContext context) {
     return SizedBox(

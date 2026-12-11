@@ -35,6 +35,7 @@ import 'ooxml_zip.dart';
 class TableParseError implements Exception {
   const TableParseError(this.message);
   final String message;
+  /// 返回错误消息文本。
   @override
   String toString() => message;
 }
@@ -47,6 +48,7 @@ class TableData {
   final List<List<String>> rows;
   final String? sheetName;
 
+  /// 表格的数据行数（不含表头）。
   int get rowCount => rows.length;
 
   /// 按列名找下标（先精确，再忽略大小写/首尾空白）。
@@ -89,6 +91,7 @@ class TableData {
     return _fromGrid(grid, delimiter: d);
   }
 
+  /// 根据首个非空行中逗号、制表符和分号的出现次数推断分隔符。
   static String _guessDelimiter(String text) {
     final firstLine = text.split(RegExp(r'\r?\n')).firstWhere(
           (l) => l.trim().isNotEmpty,
@@ -107,6 +110,7 @@ class TableData {
     return best;
   }
 
+  /// 按指定分隔符切分文本为二维字符串网格，支持引号包裹与引号转义。
   static List<List<String>> _splitDelimited(String text, String delimiter) {
     final rows = <List<String>>[];
     var row = <String>[];
@@ -171,6 +175,7 @@ class TableData {
     return rows;
   }
 
+  /// 将二维网格校验行列上限并补齐列宽后构造为 [TableData]。
   static TableData _fromGrid(List<List<String>> grid, {String? delimiter}) {
     final width = grid.fold<int>(1, (m, r) => r.length > m ? r.length : m);
     if (width > ContractTable.maxColumns) {
@@ -394,7 +399,10 @@ class ColumnSummary {
   final double? max;
   final List<String>? sampleDistinct;
 
+  /// 缺失（空值）单元格数量。
   int get missing => total - nonEmpty;
+
+  /// 该列所有非空单元格是否均为有效数字。
   bool get isNumeric => numericCount > 0 && numericCount == nonEmpty;
 }
 
@@ -711,6 +719,7 @@ PivotResult pivotTable(
   );
 }
 
+/// 对交叉表单个单元格或汇总集合内的值列表执行聚合计算。
 double? _pivotAgg(List<String> values, String op) {
   final nonEmpty = [for (final v in values) if (v.trim().isNotEmpty) v];
   if (nonEmpty.isEmpty) return null;

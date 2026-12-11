@@ -51,6 +51,7 @@ class UsageSidebar extends StatelessWidget {
 
   final VoidCallback? onClose;
 
+  /// 构建用量与上下文侧边栏抽屉界面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -91,6 +92,7 @@ class UsageSidebar extends StatelessWidget {
     );
   }
 
+  /// 构建侧边栏顶部标题栏与关闭按钮。
   Widget _header(BuildContext context, Hue h) => Padding(
         padding: const EdgeInsets.fromLTRB(HSpace.lg, HSpace.md, HSpace.sm, HSpace.md),
         child: Row(
@@ -120,6 +122,7 @@ class UsageSidebar extends StatelessWidget {
 
   // ---------------------------------------------------------- Token 用量
 
+  /// 构建 Token 用量与缓存命中率分组区块。
   Widget _tokenSection(Hue h) {
     // ★★ 三个命中率数字口径不同，**必须各自标注**（2026-10-21，BUG-5）★★
     //
@@ -238,6 +241,7 @@ class UsageSidebar extends StatelessWidget {
 
   // -------------------------------------------------------- 上下文已用
 
+  /// 构建上下文窗口占用率与构成图例分组区块。
   Widget _contextSection(Hue h) {
     final ratio = contextUsage.ratio;
     final over = contextUsage.overLimit;
@@ -326,6 +330,7 @@ class UsageSidebar extends StatelessWidget {
     );
   }
 
+  /// 构建单行上下文构成图例项。
   Widget _legend(Hue h, Color color, String label, int tokens) => Padding(
         padding: const EdgeInsets.only(bottom: HSpace.xs + 2),
         child: Row(
@@ -360,6 +365,7 @@ class UsageSidebar extends StatelessWidget {
 
   // ---------------------------------------------------------- 会话统计
 
+  /// 构建会话运行次数、耗时与输出速度统计分组区块。
   Widget _sessionSection(Hue h) {
     final tps = usage.outputTokensPerSecond;
     return _Section(
@@ -413,6 +419,7 @@ class UsageSidebar extends StatelessWidget {
     return '$s秒';
   }
 
+  /// 构建单行键值统计条目。
   Widget _kv(Hue h, String k, String v) => Padding(
         padding: const EdgeInsets.only(bottom: HSpace.sm),
         child: Row(
@@ -446,6 +453,7 @@ class _Section extends StatelessWidget {
   final String title;
   final List<Widget> children;
 
+  /// 构建带标题的侧边栏分组容器。
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -488,6 +496,7 @@ class UsageIndicator extends StatelessWidget {
   final ContextUsage contextUsage;
   final VoidCallback onTap;
 
+  /// 构建标题栏常驻的紧凑用量指示器。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -562,6 +571,7 @@ class UsageIndicator extends StatelessWidget {
     );
   }
 
+  /// 生成等宽加粗的数字文本样式。
   TextStyle _num(Hue h, Color color) => TextStyle(
         fontFamily: kMonoFontFamily,
         fontFamilyFallback: kMonoFallback,

@@ -85,6 +85,7 @@ class AutomationWiring {
     );
   }
 
+  /// 启动或重启前台定时轮询器以周期性消费 pending 任务。
   static void _startForegroundTick() {
     _ticker?.stop();
     _ticker = ForegroundTicker(
@@ -93,6 +94,7 @@ class AutomationWiring {
     )..start();
   }
 
+  /// 停止并释放当前前台定时轮询器。
   static void _stopForegroundTick() {
     _ticker?.stop();
     _ticker = null;
@@ -124,6 +126,7 @@ class AutomationWiring {
     return future;
   }
 
+  /// 组装宿主通道、最新设置与 [AutomationRunner] 执行一轮消费。
   static Future<List<AutomationRunReport>> _consumeOnce({
     AgentBridge? bridge,
     AppSettings? settings,

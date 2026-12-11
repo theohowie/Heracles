@@ -44,6 +44,7 @@ class SandboxEnvSection extends StatefulWidget {
   /// 可注入（测试用）；默认新建一个 SandboxService。
   final SandboxService? service;
 
+  /// 创建沙箱环境区域的状态对象。
   @override
   State<SandboxEnvSection> createState() => _SandboxEnvSectionState();
 }
@@ -64,12 +65,14 @@ class _SandboxEnvSectionState extends State<SandboxEnvSection> {
   /// 项目识别结果（空 = 认不出）
   List<String> _projectEnvs = const <String>[];
 
+  /// 初始化状态并加载沙箱环境配置。
   @override
   void initState() {
     super.initState();
     _load();
   }
 
+  /// 从通道拉取沙箱环境配置与项目识别结果，失败时进入降级提示。
   Future<void> _load() async {
     if (!mounted) return;
     setState(() {
@@ -100,6 +103,7 @@ class _SandboxEnvSectionState extends State<SandboxEnvSection> {
     }
   }
 
+  /// 执行指定环境的安装或卸载，记录结果回执并刷新真实状态。
   Future<void> _run(String name, {required bool install}) async {
     if (_busy.contains(name)) return;
     setState(() => _busy.add(name));
@@ -141,6 +145,7 @@ class _SandboxEnvSectionState extends State<SandboxEnvSection> {
     return '${install ? '已安装' : '已移除'} $name · $ver$size';
   }
 
+  /// 将通道或服务异常转换为可读的中文错误提示。
   static String _humanError(Object e) {
     final s = e.toString();
     // 通道未实现/未接通是"能力缺失"，不是用户操作错误
@@ -171,9 +176,11 @@ class _SandboxEnvSectionState extends State<SandboxEnvSection> {
     ];
   }
 
+  /// 当前隔离档位已实现且未在加载时是否允许执行安装或移除操作。
   bool get _canAct =>
       (_profile?.tierImplemented ?? false) && !_loading;
 
+  /// 弹出可安装环境选择底部抽屉并在选中后触发安装。
   Future<void> _openInstallSheet() async {
     if (!_canAct) return;
     final names = _installable;
@@ -231,6 +238,7 @@ class _SandboxEnvSectionState extends State<SandboxEnvSection> {
     await _run(picked, install: true);
   }
 
+  /// 构建沙箱环境管理区卡片（含隔离档位、网络策略、项目识别与已安装列表）。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -321,6 +329,7 @@ class _SandboxEnvSectionState extends State<SandboxEnvSection> {
     );
   }
 
+  /// 构建隔离档位状态行及未实现说明。
   Widget _isolationRow(Hue h, SandboxEnvProfile p) {
     final implemented = p.tierImplemented && p.isolationTier == 'process';
     final tierText = implemented
@@ -360,6 +369,7 @@ class _SandboxEnvSectionState extends State<SandboxEnvSection> {
     );
   }
 
+  /// 构建网络策略、高风险标识、白名单与代理信息行。
   Widget _networkRows(Hue h, SandboxEnvProfile p) {
     final mode = p.allowAllOutbound
         ? '自由出网（已开启）'
@@ -421,6 +431,7 @@ class _SandboxEnvSectionState extends State<SandboxEnvSection> {
     );
   }
 
+  /// 构建当前工作区的项目类型识别结果行。
   Widget _projectRow(Hue h) {
     final text = _projectEnvs.isEmpty
         ? '认不出项目类型（未检测到可识别的项目文件）'
@@ -443,6 +454,7 @@ class _SandboxEnvSectionState extends State<SandboxEnvSection> {
     );
   }
 
+  /// 构建单个已安装环境的状态行及移除操作按钮。
   Widget _installedRow(Hue h, String name) {
     final busy = _busy.contains(name);
     return Padding(
@@ -487,6 +499,7 @@ class _SandboxEnvSectionState extends State<SandboxEnvSection> {
     );
   }
 
+  /// 构建指定环境最近一次安装或移除操作的回执提示行。
   Widget _noteRow(Hue h, String name) {
     return Padding(
       padding: const EdgeInsets.only(left: 24, bottom: 2),

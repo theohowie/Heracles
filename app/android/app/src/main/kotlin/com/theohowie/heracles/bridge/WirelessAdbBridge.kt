@@ -98,6 +98,7 @@ class WirelessAdbBridge(private val context: Context) {
 
     // ---------------------------------------------------------------- 通道
 
+    /** 注册无线 ADB 的 Flutter MethodChannel 处理器。 */
     fun register(messenger: io.flutter.plugin.common.BinaryMessenger) {
         MethodChannel(messenger, CHANNEL).setMethodCallHandler { call, result ->
             Thread {
@@ -151,6 +152,7 @@ class WirelessAdbBridge(private val context: Context) {
 
     // ---------------------------------------------------------------- 状态
 
+    /** 查询本地 adb 二进制与无线调试配对连接状态。 */
     fun status(): Map<String, Any?> {
         val binary = binaryFile()
         val host = prefs.getString(KEY_HOST, "") ?: ""
@@ -186,6 +188,7 @@ class WirelessAdbBridge(private val context: Context) {
 
     // ---------------------------------------------------------------- 配对/连接
 
+    /** 使用主机地址、配对端口与配对码执行无线 ADB 配对。 */
     fun pair(host: String, pairPort: Int, pairingCode: String): Map<String, Any?> {
         val h = host.trim()
         val code = pairingCode.trim()
@@ -211,6 +214,7 @@ class WirelessAdbBridge(private val context: Context) {
         )
     }
 
+    /** 连接到指定主机与端口的无线 ADB 调试服务。 */
     fun connect(host: String, port: Int): Map<String, Any?> {
         val h = host.trim()
         if (h.isEmpty() || port <= 0) {
@@ -235,6 +239,7 @@ class WirelessAdbBridge(private val context: Context) {
         )
     }
 
+    /** 断开当前已记录的无线 ADB 调试连接。 */
     fun disconnect(): Map<String, Any?> {
         val host = prefs.getString(KEY_HOST, "") ?: ""
         val port = prefs.getInt(KEY_PORT, 0)
@@ -304,6 +309,7 @@ class WirelessAdbBridge(private val context: Context) {
         return mapOf("ok" to true)
     }
 
+    /** 检查应用是否具备系统通知权限且通知开关已启用。 */
     private fun notificationsAvailable(): Boolean {
         val runtimeOk = Build.VERSION.SDK_INT < 33 ||
             appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
@@ -366,13 +372,16 @@ class WirelessAdbBridge(private val context: Context) {
 
     // ---------------------------------------------------------------- 执行
 
+    /** 封装单次 adb 子进程执行的退出码、输出与超时标记。 */
     private data class ExecOut(val code: Int, val output: String, val timedOut: Boolean)
 
+    /** 获取应用原生库目录中可执行的 libadb.so 文件。 */
     private fun binaryFile(): File? {
         val f = File(appContext.applicationInfo.nativeLibraryDir, "libadb.so")
         return if (f.isFile && f.canExecute()) f else null
     }
 
+    /** 使用独立环境与端口执行内置 adb 二进制并收集输出。 */
     private fun exec(args: Array<String>, timeoutMs: Long): ExecOut {
         val bin = binaryFile()
             ?: return ExecOut(-1, "APK 里没有可执行的 adb（libadb.so）", false)
@@ -420,6 +429,7 @@ class WirelessAdbBridge(private val context: Context) {
         return ExecOut(process.exitValue(), buf.toString().trim(), false)
     }
 
+    /** 探测目标主机和端口的 TCP 连接是否可达。 */
     private fun tcpReachable(host: String, port: Int): Boolean = try {
         Socket().use { s ->
             s.connect(InetSocketAddress(host, port), 600)

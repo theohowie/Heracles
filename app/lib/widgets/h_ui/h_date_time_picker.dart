@@ -69,6 +69,7 @@ class HDatePicker extends StatefulWidget {
   final DateTime? firstDate;
   final DateTime? lastDate;
 
+  /// 创建嵌入式日历日期选择器的状态对象。
   @override
   State<HDatePicker> createState() => _HDatePickerState();
 }
@@ -76,12 +77,14 @@ class HDatePicker extends StatefulWidget {
 class _HDatePickerState extends State<HDatePicker> {
   late DateTime _month;
 
+  /// 初始化当前展示的月份为已选日期所在月。
   @override
   void initState() {
     super.initState();
     _month = DateTime(widget.selectedDate.year, widget.selectedDate.month);
   }
 
+  /// 外部选中年月变化时同步更新当前展示月份。
   @override
   void didUpdateWidget(HDatePicker old) {
     super.didUpdateWidget(old);
@@ -91,6 +94,7 @@ class _HDatePickerState extends State<HDatePicker> {
     }
   }
 
+  /// 判断指定日期是否落在允许选择的起止日期范围内。
   bool _isAllowed(DateTime d) {
     final day = DateTime(d.year, d.month, d.day);
     if (widget.firstDate != null) {
@@ -106,12 +110,14 @@ class _HDatePickerState extends State<HDatePicker> {
     return true;
   }
 
+  /// 按指定偏移量切换当前展示的月份。
   void _stepMonth(int delta) {
     setState(() {
       _month = DateTime(_month.year, _month.month + delta);
     });
   }
 
+  /// 构建含月份切换、星期头与日期网格的日历视图。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -298,6 +304,7 @@ class _HDatePickerSheet extends StatefulWidget {
   final String cancelLabel;
   final String confirmLabel;
 
+  /// 创建日期选择抽屉内部状态对象。
   @override
   State<_HDatePickerSheet> createState() => _HDatePickerSheetState();
 }
@@ -305,6 +312,7 @@ class _HDatePickerSheet extends StatefulWidget {
 class _HDatePickerSheetState extends State<_HDatePickerSheet> {
   late DateTime _picked = widget.initialDate;
 
+  /// 构建包含日历和底部确认操作栏的日期选择抽屉。
   @override
   Widget build(BuildContext context) {
     return HSheet(
@@ -357,6 +365,7 @@ class HDateField extends StatelessWidget {
   final bool clearable;
   final bool enabled;
 
+  /// 构建日期选择输入框及其可选标题与清除按钮。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -453,6 +462,7 @@ class HWheelDatePicker extends StatefulWidget {
   final int firstYear;
   final int lastYear;
 
+  /// 创建滚轮日期选择器的状态对象。
   @override
   State<HWheelDatePicker> createState() => _HWheelDatePickerState();
 }
@@ -465,10 +475,13 @@ class _HWheelDatePickerState extends State<HWheelDatePicker> {
   late FixedExtentScrollController _monthCtrl;
   late FixedExtentScrollController _dayCtrl;
 
+  /// 计算可滚动选择的年份总数。
   int get _yearCount => (widget.lastYear - widget.firstYear + 1).clamp(1, 100);
 
+  /// 计算指定年月的总天数。
   int _daysIn(int y, int m) => DateTime(y, m + 1, 0).day;
 
+  /// 初始化年月日选中值与三列滚轮控制器。
   @override
   void initState() {
     super.initState();
@@ -480,6 +493,7 @@ class _HWheelDatePickerState extends State<HWheelDatePicker> {
     _dayCtrl = FixedExtentScrollController(initialItem: _day - 1);
   }
 
+  /// 释放年月日三个滚轮控制器资源。
   @override
   void dispose() {
     _yearCtrl.dispose();
@@ -488,6 +502,7 @@ class _HWheelDatePickerState extends State<HWheelDatePicker> {
     super.dispose();
   }
 
+  /// 修正越界日期并向外部回调最新选中的日期。
   void _emit() {
     final maxD = _daysIn(_year, _month);
     if (_day > maxD) {
@@ -497,6 +512,7 @@ class _HWheelDatePickerState extends State<HWheelDatePicker> {
     widget.onChanged(DateTime(_year, _month, _day));
   }
 
+  /// 构建带高亮指示框的年月日三列滚轮选择器。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -662,6 +678,7 @@ class HTimePicker extends StatefulWidget {
   final ValueChanged<TimeOfDay> onChanged;
   final int minuteInterval;
 
+  /// 创建滚轮时间选择器的状态对象。
   @override
   State<HTimePicker> createState() => _HTimePickerState();
 }
@@ -672,8 +689,10 @@ class _HTimePickerState extends State<HTimePicker> {
   late int _hour;
   late int _minIdx;
 
+  /// 根据分钟步长计算分钟滚轮的选项总数。
   int get _minCount => 60 ~/ widget.minuteInterval;
 
+  /// 初始化小时和分钟索引及其滚轮控制器。
   @override
   void initState() {
     super.initState();
@@ -684,6 +703,7 @@ class _HTimePickerState extends State<HTimePicker> {
     _minCtrl = FixedExtentScrollController(initialItem: _minIdx);
   }
 
+  /// 释放小时和分钟滚轮控制器资源。
   @override
   void dispose() {
     _hourCtrl.dispose();
@@ -691,12 +711,14 @@ class _HTimePickerState extends State<HTimePicker> {
     super.dispose();
   }
 
+  /// 将当前滚轮选中的时分组合后回调给外部。
   void _emit() {
     widget.onChanged(
       TimeOfDay(hour: _hour, minute: _minIdx * widget.minuteInterval),
     );
   }
 
+  /// 构建 24 小时制时分双列滚轮选择器视图。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -841,6 +863,7 @@ class _HTimePickerSheet extends StatefulWidget {
   final String cancelLabel;
   final String confirmLabel;
 
+  /// 创建时间选择抽屉内部状态对象。
   @override
   State<_HTimePickerSheet> createState() => _HTimePickerSheetState();
 }
@@ -848,6 +871,7 @@ class _HTimePickerSheet extends StatefulWidget {
 class _HTimePickerSheetState extends State<_HTimePickerSheet> {
   late TimeOfDay _picked = widget.initialTime;
 
+  /// 构建包含时间滚轮和底部操作栏的时间选择抽屉。
   @override
   Widget build(BuildContext context) {
     return HSheet(
@@ -894,6 +918,7 @@ class HTimeField extends StatelessWidget {
   final int minuteInterval;
   final bool enabled;
 
+  /// 构建时间选择输入框及其可选标题。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

@@ -61,6 +61,7 @@ object IslandSkin {
     /** 光晕向外扩散的宽度（dp）。视觉上决定"泛"的程度。 */
     const val GLOW_MARGIN_DP = 12
 
+    /** 创建带有弥散彩虹泛光效果的小岛背景 Drawable。 */
     fun glow(marginPx: Float, cornerRadiusPx: Float): GlowBorderDrawable =
         GlowBorderDrawable(marginPx, cornerRadiusPx, GLOW_COLORS)
 
@@ -169,15 +170,18 @@ class GlowBorderDrawable(
         animator.start()
     }
 
+    /** 停止呼吸透明度动画以释放动画资源。 */
     fun stop() {
         runCatching { animator.cancel() }
     }
 
+    /** 边界尺寸变化时重置已烘焙的泛光位图缓存以便重新生成。 */
     override fun onBoundsChange(bounds: Rect) {
         super.onBoundsChange(bounds)
         glow = null
     }
 
+    /** 按泛光位图、白色卡片和极淡边框的顺序绘制小岛背景。 */
     override fun draw(canvas: Canvas) {
         val b = bounds
         if (b.width() <= 0 || b.height() <= 0) return
@@ -228,17 +232,20 @@ class GlowBorderDrawable(
         return bmp
     }
 
+    /** 同步更新白卡与边框画笔的透明度并请求重绘。 */
     override fun setAlpha(alpha: Int) {
         whitePaint.alpha = alpha
         edgePaint.alpha = (alpha * 0.1f).toInt()
         invalidateSelf()
     }
 
+    /** 为白卡画笔应用颜色过滤器并触发重绘。 */
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
         whitePaint.colorFilter = colorFilter
         invalidateSelf()
     }
 
+    /** 返回半透明像素格式以支持外围泛光渐变渲染。 */
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
 }

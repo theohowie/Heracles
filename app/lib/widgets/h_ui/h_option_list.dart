@@ -34,6 +34,7 @@ class HRadioOptionCard extends StatelessWidget {
   final VoidCallback? onTap;
   final bool enabled;
 
+  /// 构建带单选圆点与按压反馈的选项卡。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -157,6 +158,7 @@ class HRadioList<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
   final double spacing;
 
+  /// 构建垂直排列的单选选项卡列表。
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -221,6 +223,7 @@ class HCheckOptionCard extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
   final bool enabled;
 
+  /// 构建带勾选框与按压反馈的复选选项卡。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -340,6 +343,7 @@ class HCheckList<T> extends StatelessWidget {
   final ValueChanged<Set<T>> onChanged;
   final double spacing;
 
+  /// 构建垂直排列的复选选项卡列表。
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -419,6 +423,7 @@ class _HCheckListSheetBody<T> extends StatefulWidget {
   final String cancelLabel;
   final String confirmLabel;
 
+  /// 创建复选列表抽屉内容区的状态对象。
   @override
   State<_HCheckListSheetBody<T>> createState() => _HCheckListSheetBodyState<T>();
 }
@@ -426,6 +431,7 @@ class _HCheckListSheetBody<T> extends StatefulWidget {
 class _HCheckListSheetBodyState<T> extends State<_HCheckListSheetBody<T>> {
   late Set<T> _selected = Set<T>.from(widget.initialValues);
 
+  /// 构建包含复选列表与底部取消/确定按钮的抽屉内容。
   @override
   Widget build(BuildContext context) {
     return HSheet(

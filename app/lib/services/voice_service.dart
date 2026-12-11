@@ -43,6 +43,7 @@ const kVoiceModelFiles = <VoiceModelFile>[
   VoiceModelFile('config.yaml', 1855),
 ];
 
+/// 整段识别模型（SenseVoice）全部文件的总字节数。
 int get kVoiceModelTotalBytes =>
     kVoiceModelFiles.fold(0, (sum, f) => sum + f.bytes);
 
@@ -84,6 +85,7 @@ const kStreamingVoiceModelFiles = <VoiceModelFile>[
   VoiceModelFile(kStreamingTokensName, 56317),
 ];
 
+/// 可选流式识别模型（200MB 中英双语版）全部文件的总字节数。
 int get kStreamingVoiceModelTotalBytes =>
     kStreamingVoiceModelFiles.fold(0, (sum, f) => sum + f.bytes);
 
@@ -135,6 +137,7 @@ const kBundledStreamingModelFiles = <VoiceModelFile>[
   VoiceModelFile(kBundledStreamingTokensName, 48697),
 ];
 
+/// 内置 14M 中文流式识别模型全部文件的总字节数。
 int get kBundledStreamingModelTotalBytes =>
     kBundledStreamingModelFiles.fold(0, (sum, f) => sum + f.bytes);
 
@@ -251,8 +254,10 @@ class VoiceEnsureResult {
   /// 实际尝试解压的次数（正常 1；失败重试一次 = 2；已就绪/已卸载 = 0）。
   final int attempts;
 
+  /// 是否因用户卸载或关闭语音而未就绪。
   bool get uninstalled => errorCode == kVoiceUninstalledError;
 
+  /// 返回便于诊断日志查看的字符串表示。
   @override
   String toString() =>
       'VoiceEnsureResult(ok: $ok, code: $errorCode, msg: $message, '
@@ -276,8 +281,10 @@ class VoiceDeleteResult {
   /// 实际删掉的目录（绝对路径，便于诊断）。
   final List<String> removedDirs;
 
+  /// 是否全部目录都已成功删除且无失败项。
   bool get ok => failures.isEmpty;
 
+  /// 返回便于诊断日志查看的删除结果摘要。
   @override
   String toString() =>
       'VoiceDeleteResult(freed: $freedBytes B, failures: $failures, '
@@ -300,8 +307,10 @@ class VoiceInstallResult {
 
   final int attempts;
 
+  /// 内置流式模型是否已安装并就绪。
   bool get ok => bundledReady;
 
+  /// 返回便于诊断日志查看的安装结果摘要。
   @override
   String toString() =>
       'VoiceInstallResult(ok: $bundledReady, msg: $message, attempts: $attempts)';
@@ -387,6 +396,7 @@ Map<String, String> voiceSherpaMetadata(String amMvnText) {
   };
 }
 
+/// 将非负整数编码为 Protobuf varint 字节序列。
 List<int> _protoVarint(int n) {
   final out = <int>[];
   var v = n;
@@ -481,6 +491,7 @@ class VoiceDownloadState {
   final String? note;
   final String? error;
 
+  /// 当前下载进度比例（0.0 到 1.0），总大小未知时返回 null。
   double? get fraction =>
       total <= 0 ? null : (received / total).clamp(0.0, 1.0);
 }
@@ -489,6 +500,7 @@ class VoiceModelController extends ChangeNotifier {
   VoiceModelController._();
 
   static final VoiceModelController _shared = VoiceModelController._();
+  /// 获取全局共享的 [VoiceModelController] 单例。
   factory VoiceModelController.shared() => _shared;
 
   JevDeviceProfile? profile;
@@ -533,6 +545,7 @@ class VoiceModelController extends ChangeNotifier {
   /// 注册到这里 —— 真卸载时统一释放（避免 service ↔ asr 反向依赖）。
   static final List<void Function()> engineReleaseHooks = <void Function()>[];
 
+  /// 注册在卸载全部语音模型时需要触发的外部引擎释放回调。
   static void registerEngineRelease(void Function() hook) {
     if (!engineReleaseHooks.contains(hook)) engineReleaseHooks.add(hook);
   }
@@ -556,8 +569,10 @@ class VoiceModelController extends ChangeNotifier {
 
   CancelToken? _cancelToken;
 
+  /// 整段识别模型是否正在下载中。
   bool get downloading => download.phase == VoiceModelPhase.downloading;
 
+  /// 可选流式识别模型是否正在下载中。
   bool get streamingDownloading =>
       streamingDownload.phase == VoiceModelPhase.downloading;
 
@@ -567,11 +582,13 @@ class VoiceModelController extends ChangeNotifier {
     return dir == null ? null : '$dir/$kVoiceSherpaModelName';
   }
 
+  /// 由 `tokens.json` 转换出的词表文件路径（引擎准备完成后存在）。
   String? get tokensTxtPath {
     final dir = modelDir;
     return dir == null ? null : '$dir/$kVoiceTokensTxtName';
   }
 
+  /// 整段识别模型（SenseVoice）的本地存储目录。
   String? get modelDir {
     final root = profile?.appFilesDir ?? '';
     if (root.isEmpty) return null;
@@ -585,18 +602,27 @@ class VoiceModelController extends ChangeNotifier {
     return '$root/voice_models/$kStreamingVoiceDirName';
   }
 
+  /// 拼接可选流式模型目录下指定文件名的完整路径。
   String? _streamingFile(String name) {
     final dir = streamingModelDir;
     return dir == null ? null : '$dir/$name';
   }
 
+  /// 可选流式模型的 encoder ONNX 文件路径。
   String? get streamingEncoderPath => _streamingFile(kStreamingEncoderName);
+
+  /// 可选流式模型的 decoder ONNX 文件路径。
   String? get streamingDecoderPath => _streamingFile(kStreamingDecoderName);
+
+  /// 可选流式模型的 joiner ONNX 文件路径。
   String? get streamingJoinerPath => _streamingFile(kStreamingJoinerName);
+
+  /// 可选流式模型的词表 `tokens.txt` 文件路径。
   String? get streamingTokensPath => _streamingFile(kStreamingTokensName);
 
   // ------------------------------------------------ 内置 14M 中文流式模型
 
+  /// 当前生效的内置流式模型文件清单（支持测试注入覆盖）。
   List<VoiceModelFile> get _bundledFiles =>
       bundledModelFilesForTest ?? kBundledStreamingModelFiles;
 
@@ -607,17 +633,25 @@ class VoiceModelController extends ChangeNotifier {
     return '$root/voice_models/$kBundledStreamingDirName';
   }
 
+  /// 拼接内置流式模型解压目录下指定文件名的完整路径。
   String? _bundledFile(String name) {
     final dir = bundledStreamingModelDir;
     return dir == null ? null : '$dir/$name';
   }
 
+  /// 内置流式模型的 encoder ONNX 文件路径。
   String? get bundledStreamingEncoderPath =>
       _bundledFile(kBundledStreamingEncoderName);
+
+  /// 内置流式模型的 decoder ONNX 文件路径。
   String? get bundledStreamingDecoderPath =>
       _bundledFile(kBundledStreamingDecoderName);
+
+  /// 内置流式模型的 joiner ONNX 文件路径。
   String? get bundledStreamingJoinerPath =>
       _bundledFile(kBundledStreamingJoinerName);
+
+  /// 内置流式模型的词表 `tokens.txt` 文件路径。
   String? get bundledStreamingTokensPath =>
       _bundledFile(kBundledStreamingTokensName);
 
@@ -689,6 +723,7 @@ class VoiceModelController extends ChangeNotifier {
     return _ensureFuture!;
   }
 
+  /// 执行内置流式模型的解压与字节校验，失败时自动重试一次。
   Future<VoiceEnsureResult> _extractBundledStreaming() async {
     lastEnsureAttempts = 0;
     profile ??= await AgentBridge().deviceProfile();
@@ -761,11 +796,13 @@ class VoiceModelController extends ChangeNotifier {
     );
   }
 
+  /// 从 Flutter `rootBundle` 读取指定内置资产字节数据。
   static Future<Uint8List> _loadBundledAsset(String assetKey) async {
     final data = await rootBundle.load(assetKey);
     return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
   }
 
+  /// 初始化设备目录与本地语音偏好，按需懒补引擎并校验内置模型。
   Future<void> load() async {
     profile ??= await AgentBridge().deviceProfile();
     await _loadVoicePrefs();
@@ -829,6 +866,7 @@ class VoiceModelController extends ChangeNotifier {
     }
   }
 
+  /// 重新拉取设备存储路径配置并刷新本地模型安装状态。
   Future<void> reloadProfile() async {
     profile = await AgentBridge().deviceProfile();
     refreshInstalled();
@@ -921,6 +959,7 @@ class VoiceModelController extends ChangeNotifier {
     }
   }
 
+  /// 开始下载整段识别模型（SenseVoice），完成后自动准备引擎产物。
   Future<void> startDownload() async {
     final dir = modelDir;
     if (dir == null) {
@@ -1083,10 +1122,12 @@ class VoiceModelController extends ChangeNotifier {
     }
   }
 
+  /// 取消当前正在进行的语音模型下载任务。
   void cancelDownload() {
     _cancelToken?.cancel('用户取消');
   }
 
+  /// 删除本地整段识别模型（SenseVoice）并重置其下载与引擎状态。
   Future<void> deleteModel() async {
     final dir = modelDir;
     if (dir != null && Directory(dir).existsSync()) {

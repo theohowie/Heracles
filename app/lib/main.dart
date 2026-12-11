@@ -125,6 +125,7 @@ class HeraclesApp extends StatefulWidget {
   /// 变化时整个 App 重建。
   final Locale locale;
 
+  /// 创建应用根组件状态。
   @override
   State<HeraclesApp> createState() => _HeraclesAppState();
 }
@@ -135,6 +136,7 @@ class _HeraclesAppState extends State<HeraclesApp> {
   bool _botApprovalPoppedExternally = false;
   static bool _autoUpdateCheckedThisSession = false;
 
+  /// 注册机器人审批监听并安排首帧后的自动更新检查。
   @override
   void initState() {
     super.initState();
@@ -147,6 +149,7 @@ class _HeraclesAppState extends State<HeraclesApp> {
     }
   }
 
+  /// 延迟检查应用更新并在有新版本时弹出更新提示框。
   Future<void> _checkAutoUpdate() async {
     await Future<void>.delayed(const Duration(seconds: 3));
     if (!mounted) return;
@@ -157,12 +160,14 @@ class _HeraclesAppState extends State<HeraclesApp> {
     await showAppUpdateDialog(ctx, result.info!);
   }
 
+  /// 注销机器人审批监听并释放状态资源。
   @override
   void dispose() {
     BotService.instance.pendingApproval.removeListener(_onBotApprovalChanged);
     super.dispose();
   }
 
+  /// 响应机器人审批状态变化，按需弹出或关闭审批抽屉。
   void _onBotApprovalChanged() {
     final req = BotService.instance.pendingApproval.value;
     if (req == null) {
@@ -184,6 +189,7 @@ class _HeraclesAppState extends State<HeraclesApp> {
     });
   }
 
+  /// 展示机器人审批弹窗并将用户决策回传给 [BotService]。
   Future<void> _presentBotApprovalSheet(BotApprovalRequest req) async {
     final ctx = _navigatorKey.currentContext;
     if (ctx == null || !mounted) {
@@ -218,6 +224,7 @@ class _HeraclesAppState extends State<HeraclesApp> {
     }
   }
 
+  /// 构建随应用设置响应主题、语言与字号缩放的根 [MaterialApp]。
   @override
   Widget build(BuildContext context) {
     // ★ 设置是真实生效的：外观 / 强调色 / 字号 全部驱动主题重建
@@ -297,6 +304,7 @@ class BootstrapGate extends StatefulWidget {
 
   final SettingsController settings;
 
+  /// 创建启动流程门控状态。
   @override
   State<BootstrapGate> createState() => _BootstrapGateState();
 }
@@ -306,6 +314,7 @@ enum _BootPhase { splash, tutorial, chat }
 class _BootstrapGateState extends State<BootstrapGate> {
   _BootPhase _phase = _BootPhase.splash;
 
+  /// 根据当前启动阶段渲染启动页、首次引导页或聊天主界面。
   @override
   Widget build(BuildContext context) {
     return switch (_phase) {

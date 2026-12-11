@@ -41,6 +41,7 @@ class HToast extends StatelessWidget {
   final VoidCallback? onAction;
   final double maxWidth;
 
+  /// 根据 Toast 语义类型返回前置图标颜色。
   Color _iconTint() => switch (kind) {
         HToastKind.error => HColors.error,
         HToastKind.warning => HColors.warn,
@@ -48,6 +49,7 @@ class HToast extends StatelessWidget {
         HToastKind.info => const Color(0xFFFFFFFF),
       };
 
+  /// 获取当前语义类型对应的默认图标。
   IconData get _defaultIcon => switch (kind) {
         HToastKind.error => AppIcons.error,
         HToastKind.warning => AppIcons.warning,
@@ -55,6 +57,7 @@ class HToast extends StatelessWidget {
         HToastKind.info => AppIcons.info,
       };
 
+  /// 构建毛玻璃悬浮胶囊 Toast 视图。
   @override
   Widget build(BuildContext context) {
     const glass = Color(0xB81C1C1E);
@@ -203,6 +206,7 @@ class _HToastHost extends StatefulWidget {
   final VoidCallback onDismiss;
   final Widget? customContent;
 
+  /// 创建 Toast 浮层宿主组件的状态实例。
   @override
   State<_HToastHost> createState() => _HToastHostState();
 }
@@ -226,6 +230,7 @@ class _HToastHostState extends State<_HToastHost>
   bool _dismissing = false;
   Timer? _autoDismissTimer;
 
+  /// 播放入场动画并启动自动关闭定时器。
   @override
   void initState() {
     super.initState();
@@ -233,6 +238,7 @@ class _HToastHostState extends State<_HToastHost>
     _autoDismissTimer = Timer(widget.duration, _dismiss);
   }
 
+  /// 取消定时器并播放退场动画后移除 Toast 浮层。
   void _dismiss() {
     _autoDismissTimer?.cancel();
     _autoDismissTimer = null;
@@ -243,6 +249,7 @@ class _HToastHostState extends State<_HToastHost>
     });
   }
 
+  /// 取消自动关闭定时器并释放动画控制器。
   @override
   void dispose() {
     _autoDismissTimer?.cancel();
@@ -250,6 +257,7 @@ class _HToastHostState extends State<_HToastHost>
     super.dispose();
   }
 
+  /// 构建可点击关闭、带淡入位移过渡的 Toast 定位容器。
   @override
   Widget build(BuildContext context) {
     final pill = GestureDetector(

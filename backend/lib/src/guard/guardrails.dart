@@ -38,6 +38,7 @@ abstract final class Guardrails {
       r'(sk-[A-Za-z0-9_-]{10,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}'
       r'|gho_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{15,}|[A-Fa-f0-9]{32,})');
 
+  /// 判断文本是否匹配疑似密钥或令牌的正则模式。
   static bool looksLikeSecret(String text) => secretPattern.hasMatch(text);
 
   /// ③ 路径沙箱（工作区相对路径、拒 `..`/绝对路径）—— 执行层在

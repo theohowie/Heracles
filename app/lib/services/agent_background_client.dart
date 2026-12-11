@@ -83,10 +83,13 @@ class AgentBackgroundClient {
     );
   }
 
+  /// 通知后台服务暂停当前正在执行的任务。
   Future<void> pause() => _channel.invokeMethod<void>('agentBg.pause');
 
+  /// 通知后台服务恢复已暂停的任务执行。
   Future<void> resume() => _channel.invokeMethod<void>('agentBg.resume');
 
+  /// 通知后台服务取消当前正在执行的任务。
   Future<void> cancel() => _channel.invokeMethod<void>('agentBg.cancel');
 
   /// **用户确认后继续**某个待确认任务（2026-12-03）。

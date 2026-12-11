@@ -178,6 +178,7 @@ class _Badge extends StatelessWidget {
   final Hue h;
   final String label;
 
+  /// 构建行尾浅底胶囊徽标。
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -214,6 +215,7 @@ class _SegBar extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final Set<int> disabled;
 
+  /// 构建弹性分段思考等级选择器。
   @override
   Widget build(BuildContext context) {
     // 与通用设置的分段控件同一套弹性拉伸动画（StretchSegmented），
@@ -416,6 +418,7 @@ Future<ProviderModelPick?> showProviderModelPickerSheet(
   }
 }
 
+/// 弹出指定服务商的二级模型搜索目录抽屉。
 Future<_CatalogPickResult?> _showProviderCatalogSheet(
   BuildContext context, {
   required ModelProviderConfig provider,
@@ -477,6 +480,7 @@ class _ProviderCatalogSheetBody extends StatefulWidget {
   final VoidCallback onDismiss;
   final ValueChanged<String> onSelect;
 
+  /// 创建二级模型目录抽屉状态。
   @override
   State<_ProviderCatalogSheetBody> createState() =>
       _ProviderCatalogSheetBodyState();
@@ -486,12 +490,14 @@ class _ProviderCatalogSheetBodyState extends State<_ProviderCatalogSheetBody> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
 
+  /// 释放模型搜索输入控制器。
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
   }
 
+  /// 构建带搜索过滤的模型列表抽屉。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

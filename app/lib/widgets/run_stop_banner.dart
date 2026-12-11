@@ -214,7 +214,10 @@ class RunStopInfo {
   /// 事件类型（字符串匹配；后端常量落地后换 `AgentEvent.kRunStopped`）。
   static const String kRunStoppedEvent = 'run_stopped';
 
+  /// 是否因连续两轮无进展而中断。
   bool get isNoProgress => reason == 'no_progress';
+
+  /// 是否因 token 预算耗尽而中断。
   bool get isTokenBudget => reason == 'token_budget';
 
   /// 人话原因（每种 reason 一句，别把 no_progress 说成网络失败）。
@@ -244,6 +247,7 @@ class RunStopInfo {
   /// 续跑按钮是否可用（后端说能续 + 我们确实有字段）。
   bool get continueEnabled => canContinue == true;
 
+  /// 无法续跑时的不可用原因说明；可续跑时返回 `null`。
   String? get continueDisabledReason {
     if (canContinue == null) return '后端未上报能否续跑';
     if (canContinue != true) return '该中断不支持续跑';
@@ -270,6 +274,7 @@ class RunStopBanner extends StatelessWidget {
   /// 不支持续跑时（如网络中断）的**重试**入口：重发上次请求。
   final VoidCallback? onRetry;
 
+  /// 构建展示中断原因、用量信息与续跑及重试按钮的横幅卡片。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -381,6 +386,7 @@ class RunStopBanner extends StatelessWidget {
     );
   }
 
+  /// 构建横幅内的单行状态说明文本。
   Widget _line(Hue h, String text) => Padding(
         padding: const EdgeInsets.only(top: 4),
         child: Text(

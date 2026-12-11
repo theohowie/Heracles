@@ -54,11 +54,14 @@ class GoalStep {
   final String text;
   final bool done;
 
+  /// 复制当前步骤并按需更新完成状态。
   GoalStep copyWith({bool? done}) =>
       GoalStep(text: text, done: done ?? this.done);
 
+  /// 序列化为 JSON 映射。
   Map<String, Object?> toJson() => {'text': text, 'done': done};
 
+  /// 从原始 JSON 对象反序列化步骤，非法或空文本返回 null。
   static GoalStep? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final text = (raw['text'] as String?)?.trim();
@@ -102,8 +105,13 @@ class SessionGoal {
   /// BLOCKED 时的人话原因（为什么走不下去）。
   final String blockedReason;
 
+  /// 目标是否处于进行中状态。
   bool get isActive => status == GoalStatus.active;
+
+  /// 目标是否处于暂停状态。
   bool get isPaused => status == GoalStatus.paused;
+
+  /// 目标是否已完成。
   bool get isDone => status == GoalStatus.done;
 
   /// **已完成步骤数**（只数 `done == true`）。
@@ -137,6 +145,7 @@ class SessionGoal {
   /// 是否已有可分步展示的步骤。
   bool get hasSteps => steps.isNotEmpty;
 
+  /// 剩余可用的自动续轮次数。
   int get pendingRounds => (maxRounds - roundsUsed).clamp(0, maxRounds);
 
   /// 是否还能自动续轮。
@@ -145,6 +154,7 @@ class SessionGoal {
   /// 步骤是否全完成（没有步骤 ⇒ 视为"未分步"，也算没完成）。
   bool get stepsAllDone => steps.isNotEmpty && steps.every((s) => s.done);
 
+  /// 复制当前目标并按需覆盖指定字段。
   SessionGoal copyWith({
     String? objective,
     GoalStatus? status,
@@ -173,6 +183,7 @@ class SessionGoal {
         maxRounds: maxRounds,
       );
 
+  /// 序列化为 JSON 映射。
   Map<String, Object?> toJson() => {
         'objective': objective,
         'status': status.name,
@@ -184,8 +195,10 @@ class SessionGoal {
         'blockedReason': blockedReason,
       };
 
+  /// 编码为 JSON 字符串以便持久化。
   String encode() => jsonEncode(toJson());
 
+  /// 从持久化字符串解码会话目标，损坏或缺失时返回 null。
   static SessionGoal? decode(String? raw) {
     if (raw == null || raw.trim().isEmpty) return null;
     try {
@@ -535,6 +548,7 @@ String buildGoalPrompt(SessionGoal goal, {int round = 0}) {
   return b.toString();
 }
 
+/// 将目标状态映射为中文展示标签。
 String _statusLabel(GoalStatus s) => switch (s) {
       GoalStatus.active => '进行中',
       GoalStatus.paused => '已暂停',
@@ -552,8 +566,10 @@ class GoalStore {
 
   static const String _prefix = 'session_goal_v2';
 
+  /// 生成指定会话对应的持久化存储键名。
   String _key(String sessionId) => '$_prefix.$sessionId';
 
+  /// 按会话读取并解码持久化目标，异常或不存在时返回 null。
   Future<SessionGoal?> load(String sessionId) async {
     if (sessionId.isEmpty) return null;
     try {
@@ -564,6 +580,7 @@ class GoalStore {
     }
   }
 
+  /// 保存或清除指定会话的持久化目标。
   Future<void> save(String sessionId, SessionGoal? goal) async {
     if (sessionId.isEmpty) return;
     try {

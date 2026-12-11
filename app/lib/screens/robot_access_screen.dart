@@ -33,13 +33,16 @@ class RobotAccessScreen extends StatefulWidget {
   /// 可注入服务实例（单测用；生产默认 [BotService.instance]）。
   final BotService? service;
 
+  /// 创建机器人接入页对应的状态对象。
   @override
   State<RobotAccessScreen> createState() => _RobotAccessScreenState();
 }
 
 class _RobotAccessScreenState extends State<RobotAccessScreen> {
+  /// 当前使用的机器人服务实例。
   BotService get _svc => widget.service ?? BotService.instance;
 
+  /// 加载机器人通道配置与状态。
   @override
   void initState() {
     super.initState();
@@ -48,6 +51,7 @@ class _RobotAccessScreenState extends State<RobotAccessScreen> {
     }
   }
 
+  /// 构建机器人接入通道列表与主动关怀入口界面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -150,6 +154,7 @@ class _RobotAccessScreenState extends State<RobotAccessScreen> {
     );
   }
 
+  /// 根据通道快照生成失败原因或待处理消息副标题。
   String? _subtitleFor(BotChannelSnapshot snap) {
     if (snap.status == ContractBot.statusFailed &&
         snap.failureReason != null &&
@@ -162,6 +167,7 @@ class _RobotAccessScreenState extends State<RobotAccessScreen> {
     return null;
   }
 
+  /// 构建单个机器人通道列表行及状态胶囊。
   Widget _channelRow({
     Key? key,
     required Widget leading,
@@ -186,6 +192,7 @@ class _RobotAccessScreenState extends State<RobotAccessScreen> {
     );
   }
 
+  /// 读取飞书配置并打开飞书绑定与设置抽屉。
   Future<void> _openFeishuSheet() async {
     final secret = await _svc.readFeishuSecret();
     final admins = await _svc.readFeishuAdminsRaw();
@@ -205,6 +212,7 @@ class _RobotAccessScreenState extends State<RobotAccessScreen> {
     }
   }
 
+  /// 读取 QQ 官方配置并打开设置抽屉。
   Future<void> _openQqOfficialSheet() async {
     final secret = await _svc.readQqOfficialSecret();
     final admins = await _svc.readQqOfficialAdminsRaw();
@@ -224,6 +232,7 @@ class _RobotAccessScreenState extends State<RobotAccessScreen> {
     }
   }
 
+  /// 读取微信 ClawBot 配置并打开绑定与设置抽屉。
   Future<void> _openWechatClawSheet() async {
     final token = await _svc.readWechatClawToken();
     final admins = await _svc.readWechatClawAdminsRaw();
@@ -243,6 +252,7 @@ class _RobotAccessScreenState extends State<RobotAccessScreen> {
     }
   }
 
+  /// 根据微信主动关怀配置生成心跳周期与勿扰时段副标题。
   String? _careSubtitle(WechatCareConfig cfg) {
     if (!cfg.enabled) return null;
     final iv = cfg.intervalMinutes >= 60
@@ -256,6 +266,7 @@ class _RobotAccessScreenState extends State<RobotAccessScreen> {
     return '每 $iv · $qs:00–$qe:00 勿扰';
   }
 
+  /// 打开微信主动关怀配置抽屉并在保存后提示。
   Future<void> _openWechatCareSheet() async {
     if (!mounted) return;
     final saved = await showHSheet<bool>(
@@ -269,6 +280,7 @@ class _RobotAccessScreenState extends State<RobotAccessScreen> {
     }
   }
 
+  /// 读取 OneBot 配置并打开设置抽屉。
   Future<void> _openOneBotSheet() async {
     final token = await _svc.readOneBotToken();
     final selfId = await _svc.readOneBotSelfId();
@@ -300,6 +312,7 @@ class _WechatCareSheetBody extends StatefulWidget {
 
   final BotService service;
 
+  /// 创建微信主动关怀表单状态对象。
   @override
   State<_WechatCareSheetBody> createState() => _WechatCareSheetBodyState();
 }
@@ -313,6 +326,7 @@ class _WechatCareSheetBodyState extends State<_WechatCareSheetBody> {
   late final TextEditingController _customCtrl;
   bool _sending = false;
 
+  /// 初始化微信主动关怀表单控件与默认配置。
   @override
   void initState() {
     super.initState();
@@ -324,12 +338,14 @@ class _WechatCareSheetBodyState extends State<_WechatCareSheetBody> {
     _customCtrl = TextEditingController(text: cfg.customMessage);
   }
 
+  /// 释放自定义关怀提示文本控制器。
   @override
   void dispose() {
     _customCtrl.dispose();
     super.dispose();
   }
 
+  /// 将心跳间隔分钟数格式化为分段控件显示标签。
   String _intervalLabel(int minutes) => switch (minutes) {
         30 => '30分',
         60 => '1小时',
@@ -337,6 +353,7 @@ class _WechatCareSheetBodyState extends State<_WechatCareSheetBody> {
         _ => '4小时',
       };
 
+  /// 构建微信主动关怀开关、间隔、勿扰及保存操作表单。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -440,6 +457,7 @@ class _WechatCareSheetBodyState extends State<_WechatCareSheetBody> {
 // 共享组件：开关行 + 真实可扫描二维码卡片
 // ============================================================================
 
+/// 构建抽屉内带边框和标签的统一开关行组件。
 Widget _sheetSwitchTile(
   BuildContext context,
   String label,
@@ -489,6 +507,7 @@ class _QrBindCard extends StatelessWidget {
   final String openAppLabel;
   final VoidCallback onRefresh;
 
+  /// 构建带二维码展示、状态提示与刷新按钮的绑定卡片。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -596,6 +615,7 @@ class _FeishuSheetBody extends StatefulWidget {
   final String initialSecret;
   final String initialAdmins;
 
+  /// 创建飞书配置表单状态对象。
   @override
   State<_FeishuSheetBody> createState() => _FeishuSheetBodyState();
 }
@@ -613,6 +633,7 @@ class _FeishuSheetBodyState extends State<_FeishuSheetBody> {
   String? _qrStatus;
   Timer? _pollTimer;
 
+  /// 初始化飞书表单控制器并在未配置时自动发起扫码绑定。
   @override
   void initState() {
     super.initState();
@@ -630,6 +651,7 @@ class _FeishuSheetBodyState extends State<_FeishuSheetBody> {
     }
   }
 
+  /// 取消轮询定时器并释放飞书表单控制器。
   @override
   void dispose() {
     _pollTimer?.cancel();
@@ -640,6 +662,7 @@ class _FeishuSheetBodyState extends State<_FeishuSheetBody> {
     super.dispose();
   }
 
+  /// 请求飞书授权二维码并定时轮询扫码确认状态。
   Future<void> _startQrBind() async {
     _pollTimer?.cancel();
     setState(() {
@@ -705,6 +728,7 @@ class _FeishuSheetBodyState extends State<_FeishuSheetBody> {
     }
   }
 
+  /// 构建飞书扫码绑定与手动配置切换表单。
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -831,6 +855,7 @@ class _QqOfficialSheetBody extends StatefulWidget {
   final String initialSecret;
   final String initialAdmins;
 
+  /// 创建 QQ 官方机器人配置表单状态对象。
   @override
   State<_QqOfficialSheetBody> createState() => _QqOfficialSheetBodyState();
 }
@@ -843,6 +868,7 @@ class _QqOfficialSheetBodyState extends State<_QqOfficialSheetBody> {
   late bool _enabled;
   bool _testing = false;
 
+  /// 初始化 QQ 官方机器人表单输入框与开关状态。
   @override
   void initState() {
     super.initState();
@@ -854,6 +880,7 @@ class _QqOfficialSheetBodyState extends State<_QqOfficialSheetBody> {
     _enabled = cfg.enabled;
   }
 
+  /// 释放 QQ 官方机器人表单文本控制器。
   @override
   void dispose() {
     _appIdCtrl.dispose();
@@ -862,6 +889,7 @@ class _QqOfficialSheetBodyState extends State<_QqOfficialSheetBody> {
     super.dispose();
   }
 
+  /// 构建 QQ 官方机器人参数输入、连接测试与保存表单。
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -971,6 +999,7 @@ class _WechatClawSheetBody extends StatefulWidget {
   final String initialToken;
   final String initialAdmins;
 
+  /// 创建微信 ClawBot 配置表单状态对象。
   @override
   State<_WechatClawSheetBody> createState() => _WechatClawSheetBodyState();
 }
@@ -987,6 +1016,7 @@ class _WechatClawSheetBodyState extends State<_WechatClawSheetBody> {
   String? _qrStatus;
   Timer? _pollTimer;
 
+  /// 初始化微信 ClawBot 表单控制器并在未绑定时发起扫码登录。
   @override
   void initState() {
     super.initState();
@@ -1003,6 +1033,7 @@ class _WechatClawSheetBodyState extends State<_WechatClawSheetBody> {
     }
   }
 
+  /// 取消微信扫码轮询并释放表单控制器。
   @override
   void dispose() {
     _pollTimer?.cancel();
@@ -1012,6 +1043,7 @@ class _WechatClawSheetBodyState extends State<_WechatClawSheetBody> {
     super.dispose();
   }
 
+  /// 获取微信登录二维码并持续轮询扫码与确认结果。
   Future<void> _startQrLogin() async {
     _pollTimer?.cancel();
     setState(() {
@@ -1069,6 +1101,7 @@ class _WechatClawSheetBodyState extends State<_WechatClawSheetBody> {
     }
   }
 
+  /// 构建微信 ClawBot 扫码绑定与手动配置切换表单。
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -1189,6 +1222,7 @@ class _OneBotSheetBody extends StatefulWidget {
   final String initialSelfId;
   final String initialAdmins;
 
+  /// 创建 OneBot 配置表单状态对象。
   @override
   State<_OneBotSheetBody> createState() => _OneBotSheetBodyState();
 }
@@ -1201,6 +1235,7 @@ class _OneBotSheetBodyState extends State<_OneBotSheetBody> {
   late final TextEditingController _adminsCtrl;
   late bool _enabled;
 
+  /// 初始化 OneBot 服务器、鉴权及白名单控制器。
   @override
   void initState() {
     super.initState();
@@ -1213,6 +1248,7 @@ class _OneBotSheetBodyState extends State<_OneBotSheetBody> {
     _enabled = cfg.enabled;
   }
 
+  /// 释放 OneBot 表单文本控制器。
   @override
   void dispose() {
     _hostCtrl.dispose();
@@ -1223,6 +1259,7 @@ class _OneBotSheetBodyState extends State<_OneBotSheetBody> {
     super.dispose();
   }
 
+  /// 构建 OneBot 11 连接参数配置与保存表单。
   @override
   Widget build(BuildContext context) {
     return Column(

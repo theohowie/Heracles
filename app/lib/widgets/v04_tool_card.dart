@@ -29,8 +29,10 @@ Widget? v04ToolDetail(Hue h, HToolCall call) {
   }
 }
 
+/// 判断工具调用状态是否为失败。
 bool _failed(HToolCall call) => call.status == ToolStatus.failure;
 
+/// 从工具结果中提取首行失败原因描述。
 String _reason(HToolCall call) {
   final r = call.result?.trim() ?? '';
   if (r.isEmpty) return '未给出原因';
@@ -38,6 +40,7 @@ String _reason(HToolCall call) {
   return first.isEmpty ? r : first;
 }
 
+/// 构建工具明细卡片内的单行键值展示。
 Widget _row(Hue h, String label, String value, {Key? key}) => Padding(
       key: key,
       padding: const EdgeInsets.only(top: 4),
@@ -58,6 +61,7 @@ Widget _row(Hue h, String label, String value, {Key? key}) => Padding(
       ),
     );
 
+/// 构建工具明细区域的统一样式容器。
 Widget _box(Hue h, List<Widget> children, {Key? key}) => Padding(
       key: key,
       padding: const EdgeInsets.fromLTRB(0, 6, 0, 2),
@@ -78,6 +82,7 @@ Widget _box(Hue h, List<Widget> children, {Key? key}) => Padding(
 
 // ---------------------------------------------------------------- web_search
 
+/// 构建网页搜索工具的查询词与来源明细视图。
 Widget _webSearch(Hue h, HToolCall call) {
   final query = (call.args['query'] ?? call.args['q'] ?? '').trim();
   final failed = _failed(call);
@@ -116,6 +121,7 @@ const Map<String, String> _docTypes = <String, String>{
   'pdf': 'PDF',
 };
 
+/// 构建文档读取工具的文件信息与读取结果明细视图。
 Widget _readDocument(Hue h, HToolCall call) {
   final rawPath =
       (call.args['path'] ?? call.args['file'] ?? '').trim();
@@ -148,6 +154,7 @@ Widget _readDocument(Hue h, HToolCall call) {
 
 // ---------------------------------------------------------------- notify_user
 
+/// 构建用户通知工具的标题、正文与送达状态明细视图。
 Widget _notifyUser(Hue h, HToolCall call) {
   final title = (call.args['title'] ?? '').trim();
   final body = (call.args['body'] ?? call.args['message'] ?? '').trim();

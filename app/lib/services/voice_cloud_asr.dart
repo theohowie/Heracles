@@ -20,6 +20,7 @@ enum VoiceAsrProviderKind {
   final String wireName;
   final String label;
 
+  /// 将持久化的协议名称解析为语音识别服务商枚举值。
   static VoiceAsrProviderKind fromWire(String? raw) {
     return switch (raw?.trim().toLowerCase()) {
       'qwen' => VoiceAsrProviderKind.qwen,
@@ -60,8 +61,10 @@ class VoiceAsrProviderConfig {
   final String doubaoAppId;
   final String doubaoAccessToken;
 
+  /// 判断当前是否启用了云端流式语音识别服务。
   bool get isCloud => kind != VoiceAsrProviderKind.local;
 
+  /// 判断当前所选服务商的必要凭据是否已配置完整。
   bool get isConfigured => switch (kind) {
         VoiceAsrProviderKind.local => true,
         VoiceAsrProviderKind.qwen => qwenApiKey.trim().isNotEmpty,
@@ -69,6 +72,7 @@ class VoiceAsrProviderConfig {
           doubaoAppId.trim().isNotEmpty && doubaoAccessToken.trim().isNotEmpty,
       };
 
+  /// 返回按需覆盖指定字段后的新配置副本。
   VoiceAsrProviderConfig copyWith({
     VoiceAsrProviderKind? kind,
     String? qwenEndpoint,
@@ -107,6 +111,7 @@ class VoiceAsrProviderStore {
     aOptions: AndroidOptions.defaultOptions,
   );
 
+  /// 从本地偏好与安全存储中加载语音识别服务商配置。
   static Future<VoiceAsrProviderConfig> load() async {
     final prefs = await SharedPreferences.getInstance();
     final kind = VoiceAsrProviderKind.fromWire(prefs.getString(_kKind));
@@ -144,6 +149,7 @@ class VoiceAsrProviderStore {
     );
   }
 
+  /// 将语音识别服务商配置分别持久化至本地偏好与安全存储。
   static Future<void> save(VoiceAsrProviderConfig cfg) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kKind, cfg.kind.wireName);
@@ -177,6 +183,7 @@ class VoiceAsrProviderStore {
     await _writeOrDelete(_kSecDoubaoToken, cfg.doubaoAccessToken.trim());
   }
 
+  /// 向安全存储写入凭据，值为空时删除对应键。
   static Future<void> _writeOrDelete(String key, String value) async {
     try {
       if (value.isEmpty) {
@@ -209,8 +216,13 @@ String _randomHexId() {
 
 /// 抽象 WebSocket 传输接口（生产走 `dart:io` `WebSocket`，测试可注入假连接）。
 abstract class AsrWebSocket {
+  /// WebSocket 接收消息的数据流。
   Stream<dynamic> get stream;
+
+  /// 通过 WebSocket 发送文本或二进制数据帧。
   void add(dynamic data);
+
+  /// 关闭当前 WebSocket 连接。
   Future<void> close();
 }
 
@@ -218,12 +230,15 @@ class _IoAsrWebSocket implements AsrWebSocket {
   _IoAsrWebSocket(this._ws);
   final WebSocket _ws;
 
+  /// 返回底层 WebSocket 接收数据流。
   @override
   Stream<dynamic> get stream => _ws;
 
+  /// 向底层 WebSocket 发送数据帧。
   @override
   void add(dynamic data) => _ws.add(data);
 
+  /// 关闭底层 WebSocket 连接。
   @override
   Future<void> close() => _ws.close();
 }
@@ -236,6 +251,7 @@ typedef AsrWebSocketConnector = Future<AsrWebSocket> Function(
 @visibleForTesting
 AsrWebSocketConnector? cloudWebSocketConnectorForTest;
 
+/// 建立 WebSocket 连接（支持测试环境注入假连接器）。
 Future<AsrWebSocket> _connectWs(String url, Map<String, dynamic> headers) {
   final testConn = cloudWebSocketConnectorForTest;
   if (testConn != null) return testConn(url, headers);
@@ -264,15 +280,18 @@ class QwenStreamDecoder implements VoiceStreamDecoder {
   final List<String> _committed = <String>[];
   String _partial = '';
 
+  /// 千问流式语音识别结果的增量更新流。
   @override
   Stream<VoiceDecodeUpdate> get updates => _updates.stream;
 
+  /// 拼接已定稿句子与当前未定稿部分文本。
   String get _fullText {
     final base = _committed.join();
     if (_partial.isEmpty) return base;
     return '$base$_partial';
   }
 
+  /// 建立千问 WebSocket 连接并发送任务启动指令。
   @override
   Future<void> start() async {
     final key = config.qwenApiKey.trim();
@@ -330,6 +349,7 @@ class QwenStreamDecoder implements VoiceStreamDecoder {
     await _started.future.timeout(const Duration(seconds: 8));
   }
 
+  /// 解析千问服务端下发的 JSON 事件并分发识别结果。
   void _onMessage(dynamic raw) {
     if (raw is! String) return;
     Map<String, dynamic>? msg;
@@ -379,12 +399,14 @@ class QwenStreamDecoder implements VoiceStreamDecoder {
     }
   }
 
+  /// 向千问流式识别连接发送一段 PCM 音频数据。
   @override
   void accept(Uint8List pcm) {
     if (_disposed || _finishedSent || _ws == null || pcm.isEmpty) return;
     _ws!.add(pcm);
   }
 
+  /// 发送结束任务指令以通知千问音频流传输完毕。
   @override
   void finish() {
     if (_disposed || _finishedSent || _ws == null) return;
@@ -399,6 +421,7 @@ class QwenStreamDecoder implements VoiceStreamDecoder {
     }));
   }
 
+  /// 释放千问流式识别连接、订阅与结果流资源。
   @override
   Future<void> dispose() async {
     if (_disposed) return;
@@ -430,9 +453,11 @@ class DoubaoStreamDecoder implements VoiceStreamDecoder {
   bool _finishedSent = false;
   String _lastText = '';
 
+  /// 豆包流式语音识别结果的增量更新流。
   @override
   Stream<VoiceDecodeUpdate> get updates => _updates.stream;
 
+  /// 建立豆包 SAUC WebSocket 连接并发送初始化请求帧。
   @override
   Future<void> start() async {
     final appId = config.doubaoAppId.trim();
@@ -510,6 +535,7 @@ class DoubaoStreamDecoder implements VoiceStreamDecoder {
     return bytes;
   }
 
+  /// 解析豆包二进制响应帧并提取识别文本更新。
   void _onMessage(dynamic raw) {
     if (raw is! List<int> || raw.length < 8) return;
     final bytes = raw is Uint8List ? raw : Uint8List.fromList(raw);
@@ -561,6 +587,7 @@ class DoubaoStreamDecoder implements VoiceStreamDecoder {
     } catch (_) {}
   }
 
+  /// 将 PCM 音频分片打包为压缩二进制帧并发送至豆包服务端。
   @override
   void accept(Uint8List pcm) {
     if (_disposed || _finishedSent || _ws == null || pcm.isEmpty) return;
@@ -573,6 +600,7 @@ class DoubaoStreamDecoder implements VoiceStreamDecoder {
     ));
   }
 
+  /// 发送带结束标记的末帧以通知豆包音频输入结束。
   @override
   void finish() {
     if (_disposed || _finishedSent || _ws == null) return;
@@ -586,6 +614,7 @@ class DoubaoStreamDecoder implements VoiceStreamDecoder {
     ));
   }
 
+  /// 释放豆包流式识别连接、订阅与结果流资源。
   @override
   Future<void> dispose() async {
     if (_disposed) return;

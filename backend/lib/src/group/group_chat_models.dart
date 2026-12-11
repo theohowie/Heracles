@@ -52,6 +52,7 @@ class GroupMember {
   /// 是否参与发言（false = 静音/旁观）。
   final bool enabled;
 
+  /// 返回修改指定字段后的群聊成员副本。
   GroupMember copyWith({
     String? id,
     String? name,
@@ -69,6 +70,7 @@ class GroupMember {
         enabled: enabled ?? this.enabled,
       );
 
+  /// 序列化为持久化 JSON 对象。
   Map<String, Object?> toJson() => <String, Object?>{
         'id': id,
         'name': name,
@@ -78,6 +80,7 @@ class GroupMember {
         'enabled': enabled,
       };
 
+  /// 从持久化 JSON 对象反序列化群聊成员配置。
   static GroupMember fromJson(Map<String, dynamic> m) => GroupMember(
         id: (m['id'] ?? '').toString(),
         name: (m['name'] ?? '').toString(),
@@ -120,6 +123,7 @@ class GroupRoom {
   final int createdAtMs;
   final int updatedAtMs;
 
+  /// 返回修改指定字段后的群聊房间副本，并自动将轮数限制在契约范围内。
   GroupRoom copyWith({
     String? id,
     String? title,
@@ -144,6 +148,7 @@ class GroupRoom {
         updatedAtMs: updatedAtMs ?? this.updatedAtMs,
       );
 
+  /// 序列化为持久化 JSON 对象。
   Map<String, Object?> toJson() => <String, Object?>{
         'id': id,
         'title': title,
@@ -156,6 +161,7 @@ class GroupRoom {
         'updatedAtMs': updatedAtMs,
       };
 
+  /// 从持久化 JSON 对象反序列化群聊房间配置。
   static GroupRoom fromJson(Map<String, dynamic> m) {
     final rawMembers = m['members'];
     final members = <GroupMember>[];
@@ -223,11 +229,13 @@ class GroupMessage {
   /// 可见成员 ID 列表（null = 全员公开；预留给后续私密手牌/博弈扩展）。
   final List<String>? visibleTo;
 
+  /// 判断该消息对指定 [memberId] 是否可见（`visibleTo` 为空时对全员可见）。
   bool isVisibleTo(String memberId) {
     if (visibleTo == null || visibleTo!.isEmpty) return true;
     return visibleTo!.contains(memberId);
   }
 
+  /// 序列化为持久化 JSON 对象。
   Map<String, Object?> toJson() => <String, Object?>{
         'id': id,
         'ts': ts,
@@ -243,6 +251,7 @@ class GroupMessage {
         if (visibleTo != null) 'visibleTo': visibleTo,
       };
 
+  /// 从持久化 JSON 对象反序列化群聊消息记录。
   static GroupMessage fromJson(Map<String, dynamic> m) {
     final kindStr = (m['senderKind'] ?? 'member').toString();
     final kind = GroupSenderKind.values.firstWhere(

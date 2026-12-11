@@ -99,6 +99,7 @@ class _GitPanel extends StatefulWidget {
   /// 打开面板时就显示的提示（内联，不弹气泡）。
   final String? initialNotice;
 
+  /// 创建面板状态对象。
   @override
   State<_GitPanel> createState() => _GitPanelState();
 }
@@ -165,6 +166,7 @@ class _GitPanelState extends State<_GitPanel> {
   /// 是否展开了分支选择区。
   bool _showBranches = false;
 
+  /// 初始化提示信息并加载当前工作区 Git 状态。
   @override
   void initState() {
     super.initState();
@@ -176,12 +178,14 @@ class _GitPanelState extends State<_GitPanel> {
     unawaited(_refresh());
   }
 
+  /// 释放提交信息输入框控制器。
   @override
   void dispose() {
     _msgCtrl.dispose();
     super.dispose();
   }
 
+  /// 刷新工作区仓库状态、分支列表或远端分支信息。
   Future<void> _refresh() async {
     setState(() {
       _loading = true;
@@ -286,6 +290,7 @@ class _GitPanelState extends State<_GitPanel> {
     await _refresh();
   }
 
+  /// 在当前工作区初始化 Git 仓库。
   Future<void> _init() => _run(
         () => _git.init(widget.workspacePath),
         successToast: '已初始化仓库',
@@ -407,6 +412,7 @@ class _GitPanelState extends State<_GitPanel> {
     return null;
   }
 
+  /// 暂存全部改动并按输入信息创建本地提交。
   Future<void> _commit() async {
     final msg = _msgCtrl.text.trim();
     if (msg.isEmpty) {
@@ -451,6 +457,7 @@ class _GitPanelState extends State<_GitPanel> {
     );
   }
 
+  /// 读取 GitHub 令牌并将本地提交推送到远端仓库。
   Future<void> _push() async {
     final token = await _auth.readToken();
     if (token == null || token.isEmpty) {
@@ -463,6 +470,7 @@ class _GitPanelState extends State<_GitPanel> {
     );
   }
 
+  /// 构建 Git 版本控制面板主体界面。
   @override
   Widget build(BuildContext context) {
     final h = widget.h;
@@ -561,6 +569,7 @@ class _GitPanelState extends State<_GitPanel> {
     );
   }
 
+  /// 构建带错误图标的失败信息行。
   Widget _errorRow(Hue h, String msg) => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -694,6 +703,7 @@ class _GitPanelState extends State<_GitPanel> {
         ],
       );
 
+  /// 构建非 Git 仓库时的初始化引导视图。
   Widget _initPrompt(Hue h) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -710,6 +720,7 @@ class _GitPanelState extends State<_GitPanel> {
         ],
       );
 
+  /// 构建已初始化仓库的状态、提交、分支切换与拉取/推送操作区。
   List<Widget> _repoBody(Hue h) => [
         // ---- 状态（等宽字体，保留换行）----
         Container(

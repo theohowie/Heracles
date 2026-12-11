@@ -110,6 +110,7 @@ String clipText(String text, int max) {
 /// 把一段文本压成单行（摘要/占位用，去掉换行与控制空白）。
 String flattenText(String text) => text.replaceAll(RegExp(r'\s+'), ' ').trim();
 
+/// 判断 Unicode 码点是否为中日韩字符或全角标点。
 bool _isCjk(int r) =>
     (r >= 0x4E00 && r <= 0x9FFF) ||
     (r >= 0x3400 && r <= 0x4DBF) ||

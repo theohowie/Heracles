@@ -29,6 +29,7 @@ import 'package:heracles/i18n/l10n.dart';
 abstract final class TutorialSeenStore {
   static const String key = 'heracles.onboarding_done';
 
+  /// 读取首次教程是否已看过的持久化标记。
   static Future<bool> isDone() async {
     try {
       final p = await SharedPreferences.getInstance();
@@ -39,6 +40,7 @@ abstract final class TutorialSeenStore {
     }
   }
 
+  /// 记录首次教程已看完的持久化标记。
   static Future<void> markDone() async {
     try {
       final p = await SharedPreferences.getInstance();
@@ -90,6 +92,7 @@ class TutorialScreen extends StatefulWidget {
   /// 用户看完（点「开始使用」或跳过）后回调。
   final VoidCallback onDone;
 
+  /// 创建首次教程页状态对象。
   @override
   State<TutorialScreen> createState() => _TutorialScreenState();
 }
@@ -98,19 +101,23 @@ class _TutorialScreenState extends State<TutorialScreen> {
   final PageController _pager = PageController();
   int _index = 0;
 
+  /// 释放分页控制器资源。
   @override
   void dispose() {
     _pager.dispose();
     super.dispose();
   }
 
+  /// 当前是否处于教程最后一页。
   bool get _isLast => _index >= kTutorialPages.length - 1;
 
+  /// 标记教程已完成并触发完成回调退出教程页。
   Future<void> _finish() async {
     await TutorialSeenStore.markDone();
     if (mounted) widget.onDone();
   }
 
+  /// 翻到下一页教程，若已到末页则结束教程。
   void _next() {
     if (_isLast) {
       unawaited(_finish());
@@ -122,6 +129,7 @@ class _TutorialScreenState extends State<TutorialScreen> {
     ));
   }
 
+  /// 构建分页引导教程界面、页码指示器与操作按钮。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

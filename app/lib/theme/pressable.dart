@@ -17,6 +17,7 @@ class Pressable extends StatelessWidget {
   final BorderRadius? borderRadius;
   final bool enabled;
 
+  /// 构建委托给 [HPressable] 的弹性按压反馈组件。
   @override
   Widget build(BuildContext context) {
     return HPressable(

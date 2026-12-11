@@ -134,6 +134,7 @@ class FolderPickerBridge(private val activity: Activity) {
         return null
     }
 
+    /** 提取路径末尾的文件或目录名。 */
     private fun fileNameOf(path: String): String = path.trimEnd('/').substringAfterLast('/')
 
     /**
@@ -196,6 +197,7 @@ class FolderPickerBridge(private val activity: Activity) {
         }
     }
 
+    /** 处理用户取消目录选择的回调，向调用方返回空结果。 */
     fun onCancelled() {
         deliver(null)
     }
@@ -222,6 +224,7 @@ class FolderPickerBridge(private val activity: Activity) {
         }
     }
 
+    /** 处理系统目录选择器的返回结果，校验可用性并交付工作区信息。 */
     fun onActivityResult(data: Intent?) {
         val uri = data?.data
         if (uri == null) {
@@ -348,11 +351,13 @@ class FolderPickerBridge(private val activity: Activity) {
         ),
     )
 
+    /** 从本地偏好设置读取上次选中的目录 URI。 */
     private fun loadLastUri(): String = runCatching {
         activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
             .getString(KEY_LAST_URI, "").orEmpty()
     }.getOrDefault("")
 
+    /** 将本次选中的目录 URI 持久化保存到本地偏好设置。 */
     private fun saveLastUri(uri: String) {
         runCatching {
             activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)

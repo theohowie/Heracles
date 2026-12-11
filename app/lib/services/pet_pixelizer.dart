@@ -302,6 +302,7 @@ PetSprite? pixelizeRgbaToPetSprite(
   );
 }
 
+/// 适度提升饱和度并按步长 12 量化 RGB 颜色。
 int _boostSaturationAndQuantize(int r, int g, int b) {
   final maxC = math.max(r, math.max(g, b));
   final minC = math.min(r, math.min(g, b));
@@ -513,11 +514,13 @@ void _keepMainComponents(Uint8List mask, int width, int height) {
   }
 }
 
+/// 将颜色通道值按指定步长量化并限制在 0..255 范围内。
 int _quantStep(int v, int step) {
   final q = ((v + step ~/ 2) ~/ step) * step;
   return q.clamp(0, 255);
 }
 
+/// 计算两个 RGB 整数颜色之间的欧氏距离。
 double _rgbDist(int a, int b) {
   final dr = ((a >> 16) & 0xFF) - ((b >> 16) & 0xFF);
   final dg = ((a >> 8) & 0xFF) - ((b >> 8) & 0xFF);
@@ -525,6 +528,7 @@ double _rgbDist(int a, int b) {
   return math.sqrt(dr * dr + dg * dg + db * db);
 }
 
+/// 将像素字符网格整体向上平移 [dy] 行，底部以透明字符补齐。
 List<String> _shiftUp(List<String> grid, int dy) {
   final g = grid.length;
   final emptyRow = '.' * grid.first.length;
@@ -533,6 +537,7 @@ List<String> _shiftUp(List<String> grid, int dy) {
   ];
 }
 
+/// 基于静止帧合成行走或庆祝动作帧，支持身体抬升与足部像素水平错位。
 List<String> _synthesizeWalkFrame(
   List<String> idle, {
   required bool liftBody,

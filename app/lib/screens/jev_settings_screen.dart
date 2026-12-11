@@ -291,6 +291,7 @@ class JevSettingsScreen extends StatefulWidget {
   final JevDecideProbe? decideProbe;
   final JevModelsProbe? modelsProbe;
 
+  /// 创建页面对应的状态对象。
   @override
   State<JevSettingsScreen> createState() => _JevSettingsScreenState();
 }
@@ -316,8 +317,10 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
   // 模型目录拉取成功但没有固定决策模型 ⇒ 大概率没该模型权限（真实状态）。
   String? _catalogHint;
 
+  /// 当前页面的 JEV 控制器。
   JevController get jev => widget.jev;
 
+  /// 初始化表单控制器并加载云端密钥与配置。
   @override
   void initState() {
     super.initState();
@@ -330,10 +333,12 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
     if (!jev.loaded) unawaited(jev.load());
   }
 
+  /// 表单输入变化时触发界面重绘，以实时更新端点与模型提示。
   void _onFormChanged() {
     if (mounted) setState(() {});
   }
 
+  /// 从安全存储异步读取已保存的云端 API 密钥。
   Future<void> _loadKey() async {
     var key = '';
     try {
@@ -347,6 +352,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
     _keyLoaded = true;
   }
 
+  /// 移除表单监听并释放文本控制器资源。
   @override
   void dispose() {
     _urlCtrl.removeListener(_onFormChanged);
@@ -357,6 +363,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
     super.dispose();
   }
 
+  /// 保存云端接口地址、模型配置及 API 密钥并刷新状态。
   Future<void> _saveCloud() async {
     await jev.updateConfig(
       jev.config.copyWith(
@@ -490,12 +497,14 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
     }
   }
 
+  /// 将本次连通性测试诊断详情复制到系统剪贴板。
   Future<void> _copyReport(JevTestReport report) async {
     await Clipboard.setData(ClipboardData(text: jevDiagnosticsText(report)));
     if (!mounted) return;
     showIosToast(context, tr('详情已复制'));
   }
 
+  /// 构建 JEV 决策引擎云端配置与本地入口页面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -1022,6 +1031,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
     );
   }
 
+  /// 构建分组小标题文本组件。
   Widget _groupLabel(Hue h, String text) {
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 8),

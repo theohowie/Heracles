@@ -53,6 +53,7 @@ object IslandOverlay {
     private var workspacePath: String = ""
     private var gate: Gate? = null
 
+    /** 小岛上展示的待用户确认决策卡数据模型。 */
     private data class Gate(
         val gateId: String,
         val kind: String,
@@ -74,8 +75,10 @@ object IslandOverlay {
         true
     }.getOrDefault(false)
 
+    /** 返回当前悬浮窗小岛视图是否正在显示。 */
     fun isVisible(): Boolean = view != null
 
+    /** 检查权限并在桌面悬浮层显示运行状态小岛。 */
     fun show(context: Context, sessionId: String, workspacePath: String, text: String): Boolean {
         if (!canDraw(context)) {
             android.util.Log.i("HeraclesIsland", "overlay.show DENIED canDraw=false")
@@ -89,6 +92,7 @@ object IslandOverlay {
         return true
     }
 
+    /** 更新悬浮窗小岛的展示文案并触发界面重绘。 */
     fun update(text: String): Boolean {
         val ctx = appContext ?: return false
         this.text = text.ifBlank { "Heracles · 执行中" }
@@ -101,11 +105,13 @@ object IslandOverlay {
         return true
     }
 
+    /** 从窗口管理器移除并隐藏悬浮窗小岛。 */
     fun hide(): Boolean {
         main.post { removeView() }
         return true
     }
 
+    /** 在悬浮窗小岛中展示需要用户确认的决策卡及选项列表。 */
     fun showGate(
         context: Context,
         gateId: String,
@@ -124,6 +130,7 @@ object IslandOverlay {
         return true
     }
 
+    /** 清除当前待处理的决策卡并刷新悬浮窗小岛视图。 */
     fun clearGate(): Boolean {
         gate = null
         main.post {
@@ -136,6 +143,7 @@ object IslandOverlay {
 
     private var appContext: Context? = null
 
+    /** 确保悬浮窗根视图已创建并挂载到 WindowManager，若已存在则直接刷新。 */
     private fun ensureView(context: Context) {
         appContext = context.applicationContext
         if (view != null) {
@@ -284,6 +292,7 @@ object IslandOverlay {
         render()
     }
 
+    /** 切换悬浮窗小岛的展开与收起状态并重绘内容。 */
     private fun toggleExpanded(context: Context) {
         expanded = !expanded
         render()
@@ -292,6 +301,7 @@ object IslandOverlay {
         }
     }
 
+    /** 根据当前文案、展开状态与决策卡数据刷新小岛各子视图。 */
     private fun render() {
         val ctx = appContext ?: return
         val firstLine = text.substringBefore('\n').trim()
@@ -360,6 +370,7 @@ object IslandOverlay {
         }
     }
 
+    /** 从 WindowManager 摘除悬浮窗视图并清空本地引用。 */
     private fun removeView() {
         val v = view ?: return
         val ctx = appContext
@@ -374,6 +385,7 @@ object IslandOverlay {
         expanded = false
     }
 
+    /** 将 dp 数值按当前屏幕密度换算为像素值。 */
     private fun dp(context: Context, value: Int): Int =
         (value * context.resources.displayMetrics.density).toInt()
 }
@@ -386,9 +398,11 @@ object IslandOverlay {
  * 岛就一定能画出来。
  */
 object PhoneIsland {
+    /** 判断无障碍小岛或悬浮窗小岛是否至少有一种可用。 */
     fun available(context: Context): Boolean =
         HeraclesAccessibilityService.isConnected() || IslandOverlay.canDraw(context)
 
+    /** 路由并显示运行小岛，优先使用无障碍服务否则退回悬浮窗。 */
     fun show(context: Context, sessionId: String, workspacePath: String, text: String): Boolean {
         if (HeraclesAccessibilityService.isConnected()) {
             android.util.Log.i("HeraclesIsland", "route=accessibility")
@@ -398,6 +412,7 @@ object PhoneIsland {
         return IslandOverlay.show(context, sessionId, workspacePath, text)
     }
 
+    /** 路由并更新当前激活通道上的运行小岛文案。 */
     fun update(context: Context, text: String): Boolean {
         if (HeraclesAccessibilityService.isConnected()) {
             return HeraclesAccessibilityService.updateIsland(text)
@@ -405,11 +420,13 @@ object PhoneIsland {
         return IslandOverlay.update(text)
     }
 
+    /** 同时关闭悬浮窗小岛与无障碍小岛。 */
     fun hide(context: Context): Boolean {
         IslandOverlay.hide()
         return HeraclesAccessibilityService.hideIsland()
     }
 
+    /** 路由并在当前可用的小岛通道上弹出决策卡。 */
     fun showGate(
         context: Context,
         gateId: String,
@@ -423,6 +440,7 @@ object PhoneIsland {
         return IslandOverlay.showGate(context, gateId, kind, title, options)
     }
 
+    /** 同时清除悬浮窗小岛与无障碍小岛上的决策卡。 */
     fun clearGate(context: Context): Boolean {
         IslandOverlay.clearGate()
         return HeraclesAccessibilityService.clearGate()

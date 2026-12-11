@@ -243,6 +243,7 @@ const List<AgentDoc> kAgentDocs = <AgentDoc>[
 class AgentFilesScreen extends StatefulWidget {
   const AgentFilesScreen({super.key});
 
+  /// 创建 Agent 档案页状态对象。
   @override
   State<AgentFilesScreen> createState() => _AgentFilesScreenState();
 }
@@ -260,6 +261,7 @@ class _AgentFilesScreenState extends State<AgentFilesScreen> {
   /// 「文件不存在」不是错误，是"还没创建"（2026-11-26 修：之前它被画成"读取失败"）。
   final Map<String, bool> _missing = <String, bool>{};
 
+  /// 初始化状态并加载工作区与全局档案信息。
   @override
   void initState() {
     super.initState();
@@ -278,6 +280,7 @@ class _AgentFilesScreenState extends State<AgentFilesScreen> {
     return '$base/${doc.name}';
   }
 
+  /// 解析工作区与全局档案路径，并读取各档案的存在状态与字数。
   Future<void> _load() async {
     final ws = await AgentBridge.resolveWorkspacePath();
     AgentDocsPaths? global;
@@ -325,6 +328,7 @@ class _AgentFilesScreenState extends State<AgentFilesScreen> {
     if (mounted) setState(() => _loading = false);
   }
 
+  /// 构建 Agent 档案列表页面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -411,6 +415,7 @@ class _DocRow extends StatelessWidget {
   final bool pathMissing;
   final VoidCallback? onTap;
 
+  /// 构建单条档案展示行及其状态标签。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -503,6 +508,7 @@ class _DocRow extends StatelessWidget {
     );
   }
 
+  /// 构建档案行标题旁的胶囊标签组件。
   Widget _badge(Hue h, String text) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
         decoration: BoxDecoration(
@@ -529,6 +535,7 @@ class AgentFileEditPage extends StatefulWidget {
   final String path;
   final AgentDoc doc;
 
+  /// 创建档案编辑页状态对象。
   @override
   State<AgentFileEditPage> createState() => _AgentFileEditPageState();
 }
@@ -543,20 +550,24 @@ class _AgentFileEditPageState extends State<AgentFileEditPage> {
   String? _error;
   String? _notice;
 
+  /// 当前编辑档案的绝对路径。
   String get _path => widget.path;
 
+  /// 初始化编辑器状态并读取档案内容。
   @override
   void initState() {
     super.initState();
     _load();
   }
 
+  /// 释放文本编辑控制器资源。
   @override
   void dispose() {
     _ctrl.dispose();
     super.dispose();
   }
 
+  /// 读取档案内容，若文件不存在则进入新建状态并预填模板。
   Future<void> _load() async {
     const ch = DeviceChannelClient();
     final raw = await ch.call('fs.readText', <String, Object?>{
@@ -578,6 +589,7 @@ class _AgentFileEditPageState extends State<AgentFileEditPage> {
     });
   }
 
+  /// 将当前编辑器文本写回磁盘并更新保存提示。
   Future<void> _save() async {
     setState(() {
       _saving = true;
@@ -604,12 +616,14 @@ class _AgentFileEditPageState extends State<AgentFileEditPage> {
     });
   }
 
+  /// 获取当前档案类型对应的预设模板列表。
   List<AgentDocPreset> get _presets => switch (widget.doc.name) {
         'AGENTS.md' => kAgentsMdPresets,
         'SOUL.md' => kSoulMdPresets,
         _ => const <AgentDocPreset>[],
       };
 
+  /// 弹出预设模板选择面板并将选中内容填入编辑器。
   Future<void> _pickPreset() async {
     final presets = _presets;
     if (presets.isEmpty) return;
@@ -657,6 +671,7 @@ class _AgentFileEditPageState extends State<AgentFileEditPage> {
     });
   }
 
+  /// 构建全屏档案编辑器页面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

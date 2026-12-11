@@ -43,6 +43,7 @@ class HAttachment {
   final AttachmentKind kind;
   final int sizeBytes;
 
+  /// 该附件是否为图片类型。
   bool get isImage => kind == AttachmentKind.image;
 
   /// 人类可读的大小

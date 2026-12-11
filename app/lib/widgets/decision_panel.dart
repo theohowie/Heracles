@@ -33,6 +33,7 @@ class DecisionPanel extends StatefulWidget {
   final TextEditingController inputController;
   final VoidCallback onOpenConfig;
 
+  /// 创建决策面板状态对象。
   @override
   State<DecisionPanel> createState() => _DecisionPanelState();
 }
@@ -44,18 +45,21 @@ class _DecisionPanelState extends State<DecisionPanel> {
   String? _displayId;
   String? _lastSeenLatestId;
 
+  /// 初始化状态并记录当前最新决策 ID。
   @override
   void initState() {
     super.initState();
     _lastSeenLatestId = widget.jev.latest?.id;
   }
 
+  /// 释放输入框焦点控制器资源。
   @override
   void dispose() {
     _focus.dispose();
     super.dispose();
   }
 
+  /// 获取当前主卡片展示的决策条目，默认返回最新一条。
   JevDecision? get _displayed {
     final history = widget.jev.history;
     if (history.isEmpty) return null;
@@ -66,6 +70,7 @@ class _DecisionPanelState extends State<DecisionPanel> {
     return history.first;
   }
 
+  /// 检测最新决策变更并重置为展示最新条目。
   void _syncLatest() {
     final id = widget.jev.latest?.id;
     if (id != _lastSeenLatestId) {
@@ -75,6 +80,7 @@ class _DecisionPanelState extends State<DecisionPanel> {
     }
   }
 
+  /// 提交输入的问题给决策引擎并清空输入框。
   Future<void> _send() async {
     final text = widget.inputController.text.trim();
     if (text.isEmpty || widget.jev.busy) return;
@@ -101,6 +107,7 @@ class _DecisionPanelState extends State<DecisionPanel> {
     }
   }
 
+  /// 构建决策模式主视图，包含错误提示、结果卡、历史列表与输入单元。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -183,6 +190,7 @@ class _DecisionPanelState extends State<DecisionPanel> {
     );
   }
 
+  /// 弹出确认抽屉，并在用户确认后清空全部决策历史。
   Future<void> _confirmClear() async {
     final ok = await showBwConfirmSheet(
       context,
@@ -197,6 +205,7 @@ class _DecisionPanelState extends State<DecisionPanel> {
     }
   }
 
+  /// 构建无决策记录时的空态引导与快捷提问示例列表。
   Widget _emptyState(Hue h) {
     const examples = ['今晚要不要熬夜把这个功能做完', '周末要不要去参加线下活动', '现在换新手机划算吗'];
     return Padding(
@@ -539,6 +548,7 @@ class _DecisionCard extends StatelessWidget {
   static const _green = Color(0xFF22C55E);
   static const _red = Color(0xFFEF4444);
 
+  /// 构建结果卡界面，展示问题、状态灯、置信度条及理由。
   @override
   Widget build(BuildContext context) {
     final yes = decision.recommended;
@@ -662,6 +672,7 @@ class _DecisionCard extends StatelessWidget {
     );
   }
 
+  /// 构建单个推荐或不推荐指示灯块。
   Widget _lamp({required bool on, required bool isYes}) {
     final color = isYes ? _green : _red;
     final dark = h.dark;
@@ -709,11 +720,13 @@ class _DecisionCard extends StatelessWidget {
     );
   }
 
+  /// 将耗时毫秒数格式化为可读的秒或毫秒文本。
   static String _elapsedText(int ms) {
     if (ms >= 1000) return '耗时 ${(ms / 1000).toStringAsFixed(1)} 秒';
     return '耗时 $ms 毫秒';
   }
 
+  /// 将时间格式化为 `HH:mm` 文本。
   static String _timeText(DateTime t) {
     String two(int v) => v.toString().padLeft(2, '0');
     return '${two(t.hour)}:${two(t.minute)}';
@@ -731,6 +744,7 @@ class _HistoryRow extends StatelessWidget {
   final JevDecision decision;
   final VoidCallback onTap;
 
+  /// 构建单条决策历史列表项。
   @override
   Widget build(BuildContext context) {
     final yes = decision.recommended;
@@ -789,6 +803,7 @@ class _HistoryRow extends StatelessWidget {
     );
   }
 
+  /// 将历史时间格式化为相对日期加时分的简要文本。
   static String _whenText(DateTime t) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -810,6 +825,7 @@ class _ThinkingCard extends StatelessWidget {
   const _ThinkingCard({required this.h});
   final Hue h;
 
+  /// 构建引擎思考中的占位卡片。
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -828,6 +844,7 @@ class _ThinkingRow extends StatelessWidget {
   const _ThinkingRow({required this.h});
   final Hue h;
 
+  /// 构建加载指示器与判断中提示行。
   @override
   Widget build(BuildContext context) {
     return Row(
@@ -854,6 +871,7 @@ class _ErrorCard extends StatelessWidget {
   final VoidCallback onDismiss;
   final VoidCallback onOpenConfig;
 
+  /// 构建带配置跳转和关闭按钮的错误提示卡片。
   @override
   Widget build(BuildContext context) {
     return Container(

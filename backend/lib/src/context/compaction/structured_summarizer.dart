@@ -344,6 +344,7 @@ class StructuredSummarizer {
     return buf.toString();
   }
 
+  /// 去除列表项行首的项目符号或数字编号并修剪空白。
   static String _stripBullet(String raw) {
     var line = raw.trim();
     while (line.startsWith('- ') ||

@@ -63,6 +63,7 @@ class _ImageGalleryPage extends StatefulWidget {
   final List<ImageGalleryItem> items;
   final int initialIndex;
 
+  /// 创建图片画廊页面的状态对象。
   @override
   State<_ImageGalleryPage> createState() => _ImageGalleryPageState();
 }
@@ -71,6 +72,7 @@ class _ImageGalleryPageState extends State<_ImageGalleryPage> {
   late final PageController _pageCtrl;
   late int _current;
 
+  /// 初始化当前索引与分页控制器。
   @override
   void initState() {
     super.initState();
@@ -78,12 +80,14 @@ class _ImageGalleryPageState extends State<_ImageGalleryPage> {
     _pageCtrl = PageController(initialPage: widget.initialIndex);
   }
 
+  /// 释放分页控制器资源。
   @override
   void dispose() {
     _pageCtrl.dispose();
     super.dispose();
   }
 
+  /// 按内存字节、网络 URL 或本地文件顺序构建单张图片视图。
   Widget _buildImage(BuildContext context, ImageGalleryItem item, double width) {
     final src = item.src.trim();
     if (item.bytes != null && item.bytes!.isNotEmpty) {
@@ -114,6 +118,7 @@ class _ImageGalleryPageState extends State<_ImageGalleryPage> {
     );
   }
 
+  /// 构建全屏画廊界面，包含可缩放分页视图、页码角标与关闭按钮。
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
@@ -197,6 +202,7 @@ class _ImageGalleryPageState extends State<_ImageGalleryPage> {
     );
   }
 
+  /// 构建图片缺失或加载失败时的占位提示视图。
   Widget _missing(BuildContext context, String? name) {
     return Center(
       child: Column(

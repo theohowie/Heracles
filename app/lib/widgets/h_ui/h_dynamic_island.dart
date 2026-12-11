@@ -42,6 +42,7 @@ class HIslandShell extends StatelessWidget {
   final Duration duration;
   final Color? backgroundColor;
 
+  /// 构建支持折叠与展开流体形变动画的灵动岛外壳。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

@@ -24,6 +24,7 @@ class HtmlPreviewView extends StatelessWidget {
   final String html;
   final bool dark;
 
+  /// 根据运行平台构建原生 WebView 或文本回退预览视图。
   @override
   Widget build(BuildContext context) {
     if (!kIsWeb && Platform.isAndroid) {
@@ -53,6 +54,7 @@ class HtmlPreviewView extends StatelessWidget {
     );
   }
 
+  /// 剥离脚本、样式与 HTML 标签，生成回退模式下的纯文本内容。
   static String _stripHtmlForFallback(String raw) {
     return raw
         .replaceAll(RegExp(r'<script[\s\S]*?</script>', caseSensitive: false), '')

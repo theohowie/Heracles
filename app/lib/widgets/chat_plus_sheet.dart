@@ -115,6 +115,7 @@ class _ChatPlusSheet extends StatefulWidget {
   final McpService? mcpService;
   final DeviceChannelClient? deviceChannel;
 
+  /// 创建「+」多功能抽屉的状态对象。
   @override
   State<_ChatPlusSheet> createState() => _ChatPlusSheetState();
 }
@@ -153,17 +154,20 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
   // ---- 手机操控（确认方式） ----
   late PermissionMode _permission = widget.initialPermission;
 
+  /// 释放搜索框文本控制器。
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
   }
 
+  /// 清空搜索输入框内容与过滤关键词。
   void _clearSearch() {
     _searchCtrl.clear();
     _query = '';
   }
 
+  /// 根据当前所在页面与浏览层级返回抽屉标题。
   String get _currentTitle {
     switch (_page) {
       case _PlusPage.root:
@@ -184,6 +188,7 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
     }
   }
 
+  /// 生成二级页面的返回回调，在一级页面时返回 null。
   VoidCallback? get _onBack {
     if (_page == _PlusPage.root) return null;
     return () {
@@ -212,6 +217,7 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
 
   // ---- 进入各二级页面 ----
 
+  /// 切换到项目文件浏览页并加载工作区根目录。
   void _openFiles() {
     _clearSearch();
     setState(() {
@@ -226,6 +232,7 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
     unawaited(_loadDir(widget.workspacePath));
   }
 
+  /// 通过设备通道拉取并排序指定目录下的文件与子目录列表。
   Future<void> _loadDir(String dir) async {
     if (dir.trim().isEmpty) {
       setState(() {
@@ -284,6 +291,7 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
     }
   }
 
+  /// 加载指定文件的数据并进入文件预览视图。
   Future<void> _openFilePreview(_FileEntry entry) async {
     _clearSearch();
     setState(() {
@@ -300,12 +308,14 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
     });
   }
 
+  /// 切换到技能列表页并加载可用技能。
   void _openSkills() {
     _clearSearch();
     setState(() => _page = _PlusPage.skills);
     unawaited(_loadSkills());
   }
 
+  /// 拉取内置与用户自定义技能列表并更新界面状态。
   Future<void> _loadSkills() async {
     setState(() {
       _skillsLoading = true;
@@ -328,12 +338,14 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
     }
   }
 
+  /// 切换到 MCP 服务商页面并加载服务列表。
   void _openMcps() {
     _clearSearch();
     setState(() => _page = _PlusPage.mcp);
     unawaited(_loadMcps());
   }
 
+  /// 读取已配置的 MCP 服务商列表并更新界面状态。
   Future<void> _loadMcps() async {
     setState(() {
       _mcpsLoading = true;
@@ -355,6 +367,7 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
     }
   }
 
+  /// 切换手机操控权限模式，开启始终免确认前先弹窗二次确认。
   Future<void> _selectPermission(PermissionMode mode) async {
     if (mode == _permission) return;
     if (mode == PermissionMode.fullAccess) {
@@ -365,6 +378,7 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
     await widget.onPermissionChanged(mode);
   }
 
+  /// 构建二级抽屉顶部的搜索过滤输入框。
   Widget _buildSearchBox(Hue h, String hint, {required Key fieldKey}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -377,6 +391,7 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
     );
   }
 
+  /// 根据当前页面状态构建「+」多功能上拉抽屉。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -410,6 +425,7 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
 
   // ---- 一级页面 ----
 
+  /// 构建包含媒体快捷入口与功能列表的一级界面。
   Widget _buildRoot(Hue h) {
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -498,6 +514,7 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
 
   // ---- 二级：当前项目的文件 ----
 
+  /// 构建当前项目的文件目录列表或文件预览页。
   Widget _buildFiles(Hue h) {
     if (_preview != null) {
       return FilePreviewBody(
@@ -568,6 +585,7 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
 
   // ---- 二级：技能（点选直接调用） ----
 
+  /// 构建支持搜索过滤与点选调用的技能列表页。
   Widget _buildSkills(Hue h) {
     final filtered = _query.isEmpty
         ? _skills
@@ -624,6 +642,7 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
 
   // ---- 二级：MCP 服务商（点选直接调用） ----
 
+  /// 构建支持搜索过滤与点选调用的 MCP 服务商列表页。
   Widget _buildMcps(Hue h) {
     final filtered = _query.isEmpty
         ? _mcps
@@ -681,6 +700,7 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
 
   // ---- 二级：手机操控（确认方式） ----
 
+  /// 构建手机操控权限模式选择页。
   Widget _buildPhoneControl(Hue h) {
     final labels = <PermissionMode, ({IconData icon, String label})>{
       PermissionMode.manual: (
@@ -731,6 +751,7 @@ class _SquareTile extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
+  /// 构建顶行圆角正方形快捷入口卡片。
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
@@ -788,6 +809,7 @@ class _ActionRow extends StatelessWidget {
   final bool showChevron;
   final Widget? trailing;
 
+  /// 构建带图标、标题与右侧指示器的功能操作行。
   @override
   Widget build(BuildContext context) {
     return InkWell(

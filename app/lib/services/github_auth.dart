@@ -81,6 +81,7 @@ class GitHubAuth {
   // 协议 → 真实 HTTP
   // ==========================================================================
 
+  /// 构造绑定当前 Client ID 与 HTTP 请求函数的设备流实例。
   GitHubDeviceFlow _flow() => GitHubDeviceFlow(
         clientId: clientId,
         post: _post,
@@ -363,6 +364,7 @@ class GitHubRepo {
   /// 点之前该有心理准备。
   final int sizeKb;
 
+  /// 返回格式化后的仓库体积文本（KB / MB / GB）。
   String get sizeLabel {
     if (sizeKb >= 1024 * 1024) {
       return '${(sizeKb / 1024 / 1024).toStringAsFixed(1)} GB';

@@ -40,6 +40,8 @@ class WorkspaceRegistry(private val context: Context) {
      */
     data class Entry(val path: String, val name: String, val treeUri: String) {
         val isSaf: Boolean get() = treeUri.isNotBlank()
+
+        /** 将工作区登记条目转换为用于平台通道传输的 Map。 */
         fun toMap(): Map<String, Any?> = mapOf(
             "id" to path,
             "name" to name,
@@ -187,6 +189,7 @@ class WorkspaceRegistry(private val context: Context) {
         arr.length()
     }.getOrDefault(0)
 
+    /** 将工作区列表序列化为 JSON 并持久化到 SharedPreferences。 */
     private fun save(all: List<Entry>) {
         val arr = JSONArray()
         all.forEach { e ->

@@ -15,6 +15,7 @@ import '../../contract/contract.dart';
 import '../../tools/tool_factory.dart';
 import '../file_ops_plan.dart';
 
+/// 构建批量文件操作预检与执行工具列表。
 List<Tool> buildFileOpsTools(ToolFactory f, Capabilities caps) {
   final ws = caps.workspace;
 

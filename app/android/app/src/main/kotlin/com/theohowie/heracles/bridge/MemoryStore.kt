@@ -678,6 +678,7 @@ class MemoryStore(private val context: Context) {
             }
         }
 
+    /** 构造统一格式的失败响应 Map。 */
     private fun err(code: String, reason: String?): Map<String, Any?> = mapOf(
         "ok" to false,
         "code" to code,
@@ -688,15 +689,19 @@ class MemoryStore(private val context: Context) {
     // 路径
     // ====================================================================
 
+    /** 获取记忆子目录路径，外部存储不可用时返回 null。 */
     private fun memoryDirOrNull(): File? {
         val base = context.getExternalFilesDir(null) ?: return null
         return File(File(base, DIR), SUBDIR)
     }
 
+    /** 获取 global.jsonl 文件句柄，外部存储不可用时返回 null。 */
     private fun globalFileOrNull(): File? = memoryDirOrNull()?.let { globalFile(it) }
 
+    /** 返回指定记忆目录下的 global.jsonl 文件对象。 */
     private fun globalFile(dir: File): File = File(dir, GLOBAL_FILE)
 
+    /** 返回指定记忆目录下的 proposals.jsonl 文件对象。 */
     private fun proposalsFile(dir: File): File = File(dir, PROPOSALS_FILE)
 
     /** 写路径用：定位并创建目录，拿不到就报 `E_STORE_IO`。 */
@@ -725,6 +730,7 @@ class MemoryStore(private val context: Context) {
         val createdAt: Long,
         val expiresAt: Long?,
     ) {
+        /** 判断条目在给定时间戳下是否已过期。 */
         fun isExpired(nowMs: Long): Boolean = expiresAt != null && expiresAt <= nowMs
     }
 
@@ -755,12 +761,14 @@ class MemoryStore(private val context: Context) {
         "expiresAt" to e.expiresAt,
     )
 
+    /** 计算单条记忆序列化为 JSON 行后的 UTF-8 字节数。 */
     private fun lineBytes(e: Entry): Long = entryJsonString(e).toByteArray(Charsets.UTF_8).size.toLong()
 
     /** 折叠结果里**未过期**的条目（统计口径统一用它，避免 expired 混进 bytes）。 */
     private fun aliveOf(fold: Fold, nowMs: Long): List<Entry> =
         fold.entries.values.filter { !it.isExpired(nowMs) }
 
+    /** 累加给定条目集合序列化后的总字节数。 */
     private fun survivingBytes(entries: Collection<Entry>): Long {
         var n = 0L
         for (e in entries) n += lineBytes(e)
@@ -917,11 +925,13 @@ class MemoryStore(private val context: Context) {
         var bytes = survivingBytes(entries)
         val evicted = LinkedHashSet<String>()
 
+        /** 检查加入新条目后是否仍满足软预算上限。 */
         fun fits(): Boolean =
             count + 1 <= ENTRIES_SOFT_MAX && bytes + newLineBytes <= GLOBAL_SOFT_BYTES
 
         if (fits()) return emptyList()
 
+        /** 将指定条目记入淘汰列表并扣减计数与字节数。 */
         fun evict(e: Entry) {
             if (evicted.add(e.id)) {
                 count--
@@ -1006,6 +1016,7 @@ class MemoryStore(private val context: Context) {
     // 墓碑行
     // ====================================================================
 
+    /** 构造删除指定条目 ID 列表的墓碑 JSON 行。 */
     private fun tombDelLine(ids: List<String>, at: Long): String {
         val arr = JSONArray()
         for (id in ids) arr.put(id)
@@ -1017,6 +1028,7 @@ class MemoryStore(private val context: Context) {
             .toString()
     }
 
+    /** 构造清空全部历史条目的墓碑 JSON 行。 */
     private fun tombClearLine(at: Long): String = JSONObject()
         .put("v", VERSION)
         .put("tomb", "clear")
@@ -1061,6 +1073,7 @@ class MemoryStore(private val context: Context) {
     // 提议
     // ====================================================================
 
+    /** 从 proposals.jsonl 读取全部提议并按 ID 去重（后写者胜）。 */
     private fun readProposalsLocked(f: File): LinkedHashMap<String, JSONObject> {
         val out = LinkedHashMap<String, JSONObject>()
         for (line in readTextOrEmpty(f).lineSequence()) {
@@ -1074,17 +1087,20 @@ class MemoryStore(private val context: Context) {
         return out
     }
 
+    /** 将提议映射表原子重写回 proposals.jsonl。 */
     private fun rewriteProposalsLocked(f: File, map: LinkedHashMap<String, JSONObject>) {
         val sb = StringBuilder()
         for (o in map.values) sb.append(o.toString()).append('\n')
         writeAtomic(f, sb.toString())
     }
 
+    /** 统计 proposals.jsonl 中待处理（pending）的提议数量。 */
     private fun countPending(f: File): Int =
         readProposalsLocked(f).values.count {
             it.strOrEmpty("status").ifEmpty { "pending" } == "pending"
         }
 
+    /** 将提议 JSON 对象转换为返回给 Dart 侧的 Map。 */
     private fun proposalMap(o: JSONObject): Map<String, Any?> = linkedMapOf(
         "v" to o.optInt("v", VERSION),
         "id" to o.strOrEmpty("id"),
@@ -1150,6 +1166,7 @@ class MemoryStore(private val context: Context) {
         return out
     }
 
+    /** 尽力写入迁移完成标记文件 migrate.json，失败仅记日志。 */
     private fun writeMigrateMark(dir: File, entries: Int, backup: String?, reason: String?) {
         val obj = JSONObject()
             .put("v", VERSION)
@@ -1226,6 +1243,7 @@ class MemoryStore(private val context: Context) {
         return k
     }
 
+    /** 校验并提取必填的条目 ID，缺失时抛出 E_BAD_ARG。 */
     private fun requiredId(id: String?, action: String): String {
         val s = (id ?: "").trim()
         if (s.isEmpty()) throw StoreException("E_BAD_ARG", "userEdit $action 缺少参数 id")
@@ -1236,9 +1254,11 @@ class MemoryStore(private val context: Context) {
     // 文件 IO 原语
     // ====================================================================
 
+    /** 读取文件 UTF-8 文本，文件不存在时返回空字符串。 */
     private fun readTextOrEmpty(f: File): String =
         if (!f.isFile) "" else String(f.readBytes(), Charsets.UTF_8)
 
+    /** 读取并解析 JSON 文件，不存在或解析失败时返回 null。 */
     private fun readJsonOrNull(f: File): JSONObject? {
         if (!f.isFile) return null
         return runCatching { JSONObject(readTextOrEmpty(f).trim()) }.getOrNull()
@@ -1300,6 +1320,7 @@ class MemoryStore(private val context: Context) {
         }
     }
 
+    /** 同步复制源文件到目标路径并执行 fd.sync() 落盘。 */
     private fun copyFileSynced(src: File, dst: File) {
         dst.parentFile?.let { parent ->
             if (!parent.isDirectory && !parent.mkdirs() && !parent.isDirectory) {
@@ -1337,8 +1358,10 @@ class MemoryStore(private val context: Context) {
         return v
     }
 
+    /** 生成全局记忆条目的唯一递增 ID（前缀 m）。 */
     private fun nextEntryId(): String = "m" + nextMicros()
 
+    /** 生成记忆提议的唯一递增 ID（前缀 p）。 */
     private fun nextProposalId(): String = "p" + nextMicros()
 
     /**

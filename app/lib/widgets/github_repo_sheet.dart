@@ -101,6 +101,7 @@ class _GitHubRepoSheet extends StatefulWidget {
   final Hue h;
   final String workspacePath;
 
+  /// 创建「选择仓库」抽屉的状态对象。
   @override
   State<_GitHubRepoSheet> createState() => _GitHubRepoSheetState();
 }
@@ -132,6 +133,7 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
   /// 消失了 ⇒ 完全不知道错在哪。错误必须留在屏幕上直到用户采取动作。
   String? _cloneError;
 
+  /// 监听搜索框变化、扫描本地已有仓库并拉取远端仓库列表。
   @override
   void initState() {
     super.initState();
@@ -145,12 +147,14 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
     unawaited(_load());
   }
 
+  /// 释放搜索框控制器资源。
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
   }
 
+  /// 从 GitHub 拉取当前账号下的仓库列表。
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -275,6 +279,7 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
     if (mounted) setState(() => _cloned.addAll(found));
   }
 
+  /// 构建包含搜索栏、状态提示和仓库列表的抽屉界面。
   @override
   Widget build(BuildContext context) {
     final h = widget.h;
@@ -423,6 +428,7 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
     );
   }
 
+  /// 构建用于本地过滤仓库的顶部搜索输入框。
   Widget _searchBox(Hue h) => HTextField(
         controller: _searchCtrl,
         enabled: _cloning == null,
@@ -439,6 +445,7 @@ class _GitHubRepoSheetState extends State<_GitHubRepoSheet> {
               ),
       );
 
+  /// 构建单个仓库的展示行，支持点行选中与点图标克隆。
   Widget _repoRow(Hue h, GitHubRepo r) {
     final busy = _cloning == r.name;
     final isLocal = _cloned.contains(r.name);

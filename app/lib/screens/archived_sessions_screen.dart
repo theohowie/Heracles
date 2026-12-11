@@ -52,6 +52,7 @@ class ArchivedSessionsScreen extends StatefulWidget {
   /// true = 收藏对话列表；false = 已归档对话列表。
   final bool starredMode;
 
+  /// 创建页面状态对象。
   @override
   State<ArchivedSessionsScreen> createState() =>
       _ArchivedSessionsScreenState();
@@ -79,16 +80,19 @@ class _ArchivedSessionsScreenState extends State<ArchivedSessionsScreen> {
     return groups;
   }
 
+  /// 从本地列表中移除指定会话并刷新界面。
   void _remove(String workspaceId, String sessionId) {
     setState(() => _items.removeWhere(
         (e) => e.$1.id == workspaceId && e.$2.id == sessionId));
   }
 
+  /// 触发取消归档回调并从本地列表移除该会话。
   void _unarchive(HWorkspace w, HSession s) {
     widget.onUnarchive(w.id, s.id);
     _remove(w.id, s.id);
   }
 
+  /// 构建已归档或收藏对话的树形列表页面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -162,6 +166,7 @@ class _ArchivedSessionsScreenState extends State<ArchivedSessionsScreen> {
     );
   }
 
+  /// 弹出单条会话的操作菜单抽屉（打开、取消归档/收藏、删除）。
   void _menu(BuildContext context, Hue h, HWorkspace w, HSession s) {
     showModalBottomSheet<void>(
       enableDrag: false,
@@ -241,6 +246,7 @@ class _GroupHeader extends StatelessWidget {
   final Hue h;
   final VoidCallback onToggle;
 
+  /// 构建可折叠的工作区分组标题行。
   @override
   Widget build(BuildContext context) {
     return InkWell(
@@ -292,6 +298,7 @@ class _ArchivedRow extends StatelessWidget {
   /// 「回档」= 取消归档（行右侧常驻按钮，不必长按进菜单）。
   final VoidCallback onUnarchive;
 
+  /// 构建单条归档会话行及右侧快速回档按钮。
   @override
   Widget build(BuildContext context) {
     return Padding(

@@ -45,6 +45,7 @@ class QqOfficialConfig {
   final String authUrl;
   final String? apiBaseUrl;
 
+  /// 返回实际生效的 API 根地址（自定义优先，否则按沙箱开关选择）。
   String get effectiveApiBaseUrl =>
       (apiBaseUrl?.trim().isNotEmpty ?? false)
           ? apiBaseUrl!.trim().replaceAll(RegExp(r'/+$'), '')
@@ -99,10 +100,19 @@ class QqOfficialConnector {
   String? _accessToken;
   int _accessTokenExpireAtMs = 0;
 
+  /// 当前连接状态。
   String get status => _sm.status;
+
+  /// 最近一次连接失败的原因（脱敏后）。
   String? get failureReason => _sm.failureReason;
+
+  /// 待投递入站消息队列的当前长度。
   int get queuedCount => _queue.length;
+
+  /// 已通过门禁的入站消息广播流。
   Stream<BotInboundMessage> get inbound => _inbound.stream;
+
+  /// 脱敏审计事件 JSONL 列表。
   List<String> get auditJsonl => _guard.auditJsonl;
 
   /// 测试凭证：换取 access_token 并请求 `/gateway`。
@@ -121,6 +131,7 @@ class QqOfficialConnector {
     }
   }
 
+  /// 启动 QQ 官方机器人长连接（校验凭证后连接网关）。
   Future<void> start() async {
     if (_stopped) {
       throw StateError('QQ 官方连接器已停用，请重建实例');
@@ -136,6 +147,7 @@ class QqOfficialConnector {
     await _connect(appId, secret);
   }
 
+  /// 获取并缓存 QQ 开放平台 `access_token`，过期前自动刷新。
   Future<String> _fetchAccessToken(String appId, String secret) async {
     final now = _guard.nowMs();
     if (_accessToken != null &&
@@ -162,6 +174,7 @@ class QqOfficialConnector {
     return token;
   }
 
+  /// 请求 QQ 开放平台 `/gateway` 获取 WebSocket 网关地址。
   Future<Uri> _fetchGatewayUrl(String accessToken) async {
     final res = await _http.get(
       Uri.parse('${_config.effectiveApiBaseUrl}/gateway'),
@@ -179,6 +192,7 @@ class QqOfficialConnector {
     return Uri.parse(url);
   }
 
+  /// 鉴权并建立 QQ Gateway WebSocket 连接及消息监听。
   Future<void> _connect(String appId, String secret) async {
     try {
       final token = await _fetchAccessToken(appId, secret);
@@ -200,6 +214,7 @@ class QqOfficialConnector {
     }
   }
 
+  /// 按网关下发的心跳周期定时发送 `op: 1` 心跳包保活。
   void _startHeartbeat(int intervalMs) {
     _heartbeatTimer?.cancel();
     final ms = intervalMs > 1000 ? intervalMs : 30000;
@@ -214,6 +229,7 @@ class QqOfficialConnector {
     });
   }
 
+  /// 处理网关连接断开，清理心跳并触发自动重连。
   void _onSocketDown() {
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
@@ -225,6 +241,7 @@ class QqOfficialConnector {
     unawaited(_scheduleReconnect());
   }
 
+  /// 按指数退避延迟后重新读取凭据并重连 QQ 网关。
   Future<void> _scheduleReconnect() async {
     if (_stopped) return;
     final delay = Duration(
@@ -246,6 +263,7 @@ class QqOfficialConnector {
     await _connect(appId, secret);
   }
 
+  /// 停用连接器并关闭网关连接，不再触发重连。
   Future<void> disable() async {
     _stopped = true;
     _heartbeatTimer?.cancel();
@@ -254,6 +272,7 @@ class QqOfficialConnector {
     _socket = null;
   }
 
+  /// 停止连接器并回退至未配置状态，不再触发重连。
   Future<void> stop() async {
     _stopped = true;
     _heartbeatTimer?.cancel();
@@ -264,8 +283,10 @@ class QqOfficialConnector {
     _socket = null;
   }
 
+  /// 设置 App 当前是否可用，决定入站消息直投还是暂存队列。
   void setAppAvailable(bool available) => _appAvailable = available;
 
+  /// 按先进先出顺序取出并清空待处理队列中的入站消息。
   List<BotInboundMessage> drainQueued() {
     final out = List<BotInboundMessage>.of(_queue);
     _queue.clear();
@@ -337,6 +358,7 @@ class QqOfficialConnector {
     }
   }
 
+  /// 处理单聊或群 `@` 消息分发事件，执行去重、白名单校验与入站投递。
   Future<BotInboundMessage?> _handleMessageDispatch(
     String eventType,
     Map<String, Object?> d,
@@ -491,6 +513,7 @@ class QqOfficialConnector {
     }
   }
 
+  /// 审批未通过或未确认时记录审计并向 QQ 侧回复拒绝提示。
   Future<void> recordApprovalDenied({
     required BotChatType chatType,
     required String peerId,

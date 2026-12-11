@@ -41,6 +41,7 @@ class AgentTaskStore(context: Context) {
     private val file = File(context.filesDir, FILE)
     private val lock = Any()
 
+    /** 写入或更新任务启动记录并将其状态置为运行中。 */
     fun upsertStart(
         taskId: String,
         instruction: String,
@@ -100,6 +101,7 @@ class AgentTaskStore(context: Context) {
         }.getOrDefault(existing ?: "[]")
     }
 
+    /** 构造单条带幂等执行号的工具步骤 JSON 对象。 */
     private fun stepEntry(taskId: String, step: Int, tool: String): JSONObject =
         JSONObject().apply {
             put("step", step)
@@ -108,6 +110,7 @@ class AgentTaskStore(context: Context) {
             put("atMs", System.currentTimeMillis())
         }
 
+    /** 根据后台任务事件载荷更新对应任务的持久化状态与步骤账本。 */
     fun applyEvent(payload: Map<String, Any?>) {
         val taskId = payload["taskId"]?.toString()?.trim().orEmpty()
         if (taskId.isEmpty()) return
@@ -185,6 +188,7 @@ class AgentTaskStore(context: Context) {
     /** 需要恢复的任务（进程被回收后重启时读）。 */
     fun pending(): List<StoredTask> = read().filter { it.status in RESUMPTIVE }
 
+    /** 读取所有已存储的后台任务记录。 */
     fun all(): List<StoredTask> = read()
 
     /** 标记「等待解锁」（2026-12-03，`WAITING_FOR_UNLOCK`）。 */
@@ -201,10 +205,12 @@ class AgentTaskStore(context: Context) {
         }
     }
     /// 按 id 取一条（不存在 = null）。恢复/继续要用。
+    /** 按任务 ID 查找单条任务记录，不存在时返回 null。 */
     fun find(taskId: String): StoredTask? =
         read().firstOrNull { it.taskId == taskId.trim() }
 
     /// 把任务标回 running（用户确认后继续时调用）。
+    /** 将指定任务重新标记为运行中并清除上一条提示与错误信息。 */
     fun markRunning(taskId: String) {
         mutate { list ->
             list.map { t ->
@@ -224,6 +230,7 @@ class AgentTaskStore(context: Context) {
     ///
     /// 为什么要有它：任务状态是**持久化**的，服务停着也必须能看历史；
     /// 之前只在 Service 存活时返回快照，服务一停面板就显示"没有任务"（假空）。
+    /** 生成供 UI 展示的任务状态快照列表。 */
     fun snapshot(): List<Map<String, Any?>> = read().map { t ->
         mapOf(
             "id" to t.taskId,
@@ -247,6 +254,7 @@ class AgentTaskStore(context: Context) {
 
     // ------------------------------------------------------------ 内部
 
+    /** 在互斥锁保护下读取、变换并回写全量任务列表。 */
     private fun mutate(transform: (List<StoredTask>) -> List<StoredTask>) {
         synchronized(lock) {
             val next = transform(readUnlocked())
@@ -254,8 +262,10 @@ class AgentTaskStore(context: Context) {
         }
     }
 
+    /** 在互斥锁保护下读取全部任务记录。 */
     private fun read(): List<StoredTask> = synchronized(lock) { readUnlocked() }
 
+    /** 无锁读取并解析任务存档文件，损坏时回退为空列表。 */
     private fun readUnlocked(): List<StoredTask> {
         if (!file.exists()) return emptyList()
         return runCatching {
@@ -267,6 +277,7 @@ class AgentTaskStore(context: Context) {
         }.getOrDefault(emptyList())
     }
 
+    /** 无锁将任务列表通过临时文件原子替换写入存档文件。 */
     private fun writeUnlocked(list: List<StoredTask>) {
         runCatching {
             val arr = JSONArray()
@@ -303,6 +314,7 @@ class AgentTaskStore(context: Context) {
          */
         val stepsJson: String? = null,
     ) {
+        /** 将当前任务记录序列化为 JSON 对象。 */
         fun toJson(): JSONObject = JSONObject().apply {
             put("taskId", taskId)
             put("instruction", instruction)
@@ -336,10 +348,12 @@ class AgentTaskStore(context: Context) {
         }
 
         companion object {
+            /** 从 JSON 对象反序列化任务记录，无效时返回 null。 */
             fun fromJson(o: JSONObject?): StoredTask? {
                 if (o == null) return null
                 val id = o.optString("taskId").trim()
                 if (id.isEmpty()) return null
+                /** 从 JSON 对象读取非空字符串字段，空值或 null 时返回 null。 */
                 fun str(key: String): String? =
                     if (o.isNull(key)) null else o.optString(key).takeIf { it.isNotEmpty() }
 

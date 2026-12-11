@@ -21,6 +21,7 @@ class JevLocalSettingsScreen extends StatelessWidget {
 
   final JevController jev;
 
+  /// 构建 JEV 本地配置页，展示本机检测信息与本地模型列表。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -65,6 +66,7 @@ class JevLocalSettingsScreen extends StatelessWidget {
     );
   }
 
+  /// 构建本机硬件检测信息卡片主体与推荐模型切换入口。
   Widget _profileBody(BuildContext context, Hue h) {
     final p = jev.profile;
     if (p == null) {
@@ -148,6 +150,7 @@ class JevLocalSettingsScreen extends StatelessWidget {
     );
   }
 
+  /// 构建单个本地模型规格的展示行、下载进度条及错误提示。
   Widget _modelRow(Hue h, JevModelSpec spec) {
     final state = jev.downloads[spec.source] ?? const JevDownloadState();
     final downloaded = jev.isDownloaded(spec.source);
@@ -223,6 +226,7 @@ class JevLocalSettingsScreen extends StatelessWidget {
     );
   }
 
+  /// 返回本地模型当前下载或就绪状态的中文文本。
   String _modelStatusText(JevModelSpec spec, JevDownloadState state) {
     if (jev.isDownloaded(spec.source)) return '已下载';
     return switch (state.phase) {
@@ -232,6 +236,7 @@ class JevLocalSettingsScreen extends StatelessWidget {
     };
   }
 
+  /// 根据模型下载状态生成下载、取消或删除操作按钮。
   Widget _modelAction(Hue h, JevModelSpec spec, JevDownloadState state) {
     if (state.phase == JevDownloadPhase.downloading) {
       return _pillButton(
@@ -259,6 +264,7 @@ class JevLocalSettingsScreen extends StatelessWidget {
     );
   }
 
+  /// 构建统一的胶囊形操作按钮。
   Widget _pillButton(
     Hue h, {
     required String label,
@@ -289,6 +295,7 @@ class JevLocalSettingsScreen extends StatelessWidget {
     );
   }
 
+  /// 构建左右对齐的键值对信息展示行。
   Widget _kv(Hue h, String k, String v) {
     return Row(
       children: [
@@ -299,6 +306,7 @@ class JevLocalSettingsScreen extends StatelessWidget {
     );
   }
 
+  /// 构建设置分组的小标题文本。
   Widget _groupLabel(Hue h, String text) {
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 8),
@@ -311,6 +319,7 @@ class JevLocalSettingsScreen extends StatelessWidget {
     );
   }
 
+  /// 构建带圆角与内边距的设置分组卡片容器。
   Widget _card(Hue h, List<Widget> children) {
     return Container(
       decoration: BoxDecoration(

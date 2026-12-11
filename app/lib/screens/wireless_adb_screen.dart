@@ -33,6 +33,7 @@ import '../widgets/h_text_field.dart';
 class WirelessAdbScreen extends StatefulWidget {
   const WirelessAdbScreen({super.key});
 
+  /// 创建无线 ADB 引导页的状态实例。
   @override
   State<WirelessAdbScreen> createState() => _WirelessAdbScreenState();
 }
@@ -61,6 +62,7 @@ class _WirelessAdbScreenState extends State<WirelessAdbScreen>
   /// 手动配对表单默认收起：主路径是通知输入配对码（用户要求像 Shizuku）。
   bool _manualPairing = false;
 
+  /// 初始化生命周期监听并加载初始无线 ADB 状态。
   @override
   void initState() {
     super.initState();
@@ -68,6 +70,7 @@ class _WirelessAdbScreenState extends State<WirelessAdbScreen>
     _refresh();
   }
 
+  /// 释放生命周期监听、轮询定时器及各文本控制器。
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -88,6 +91,7 @@ class _WirelessAdbScreenState extends State<WirelessAdbScreen>
     }
   }
 
+  /// 查询当前真实无线 ADB 状态并同步填充默认主机与连接端口。
   Future<void> _refresh() async {
     final st = await _svc.status();
     if (!mounted) return;
@@ -101,6 +105,7 @@ class _WirelessAdbScreenState extends State<WirelessAdbScreen>
     });
   }
 
+  /// 串行执行无线 ADB 操作，更新输出面板并刷新状态。
   Future<void> _run(
     String action,
     Future<WirelessAdbResult> Function() run,
@@ -123,6 +128,7 @@ class _WirelessAdbScreenState extends State<WirelessAdbScreen>
     await _refresh();
   }
 
+  /// 跳转指定系统设置页，失败时通过提示条展示错误。
   Future<void> _openSystem(Future<WirelessAdbResult> Function() open) async {
     final r = await open();
     if (!mounted) return;
@@ -143,6 +149,7 @@ class _WirelessAdbScreenState extends State<WirelessAdbScreen>
     _startPairPoll();
   }
 
+  /// 取消通知栏配对并停止状态轮询。
   Future<void> _cancelNotificationPairing() async {
     _stopPairPoll();
     await _svc.cancelPairingNotification();
@@ -164,18 +171,22 @@ class _WirelessAdbScreenState extends State<WirelessAdbScreen>
     });
   }
 
+  /// 停止并清理配对状态轮询定时器。
   void _stopPairPoll() {
     _pairPoll?.cancel();
     _pairPoll = null;
   }
 
+  /// 解析输入框中的正整数端口号，无效则返回 null。
   int? _num(TextEditingController c) {
     final v = int.tryParse(c.text.trim());
     return (v != null && v > 0) ? v : null;
   }
 
+  /// 判断指定名称的操作当前是否正在执行中。
   bool _busy(String action) => _busyAction == action;
 
+  /// 拼装顶部状态摘要文本（adb 就绪态、连接/配对态与端点地址）。
   String get _statusLine {
     final st = _status;
     final binary = st.binaryReady ? tr('adb 就绪') : tr('adb 缺失');
@@ -187,6 +198,7 @@ class _WirelessAdbScreenState extends State<WirelessAdbScreen>
     return ep.isEmpty ? '$binary · $conn' : '$binary · $conn · $ep';
   }
 
+  /// 构建包含三步引导流程、手动配对表单与操作按钮的页面视图。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -509,6 +521,7 @@ class _GuideStep extends StatelessWidget {
   final Widget? action;
   final Widget? child;
 
+  /// 构建单步引导条目及其左侧序号连线与右侧交互内容。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

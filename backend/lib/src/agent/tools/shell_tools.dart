@@ -199,11 +199,15 @@ List<Tool> buildShellTools(
         final elapsedMs = DateTime.now().difference(startedAt).inMilliseconds;
 
         if (r is! CapabilitySuccess) {
-          // 失败也带上执行面，前端才知道卡片该写「在沙箱/在手机」
-          return CapabilityFailure(
-            '（执行面：${decision.surface.wire}）${(r as CapabilityFailure).reason}',
-            isRetryable: r.isRetryable,
-          );
+          if (r is CapabilityFailure) {
+            // 失败也带上执行面，前端才知道卡片该写「在沙箱/在手机」
+            return CapabilityFailure(
+              '（执行面：${decision.surface.wire}）${r.reason}',
+              isRetryable: r.isRetryable,
+            );
+          }
+          // CapabilityNeedsActivation / CapabilityNeedsApproval 原样透传，避免类型强转崩溃
+          return r;
         }
 
         // ★ C4（2026-10-24）：超长输出**落盘引用** —— 截断防窗口爆、

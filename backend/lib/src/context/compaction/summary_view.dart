@@ -177,6 +177,7 @@ class SummaryViewBuilder {
     return b.toString().trimRight();
   }
 
+  /// 返回列表中第一个非空白并修剪后的字符串，全空时返回空串。
   static String _firstNonEmpty(List<String> values) {
     for (final v in values) {
       if (v.trim().isNotEmpty) return v.trim();

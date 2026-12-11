@@ -25,6 +25,7 @@ class ConfiguredModelOption {
   final ModelProviderConfig provider;
   final String modelId;
 
+  /// 拼接服务商名与模型 ID 作为展示标签。
   String get displayLabel => '${provider.name} · $modelId';
 }
 
@@ -33,7 +34,10 @@ class GroupChatStore {
   GroupChatStore._();
 
   static const String _kRoomIndexKey = 'heracles.group.rooms.index.v1';
+  /// 生成指定房间配置在存储中的键名。
   static String _roomKey(String roomId) => 'heracles.group.room.$roomId.v1';
+
+  /// 生成指定房间消息列表在存储中的键名。
   static String _msgKey(String roomId) => 'heracles.group.msgs.$roomId.v1';
 
   /// 列出用户所有已配置（有 API Key）的服务商及其真实模型名。
@@ -258,6 +262,7 @@ Stream<String> invokeGroupMemberModel({
   }
 }
 
+/// 按服务商协议从 SSE JSON 对象中提取增量文本片段。
 String? _extractStreamDelta(Map obj, ProviderProtocol protocol) {
   if (protocol == ProviderProtocol.anthropic) {
     if (obj['type'] == 'content_block_delta') {

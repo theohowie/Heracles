@@ -170,6 +170,7 @@ const List<int> _rcon = <int>[
   0x00, 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36,
 ];
 
+/// 将 16 字节 AES-128 主密钥扩展为 176 字节（11 轮）轮密钥。
 Uint8List _expandKey128(List<int> key) {
   final rk = Uint8List(176); // 11 * 16 bytes
   for (var i = 0; i < 16; i++) {
@@ -197,8 +198,10 @@ Uint8List _expandKey128(List<int> key) {
   return rk;
 }
 
+/// 在 GF(2^8) 有限域中执行乘 2（xtime）运算。
 int _xtime(int x) => ((x << 1) ^ ((x & 0x80) != 0 ? 0x1b : 0x00)) & 0xff;
 
+/// 使用扩展轮密钥 [rk] 对单个 16 字节状态块 [s] 原地执行 AES-128 加密。
 void _encryptBlock128(Uint8List s, Uint8List rk) {
   // Initial AddRoundKey
   for (var i = 0; i < 16; i++) {

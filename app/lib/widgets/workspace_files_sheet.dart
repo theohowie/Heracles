@@ -23,6 +23,7 @@ class WorkspaceFileEntry {
   final bool isDir;
   final int size;
 
+  /// 从原始 Map 解析目录条目，字段缺失或无效时返回 null。
   static WorkspaceFileEntry? fromMap(Object? raw) {
     if (raw is! Map) return null;
     final name = raw['name'] as String?;
@@ -89,6 +90,7 @@ class WorkspaceFilesSheet extends StatefulWidget {
   final VoidCallback onClose;
   final VoidCallback? onRootBack;
 
+  /// 创建工作区文件浏览抽屉的状态对象。
   @override
   State<WorkspaceFilesSheet> createState() => _WorkspaceFilesSheetState();
 }
@@ -107,6 +109,7 @@ class _WorkspaceFilesSheetState extends State<WorkspaceFilesSheet> {
   bool _showCode = false;
   bool _fullscreen = false;
 
+  /// 初始化路径栈并加载根目录文件列表。
   @override
   void initState() {
     super.initState();
@@ -114,14 +117,17 @@ class _WorkspaceFilesSheetState extends State<WorkspaceFilesSheet> {
     _list();
   }
 
+  /// 释放搜索框控制器资源。
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
   }
 
+  /// 获取当前正在浏览的目录路径。
   String get _currentDir => _stack.last;
 
+  /// 生成顶栏显示的当前目录相对路径或工作区名称。
   String get _currentLabel {
     if (_stack.length <= 1) return widget.workspaceName;
     final rel = _currentDir.startsWith(widget.rootPath)
@@ -131,6 +137,7 @@ class _WorkspaceFilesSheetState extends State<WorkspaceFilesSheet> {
     return trimmed.isEmpty ? widget.workspaceName : trimmed;
   }
 
+  /// 调用设备通道拉取当前目录条目并按目录优先排序。
   Future<void> _list() async {
     setState(() {
       _loading = true;
@@ -176,6 +183,7 @@ class _WorkspaceFilesSheetState extends State<WorkspaceFilesSheet> {
     }
   }
 
+  /// 异步加载文件内容并切换至预览视图。
   Future<void> _openFile(WorkspaceFileEntry e) async {
     _searchCtrl.clear();
     setState(() {
@@ -193,6 +201,7 @@ class _WorkspaceFilesSheetState extends State<WorkspaceFilesSheet> {
     });
   }
 
+  /// 进入指定子目录并刷新目录列表。
   void _enter(WorkspaceFileEntry e) {
     _searchCtrl.clear();
     setState(() {
@@ -202,6 +211,7 @@ class _WorkspaceFilesSheetState extends State<WorkspaceFilesSheet> {
     _list();
   }
 
+  /// 返回上一级目录并重新加载列表。
   void _up() {
     if (_stack.length <= 1) return;
     _searchCtrl.clear();
@@ -212,6 +222,7 @@ class _WorkspaceFilesSheetState extends State<WorkspaceFilesSheet> {
     _list();
   }
 
+  /// 构建目录列表或文件预览界面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

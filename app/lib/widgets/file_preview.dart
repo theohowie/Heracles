@@ -167,6 +167,7 @@ class _FilePreviewBottomSheet extends StatefulWidget {
   final String name;
   final VoidCallback onClose;
 
+  /// 创建文件预览底部抽屉状态对象。
   @override
   State<_FilePreviewBottomSheet> createState() =>
       _FilePreviewBottomSheetState();
@@ -179,12 +180,14 @@ class _FilePreviewBottomSheetState extends State<_FilePreviewBottomSheet> {
   bool _showCode = false;
   bool _fullscreen = false;
 
+  /// 初始化状态并触发文件内容加载。
   @override
   void initState() {
     super.initState();
     _load();
   }
 
+  /// 从设备通道读取文件预览数据并更新状态。
   Future<void> _load() async {
     final data = await loadFilePreviewData(_ch, widget.path);
     if (!mounted) return;
@@ -194,6 +197,7 @@ class _FilePreviewBottomSheetState extends State<_FilePreviewBottomSheet> {
     });
   }
 
+  /// 构建文件预览抽屉壳层及主体内容。
   @override
   Widget build(BuildContext context) {
     final kind = _data?.kind ?? classifyPreviewFile(widget.path);
@@ -257,6 +261,7 @@ class FilePreviewPage extends StatefulWidget {
   final String path;
   final String? name;
 
+  /// 创建文件预览页面状态对象。
   @override
   State<FilePreviewPage> createState() => _FilePreviewPageState();
 }
@@ -271,13 +276,16 @@ class _FilePreviewPageState extends State<FilePreviewPage> {
   bool _isText = true;
   bool _showHtmlCode = false;
 
+  /// 判断当前预览目标是否为 HTML 文件。
   bool get _isHtml => isHtmlFilePath(_name) || isHtmlFilePath(widget.path);
 
+  /// 获取用于界面展示的文件名称。
   String get _name =>
       (widget.name == null || widget.name!.trim().isEmpty)
           ? fileBasename(widget.path)
           : widget.name!.trim();
 
+  /// 初始化文件类型判断并加载文件信息。
   @override
   void initState() {
     super.initState();
@@ -288,6 +296,7 @@ class _FilePreviewPageState extends State<FilePreviewPage> {
     _load();
   }
 
+  /// 查询文件元信息并在可预览时读取文本内容。
   Future<void> _load() async {
     final stat = await _ch.call('fs.stat', <String, Object?>{
       'path': widget.path,
@@ -326,6 +335,7 @@ class _FilePreviewPageState extends State<FilePreviewPage> {
     });
   }
 
+  /// 构建文件预览页面，支持 HTML 源码切换、纯文本及不可预览提示。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -404,6 +414,7 @@ class _CenteredNote extends StatelessWidget {
   final IconData icon;
   final String text;
 
+  /// 构建居中图标与提示文本视图。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

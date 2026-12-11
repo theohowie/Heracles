@@ -46,8 +46,13 @@ class OneBot11Config {
 /// 为什么不直接依赖 `WebSocket`：连接必须可注入测试替身 —— 否则"token 缺失
 /// 拒启且**不发起连接**"这条 fail-closed 断言没法验证（得真起一个坏连接）。
 abstract class BotSocket {
+  /// 收到的文本消息流。
   Stream<String> get messages;
+
+  /// 发送文本帧数据。
   void send(String data);
+
+  /// 关闭底层连接。
   Future<void> close();
 }
 
@@ -57,18 +62,22 @@ class IoBotSocket implements BotSocket {
 
   final WebSocket _ws;
 
+  /// 建立 WebSocket 连接并附带请求头。
   static Future<BotSocket> connect(Uri uri, Map<String, String> headers) async {
     final ws = await WebSocket.connect(uri.toString(), headers: headers);
     return IoBotSocket._(ws);
   }
 
+  /// 收到的文本消息流。
   @override
   Stream<String> get messages =>
       _ws.map((e) => e is String ? e : jsonEncode(e));
 
+  /// 通过 WebSocket 发送文本帧。
   @override
   void send(String data) => _ws.add(data);
 
+  /// 关闭底层 WebSocket 连接。
   @override
   Future<void> close() => _ws.close();
 }
@@ -129,10 +138,19 @@ class OneBot11Connector {
 
   // ---- 只读面（UI/宿主展示用） ----
 
+  /// 当前连接状态。
   String get status => _sm.status;
+
+  /// 最近一次连接失败的原因（脱敏后）。
   String? get failureReason => _sm.failureReason;
+
+  /// App 当前是否处于可用状态。
   bool get isAppAvailable => _appAvailable;
+
+  /// 待投递入站消息队列的当前长度。
   int get queuedCount => _queue.length;
+
+  /// 已通过门禁的入站消息广播流。
   Stream<BotInboundMessage> get inbound => _inbound.stream;
 
   // ---------------------------------------------------------------------------
@@ -157,6 +175,7 @@ class OneBot11Connector {
     await _connect(token);
   }
 
+  /// 携带 Bearer 请求头连接正向 WS 并发送登录信息探测。
   Future<void> _connect(String token) async {
     final uri = Uri(scheme: 'ws', host: _config.host, port: _config.port);
     try {
@@ -177,6 +196,7 @@ class OneBot11Connector {
     }
   }
 
+  /// 处理 WebSocket 收到的数据帧，完成就绪握手或转交事件解析。
   void _onSocketData(String data) {
     try {
       final m = jsonDecode(data);
@@ -194,6 +214,7 @@ class OneBot11Connector {
     }
   }
 
+  /// 处理 WebSocket 断开并触发指数退避重连。
   void _onSocketDown() {
     _socket = null;
     if (_stopped) return;
@@ -211,6 +232,7 @@ class OneBot11Connector {
     return d > ContractBot.reconnectMaxMs ? ContractBot.reconnectMaxMs : d;
   }
 
+  /// 按指数退避延迟后重新校验凭据并发起重连。
   Future<void> _scheduleReconnect(String? token) async {
     if (_stopped) return;
     final delay = Duration(
@@ -466,6 +488,7 @@ class OneBot11Connector {
   // 解析（纯函数，可单测）
   // ---------------------------------------------------------------------------
 
+  /// 将聊天类型枚举转换为协议字符串（`private` / `group`）。
   static String msgType(BotChatType t) =>
       t == BotChatType.private ? 'private' : 'group';
 
@@ -476,6 +499,7 @@ class OneBot11Connector {
     return _parseCq(message is String ? message : '', botQq);
   }
 
+  /// 解析 OneBot 11 消息段数组，提取纯文本及 `@` / 回复标记。
   static ({String text, bool isAtBot, bool isReplyToBot}) _parseSegments(
       List segs, String botQq) {
     final buf = StringBuffer();
@@ -557,6 +581,7 @@ class OneBot11Connector {
   // 审计（脱敏）
   // ---------------------------------------------------------------------------
 
+  /// 构造脱敏审计事件并追加至 JSONL 列表与回调接收器。
   void _audit(
     String kind, {
     BotInboundMessage? msg,

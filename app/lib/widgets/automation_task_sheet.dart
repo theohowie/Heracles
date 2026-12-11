@@ -79,6 +79,7 @@ class AutomationTaskForm extends StatefulWidget {
   final String? defaultWorkspacePath;
   final Map<String, dynamic>? initial;
 
+  /// 创建状态对象。
   @override
   State<AutomationTaskForm> createState() => _AutomationTaskFormState();
 }
@@ -99,6 +100,7 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
   bool _newSessionPerRun = false;
   String? _error;
 
+  /// 根据初始任务数据初始化各输入控制器与表单状态。
   @override
   void initState() {
     super.initState();
@@ -133,6 +135,7 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
         (widget.providers.isNotEmpty ? widget.providers.first.id : '');
   }
 
+  /// 释放表单中的所有文本控制器。
   @override
   void dispose() {
     for (final c in [
@@ -149,12 +152,14 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
     super.dispose();
   }
 
+  /// 将毫秒时间戳格式化为日期字符串，无效时返回空串。
   static String _fmtDate(Object? ms) {
     final n = ms is num ? ms.toInt() : int.tryParse('${ms ?? ''}');
     if (n == null || n <= 0) return '';
     return formatHDate(DateTime.fromMillisecondsSinceEpoch(n));
   }
 
+  /// 校验表单输入并组装自动化任务数据返回给调用方。
   void _submit() {
     final title = _title.text.trim();
     final prompt = _prompt.text.trim();
@@ -248,6 +253,7 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
     return dt.millisecondsSinceEpoch;
   }
 
+  /// 弹出时间选择器并更新执行时间输入框。
   Future<void> _pickTime() async {
     final init =
         tryParseHTime(_timeOfDay.text) ?? const TimeOfDay(hour: 9, minute: 0);
@@ -261,6 +267,7 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
     }
   }
 
+  /// 弹出滚轮日期选择器并回填对应日期控制器。
   Future<void> _pickWheelDate(TextEditingController ctrl, String title) async {
     final init = tryParseHDate(ctrl.text) ?? DateTime.now();
     final picked = await showHWheelDatePicker(
@@ -273,6 +280,7 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
     }
   }
 
+  /// 收起键盘并触发语音输入以填充提示词。
   Future<void> _onMicTap() async {
     FocusScope.of(context).unfocus();
     await VoiceInputController.shared().onMicTap(
@@ -283,6 +291,7 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
     );
   }
 
+  /// 返回重复周期枚举对应的本地化显示文案。
   String _repeatLabel(AutomationRepeat r) => switch (r) {
         AutomationRepeat.daily => tr('每天'),
         AutomationRepeat.weekly => tr('每周'),
@@ -290,6 +299,7 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
         AutomationRepeat.interval => tr('按间隔'),
       };
 
+  /// 构建自动化任务新建或编辑弹窗的完整表单界面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -735,6 +745,7 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
     );
   }
 
+  /// 构建随录音状态变化的主页同款圆形麦克风按钮。
   Widget _buildMicButton(Hue h, Color pillBg) {
     final voice = VoiceInputController.shared();
     return AnimatedBuilder(
@@ -870,6 +881,7 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
     );
   }
 
+  /// 弹出工作区选择抽屉并更新当前选中的工作区路径。
   Future<void> _pickWorkspace() async {
     final chosen = await showModalBottomSheet<String>(
       enableDrag: false,
@@ -915,6 +927,7 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
     }
   }
 
+  /// 弹出模型选择抽屉并更新当前选中的模型提供方。
   Future<void> _pickProvider() async {
     final chosen = await showModalBottomSheet<String>(
       enableDrag: false,

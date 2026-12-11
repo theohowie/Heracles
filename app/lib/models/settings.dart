@@ -197,6 +197,7 @@ enum ReasoningLevel {
         _ => null,
       };
 
+  /// 解析推理等级字符串，无法识别时回退为自动档。
   static ReasoningLevel parse(String? raw) {
     for (final v in values) {
       if (v.name == raw) return v;
@@ -261,6 +262,7 @@ class ModelCapability {
   /// 这个键 ⇒ 读回默认 false（宁可少显示，不假装有区别）。
   final bool reasoningLevelsEffective;
 
+  /// 是否已配置有效的上下文窗口长度。
   bool get hasContext => contextWindow > 0;
 
   /// 紧凑序列化（见类注释说明）。
@@ -272,6 +274,7 @@ class ModelCapability {
         if (reasoningLevelsEffective) 'rLv': true,
       };
 
+  /// 从紧凑 JSON 映射恢复模型能力快照。
   factory ModelCapability.fromJson(Map<String, dynamic> j) => ModelCapability(
         contextWindow: (j['ctx'] as num?)?.toInt() ?? 0,
         maxOutputTokens: (j['maxOut'] as num?)?.toInt(),
@@ -329,6 +332,7 @@ enum ProviderProtocol {
   bool get reasoningLevelsEffective =>
       this == ProviderProtocol.openaiChat;
 
+  /// 解析协议名称字符串，无法识别时默认返回 OpenAI Chat 协议。
   static ProviderProtocol parse(String? s) => ProviderProtocol.values.firstWhere(
         (v) => v.name == s,
         orElse: () => ProviderProtocol.openaiChat,
@@ -444,6 +448,7 @@ class ModelProviderConfig {
   /// 换 provider 就该换一份能力表。
   final Map<String, ModelCapability> modelCapabilities;
 
+  /// 是否已配置 API Key。
   bool get isConfigured => apiKey.isNotEmpty;
 
   /// **当前模型的上下文窗口 —— 全 App 单一口径**（2026-10-29）。
@@ -543,6 +548,7 @@ class ModelProviderConfig {
     return copyWith(modelCapabilities: merged);
   }
 
+  /// 返回按指定字段覆写后的新提供商配置副本。
   ModelProviderConfig copyWith({
     String? name,
     String? baseUrl,
@@ -601,6 +607,7 @@ class ModelProviderConfig {
         },
       };
 
+  /// 从 JSON 映射反序列化模型提供商配置。
   factory ModelProviderConfig.fromJson(Map<String, dynamic> j) => ModelProviderConfig(
         id: j['id'] as String,
         name: j['name'] as String,
@@ -627,24 +634,6 @@ class ModelProviderConfig {
             const [],
       );
 }
-
-/// 强调色预设（对应参考图的色板）
-class AccentPreset {
-  const AccentPreset(this.name, this.hex);
-  final String name;
-  final int hex;
-}
-
-const kAccentPresets = <AccentPreset>[
-  AccentPreset('橙', 0xFFFF7A45),
-  AccentPreset('蓝', 0xFF3B82F6),
-  AccentPreset('绿', 0xFF22C55E),
-  AccentPreset('青', 0xFF06B6D4),
-  AccentPreset('紫', 0xFF8B5CF6),
-  AccentPreset('粉', 0xFFEC4899),
-  AccentPreset('红', 0xFFEF4444),
-  AccentPreset('黄', 0xFFEAB308),
-];
 
 /// **确认方式**（2026-11-25，对齐 dsh-go 的 `ConfirmMode`）。
 ///
@@ -676,6 +665,7 @@ enum ConfirmMode {
         ConfirmMode.always => 'always',
       };
 
+  /// 从持久化字符串恢复确认方式，未知值默认回退为每次都询问。
   static ConfirmMode fromWire(String? value) => switch (value) {
         'task' => ConfirmMode.task,
         'always' => ConfirmMode.always,
@@ -785,9 +775,11 @@ class AppSettings {
   /// 子智能体并行数量上限用户覆写值（`null` = 未覆写，使用默认值）。
   final int? subAgentMaxParallelOverride;
 
+  /// 获取生效的子智能体最大递归深度（限制在 1 到 8 之间）。
   int get effectiveSubAgentMaxDepth =>
       (subAgentMaxDepthOverride ?? defaultSubAgentMaxDepth).clamp(1, 8);
 
+  /// 获取生效的子智能体最大并行数（限制在 1 到 32 之间）。
   int get effectiveSubAgentMaxParallel =>
       (subAgentMaxParallelOverride ?? defaultSubAgentMaxParallel).clamp(1, 32);
 
@@ -800,11 +792,13 @@ class AppSettings {
   /// 用户通过 `create_pet_sprite` 工具创建的自定义像素宠物列表。
   final List<PetSprite> customPetSprites;
 
+  /// 返回内置与用户自定义的全部像素宠物列表。
   List<PetSprite> get allPetSprites => <PetSprite>[
         ...kBuiltinPetSprites,
         ...customPetSprites,
       ];
 
+  /// 获取当前选中的像素宠物精灵，未匹配时回退为首个内置宠物。
   PetSprite get activePetSprite {
     for (final s in allPetSprites) {
       if (s.id == petStyleId) return s;
@@ -822,6 +816,7 @@ class AppSettings {
 
   final List<ModelProviderConfig> providers;
 
+  /// 获取标记为默认的模型提供商配置，不存在时返回 null。
   ModelProviderConfig? get defaultProvider {
     for (final p in providers) {
       if (p.isDefault) return p;
@@ -953,6 +948,7 @@ class AppSettings {
     return true;
   }
 
+  /// 返回按指定字段覆写后的新应用设置副本。
   AppSettings copyWith({
     PermissionMode? permission,
     AppLanguage? language,

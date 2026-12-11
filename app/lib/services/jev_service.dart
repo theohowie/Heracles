@@ -28,6 +28,7 @@ class JevException implements Exception {
   /// 失败时的可诊断快照（本地配置错误等没发请求的情况为 null）。
   final JevDiagnostics? diagnostics;
 
+  /// 返回人类可读的异常原因文本。
   @override
   String toString() => message;
 }
@@ -124,11 +125,13 @@ class JevDiagnostics {
   /// 传输层错误类型（`DioExceptionType.name`）；有 HTTP 响应时为 null。
   final String? transportError;
 
+  /// 本次请求的 HTTP 状态码是否属于 2xx 成功范围。
   bool get ok {
     final s = httpStatus;
     return s != null && s >= 200 && s < 300;
   }
 
+  /// 复制当前诊断快照并按需替换提示文案。
   JevDiagnostics copyWith({String? hint}) => JevDiagnostics(
     resolvedEndpoint: resolvedEndpoint,
     httpStatus: httpStatus,
@@ -145,6 +148,7 @@ class JevDiagnostics {
     transportError: transportError,
   );
 
+  /// 序列化为与接口诊断契约对齐的 JSON 映射。
   Map<String, Object?> toJson() => {
     'resolvedEndpoint': resolvedEndpoint,
     'httpStatus': httpStatus,
@@ -161,6 +165,7 @@ class JevDiagnostics {
     'transportError': transportError,
   };
 
+  /// 返回包含 JSON 诊断字段的调试字符串。
   @override
   String toString() => 'JevDiagnostics(${toJson()})';
 }
@@ -189,15 +194,34 @@ class JevDecisionResult {
   /// 可诊断快照。
   final JevDiagnostics diagnostics;
 
+  /// 是否推荐执行该决策（概率不低于 0.5）。
   bool get recommended => yesProb >= 0.5;
+
+  /// 当前结论对应的置信度（取推荐概率或其补数）。
   double get confidence => recommended ? yesProb : 1 - yesProb;
+
+  /// 本次决策请求的总耗时（毫秒）。
   int get elapsedMs => diagnostics.elapsedMs;
+
+  /// 请求过程中是否自动纠正了模型 ID。
   bool get modelCorrected => diagnostics.modelCorrected;
+
+  /// 给用户的配置或排障提示文案。
   String? get hint => diagnostics.hint;
+
+  /// 最终响应的 HTTP 状态码。
   int? get httpStatus => diagnostics.httpStatus;
+
+  /// 脱敏后的实际请求端点 URL。
   String get resolvedEndpoint => diagnostics.resolvedEndpoint;
+
+  /// 服务端返回的链路追踪 ID。
   String? get traceId => diagnostics.traceId;
+
+  /// 服务端返回的错误码。
   String? get serverCode => diagnostics.serverCode;
+
+  /// 服务端返回的可读消息。
   String? get serverMessage => diagnostics.serverMessage;
 }
 
@@ -210,6 +234,7 @@ abstract final class JevStore {
   /// 云端密钥在安全存储里的条目名（与提供商密钥同一套存储）。
   static const cloudKeyId = 'jev-cloud';
 
+  /// 从本地偏好设置读取并反序列化 JEV 配置，失败时回退默认配置。
   static Future<JevConfig> loadConfig() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_kConfig);
@@ -221,11 +246,13 @@ abstract final class JevStore {
     }
   }
 
+  /// 将 JEV 配置序列化并持久化到本地偏好设置。
   static Future<void> saveConfig(JevConfig c) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kConfig, jsonEncode(c.toJson()));
   }
 
+  /// 从本地偏好设置读取历史决策记录列表，解析异常时返回空列表。
   static Future<List<JevDecision>> loadHistory() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_kHistory);
@@ -240,6 +267,7 @@ abstract final class JevStore {
     }
   }
 
+  /// 将决策历史记录列表序列化并写入本地偏好设置。
   static Future<void> saveHistory(List<JevDecision> history) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
@@ -248,7 +276,10 @@ abstract final class JevStore {
     );
   }
 
+  /// 从安全存储中读取 JEV 云端 API 密钥。
   static Future<String> readCloudKey() => _secure.read(cloudKeyId);
+
+  /// 将 JEV 云端 API 密钥写入安全存储。
   static Future<void> writeCloudKey(String key) =>
       _secure.write(cloudKeyId, key);
 }
@@ -578,6 +609,7 @@ abstract final class JevCloudClient {
   static bool modelsCatalogReadableFor(String baseUrl) =>
       _lastCatalogOkUrl == modelsUrlFor(baseUrl);
 
+  /// 重置模型目录可读性探测缓存（仅用于测试隔离）。
   @visibleForTesting
   static void resetModelsCatalogProbe() {
     _lastCatalogOkUrl = null;
@@ -933,6 +965,7 @@ abstract final class JevReasoner {
   @visibleForTesting
   static int debugInvocations = 0;
 
+  /// 借用当前配置的对话模型为决策结论生成一两句简短理由，失败静默返回 null。
   static Future<String?> reason({
     required AppSettings settings,
     required String question,
@@ -981,6 +1014,7 @@ abstract final class JevReasoner {
     }
   }
 
+  /// 通过 OpenAI Chat Completions 协议请求补写决策理由文本。
   static Future<String?> _openAiChat(
     Dio dio,
     String base,
@@ -1013,6 +1047,7 @@ abstract final class JevReasoner {
     return null;
   }
 
+  /// 通过 Anthropic Messages 协议请求补写决策理由文本。
   static Future<String?> _anthropic(
     Dio dio,
     String base,
@@ -1049,6 +1084,7 @@ abstract final class JevReasoner {
     return null;
   }
 
+  /// 通过 OpenAI Responses 协议请求补写决策理由文本。
   static Future<String?> _openAiResponses(
     Dio dio,
     String base,
@@ -1105,6 +1141,7 @@ class JevDownloadState {
   final String? note;
   final String? error;
 
+  /// 当前下载进度的归一化比例（0.0–1.0），未知总大小时返回 null。
   double? get fraction => total > 0 ? (received / total).clamp(0.0, 1.0) : null;
 }
 
@@ -1133,11 +1170,14 @@ class JevController extends ChangeNotifier {
   /// 已下载完成的档位（以 `.complete` 标记文件为准，进页面时刷新）。
   final Set<JevSource> downloaded = {};
 
+  /// 最近一次决策记录，无历史时返回 null。
   JevDecision? get latest => history.isEmpty ? null : history.first;
 
+  /// 根据当前设备画像计算出的 JEV 模型推荐档位。
   JevRecommendation? get recommendation =>
       profile == null ? null : recommendJev(profile!);
 
+  /// 初始化加载配置、决策历史、密钥状态、设备画像与已下载模型列表。
   Future<void> load() async {
     config = await JevStore.loadConfig();
     history = await JevStore.loadHistory();
@@ -1153,6 +1193,7 @@ class JevController extends ChangeNotifier {
   /// 决策顶栏）据此区分「已配置 / 待填密钥」，不假装就绪。
   bool cloudKeyPresent = false;
 
+  /// 重新读取安全存储中的云端密钥并刷新存在标记。
   Future<void> refreshCloudKey() async {
     try {
       cloudKeyPresent = (await JevStore.readCloudKey()).trim().isNotEmpty;
@@ -1162,12 +1203,14 @@ class JevController extends ChangeNotifier {
     if (loaded) notifyListeners();
   }
 
+  /// 重新向宿主查询设备画像并同步本地模型下载状态。
   Future<void> reloadProfile() async {
     profile = await AgentBridge().deviceProfile();
     refreshDownloaded();
     notifyListeners();
   }
 
+  /// 更新内存中的 JEV 配置并持久化到本地。
   Future<void> updateConfig(JevConfig next) async {
     config = next;
     await JevStore.saveConfig(next);
@@ -1176,12 +1219,14 @@ class JevController extends ChangeNotifier {
 
   // ------------------------------------------------------------ 本地模型文件
 
+  /// 返回指定模型规格在本机的存储目录路径，拿不到宿主目录时返回 null。
   String? modelDirFor(JevModelSpec spec) {
     final root = profile?.appFilesDir ?? '';
     if (root.isEmpty) return null;
     return '$root/jev_models/${spec.dirName}';
   }
 
+  /// 扫描各本地模型目录的 `.complete` 标记并更新已下载状态。
   void refreshDownloaded() {
     downloaded.clear();
     for (final spec in kJevModelSpecs) {
@@ -1196,6 +1241,7 @@ class JevController extends ChangeNotifier {
     }
   }
 
+  /// 判断指定档位的本地模型是否已完成下载。
   bool isDownloaded(JevSource source) => downloaded.contains(source);
 
   static const _hosts = ['https://hf-mirror.com', 'https://huggingface.co'];
@@ -1289,6 +1335,7 @@ class JevController extends ChangeNotifier {
     }
   }
 
+  /// 按镜像优先顺序尝试下载指定仓库文件到本地路径。
   Future<void> _downloadWithFallback(
     Dio dio,
     String repo,
@@ -1315,6 +1362,7 @@ class JevController extends ChangeNotifier {
     throw lastError ?? StateError('下载失败');
   }
 
+  /// 从配置仓库拉取文件清单并下载所有小体积 tokenizer 与配置文件。
   Future<void> _downloadConfigFiles(
     Dio dio,
     JevModelSpec spec,
@@ -1355,10 +1403,12 @@ class JevController extends ChangeNotifier {
     throw lastError ?? StateError('配置文件下载失败');
   }
 
+  /// 取消指定档位正在进行的本地模型下载。
   void cancelDownload(JevSource source) {
     _cancelTokens[source]?.cancel('用户取消');
   }
 
+  /// 删除指定档位的本地模型目录并重置其下载状态。
   Future<void> deleteModel(JevModelSpec spec) async {
     final dir = modelDirFor(spec);
     if (dir != null && Directory(dir).existsSync()) {
@@ -1465,12 +1515,14 @@ class JevController extends ChangeNotifier {
     }
   }
 
+  /// 清空全部决策历史记录并同步落盘。
   Future<void> clearHistory() async {
     history = const [];
     await JevStore.saveHistory(history);
     notifyListeners();
   }
 
+  /// 清除当前界面展示的最近一次错误提示。
   void dismissError() {
     lastError = null;
     notifyListeners();

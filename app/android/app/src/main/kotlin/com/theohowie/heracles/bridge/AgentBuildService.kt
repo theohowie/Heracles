@@ -52,6 +52,7 @@ import com.theohowie.heracles.MainActivity
  */
 class AgentBuildService : Service() {
 
+    /** 处理前台服务超时回调，记录超时标记并停止前台服务。 */
     override fun onTimeout(startId: Int, foregroundServiceType: Int) {
         try {
             handleForegroundTimeout(
@@ -68,13 +69,16 @@ class AgentBuildService : Service() {
         }
     }
 
+    /** 不提供绑定接口，返回 null。 */
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** 创建服务时初始化构建进度通知渠道。 */
     override fun onCreate() {
         super.onCreate()
         ensureChannel()
     }
 
+    /** 启动前台服务并更新构建进度文案，按指令决定是否立即停止。 */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // ★ 第一步就必须是它（见类注释 ①）；显式给类型，不靠清单推断
         startForeground(NOTIFICATION_ID, buildNotification(currentText), SERVICE_TYPE)
@@ -93,11 +97,13 @@ class AgentBuildService : Service() {
         }
     }
 
+    /** 销毁服务时重置运行状态标记。 */
     override fun onDestroy() {
         running = false
         super.onDestroy()
     }
 
+    /** 确保构建任务通知渠道已创建。 */
     private fun ensureChannel() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
@@ -113,6 +119,7 @@ class AgentBuildService : Service() {
         nm.createNotificationChannel(ch)
     }
 
+    /** 构造显示当前构建进度的前台服务常驻通知。 */
     private fun buildNotification(text: String): Notification {
         val open = PendingIntent.getActivity(
             this,
@@ -136,6 +143,7 @@ class AgentBuildService : Service() {
             .build()
     }
 
+    /** 刷新通知栏中的构建进度文本。 */
     private fun updateNotification(text: String) {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(NOTIFICATION_ID, buildNotification(text))
@@ -256,6 +264,7 @@ internal object ForegroundServiceTimeoutStore {
     private const val PREFS = "heracles_fgs_timeout"
     private const val KEY_MARKERS = "markers"
 
+    /** 记录一次前台服务超时事件并持久化待确认标记。 */
     @Synchronized
     fun record(
         context: Context,
@@ -288,6 +297,7 @@ internal object ForegroundServiceTimeoutStore {
         }
     }
 
+    /** 读取指定会话或任意未确认的前台服务超时标记。 */
     @Synchronized
     fun peek(context: Context, sessionId: String? = null): Map<String, Any?>? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -304,6 +314,7 @@ internal object ForegroundServiceTimeoutStore {
         }.getOrNull()
     }
 
+    /** 确认并移除指定 id 的前台服务超时标记。 */
     @Synchronized
     fun acknowledge(context: Context, id: String) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -313,11 +324,13 @@ internal object ForegroundServiceTimeoutStore {
         }
     }
 
+    /** 从 SharedPreferences 中解析已保存的超时标记 JSON 对象。 */
     private fun readMarkers(prefs: android.content.SharedPreferences): org.json.JSONObject {
         val raw = prefs.getString(KEY_MARKERS, null) ?: return org.json.JSONObject()
         return runCatching { org.json.JSONObject(raw) }.getOrElse { org.json.JSONObject() }
     }
 
+    /** 将单个超时标记 JSON 对象转换为返回给通道的键值映射。 */
     private fun toPayload(json: org.json.JSONObject): Map<String, Any?> = buildMap {
         put("id", json.optString("id"))
         put("pending", json.optBoolean("pending", false))

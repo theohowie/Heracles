@@ -52,11 +52,13 @@ class DiffStat {
   /// 结果里到底有没有 diff 结构（没有 ⇒ 不显示"+0 −0"这种假统计）。
   final bool isDiff;
 
+  /// 是否存在增删改动。
   bool get hasChanges => added > 0 || removed > 0;
 
   /// `+12 −3`（用真正的减号 U+2212，与 GitHub 口径一致）。
   String get label => '+$added −$removed';
 
+  /// 返回可读的统计摘要字符串。
   @override
   String toString() => 'DiffStat($label, isDiff=$isDiff)';
 }

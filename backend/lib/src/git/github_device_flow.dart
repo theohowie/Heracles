@@ -166,9 +166,11 @@ class GitHubDeviceFlow {
   static const _tokenUrl = 'https://github.com/login/oauth/access_token';
   static const _grantType = 'urn:ietf:params:oauth:grant-type:device_code';
 
+  /// 等待指定时长（优先使用注入的测试等待函数）。
   Future<void> _wait(Duration d) =>
       sleep != null ? sleep!(d) : Future<void>.delayed(d);
 
+  /// 获取当前时间（优先使用注入的测试时钟）。
   DateTime _now() => clock != null ? clock!() : DateTime.now();
 
   /// **第 1 步**：请求 device_code + user_code。

@@ -33,6 +33,7 @@ class SettingsSectionLabel extends StatelessWidget {
 
   final String text;
 
+  /// 构建设置分组标题标签。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -58,6 +59,7 @@ class SettingsGroupCard extends StatelessWidget {
 
   final List<Widget> children;
 
+  /// 构建带行间缩进分隔线的圆角分组卡片容器。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -103,6 +105,7 @@ class SettingsCard extends StatelessWidget {
   final Widget? trailing;
   final Widget? child;
 
+  /// 构建带标题、副标题、尾部状态与内容区的功能卡片。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -179,6 +182,7 @@ class SettingsRow extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
 
+  /// 构建包含图标、标题、副标题与尾部交互控件的设置行。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -240,6 +244,7 @@ class SettingsSegControl<T> extends StatelessWidget {
   final String Function(T) labelOf;
   final void Function(T) onChanged;
 
+  /// 构建适配设置页主题配色的分段选择控件。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -278,6 +283,7 @@ class SettingsThemeCard extends StatelessWidget {
   /// 引导页也照搬，保持两边一模一样。
   final String? description;
 
+  /// 构建带三色预览点与选中边框的主题选择卡片。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -366,6 +372,7 @@ class SettingsDepthCards extends StatelessWidget {
   /// 回传选中的档位与**该卡中心点全局坐标**（设置页用它做圆形揭幕扩散动画）。
   final void Function(AppAppearance value, Offset center) onChanged;
 
+  /// 构建浅色、深色与跟随系统三张外观深浅选择卡片。
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -401,6 +408,7 @@ class _DepthOption extends StatelessWidget {
   final bool selected;
   final ValueChanged<Offset> onTap;
 
+  /// 构建单个外观深浅选项卡片并回传点击时的全局中心坐标。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -512,6 +520,7 @@ class SettingsPill extends StatelessWidget {
   final String label;
   final bool filled;
 
+  /// 构建圆角状态胶囊标签。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -546,6 +555,7 @@ class SettingsPermissionSwitch extends StatelessWidget {
   final bool value;
   final ValueChanged<bool>? onChanged;
 
+  /// 构建不预演状态且受控于真实权限值的弹性开关。
   @override
   Widget build(BuildContext context) => ElasticSwitch(
         value: value,

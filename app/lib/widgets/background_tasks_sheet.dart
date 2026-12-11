@@ -80,6 +80,7 @@ class _BackgroundTasksSheet extends StatefulWidget {
   final AgentBackgroundClient client;
   final VoidCallback onClose;
 
+  /// 创建状态对象。
   @override
   State<_BackgroundTasksSheet> createState() => _BackgroundTasksSheetState();
 }
@@ -89,12 +90,14 @@ class _BackgroundTasksSheetState extends State<_BackgroundTasksSheet> {
   String? _error;
   bool _loading = true;
 
+  /// 初始化时拉取一次后台任务快照。
   @override
   void initState() {
     super.initState();
     _load();
   }
 
+  /// 从后台客户端读取当前任务列表并更新界面状态。
   Future<void> _load() async {
     try {
       final st = await widget.client.status();
@@ -114,6 +117,7 @@ class _BackgroundTasksSheetState extends State<_BackgroundTasksSheet> {
     }
   }
 
+  /// 取消当前正在运行的后台任务并刷新列表。
   Future<void> _cancel() async {
     try {
       await widget.client.cancel();
@@ -123,6 +127,7 @@ class _BackgroundTasksSheetState extends State<_BackgroundTasksSheet> {
     await _load();
   }
 
+  /// 恢复已暂停的后台任务并刷新列表。
   Future<void> _resume() async {
     try {
       await widget.client.resume();
@@ -141,6 +146,7 @@ class _BackgroundTasksSheetState extends State<_BackgroundTasksSheet> {
     await _load();
   }
 
+  /// 构建展示最近后台任务列表的上拉抽屉界面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -200,6 +206,7 @@ class _BackgroundTasksSheetState extends State<_BackgroundTasksSheet> {
     );
   }
 
+  /// 构建单条后台任务的标题、状态副行与操作按钮。
   Widget _taskRow(Hue h, Map<String, dynamic> t) {
     final status = (t['status'] as String?) ?? '';
     final active = backgroundTaskIsActive(status);
@@ -270,6 +277,7 @@ class _BackgroundTasksSheetState extends State<_BackgroundTasksSheet> {
     );
   }
 
+  /// 构建任务行右侧的紧凑操作按钮。
   Widget _action(Hue h, String label, VoidCallback onTap, {Key? key}) {
     return CupertinoButton(
       key: key,

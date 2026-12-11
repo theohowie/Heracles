@@ -14,6 +14,7 @@ import 'package:heracles/i18n/l10n.dart';
 class OssLicensesScreen extends StatelessWidget {
   const OssLicensesScreen({super.key});
 
+  /// 构建按依赖层级分组展示的开源许可列表页。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -56,6 +57,7 @@ class OssLicensesScreen extends StatelessWidget {
     );
   }
 
+  /// 构建单个开源依赖分组标题与条目卡片。
   Widget _group(Hue h, String title, List<OssEntry> entries) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -96,6 +98,7 @@ class _OssRow extends StatelessWidget {
 
   final OssEntry entry;
 
+  /// 构建单个开源项目条目行并支持点击查看许可详情。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -143,6 +146,7 @@ class OssLicenseDetailScreen extends StatelessWidget {
 
   final OssEntry entry;
 
+  /// 构建展示项目元信息与可复制许可全文的详情页。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

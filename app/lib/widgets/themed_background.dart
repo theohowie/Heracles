@@ -13,6 +13,7 @@ class ThemedBackground extends StatelessWidget {
 
   final Widget child;
 
+  /// 构建带主题底色与背景光斑画布的容器组件。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -39,6 +40,7 @@ class _GlowPainter extends CustomPainter {
     Alignment(0.1, 1.05),
   ];
 
+  /// 在画布固定位置绘制主题配置的多处径向光斑。
   @override
   void paint(Canvas canvas, Size size) {
     if (colors.isEmpty) return;
@@ -63,6 +65,7 @@ class _GlowPainter extends CustomPainter {
     }
   }
 
+  /// 当光斑颜色列表或深浅色模式变化时触发重绘。
   @override
   bool shouldRepaint(_GlowPainter old) =>
       old.colors != colors || old.dark != dark;

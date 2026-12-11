@@ -19,12 +19,14 @@ enum HBubblePlacement {
   bottom,
 }
 
+/// 将气泡通知语义映射为统一的 [HToastKind]。
 HToastKind _mapKind(HBubbleNoticeKind kind) => switch (kind) {
       HBubbleNoticeKind.info => HToastKind.info,
       HBubbleNoticeKind.success => HToastKind.success,
       HBubbleNoticeKind.error => HToastKind.error,
     };
 
+/// 将气泡展示位置映射为统一的 [HToastPlacement]。
 HToastPlacement _mapPlacement(HBubblePlacement placement) => switch (placement) {
       HBubblePlacement.top => HToastPlacement.top,
       HBubblePlacement.bottom => HToastPlacement.bottom,
@@ -49,6 +51,7 @@ class HBubbleNotice extends StatelessWidget {
   final VoidCallback? onAction;
   final double maxWidth;
 
+  /// 构建委托给 [HToast] 的气泡通知视图。
   @override
   Widget build(BuildContext context) {
     return HToast(

@@ -44,7 +44,10 @@ class VoiceInputController extends ChangeNotifier {
   /// 防重入：stop 被 60 秒定时器与用户点击同时触发时只跑一遍。
   bool _stopping = false;
 
+  /// 判断当前是否处于录音状态。
   bool get recording => phase == VoiceInputPhase.recording;
+
+  /// 判断当前是否正在执行语音识别。
   bool get busy => phase == VoiceInputPhase.recognizing;
 
   /// 本次/上次录音是否走了流式（诊断与提示用）。
@@ -228,6 +231,7 @@ class VoiceInputController extends ChangeNotifier {
     return true;
   }
 
+  /// 停止录音并优先通过流式或回退整段识别将结果填入输入框。
   Future<void> _stopAndTranscribe(
     TextEditingController target,
     void Function(String message) toast,

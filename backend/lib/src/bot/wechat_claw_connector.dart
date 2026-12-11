@@ -37,11 +37,13 @@ class WechatClawConfig {
   final bool enabled;
   final bool requireAllowlist;
 
+  /// 返回去除末尾斜杠后的 iLink API 基础地址。
   String get normalizedBaseUrl =>
       baseUrl.trim().isEmpty
           ? ContractBot.wechatClawDefaultBaseUrl
           : baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
 
+  /// 返回去除末尾斜杠后的微信 CDN 基础地址。
   String get normalizedCdnBaseUrl =>
       cdnBaseUrl.trim().isEmpty
           ? ContractBot.wechatClawCdnBaseUrl
@@ -78,6 +80,7 @@ class WechatQrPollResult {
   final String? userId;
   final String? baseUrl;
 
+  /// 是否已确认登录且拿到非空 `botToken`。
   bool get isConfirmed =>
       status == 'confirmed' && (botToken?.trim().isNotEmpty ?? false);
 }
@@ -127,23 +130,37 @@ class WechatClawConnector {
   String _updatesBuf = '';
   int _reconnectAttempt = 0;
 
+  /// 当前连接状态。
   String get status => _sm.status;
+
+  /// 最近一次连接失败的原因（未失败时为 `null`）。
   String? get failureReason => _sm.failureReason;
+
+  /// App 不可用时已入队待取的消息数量。
   int get queuedCount => _queue.length;
+
+  /// 当前长轮询游标（`get_updates_buf`）。
   String get updatesBuf => _updatesBuf;
+
+  /// 实时入站消息广播流。
   Stream<BotInboundMessage> get inbound => _inbound.stream;
+
+  /// 已记录的 JSONL 格式审计日志列表。
   List<String> get auditJsonl => _guard.auditJsonl;
 
+  /// 生成随机 Base64 编码的 `X-WECHAT-UIN` 请求头值。
   String _wechatUinHeader() {
     final uin = _rand.nextInt(0x7fffffff) + 1;
     return base64Encode(utf8.encode('$uin'));
   }
 
+  /// 切换连接器状态并触发状态变更回调。
   void _transitionTo(String to, {String? failureReason}) {
     _sm.transitionTo(to, failureReason: failureReason);
     onStatusChanged?.call();
   }
 
+  /// 从 iLink 接口响应体中提取非零错误码与错误信息。
   static ({int code, String? message})? _extractApiError(
     Map<String, Object?>? map,
   ) {
@@ -156,6 +173,7 @@ class WechatClawConnector {
     return (code: code, message: (msg?.isNotEmpty ?? false) ? msg : null);
   }
 
+  /// 构造携带 `ilink_bot_token` 鉴权信息的 HTTP 请求头。
   Map<String, String> _authHeaders(String token) => {
         'Content-Type': 'application/json',
         'AuthorizationType': 'ilink_bot_token',
@@ -257,6 +275,7 @@ class WechatClawConnector {
     }
   }
 
+  /// 启动连接器并开启 `/ilink/bot/getupdates` 长轮询循环。
   Future<void> start() async {
     if (_stopped) {
       throw StateError('微信 ClawBot 连接器已停用，请重建实例');
@@ -274,6 +293,7 @@ class WechatClawConnector {
     }
   }
 
+  /// 持续长轮询获取微信入站消息，并在异常或超时后按退避策略重连。
   Future<void> _pollLoop() async {
     while (!_stopped) {
       final token = (await botTokenReader())?.trim() ?? '';
@@ -453,6 +473,7 @@ class WechatClawConnector {
     return delivered;
   }
 
+  /// 从 iLink 消息的 `item_list` 中提取纯文本与语音转写内容。
   static String _extractText(Object? itemList) {
     if (itemList is! List) return '';
     final parts = <String>[];
@@ -481,11 +502,13 @@ class WechatClawConnector {
     return parts.join('\n').trim();
   }
 
+  /// 停用连接器并将状态置为已禁用。
   Future<void> disable() async {
     _stopped = true;
     _transitionTo(ContractBot.statusDisabled);
   }
 
+  /// 停止长轮询并将状态重置为未配置（若状态机允许）。
   Future<void> stop() async {
     _stopped = true;
     if (_sm.canTransition(ContractBot.statusUnconfigured)) {
@@ -493,8 +516,10 @@ class WechatClawConnector {
     }
   }
 
+  /// 设置当前 App 是否处于可即时接收消息的状态。
   void setAppAvailable(bool available) => _appAvailable = available;
 
+  /// 取出并清空离线期间暂存的入站消息队列。
   List<BotInboundMessage> drainQueued() {
     final out = List<BotInboundMessage>.of(_queue);
     _queue.clear();
@@ -590,6 +615,7 @@ class WechatClawConnector {
     }
   }
 
+  /// 生成指定长度的安全随机字节列表。
   List<int> _randomBytes(int length) =>
       List<int>.generate(length, (_) => _rand.nextInt(256), growable: false);
 
@@ -625,6 +651,7 @@ class WechatClawConnector {
         proactive: proactive,
       );
 
+  /// 加密媒体字节并上传至微信 CDN，随后通过 `sendmessage` 发送给指定用户。
   Future<({bool ok, String? error})> _uploadAndSendMedia({
     required String peerId,
     required List<int> bytes,
@@ -817,6 +844,7 @@ class WechatClawConnector {
     }
   }
 
+  /// 记录审批拒绝审计事件并向对应微信会话发送拒绝提示。
   Future<void> recordApprovalDenied({
     required String peerId,
     String? contextToken,

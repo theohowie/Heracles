@@ -57,6 +57,7 @@ class FeishuPbbp2Frame {
   final List<int> payload;
   final String logIdNew;
 
+  /// 按键名查找首个匹配的帧头值。
   String? header(String key) {
     for (final h in headers) {
       if (h.key == key) return h.value;
@@ -64,6 +65,7 @@ class FeishuPbbp2Frame {
     return null;
   }
 
+  /// 复制当前帧并替换指定字段。
   FeishuPbbp2Frame copyWith({
     int? seqId,
     int? logId,
@@ -165,6 +167,7 @@ class FeishuPbbp2Frame {
     );
   }
 
+  /// 从字节切片反序列化单个 `pbbp2.Header` 键值头。
   static FeishuFrameHeader _decodeHeader(List<int> bytes) {
     final r = _PbReader(bytes);
     var k = '';
@@ -184,6 +187,7 @@ class FeishuPbbp2Frame {
     return FeishuFrameHeader(k, v);
   }
 
+  /// 按 Protobuf Varint 规则将无符号整数写入输出流。
   static void _writeVarint(BytesBuilder out, int value) {
     var v = value;
     while (true) {
@@ -196,11 +200,13 @@ class FeishuPbbp2Frame {
     }
   }
 
+  /// 写入一个 Varint 类型的 Protobuf 字段（tag + 值）。
   static void _writeVarintField(BytesBuilder out, int field, int value) {
     _writeVarint(out, (field << 3) | 0);
     _writeVarint(out, value);
   }
 
+  /// 写入一个长度分隔类型的 Protobuf 字段（tag + 长度 + 字节）。
   static void _writeBytesField(BytesBuilder out, int field, List<int> data) {
     _writeVarint(out, (field << 3) | 2);
     _writeVarint(out, data.length);
@@ -214,8 +220,10 @@ class _PbReader {
   final List<int> _data;
   int _pos = 0;
 
+  /// 是否已读取到字节缓冲末尾。
   bool get eof => _pos >= _data.length;
 
+  /// 读取一个 Varint 编码整数。
   int readVarint() {
     var result = 0;
     var shift = 0;
@@ -231,6 +239,7 @@ class _PbReader {
     throw const FormatException('pbbp2 unexpected EOF in varint');
   }
 
+  /// 读取一个长度分隔的字节切片。
   List<int> readBytes() {
     final len = readVarint();
     if (len < 0 || _pos + len > _data.length) {
@@ -241,6 +250,7 @@ class _PbReader {
     return slice;
   }
 
+  /// 按指定 Wire Type 跳过当前未知字段。
   void skip(int wireType) {
     switch (wireType) {
       case 0:

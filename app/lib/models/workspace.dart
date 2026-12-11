@@ -40,6 +40,7 @@ class HSession {
   /// 当前选中
   final bool active;
 
+  /// 返回按指定字段覆写后的新会话副本。
   HSession copyWith({
     String? title,
     bool? starred,
@@ -154,6 +155,7 @@ class HWorkspace {
   /// 会话数（折叠时显示）
   int get sessionCount => sessions.length;
 
+  /// 返回按指定字段覆写后的新工作区副本。
   HWorkspace copyWith({
     String? name,
     List<HSession>? sessions,

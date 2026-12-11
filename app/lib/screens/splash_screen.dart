@@ -48,6 +48,7 @@ class SplashScreen extends StatefulWidget {
   /// 测试用：跳过真实权限申请（设备通道在单测里不可用）。
   final bool skipPermissionPrompt;
 
+  /// 创建启动页状态对象。
   @override
   State<SplashScreen> createState() => _SplashScreenState();
 }
@@ -63,18 +64,21 @@ class _SplashScreenState extends State<SplashScreen>
   /// 非首次永远不等（每次启动都要点一下太烦）。
   bool _awaitingStart = false;
 
+  /// 初始化状态并启动异步引导流程。
   @override
   void initState() {
     super.initState();
     unawaited(_bootstrap());
   }
 
+  /// 释放淡入动画控制器资源。
   @override
   void dispose() {
     _fade.dispose();
     super.dispose();
   }
 
+  /// 执行启动引导：校验首次启动、按需申请通知权限并控制跳转时机。
   Future<void> _bootstrap() async {
     // 与动画并行：至少停留 kSplashMinDuration，避免"闪一下就没了"。
     final minWait = Future<void>.delayed(kSplashMinDuration);
@@ -102,6 +106,7 @@ class _SplashScreenState extends State<SplashScreen>
     widget.onDone(firstRun: true);
   }
 
+  /// 判断当前是否为首次启动应用。
   Future<bool> _isFirstRun() async {
     try {
       final flag = await onboardingDone();
@@ -112,6 +117,7 @@ class _SplashScreenState extends State<SplashScreen>
     }
   }
 
+  /// 向系统请求通知权限，失败或拒绝时不阻塞启动流程。
   Future<void> _askNotifications() async {
     try {
       await AgentBridge().requestPermissionDetailed('notifications');
@@ -122,6 +128,7 @@ class _SplashScreenState extends State<SplashScreen>
     }
   }
 
+  /// 构建启动页品牌画面及首次启动操作入口。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -205,4 +212,5 @@ class _SplashScreenState extends State<SplashScreen>
 /// 首次启动标记读写（教程页完成后置 true）。
 Future<bool> onboardingDone() => TutorialSeenStore.isDone();
 
+/// 将首次引导完成标记持久化为已读。
 Future<void> markOnboardingDone() => TutorialSeenStore.markDone();

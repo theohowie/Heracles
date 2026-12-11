@@ -71,6 +71,7 @@ Map<String, String>? unzipEntries(Uint8List bytes) {
   }
 }
 
+/// 从指定本地文件头偏移提取并解压单个文本条目，不支持或超限时返回 null。
 String? _extractLocal(
   Uint8List bytes,
   int localOffset,
@@ -87,10 +88,14 @@ String? _extractLocal(
     final data = bytes.sublist(dataStart, dataEnd);
     final Uint8List plain;
     if (method == 0) {
+      if (data.length > _maxEntryUncompressedBytes) return null;
       plain = data;
     } else if (method == 8) {
       // ★ zip 条目是 **raw deflate**（无 zlib header）⇒ 必须 raw: true
-      plain = Uint8List.fromList(ZLibDecoder(raw: true).convert(data));
+      //   使用分块解压并施加单条目上限，防止恶意 zip 炸弹耗尽内存。
+      final inflated = _inflateBounded(data, _maxEntryUncompressedBytes);
+      if (inflated == null) return null;
+      plain = inflated;
     } else {
       return null; // 其它压缩方式（bzip2 等）⇒ 跳过
     }
@@ -100,8 +105,75 @@ String? _extractLocal(
   }
 }
 
+/// 单条 OOXML 条目解压上限（20 MB），防止 zip 炸弹 OOM。
+const int _maxEntryUncompressedBytes = 20 * 1024 * 1024;
+
+/// 分块执行 raw deflate 解压；若输出超过 [maxBytes] 立即中止并返回 null。
+Uint8List? _inflateBounded(Uint8List compressed, int maxBytes) {
+  final builder = BytesBuilder(copy: false);
+  var exceeded = false;
+  final sink = ZLibDecoder(raw: true).startChunkedConversion(
+    _BoundedByteSink(
+      maxBytes: maxBytes,
+      builder: builder,
+      onExceeded: () => exceeded = true,
+    ),
+  );
+  // 按 64 KB 分片喂入，避免单次大块解压瞬间爆内存
+  const chunkSize = 64 * 1024;
+  for (var offset = 0; offset < compressed.length; offset += chunkSize) {
+    final end = (offset + chunkSize < compressed.length)
+        ? offset + chunkSize
+        : compressed.length;
+    try {
+      sink.add(compressed.sublist(offset, end));
+    } on _ZipLimitExceeded {
+      return null;
+    }
+    if (exceeded) return null;
+  }
+  try {
+    sink.close();
+  } on _ZipLimitExceeded {
+    return null;
+  }
+  return exceeded ? null : builder.takeBytes();
+}
+
+class _ZipLimitExceeded implements Exception {}
+
+class _BoundedByteSink implements Sink<List<int>> {
+  _BoundedByteSink({
+    required this.maxBytes,
+    required this.builder,
+    required this.onExceeded,
+  });
+
+  final int maxBytes;
+  final BytesBuilder builder;
+  final void Function() onExceeded;
+  int _total = 0;
+
+  /// 累加解压字节并在超出单条目上限时中止解压。
+  @override
+  void add(List<int> data) {
+    _total += data.length;
+    if (_total > maxBytes) {
+      onExceeded();
+      throw _ZipLimitExceeded();
+    }
+    builder.add(data);
+  }
+
+  /// 关闭字节接收器（无额外刷新操作）。
+  @override
+  void close() {}
+}
+
+/// 从字节数组偏移 [i] 处读取小端序 16 位无符号整数。
 int _u16(Uint8List b, int i) => b[i] | (b[i + 1] << 8);
 
+/// 从字节数组偏移 [i] 处读取小端序 32 位无符号整数。
 int _u32(Uint8List b, int i) =>
     b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24);
 

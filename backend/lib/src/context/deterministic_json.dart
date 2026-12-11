@@ -35,6 +35,7 @@ String deterministicJsonEncode(Object? value) {
   return buf.toString();
 }
 
+/// 递归将支持的值按确定性 JSON 格式写入字符串缓冲区。
 void _write(StringBuffer buf, Object? value) {
   switch (value) {
     case null:

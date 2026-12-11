@@ -109,6 +109,7 @@ class SessionMemory {
         stale: true,
       );
 
+  /// 将当前会话记忆序列化为 JSON 映射。
   Map<String, dynamic> toJson() => <String, dynamic>{
         'goal': goal,
         'constraints': constraints,
@@ -146,6 +147,7 @@ class SessionMemory {
     );
   }
 
+  /// 返回会话记忆关键统计信息的字符串表示。
   @override
   String toString() => 'SessionMemory(goal=$goal, '
       '约束${constraints.length}项, 完成${done.length}项, '

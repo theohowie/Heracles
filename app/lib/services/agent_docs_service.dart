@@ -59,6 +59,7 @@ class AgentDocsPaths {
       '## Preferences\n\n\n'
       '## Commitments\n\n';
 
+  /// 从原生返回字典解析全局档案路径，缺字段或含错误时返回 null。
   static AgentDocsPaths? fromMap(Map<String, Object?> raw) {
     if (errorOf(raw) != null) return null;
     final root = (raw['root'] as String?)?.trim() ?? '';
@@ -136,6 +137,7 @@ class DeviceAgentDocsCapability implements AgentDocsCapability {
 
   final AgentDocsService service;
 
+  /// 写入或追加指定的全局档案（`AGENTS.md` / `SOUL.md` / `MEMORY.md`）。
   @override
   Future<CapabilityResult> writeGlobalDoc({
     required String name,

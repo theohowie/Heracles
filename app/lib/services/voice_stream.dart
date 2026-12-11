@@ -103,6 +103,7 @@ class VoiceStreamEvent {
     return null;
   }
 
+  /// 返回便于调试的事件描述字符串（不打印音频内容）。
   @override
   String toString() => type == VoiceStreamEventType.chunk
       ? 'VoiceStreamEvent.chunk(session: $sessionId, seq: $seq, '
@@ -122,6 +123,7 @@ class VoiceChunkGate {
 
   int _lastSeq = -1;
 
+  /// 最近一次被门控接受的分片序号。
   int get lastSeq => _lastSeq;
 
   /// 被丢弃的旧会话事件数 **/** 重复或乱序分片数。
@@ -171,6 +173,7 @@ class VoiceDecodeUpdate {
   /// 输入已收尾（`finish()` 后的最后一次结果）。
   final bool done;
 
+  /// 返回便于调试的增量解码结果描述字符串。
   @override
   String toString() =>
       'VoiceDecodeUpdate("$text", endpoint: $endpoint, done: $done)';
@@ -225,9 +228,11 @@ class SherpaVoiceStreamDecoder implements VoiceStreamDecoder {
   /// isolate 命令口还没握手完成前先排队的 PCM（最多 200 片 ≈ 20 秒）。
   final List<Uint8List> _pending = [];
 
+  /// 广播增量解码结果、静音断句与收尾通知的数据流。
   @override
   Stream<VoiceDecodeUpdate> get updates => _updates.stream;
 
+  /// 启动后台解码 isolate 并等待流式识别器初始化完成。
   @override
   Future<void> start() async {
     if (_disposed) throw StateError('解码器已释放');
@@ -248,6 +253,7 @@ class SherpaVoiceStreamDecoder implements VoiceStreamDecoder {
     await _ready.future.timeout(const Duration(seconds: 25));
   }
 
+  /// 处理来自解码 isolate 的握手端口、就绪、更新与错误消息。
   void _onMessage(dynamic message) {
     if (message is! Map) return;
     switch (message['type']) {
@@ -283,6 +289,7 @@ class SherpaVoiceStreamDecoder implements VoiceStreamDecoder {
     }
   }
 
+  /// 将一片 PCM16 音频送入解码 isolate（握手前先入待发队列）。
   @override
   void accept(Uint8List pcm) {
     if (_disposed) return;
@@ -294,6 +301,7 @@ class SherpaVoiceStreamDecoder implements VoiceStreamDecoder {
     command.send(Uint8List.fromList(pcm));
   }
 
+  /// 通知后台 isolate 输入已结束并触发尾音解码收尾。
   @override
   void finish() {
     if (_disposed) return;
@@ -301,6 +309,7 @@ class SherpaVoiceStreamDecoder implements VoiceStreamDecoder {
     _command?.send('finish');
   }
 
+  /// 释放后台解码 isolate、端口资源与结果流（幂等）。
   @override
   Future<void> dispose() async {
     if (_disposed) return;
@@ -565,6 +574,7 @@ class VoicePartialPacer {
     _lastSentAt = _now();
   }
 
+  /// 安排一次延迟到允许窗口之后的尾部 flush 回调。
   void _armFlush() {
     if (_timerPending) return;
     _timerPending = true;
@@ -581,6 +591,7 @@ class VoicePartialPacer {
     _schedule(delay, _fireFlush);
   }
 
+  /// 定时器触发时检查间隔约束并补发待发草稿。
   void _fireFlush() {
     _timerPending = false;
     if (_cancelled) return;
@@ -595,6 +606,7 @@ class VoicePartialPacer {
     _send(_now(), isFinal: false);
   }
 
+  /// 记录发送基线并向外部回调派发当前草稿。
   void _send(DateTime now, {required bool isFinal}) {
     _lastSentAt = now;
     _lastSent = _latest;
@@ -693,6 +705,7 @@ class VoiceStreamRunner {
 
   /// 被丢弃的乱序/重复/旧会话事件数。
   int get droppedChunks => _gate.droppedDuplicate;
+  /// 被丢弃的旧会话过期事件数。
   int get droppedStaleEvents => _gate.droppedStale;
 
   /// 是否已收尾。
@@ -733,6 +746,7 @@ class VoiceStreamRunner {
     });
   }
 
+  /// 接收平台音频事件，经门控过滤后送入解码器或触发收尾。
   void _onPlatformEvent(dynamic raw) {
     if (_cancelled || _finished) return;
     final event = VoiceStreamEvent.parse(raw);
@@ -748,6 +762,7 @@ class VoiceStreamRunner {
     if (pcm != null) decoder.accept(pcm);
   }
 
+  /// 响应解码器输出更新，处理定稿、静音断句与节流草稿。
   void _onDecodeUpdate(VoiceDecodeUpdate update) {
     if (_cancelled || _finished) return;
     final text = update.text;
@@ -777,6 +792,7 @@ class VoiceStreamRunner {
     _pacer.onSubmit(text);
   }
 
+  /// 接收节流器放行的草稿文本并派发 partial 或 final 事件。
   void _onPaced(String text, bool isFinal) {
     if (_cancelled) return;
     if (isFinal) {
@@ -786,6 +802,7 @@ class VoiceStreamRunner {
     }
   }
 
+  /// 构造 [VoicePartial] 并递增序号后发送给上层回调。
   void _emitPartial(String text, {required bool isFinal}) {
     emitPartial(
       VoicePartial(
@@ -798,6 +815,7 @@ class VoiceStreamRunner {
     );
   }
 
+  /// 发送定稿结果并同步更新节流器的最终文本基线。
   void _emitFinal(String text) {
     if (_cancelled) return;
     _finalSent = true;
@@ -821,6 +839,7 @@ class VoiceStreamRunner {
     return _text;
   }
 
+  /// 冲刷尾部草稿并通知解码器收尾，同时设置兜底完成定时器。
   void _finishCurrent() {
     if (_finishing || _finished) return;
     _finishing = true;
@@ -849,11 +868,13 @@ class VoiceStreamRunner {
     _completeFinal();
   }
 
+  /// 标记会话已收尾并唤醒正在等待最终结果的调用方。
   void _completeFinal() {
     _finished = true;
     if (!_finalEmitted.isCompleted) _finalEmitted.complete();
   }
 
+  /// 通知上层流式语音不可用并立即取消当前会话。
   void _notifyUnavailable(String reason) {
     if (_unavailableNotified || _cancelled) return;
     _unavailableNotified = true;
@@ -861,6 +882,7 @@ class VoiceStreamRunner {
     unawaited(cancel());
   }
 
+  /// 异步触发解码器资源释放。
   void _disposeDecoder() {
     unawaited(decoder.dispose());
   }

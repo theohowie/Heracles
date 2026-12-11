@@ -65,6 +65,7 @@ class CompletedStep {
   final String executionId;
   final int atMs;
 
+  /// 序列化为可持久化或跨通道传输的 JSON 映射。
   Map<String, Object?> toJson() => {
         'step': step,
         'tool': tool,
@@ -72,6 +73,7 @@ class CompletedStep {
         'atMs': atMs,
       };
 
+  /// 从原始 JSON 对象反序列化 [CompletedStep]，非法数据时返回 null。
   static CompletedStep? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final step = (raw['step'] as num?)?.toInt() ?? 0;
@@ -133,6 +135,7 @@ class BackgroundTask {
   final String? error;
   final int updatedAtMs;
 
+  /// 序列化为可持久化或跨通道传输的 JSON 映射。
   Map<String, Object?> toJson() => {
         'id': id,
         'instruction': instruction,
@@ -151,6 +154,7 @@ class BackgroundTask {
         'updatedAtMs': updatedAtMs,
       };
 
+  /// 从原始 JSON 对象反序列化 [BackgroundTask]，缺少必填字段时返回 null。
   static BackgroundTask? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final id = (raw['id'] as String?)?.trim() ?? '';
@@ -239,6 +243,7 @@ class BackgroundTaskEvent {
   final Map<String, Object?>? data;
   final int atMs;
 
+  /// 序列化为可通过 MethodChannel 传输的 JSON 映射。
   Map<String, Object?> toJson() => {
         'taskId': taskId,
         'kind': kind,
@@ -306,8 +311,10 @@ class ExecutorAgentRuntime implements AgentRuntime {
   /// 当前任务（null = 空闲）。
   BackgroundTask? get current => _current;
 
+  /// 当前是否有任务正在执行中。
   bool get busy => _inFlight != null;
 
+  /// 构造并向事件接收端发送一条当前任务的生命周期事件。
   void _emit(String kind, {int? step, String? message}) {
     final id = _current?.id ?? '';
     if (id.isEmpty) return;
@@ -320,6 +327,7 @@ class ExecutorAgentRuntime implements AgentRuntime {
     ));
   }
 
+  /// 启动并执行给定后台任务，同时发出相应生命周期事件。
   @override
   Future<BackgroundTaskOutcome> startTask(BackgroundTask task) {
     if (_inFlight != null) {
@@ -347,6 +355,7 @@ class ExecutorAgentRuntime implements AgentRuntime {
     return future;
   }
 
+  /// 请求暂停当前运行中的任务并发送暂停事件。
   @override
   Future<void> pauseTask() async {
     if (_inFlight == null) return;
@@ -354,6 +363,7 @@ class ExecutorAgentRuntime implements AgentRuntime {
     _emit('paused');
   }
 
+  /// 请求恢复当前任务并发送恢复事件。
   @override
   Future<void> resumeTask() async {
     if (_inFlight == null) return;
@@ -361,6 +371,7 @@ class ExecutorAgentRuntime implements AgentRuntime {
     _emit('resumed');
   }
 
+  /// 请求取消当前运行中的任务并发送取消事件。
   @override
   Future<void> cancelTask() async {
     if (_inFlight == null) return;
@@ -368,6 +379,7 @@ class ExecutorAgentRuntime implements AgentRuntime {
     _emit('cancelled');
   }
 
+  /// 若当前持有已恢复的任务，发送已恢复事件通知宿主。
   @override
   Future<void> restorePendingTasks() async {
     // 恢复由调用方（后台入口）从持久化读任务后逐个 startTask；
@@ -376,6 +388,7 @@ class ExecutorAgentRuntime implements AgentRuntime {
     if (t != null) _emit('restored');
   }
 
+  /// 取消当前任务并清空任务引用以释放资源。
   @override
   Future<void> dispose() async {
     await cancelTask();

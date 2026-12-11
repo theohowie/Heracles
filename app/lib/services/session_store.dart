@@ -56,6 +56,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:heracles_backend/heracles_backend.dart';
 
 import 'device_capabilities.dart';
@@ -114,6 +115,7 @@ class SessionMeta {
     );
   }
 
+  /// 返回替换指定字段后的索引副本。
   SessionMeta copyWith({
     String? title,
     int? updatedAt,
@@ -128,6 +130,7 @@ class SessionMeta {
         archived: archived ?? this.archived,
       );
 
+  /// 返回会话索引条目的可读字符串表示。
   @override
   String toString() => 'SessionMeta($id, $title, updatedAt=$updatedAt, '
       'starred=$starred, archived=$archived)';
@@ -317,6 +320,7 @@ class SessionStore {
     return sid;
   }
 
+  /// 规范化工作区根路径格式并校验其为绝对路径。
   static String _normalizeRoot(String raw) {
     final t = raw.trim().replaceAll('\\', '/');
     if (t.isEmpty) throw ArgumentError('workspaceRoot 不能为空');
@@ -1162,8 +1166,9 @@ class SessionStore {
   /// 静默，是「记录全没了」迟迟定位不到的帮凶。日志走既有
   /// `[heracles][session]` 前缀，logcat 可查。
   void _reportAppendFailure(String sessionId) {
-    // ignore: avoid_print
-    print('[heracles][session] 消息落盘失败（$sessionId）：$lastError');
+    if (kDebugMode) {
+      debugPrint('[heracles][session] 消息落盘失败（$sessionId）：$lastError');
+    }
   }
 
   /// 走 `fs.appendText` 真追加。

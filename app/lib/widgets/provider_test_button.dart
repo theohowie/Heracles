@@ -73,6 +73,7 @@ class ProviderTestButton extends StatefulWidget {
   /// 可选并排按钮（如引导页第 3 步的「保存」按钮），与「测试连接」等宽同行。
   final Widget? pairedButton;
 
+  /// 创建测试连接按钮的状态对象。
   @override
   State<ProviderTestButton> createState() => _ProviderTestButtonState();
 }
@@ -82,6 +83,7 @@ class _ProviderTestButtonState extends State<ProviderTestButton> {
   String? _result;
   bool _ok = false;
 
+  /// 创建带超时配置与全状态码透传的 Dio 实例。
   Dio _newDio() => Dio(
         BaseOptions(
           connectTimeout: const Duration(seconds: 15),
@@ -92,6 +94,7 @@ class _ProviderTestButtonState extends State<ProviderTestButton> {
         ),
       );
 
+  /// 判断异常是否属于可重试的瞬时 TLS 握手或连接重置错误。
   bool _isTransientHandshakeError(Object e) {
     final msg = e.toString().toLowerCase();
     return msg.contains('handshakeexception') ||
@@ -100,6 +103,7 @@ class _ProviderTestButtonState extends State<ProviderTestButton> {
         msg.contains('connection closed before full header');
   }
 
+  /// 发送 JSON POST 请求，遇到瞬时握手错误时自动延迟重试一次。
   Future<({int statusCode, String body})> _postJson({
     required String url,
     required Map<String, String> headers,
@@ -132,6 +136,7 @@ class _ProviderTestButtonState extends State<ProviderTestButton> {
     throw lastErr ?? Exception('unknown error');
   }
 
+  /// 按目标服务商协议构建鉴权与内容类型请求头。
   Map<String, String> _headersFor(ProviderProtocol protocol, String apiKey) {
     if (protocol == ProviderProtocol.anthropic) {
       return <String, String>{
@@ -148,6 +153,7 @@ class _ProviderTestButtonState extends State<ProviderTestButton> {
     };
   }
 
+  /// 按目标服务商协议构造最小连通性探测请求体。
   Map<String, Object?> _payloadFor(ProviderProtocol protocol, String model) {
     return switch (protocol) {
       ProviderProtocol.anthropic => <String, Object?>{
@@ -173,6 +179,7 @@ class _ProviderTestButtonState extends State<ProviderTestButton> {
     };
   }
 
+  /// 从服务商响应 JSON 中提取模型返回的首段文本或思考内容。
   String _extractEcho(String body, ProviderProtocol protocol) {
     try {
       final decoded = jsonDecode(body);
@@ -227,6 +234,7 @@ class _ProviderTestButtonState extends State<ProviderTestButton> {
     return '';
   }
 
+  /// 发起连通性测试并在 404 或 token 参数不兼容时自动降级重试后展示结果。
   Future<void> _test() async {
     // 输入抓快照 —— async gap 后界面可能变化
     final baseUrl = widget.getBaseUrl().trim();
@@ -355,6 +363,7 @@ class _ProviderTestButtonState extends State<ProviderTestButton> {
     }
   }
 
+  /// 构建测试连接按钮、可选并排按钮及探测结果提示区域。
   @override
   Widget build(BuildContext context) {
     final h = widget.h;

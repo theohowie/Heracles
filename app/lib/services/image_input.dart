@@ -66,6 +66,7 @@ class ImagePrepareResult {
   /// 给用户的说明（失败原因 / 降级提示）。空 = 一切正常。
   final List<String> notes;
 
+  /// 所有图片附件是否均处理成功且无降级或跳过提示。
   bool get ok => notes.isEmpty;
 
   /// 有没有图真的发出去。

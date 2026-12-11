@@ -57,6 +57,7 @@ class AgentChatService : Service() {
     // ★ 2026-12-02（Phase 4）：任务状态的持久化存档（进程重建后据此恢复）
     private lateinit var taskStore: AgentTaskStore
 
+    /** 处理前台服务超时回调，记录标记、释放唤醒锁并停止服务。 */
     override fun onTimeout(startId: Int, foregroundServiceType: Int) {
         try {
             handleForegroundTimeout(
@@ -74,6 +75,7 @@ class AgentChatService : Service() {
         }
     }
 
+    /** 创建服务时初始化通知渠道、任务存档并启动后台引擎。 */
     override fun onCreate() {
         super.onCreate()
         ensureChannel()
@@ -83,6 +85,7 @@ class AgentChatService : Service() {
         ensureBackgroundEngine()
     }
 
+    /** 保持前台服务运行，处理系统重建恢复及通知栏动作指令。 */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val text = intent?.getStringExtra(EXTRA_TEXT).orEmpty()
         intent?.getStringExtra(EXTRA_SESSION_ID)?.trim()?.takeIf { it.isNotEmpty() }?.let {
@@ -188,6 +191,7 @@ class AgentChatService : Service() {
         super.onTaskRemoved(rootIntent)
     }
 
+    /** 销毁服务时释放唤醒锁、注销解锁监听并销毁后台引擎。 */
     override fun onDestroy() {
         running = false
         releaseWakeLock()
@@ -201,6 +205,7 @@ class AgentChatService : Service() {
         super.onDestroy()
     }
 
+    /** 不提供绑定接口，返回 null。 */
     override fun onBind(intent: Intent?): IBinder? = null
 
     // ---------------------------------------------------------------- wakelock
@@ -225,6 +230,7 @@ class AgentChatService : Service() {
         }
     }
 
+    /** 释放持有的部分唤醒锁。 */
     private fun releaseWakeLock() {
         runCatching {
             wakeLock?.let { if (it.isHeld) it.release() }
@@ -242,6 +248,7 @@ class AgentChatService : Service() {
         }
     }
 
+    /** 确保聊天任务执行通知渠道已创建。 */
     private fun ensureChannel() {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
@@ -258,6 +265,7 @@ class AgentChatService : Service() {
         )
     }
 
+    /** 构造带暂停、恢复、停止动作按钮的聊天任务常驻通知。 */
     private fun buildNotification(text: String): Notification {
         val open = PendingIntent.getActivity(
             this,
@@ -476,6 +484,7 @@ class AgentChatService : Service() {
             instance?.backgroundEngine?.call("pauseTask", null)
         }
 
+        /** 恢复后台任务执行（UI 与通知栏共用）。 */
         fun resumeBackgroundTask() {
             instance?.backgroundEngine?.call("resumeTask", null)
         }
@@ -572,6 +581,7 @@ class AgentChatService : Service() {
         var running: Boolean = false
             private set
 
+        /** 返回聊天任务前台服务当前是否处于运行状态。 */
         fun isRunning(): Boolean = running
 
         /** run 开始时调用（App 在前台 ⇒ 允许启动 FGS）。 */
@@ -621,11 +631,13 @@ class AgentChatService : Service() {
             runCatching { context.stopService(Intent(context, AgentChatService::class.java)) }
         }
 
+        /** 读取当前正在后台执行任务的会话 id。 */
         fun activeSessionId(context: Context): String? = runCatching {
             context.getSharedPreferences(PREFS, MODE_PRIVATE)
                 .getString(KEY_ACTIVE_SESSION_ID, null)
         }.getOrNull()
 
+        /** 保存当前活跃的会话 id 到 SharedPreferences。 */
         private fun setActiveSessionId(context: Context, sessionId: String) {
             runCatching {
                 context.getSharedPreferences(PREFS, MODE_PRIVATE).edit()
@@ -707,9 +719,11 @@ class AgentChatService : Service() {
         private fun brandKey(): String =
             (Build.BRAND + " " + Build.MANUFACTURER).lowercase()
 
+        /** 判断当前设备是否为小米或 Redmi 品牌。 */
         private fun isXiaomi(): Boolean =
             brandKey().contains("xiaomi") || brandKey().contains("redmi")
 
+        /** 按设备品牌返回对应的自启动设置引导路径文案。 */
         private fun autostartGuideByBrand(): Pair<String, String> {
             val brand = brandKey()
             return when {

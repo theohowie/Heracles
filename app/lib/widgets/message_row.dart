@@ -63,6 +63,7 @@ class MessageRow extends StatelessWidget {
   /// 用户点了「撤销到此消息」—— 回滚此消息之后的工作区文件改动并回退对话
   final VoidCallback? onRevert;
 
+  /// 按消息子类型分派并构建对应的对话行视图。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -1009,6 +1010,7 @@ class _AnswerActions extends StatefulWidget {
   final VoidCallback? onBranch;
   final DateTime? timestamp;
 
+  /// 创建回答操作栏的状态对象。
   @override
   State<_AnswerActions> createState() => _AnswerActionsState();
 }
@@ -1020,12 +1022,14 @@ class _AnswerActionsState extends State<_AnswerActions> {
   bool _copied = false;
   Timer? _copiedTimer;
 
+  /// 释放复制回执定时器并销毁状态。
   @override
   void dispose() {
     _copiedTimer?.cancel();
     super.dispose();
   }
 
+  /// 将回答正文写入剪贴板并展示临时对勾与吐司回执。
   Future<void> _copy() async {
     // ★ 2026-12-02（用户要求）：点过复制后，**复制按钮本身变成一个勾**
     //   （1.6 秒后复原）—— 气泡 toast 会飘走，勾是"就在按钮上"的回执。
@@ -1042,6 +1046,7 @@ class _AnswerActionsState extends State<_AnswerActions> {
     showIosToast(context, '已复制');
   }
 
+  /// 将回答时间戳格式化为 `HH:mm` 文本，无时间戳时返回空串。
   String _time() {
     final t = widget.timestamp;
     if (t == null) return '';
@@ -1049,6 +1054,7 @@ class _AnswerActionsState extends State<_AnswerActions> {
     return '${two(t.hour)}:${two(t.minute)}';
   }
 
+  /// 构建回答末尾的操作图标行与可展开的用量统计面板。
   @override
   Widget build(BuildContext context) {
     final h = widget.h;
@@ -1115,6 +1121,7 @@ class _AnswerActionsState extends State<_AnswerActions> {
     );
   }
 
+  /// 构建点赞或点踩反馈按钮，并在选中时高亮对应语义色。
   Widget _feedbackBtn(IconData off, IconData on, String tip,
       AnswerFeedback value, Hue h) {
     final selected = widget.feedback == value;
@@ -1205,6 +1212,7 @@ class _FileEditToolRow extends StatelessWidget {
   final String filePath;
   final DiffStat stat;
 
+  /// 构建文件编辑工具行，支持点击文件名预览或点击变更统计查看 Diff。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -1445,6 +1453,7 @@ class _DiffLine {
   final String text;
 }
 
+/// 从工具调用结果或参数中提取带增删标记的逐行 Diff 内容。
 List<_DiffLine> _extractDiffLines(HToolCall call) {
   final out = <_DiffLine>[];
   void parseUnified(String raw) {

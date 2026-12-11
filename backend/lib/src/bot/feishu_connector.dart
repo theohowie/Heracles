@@ -76,6 +76,7 @@ class FeishuQrPollResult {
   final String? openId;
   final String? error;
 
+  /// 是否已确认授权且返回有效的 App ID 与 App Secret。
   bool get isConfirmed =>
       status == 'confirmed' &&
       (appId?.trim().isNotEmpty ?? false) &&
@@ -128,18 +129,29 @@ class FeishuConnector {
   int _tenantTokenExpireAtMs = 0;
 
   // ---- 只读状态 ----
+  /// 当前连接状态。
   String get status => _sm.status;
+
+  /// 最近一次连接失败的原因（脱敏后）。
   String? get failureReason => _sm.failureReason;
+
+  /// 待投递入站消息队列的当前长度。
   int get queuedCount => _queue.length;
+
+  /// 已通过门禁的入站消息广播流。
   Stream<BotInboundMessage> get inbound => _inbound.stream;
+
+  /// 脱敏审计事件 JSONL 列表。
   List<String> get auditJsonl => _guard.auditJsonl;
 
+  /// 构造飞书开放平台 API 请求 URI。
   Uri _apiUri(String path, [Map<String, String>? query]) {
     final base = _config.baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     final uri = Uri.parse('$base$path');
     return query == null ? uri : uri.replace(queryParameters: query);
   }
 
+  /// 根据飞书或 Lark 域名返回对应的扫码注册接口地址。
   Uri _accountsRegistrationUri() {
     final isLark = _config.baseUrl.toLowerCase().contains('larksuite.com');
     return Uri.parse(isLark
@@ -238,6 +250,7 @@ class FeishuConnector {
     }
   }
 
+  /// 启动飞书长连接（校验凭证后建立 WebSocket 连接）。
   Future<void> start() async {
     if (_stopped) {
       throw StateError('飞书连接器已停用，请重建实例');
@@ -253,6 +266,7 @@ class FeishuConnector {
     await _connect(appId, secret);
   }
 
+  /// 向飞书换取长连接 WSS 地址、serviceId 与心跳间隔。
   Future<({Uri url, int serviceId, int pingIntervalSec})> _fetchWsEndpoint(
     String appId,
     String secret,
@@ -287,6 +301,7 @@ class FeishuConnector {
     );
   }
 
+  /// 建立飞书 WebSocket 长连接并启动心跳与帧监听。
   Future<void> _connect(String appId, String secret) async {
     try {
       final ep = await _fetchWsEndpoint(appId, secret);
@@ -313,6 +328,7 @@ class FeishuConnector {
     }
   }
 
+  /// 按服务端下发的间隔周期性发送控制 ping 帧保活。
   void _startPingLoop() {
     _pingTimer?.cancel();
     _pingTimer = Timer.periodic(Duration(seconds: _pingIntervalSec), (_) {
@@ -331,6 +347,7 @@ class FeishuConnector {
     });
   }
 
+  /// 处理长连接断开，清理心跳并触发自动重连。
   void _onSocketDown() {
     _pingTimer?.cancel();
     _pingTimer = null;
@@ -342,6 +359,7 @@ class FeishuConnector {
     unawaited(_scheduleReconnect());
   }
 
+  /// 按指数退避延迟后重新读取凭据并重连飞书长连接。
   Future<void> _scheduleReconnect() async {
     if (_stopped) return;
     final delay = Duration(
@@ -363,6 +381,7 @@ class FeishuConnector {
     await _connect(appId, secret);
   }
 
+  /// 停用连接器并关闭长连接，不再触发重连。
   Future<void> disable() async {
     _stopped = true;
     _pingTimer?.cancel();
@@ -371,6 +390,7 @@ class FeishuConnector {
     _socket = null;
   }
 
+  /// 停止连接器并回退至未配置状态，不再触发重连。
   Future<void> stop() async {
     _stopped = true;
     _pingTimer?.cancel();
@@ -381,8 +401,10 @@ class FeishuConnector {
     _socket = null;
   }
 
+  /// 设置 App 当前是否可用，决定入站消息直投还是暂存队列。
   void setAppAvailable(bool available) => _appAvailable = available;
 
+  /// 按先进先出顺序取出并清空待处理队列中的入站消息。
   List<BotInboundMessage> drainQueued() {
     final out = List<BotInboundMessage>.of(_queue);
     _queue.clear();
@@ -554,6 +576,7 @@ class FeishuConnector {
     return inboundMsg;
   }
 
+  /// 从文本消息 JSON 中提取纯文本并移除飞书 `@_user_N` 占位符。
   static String _extractText(String messageType, String rawContent) {
     if (messageType != 'text') return '';
     try {
@@ -568,6 +591,7 @@ class FeishuConnector {
     return '';
   }
 
+  /// 获取并缓存飞书 `tenant_access_token`，过期前自动刷新。
   Future<String> _fetchTenantToken(String appId, String secret) async {
     final now = _guard.nowMs();
     if (_tenantToken != null &&

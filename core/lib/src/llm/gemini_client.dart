@@ -6,6 +6,7 @@ import '../core/http_util.dart';
 import '../core/llm_client.dart';
 import '../core/message.dart';
 import '../core/tool.dart';
+import 'api_endpoint.dart';
 import 'llm_request_util.dart';
 import 'package:logging/logging.dart';
 import 'package:uuid/uuid.dart';
@@ -75,7 +76,7 @@ class GeminiClient extends LLMClient {
     while (true) {
       try {
         _geminiLogger.info(
-          'Sending request to Gemini, baseUrl: https://generativelanguage.googleapis.com, timeout: ${timeout.inSeconds} seconds, proxy:${proxyUrl ?? 'none'} ,message length: ${messages.length}, tools: ${tools?.length}, model: $model',
+          'Sending request to Gemini, baseUrl: https://generativelanguage.googleapis.com, timeout: ${timeout.inSeconds} seconds, proxy: ${redactUrlForLog(proxyUrl)}, message length: ${messages.length}, tools: ${tools?.length}, model: $model',
         );
         final startTime = DateTime.now();
         final response = await _client.post(
@@ -137,7 +138,7 @@ class GeminiClient extends LLMClient {
             }
           }
           throw Exception(
-            'Failed to generate from Gemini: ${response.statusCode} ${response.statusMessage} ${response.data}',
+            'Failed to generate from Gemini: ${response.statusCode} ${response.statusMessage} ${redactErrorText(response.data, apiKey: _apiKey)}',
           );
         }
       } on DioException catch (e) {

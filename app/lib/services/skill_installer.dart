@@ -157,8 +157,10 @@ Map<String, String> readZipEntries(Uint8List bytes) {
   return out;
 }
 
+/// 从字节数组指定偏移处以小端序读取 16 位无符号整数。
 int _u16(Uint8List b, int i) => b[i] | (b[i + 1] << 8);
 
+/// 从字节数组指定偏移处以小端序读取 32 位无符号整数。
 int _u32(Uint8List b, int i) =>
     b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24);
 
@@ -338,6 +340,7 @@ class SkillInstaller {
     return parts.join('/');
   }
 
+  /// 截取异常文本的简短摘要用于错误提示。
   String _short(Object e) {
     final s = e.toString();
     final i = s.indexOf(':');

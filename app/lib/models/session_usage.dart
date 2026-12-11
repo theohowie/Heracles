@@ -381,6 +381,7 @@ int estimateTokens(String s) {
   return (cjk * 7 ~/ 10) + (other * 2 + 6) ~/ 7;
 }
 
+/// 判断 Unicode 码点是否属于 CJK 字符或全角符号。
 bool _isCjk(int c) =>
     (c >= 0x4E00 && c <= 0x9FFF) || // CJK 统一表意
     (c >= 0x3400 && c <= 0x4DBF) || // 扩展 A

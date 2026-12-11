@@ -103,8 +103,11 @@ class CompactionPipeline {
 
   /// 最近一次用来渲染视图的记忆（排障/UI 用）。
   SessionMemory? _memory;
+
+  /// 最近一次用于渲染摘要视图的会话记忆。
   SessionMemory? get lastSessionMemory => _memory;
 
+  /// 获取当前毫秒时间戳（优先使用注入的测试时钟）。
   int _now() => (nowMs ?? () => DateTime.now().millisecondsSinceEpoch)();
 
   /// **全流水线**：A → B → C → D → E。
@@ -331,6 +334,7 @@ class CompactionPipeline {
     }
   }
 
+  /// 加载需要随摘要重新注入上下文的项目指令与最近文件。
   Future<ReloadedContext> _loadReloaded(AgentState state) =>
       ContextReloader(
         config: config,

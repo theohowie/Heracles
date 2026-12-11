@@ -48,6 +48,7 @@ const kVoiceHelpP3 =
 class VoiceSettingsScreen extends StatefulWidget {
   const VoiceSettingsScreen({super.key});
 
+  /// 创建语音识别设置页状态对象。
   @override
   State<VoiceSettingsScreen> createState() => _VoiceSettingsScreenState();
 }
@@ -71,6 +72,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
   final _doubaoResCtrl = TextEditingController();
   final _doubaoEpCtrl = TextEditingController();
 
+  /// 初始化状态并加载本地语音模型与云端 ASR 配置。
   @override
   void initState() {
     super.initState();
@@ -78,6 +80,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     unawaited(_loadAsrProvider());
   }
 
+  /// 释放所有云端 ASR 表单文本控制器。
   @override
   void dispose() {
     _qwenKeyCtrl.dispose();
@@ -90,6 +93,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     super.dispose();
   }
 
+  /// 加载已保存的云端 ASR 服务商配置并填充表单控制器。
   Future<void> _loadAsrProvider() async {
     final cfg = await VoiceAsrProviderStore.load();
     if (!mounted) return;
@@ -105,6 +109,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     });
   }
 
+  /// 切换并持久化当前选中的语音识别服务商类型。
   Future<void> _selectAsrKind(VoiceAsrProviderKind kind) async {
     final next = _asr.copyWith(kind: kind);
     await VoiceAsrProviderStore.save(next);
@@ -112,6 +117,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     setState(() => _asr = next);
   }
 
+  /// 校验、持久化云端 ASR 凭据与端点配置并提示保存结果。
   Future<void> _saveCloudAsr() async {
     final next = _asr.copyWith(
       qwenApiKey: _qwenKeyCtrl.text.trim(),
@@ -145,6 +151,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
   /// 流式是否可用（内置已解压，或老用户下过双语模型）。
   bool get _streamingReady => !_uninstalled && _voice.streamingInstalled;
 
+  /// 构建语音识别设置页，包含总状态、服务商选择与模型管理卡片。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -206,6 +213,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     );
   }
 
+  /// 构建本地与云端语音识别服务商选择及配置表单区块。
   Widget _providerSection(Hue h) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -347,6 +355,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     return '语音输入需准备';
   }
 
+  /// 构建页顶语音输入总状态指示与卸载或重装操作行。
   Widget _totalStatusRow(Hue h) {
     final ready = _streamingReady || (!_uninstalled && _voice.installed && _voice.engineReady);
     final warn = _uninstalled || _voice.bundledStreamingError != null;
@@ -397,6 +406,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
 
   // ------------------------------------------------------------ 流式（内置）
 
+  /// 返回内置流式识别模型的单行状态描述文案。
   String get _streamingStatusLine {
     const base = '中文 streaming zipformer · 约 24 MB';
     if (_uninstalled) return '$base · 已卸载';
@@ -406,6 +416,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     return '$base · 首次使用时自动准备';
   }
 
+  /// 构建内置流式识别模型卡片及进度或错误重试区域。
   Widget _streamingCard(Hue h) {
     final ready = _streamingReady;
     final error = _uninstalled ? null : _voice.bundledStreamingError;
@@ -504,6 +515,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
 
   // -------------------------------------------------- 整段识别（SenseVoice）
 
+  /// 构建 SenseVoice 可选整段识别模型卡片。
   Widget _senseVoiceCard(Hue h) {
     return _card(
       h,
@@ -512,6 +524,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     );
   }
 
+  /// 构建 SenseVoice 模型信息行、操作按钮与下载状态展示。
   Widget _modelRow(Hue h) {
     final state = _voice.download;
     final installed = _voice.installed;
@@ -649,6 +662,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     return '${(bytes / 1024 / 1024 / 1024).toStringAsFixed(1)} GB';
   }
 
+  /// 根据引擎与下载阶段返回简短的模型状态文本。
   String _statusText(VoiceDownloadState state) {
     if (_voice.engineReady) return '已就绪';
     if (_voice.preparing) return '正在准备模型…';
@@ -673,6 +687,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     return '可选 · 未下载不影响语音输入';
   }
 
+  /// 根据模型当前下载与安装状态构建右侧操作按钮。
   Widget _modelAction(Hue h, VoiceDownloadState state) {
     if (state.phase == VoiceModelPhase.downloading) {
       return _pillButton(
@@ -702,6 +717,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
 
   // ------------------------------------------------------------ 卸载 / 重装
 
+  /// 弹窗确认后卸载全部本地语音模型并记录释放空间结果。
   Future<void> _confirmUninstall() async {
     final ok = await showBwConfirmSheet(
       context,
@@ -724,6 +740,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     });
   }
 
+  /// 重新安装内置流式语音模型并更新页面操作提示。
   Future<void> _install() async {
     setState(() => _busy = true);
     final result = await _voice.installVoiceModels();
@@ -736,6 +753,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     });
   }
 
+  /// 重试解压准备内置流式语音模型并更新状态提示。
   Future<void> _retryBundled() async {
     setState(() => _busy = true);
     final result = await _voice.ensureStreamingReady();
@@ -829,9 +847,11 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     );
   }
 
+  /// 返回说明抽屉正文使用的统一文本样式。
   TextStyle _helpTextStyle(Hue h) =>
       TextStyle(fontSize: kBodySize, height: 1.5, color: h.textDim);
 
+  /// 构建底部抽屉的主操作胶囊按钮。
   Widget _sheetPrimaryButton(
     Hue h, {
     required Key key,
@@ -864,6 +884,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     );
   }
 
+  /// 弹窗确认后删除可选的 SenseVoice 模型文件。
   Future<void> _confirmDelete() async {
     final ok = await showBwConfirmSheet(
       context,
@@ -875,6 +896,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     if (ok) await _voice.deleteModel();
   }
 
+  /// 构建可配置实心或描边风格的胶囊样式按钮。
   Widget _pillButton(
     Hue h, {
     Key? key,
@@ -907,6 +929,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     );
   }
 
+  /// 构建设置区块的小组标题文本。
   Widget _groupLabel(Hue h, String text) {
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 8),
@@ -919,6 +942,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
     );
   }
 
+  /// 构建统一圆角与背景色的设置项容器卡片。
   Widget _card(Hue h, {Key? key, required List<Widget> children}) {
     return Container(
       key: key,

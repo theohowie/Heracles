@@ -628,14 +628,17 @@ class HeraclesAgent {
       BackendProvider.anthropic => ClaudeClient(
           apiKey: config.apiKey,
           baseUrl: config.baseUrl,
+          timeout: requestTimeout,
         ),
       BackendProvider.openAiResponses => ResponsesClient(
           apiKey: config.apiKey,
           baseUrl: config.baseUrl,
+          timeout: requestTimeout,
         ),
     };
   }
 
+  /// 根据当前配置构建传给框架的 [ModelConfig]（含可选模型名与推理档位）。
   ModelConfig _modelConfig({String? model}) => ModelConfig(
         model: model ?? _config.modelName,
         maxTokens: _config.maxOutputTokens,
@@ -827,7 +830,6 @@ class HeraclesAgent {
           '## $ts（压缩：$beforeMessages 条 / $beforeTokens→$afterTokens token）\n'
           '--- 以下为压缩时的保留段要点（完整的中间结论在模型记忆里）：\n'
           '（此节为压缩事件记录；详细快照见模型 episodic memory）\n';
-      await ws.write(path, existing is CapabilitySuccess ? existing.data : '');
       // read+write 全量覆盖式追加（能力层无 append 原语）—— 笔记量小，可接受
       await ws.write(
           path,
@@ -982,6 +984,8 @@ class HeraclesAgent {
   @visibleForTesting
   List<Tool> toolsForTest({Future<String> Function()? verify}) =>
       _buildTools(verify: verify);
+
+  /// 组装 Agent 可用的全部正式工具及别名转发工具。
   List<Tool> _buildTools({
     Future<String> Function()? verify,
     bool outboundAuthorizedByCommand = false,
@@ -2030,8 +2034,11 @@ class HeraclesAgent {
       final reason = budgetReached
           ? _budgetMessage(_options.maxToolCalls, totalToolCalls)
           : (frameworkError ?? '运行出错：$e');
+      final wasCancelled = cancelToken?.isCancelled ?? false;
       if (!budgetReached &&
+          !wasCancelled &&
           usedFallbackIdx + 1 < _options.fallbackModelNames.length) {
+        wallClock.start();
         final from = usedFallbackIdx < 0
             ? _config.modelName
             : _options.fallbackModelNames[usedFallbackIdx];
@@ -2168,6 +2175,7 @@ class HeraclesAgent {
     return u.cachedToken > 0 ? u.cachedToken : null;
   }
 
+  /// 生成基于当前微秒时间戳的新会话 ID。
   String _newSessionId() =>
       's${DateTime.now().microsecondsSinceEpoch}';
 
@@ -2239,6 +2247,7 @@ class HeraclesAgent {
     return text.contains(marker);
   }
 
+  /// 安全解析工具调用的原始 JSON 参数为 Map，失败时回退为包含 `_raw` 的映射。
   Map<String, dynamic> _safeParseArgs(String raw) {
     // 框架已经解析过一遍；这里只在需要给 UI 看时再解析。
     // 解析失败不抛错 —— UI 显示原文即可，不影响执行。
@@ -2280,6 +2289,7 @@ class HeraclesAgent {
     return decideSurface(command, sandboxReady: ready).surface.wire;
   }
 
+  /// 提取并拼接工具返回内容中的所有文本片段。
   String _flattenContent(List<UserContentPart> parts) {
     final buf = StringBuffer();
     for (final p in parts) {
@@ -2288,6 +2298,7 @@ class HeraclesAgent {
     return buf.toString();
   }
 
+  /// 将框架层的计划步骤状态 [StepStatus] 映射为对外事件枚举 [HeraclesPlanStatus]。
   HeraclesPlanStatus _mapStatus(StepStatus s) => switch (s) {
         StepStatus.pending => HeraclesPlanStatus.pending,
         StepStatus.inProgress => HeraclesPlanStatus.active,
@@ -2295,6 +2306,7 @@ class HeraclesAgent {
         StepStatus.cancelled => HeraclesPlanStatus.cancelled,
       };
 
+  /// 将框架或运行期异常翻译为用户可读的中文失败描述。
   String _describeException(Exception e) {
     if (e is AgentException) {
       return switch (e.code) {
@@ -2966,6 +2978,7 @@ class HeraclesAgent {
     );
   }
 
+  /// 构建隔离上下文的通用 `worker` 子代理，只向主上下文返回最终结论。
   SubAgent _workerSubAgent() => SubAgent(
         name: 'worker',
         description: '通用工作者：在干净上下文里执行研究、探索、批量核对类子任务，'
@@ -3013,6 +3026,7 @@ class _Emitter {
   _Emitter(this._bridge);
   final StreamController<HeraclesEvent> _bridge;
 
+  /// 向事件流发送事件，若控制器已关闭则静默丢弃。
   void call(HeraclesEvent event) {
     if (_bridge.isClosed) return;
     _bridge.add(event);
@@ -3046,6 +3060,7 @@ class _ToolBudgetHook extends AgentHook {
 
   int _count = 0;
 
+  /// 工具调用前计数并在达到 75%/90% 阈值时触发预警，超限时中止调用。
   @override
   FutureOr<ToolCallHookResult> beforeToolCall(ToolCallHookContext context) {
     _count++;
@@ -3082,6 +3097,7 @@ class _PlanGateHook extends AgentHook {
   /// 判定"读类工具"的回调（宿主注入，保持 hook 与工具清单解耦）。
   final bool Function(String tool) isReadAllowed;
 
+  /// 工具调用前检查是否已制定计划，未列计划前仅放行 `write_todos` 与只读工具。
   @override
   FutureOr<ToolCallHookResult> beforeToolCall(ToolCallHookContext context) {
     final st = context.agent.state;
@@ -3113,6 +3129,7 @@ class _ReflectionHook extends AgentHook {
   final int threshold;
   int _consecutiveFailures = 0;
 
+  /// 工具调用后统计连续失败次数，达到阈值时注入反思指令并重置计数。
   @override
   Future<ToolResultHookResult> afterToolCall(ToolResultHookContext context) {
     if (context.result.isError) {
@@ -3192,6 +3209,7 @@ class _PlanProgressHook extends AgentHook {
   /// （那会导致同一步被反复推进）。
   Object? _lastPublishedPlan;
 
+  /// 生成计划步骤的唯一标识键（索引与描述拼接），用于防重复自动推进。
   static String _keyOf(int index, String description) =>
       '$index\t$description';
 
@@ -3206,6 +3224,7 @@ class _PlanProgressHook extends AgentHook {
     _lastPublishedPlan = null;
   }
 
+  /// 执行类工具成功后自动推进当前计划步骤状态并发布 `PlanChangedEvent`。
   @override
   FutureOr<ToolResultHookResult> afterToolCall(ToolResultHookContext context) {
     final result = context.result;
@@ -3274,6 +3293,7 @@ class _SteerHook extends AgentHook {
   /// 取一条插话（宿主保证线程安全、取一条少一条）。返回 null/空白 = 没有。
   final String? Function() _take;
 
+  /// 轮次结束时拉取用户插队消息，非空时注入历史并指示继续下一轮。
   @override
   Future<TurnCompletionHookResult> onTurnCompletion(
     TurnCompletionHookContext context,
@@ -3320,6 +3340,7 @@ class _SteerHook extends AgentHook {
 /// · 有工具调用 ⇒ 放行（在干活）；
 /// · thought 也是空（真正零产出）⇒ 交给框架既有的「空响应重试」路径，不抢。
 class _ThoughtOnlyGateHook extends AgentHook {
+  /// 轮次结束时拦截仅有思考而无正文或工具调用的沉默收尾，催促执行或报错。
   @override
   Future<TurnCompletionHookResult> onTurnCompletion(
     TurnCompletionHookContext context,
@@ -3389,6 +3410,7 @@ class _VerifyGateHook extends AgentHook {
   /// 共享的可变标志（与 verify 回调同源）：空 = 没验证过；[true] = 失败。
   final List<bool> _lastVerifyFailed;
 
+  /// 轮次结束时检查最近一次自动验证是否失败，未通过则要求修复后继续。
   @override
   Future<TurnCompletionHookResult> onTurnCompletion(
     TurnCompletionHookContext context,
@@ -3585,6 +3607,7 @@ class _ApprovalHook extends AgentHook {
         ApprovalMode.manual => !_readOnly.contains(tool),
       };
 
+  /// 工具调用前按当前审批档位校验权限，必要时请求用户批准或拒绝执行。
   @override
   Future<ToolCallHookResult> beforeToolCall(ToolCallHookContext context) async {
     final tool = context.call.name;
@@ -3665,6 +3688,7 @@ class _ApprovalHook extends AgentHook {
     return '模型请求执行 `$tool`（$preview$more）。';
   }
 
+  /// 将字符串截断至指定最大长度，超出部分以省略号替代。
   String _clip(String s, int n) => s.length <= n ? s : '${s.substring(0, n)}…';
 
   /// 一句话风险说明（INTERFACE.md N1 的 risk 字段；弹窗直接展示）。
@@ -3919,11 +3943,13 @@ String _focusClause(String? focus) {
       '围绕这个重点取舍细节，但**目标、用户约束、涉及文件、未决问题**仍然必须保留。';
 }
 
+/// 判断 `loopDetection` 异常消息是否属于最大轮次耗尽。
 bool _isTurnsExhausted(String message) {
   final m = message.toLowerCase();
   return m.contains('maximum turns') || message.contains('轮次');
 }
 
+/// 将底层错误或网络异常原始消息分类翻译为用户可读的中文失败说明。
 String describeFailureMessage(String raw) {
   final s = raw.trim();
   if (s.isEmpty) return '后端没有给出失败原因（空消息）';
@@ -4385,6 +4411,7 @@ class _ViewImageInjectionHook extends AgentHook {
 
   final List<PendingViewedImage> _queue;
 
+  /// 图像查看或渲染工具成功后，将暂存图像作为多模态用户消息注入上下文。
   @override
   ToolResultHookResult afterToolCall(ToolResultHookContext context) {
     final name = context.result.name;

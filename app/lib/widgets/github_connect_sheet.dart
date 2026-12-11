@@ -80,6 +80,7 @@ class _GitHubConnectSheet extends StatefulWidget {
 
   final Hue h;
 
+  /// 创建「连接 Github」抽屉的状态对象。
   @override
   State<_GitHubConnectSheet> createState() => _GitHubConnectSheetState();
 }
@@ -115,12 +116,14 @@ class _GitHubConnectSheetState extends State<_GitHubConnectSheet> {
     },
   );
 
+  /// 启动 GitHub 设备流授权请求与轮询。
   @override
   void initState() {
     super.initState();
     unawaited(_start());
   }
 
+  /// 取消倒计时定时器并释放状态资源。
   @override
   void dispose() {
     _ticker?.cancel();
@@ -192,6 +195,7 @@ class _GitHubConnectSheetState extends State<_GitHubConnectSheet> {
     }
   }
 
+  /// 构建「连接 Github」抽屉的整体布局。
   @override
   Widget build(BuildContext context) {
     final h = widget.h;

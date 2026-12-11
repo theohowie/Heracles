@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:convert';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 // 只为 `ScrollPosition.userScrollDirection` 的类型（[ScrollDirection]）——
 // 判断"用户手势是否在途"用（见 [_ChatScreenState._scrollToBottom]）。
@@ -93,6 +94,7 @@ class ChatScreen extends StatefulWidget {
 
   final SettingsController settings;
 
+  /// 创建聊天主屏对应的状态实例。
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
@@ -244,6 +246,7 @@ class _ChatScreenState extends State<ChatScreen> {
   static const _kRepoName = 'github.selectedRepo.name';
   static const _kRepoPath = 'github.selectedRepo.path';
 
+  /// 持久化保存当前选中的 GitHub 仓库名与本地路径。
   Future<void> _saveSelectedRepo(String name, String path) async {
     try {
       final sp = await SharedPreferences.getInstance();
@@ -254,6 +257,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// 从本地存储恢复上次选中的 GitHub 仓库并刷新分支信息。
   Future<void> _restoreSelectedRepo() async {
     try {
       final sp = await SharedPreferences.getInstance();
@@ -525,6 +529,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final WorkspaceCheckpointService _checkpoints =
       const WorkspaceCheckpointService();
 
+  /// 获取当前正在主页中查看的子智能体运行项。
   SubAgentRunItem? get _activeSubAgent {
     final id = _viewingSubAgentId;
     if (id == null) return null;
@@ -534,6 +539,7 @@ class _ChatScreenState extends State<ChatScreen> {
     return null;
   }
 
+  /// 同步子智能体列表到可监听通知器以刷新界面。
   void _syncSubAgentsNotifier() {
     if (!mounted) return;
     _liveSubAgentsNotifier.value = List<SubAgentRunItem>.unmodifiable(
@@ -831,6 +837,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 在每次读取时按 `_activeSessionId` 重算 —— 缓存了会在切会话后高亮错。
   final Map<String, List<HSession>> _sessionCache = {};
 
+  /// 生成工作区会话缓存的唯一键值。
   String _sessionCacheKey(String path, String treeUri) => '$path\u0000$treeUri';
 
   /// 缓存代次 —— 每次失效 +1（2026-10-23）。
@@ -968,6 +975,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// `_accrueRunUsage` 会把整批 turns 正式入账，不清空就会双算）。
   final List<EventCacheStats> _liveTurnCache = <EventCacheStats>[];
 
+  /// 获取当前会话的累计用量并叠加运行中的实时缓存统计。
   SessionUsage get _usage {
     final base = _usageBySession[_activeSessionId ?? ''] ?? SessionUsage.empty;
     if (_liveTurnCache.isEmpty) return base;
@@ -1202,8 +1210,10 @@ class _ChatScreenState extends State<ChatScreen> {
   final List<_ContextCompressedNote> _compressedNotes = [];
 
   int _seq = 0;
+  /// 生成单调递增的页面内消息唯一标识。
   String _nextId() => 'm${_seq++}';
 
+  /// 初始化事件订阅、恢复状态并加载工作区与会话数据。
   @override
   void initState() {
     // 2026-12-01：技能清单**懒加载** —— 第一次打开 / 菜单时才拉（见 InputBar.onSlashMenuOpened）。
@@ -1258,11 +1268,13 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 不该弹错误打断用户。工作区还没加载完时先存起来，`_reload` 后补处理。
   Map<String, String>? _pendingOpenRequest;
 
+  /// 处理通知点击传入的定位并打开指定会话请求。
   Future<void> _onOpenSessionRequest(Map<String, String> req) async {
     final sid = req['sessionId'] ?? '';
-    // ignore: avoid_print
-    print('HERC-OPEN dart request sid=$sid ws=${req['workspacePath']} '
-        'workspaces=${_workspaces.length}');
+    if (kDebugMode) {
+      debugPrint('HERC-OPEN dart request sid=$sid ws=${req['workspacePath']} '
+          'workspaces=${_workspaces.length}');
+    }
     if (sid.isEmpty) return;
     if (_workspaces.isEmpty) {
       _pendingOpenRequest = req;
@@ -1292,6 +1304,7 @@ class _ChatScreenState extends State<ChatScreen> {
     await _selectSession(wsId, sid);
   }
 
+  /// 消费待处理的打开会话请求并跳转到目标会话。
   Future<void> _consumePendingOpenSession() async {
     final p = await _bridge.consumePendingOpenSession();
     if (p != null && mounted) {
@@ -1392,6 +1405,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// 更新并持久化保存侧边栏视图选项。
   Future<void> _saveView(ViewOptions v) async {
     setState(() => _view = v);
     try {
@@ -1494,9 +1508,11 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// 按当前活动会话 ID 为会话列表标注选中态。
   List<HSession> _markActive(List<HSession> sessions) =>
       sessions.map((s) => s.copyWith(active: s.id == _activeSessionId)).toList();
 
+  /// 获取当前展示用的活动工作区，无选中时回退到首个工作区。
   HWorkspace? get _activeWorkspace {
     for (final w in _workspaces) {
       if (w.sessions.any((s) => s.active)) return w;
@@ -1516,6 +1532,7 @@ class _ChatScreenState extends State<ChatScreen> {
   String? get _currentWorkspaceId =>
       currentWorkspaceIdForSession(_workspaces, _activeSessionId);
 
+  /// 获取当前处于选中状态的会话对象。
   HSession? get _activeSession {
     for (final w in _workspaces) {
       for (final s in w.sessions) {
@@ -1988,6 +2005,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// 切换指定工作区在侧边栏中的展开或收起状态。
   void _toggleWorkspace(String workspaceId) {
     setState(() {
       _workspaces = _workspaces
@@ -1998,6 +2016,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   // ------------------------------------------------------------ 会话操作
 
+  /// 在指定工作区下新建会话并切换为当前上下文。
   Future<void> _newSession(String workspaceId) async {
     // ★ 2026-11-03：**不许猜**。原先这里是
     //   `_workspaces.firstWhere((w) => w.id == workspaceId,
@@ -2095,7 +2114,8 @@ class _ChatScreenState extends State<ChatScreen> {
         sessionId,
         treeUri: _treeUriOf(workspaceId),
       );
-      if (!mounted) return;
+      // 防止快速切换会话时，旧会话较慢的异步加载结果回写覆盖当前会话状态
+      if (!mounted || _activeSessionId != sessionId) return;
       // ★ T1-4（2026-10-31）：从落盘行恢复"本会话累计用量"。
       //
       // 用户报的现象：切会话/重启后顶栏命中率变回「—」—— 因为 `_usageBySession`
@@ -2108,7 +2128,7 @@ class _ChatScreenState extends State<ChatScreen> {
       final restoredUsage = sessionUsageFromRows(raw);
       // 历史里的内部驱动行要还原成 `/goal <目标>` —— 先把该会话的目标读出来。
       final goalForHistory = await _goalStore.load(sessionId);
-      if (!mounted) return;
+      if (!mounted || _activeSessionId != sessionId) return;
       setState(() {
         _messages
           ..clear()
@@ -2206,6 +2226,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
 
+  /// 将持久化读取的原始消息行列表转换为 UI 消息模型列表。
   List<HMessage> _toMessages(List<Map<String, dynamic>> raw,
       {String? goalObjective}) {
     // ★ T0-2（2026-10-31）：分页状态由本批行决定 —— 每次重放先复位
@@ -2677,6 +2698,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// 在指定工作区中按 ID 查找对应的会话对象。
   HSession? _findSession(String workspaceId, String sessionId) {
     for (final w in _workspaces) {
       if (w.id != workspaceId) continue;
@@ -2687,6 +2709,7 @@ class _ChatScreenState extends State<ChatScreen> {
     return null;
   }
 
+  /// 打开设置页面并传入收藏与归档统计回调。
   void _openSettings() {
     // ★ 2026-11-03 用户裁定（返回导航）：从抽屉进的页面，返回要回到
     //   「抽屉打开」状态 —— 所以 push 时**不再先 pop 抽屉**：二级页全屏
@@ -2733,8 +2756,10 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 智能体入口放主页侧边栏，单一入口避免两处维护）。
   void _openAutomation() => _openFromDrawer(const AutomationScreen());
 
+  /// 从侧边栏打开技能管理页面。
   void _openSkills() => _openFromDrawer(const SkillsScreen());
 
+  /// 从侧边栏打开 MCP 服务配置页面。
   void _openMcp() => _openFromDrawer(const McpScreen());
 
   /// 从抽屉进二级页的共用路径（2026-11-03 用户裁定）：**不先关抽屉** ——
@@ -2798,6 +2823,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   // ------------------------------------------------------------ 附件
 
+  /// 打开加号扩展面板并处理附件、拍照、技能或内置浏览器操作。
   Future<void> _pickAttachment() async {
     final action = await showChatPlusSheet(
       context,
@@ -2887,6 +2913,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// 从当前待发送附件列表中移除指定 ID 的附件。
   void _removeAttachment(String id) {
     setState(() => _attachments.removeWhere((a) => a.id == id));
   }
@@ -2932,8 +2959,9 @@ class _ChatScreenState extends State<ChatScreen> {
         // 事件流出错**不能**影响本轮运行 —— 只记一条诊断。
         // 不做 setState(_error = ...)：那会在界面上弹一个红条，
         // 让用户以为任务失败了，而其实它还在正常跑。
-        // ignore: avoid_print
-        print('HERC-EVENT 事件流异常（不影响结果）：$e');
+        if (kDebugMode) {
+          debugPrint('HERC-EVENT 事件流异常（不影响结果）：$e');
+        }
       },
     );
   }
@@ -3006,6 +3034,7 @@ class _ChatScreenState extends State<ChatScreen> {
   static const _trackReasoning = 'r';
   static const _trackText = 't';
 
+  /// 生成步骤流式增量缓冲的复合键。
   String _bufKey(String stepId, String track) => '$stepId|$track';
 
   /// 某条步骤消息在 `_messages` 里的下标；找不到返回 -1。
@@ -3237,8 +3266,9 @@ class _ChatScreenState extends State<ChatScreen> {
     _eventSub = _bridge.events.listen(
       _onAgentEvent,
       onError: (Object e) {
-        // ignore: avoid_print
-        print('HERC-EVENT 事件流异常（不影响结果）：$e');
+        if (kDebugMode) {
+          debugPrint('HERC-EVENT 事件流异常（不影响结果）：$e');
+        }
       },
     );
   }
@@ -3376,6 +3406,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// 处理智能体实时事件流并增量更新消息与界面状态。
   void _onAgentEvent(AgentEvent e) {
     if (!mounted) return;
     // 事件不属于当前上下文 → 丢弃（见 [_hasLiveOrigin] 的说明）
@@ -3934,9 +3965,10 @@ class _ChatScreenState extends State<ChatScreen> {
         // 唯一的行为是记一条诊断 —— 不 setState、不报错弹窗：
         // 用户不需要知道"有个他不认识的事件类型"，
         // 那既不影响结果、也不影响他能做的事。
-        // ignore: avoid_print
-        print('HERC-EVENT 未知事件类型「${e.type}」已忽略'
-            '（Dart 侧比 Kotlin 侧旧，请更新前端；不影响运行结果）');
+        if (kDebugMode) {
+          debugPrint('HERC-EVENT 未知事件类型「${e.type}」已忽略'
+              '（Dart 侧比 Kotlin 侧旧，请更新前端；不影响运行结果）');
+        }
         break;
     }
   }
@@ -4090,6 +4122,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 就会一直以为「任务自己断了」。
   bool _batteryNoticeShown = false;
 
+  /// 检查后台电池优化豁免并在未开启时提醒一次。
   Future<void> _warnBatteryOnceIfNeeded() async {
     if (_batteryNoticeShown) return;
     _batteryNoticeShown = true;
@@ -4485,6 +4518,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// "结果串会话"能发生的缝隙。集中成一个方法，新增路径时只需调它。
   final Set<int> _expandedToolGroups = <int>{};
 
+  /// 切换会话上下文，递增代数并清理实时流与瞬态界面状态。
   void _switchContext() {
     _ctxGen++;
     _scrollSettleGen++;
@@ -4704,6 +4738,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _onSend(last);
   }
 
+  /// 处理发送请求，分派子智能体引导、直接运行或忙时排队/中断。
   void _onSend(String request) {
     final sub = _activeSubAgent;
     if (sub != null) {
@@ -5397,6 +5432,7 @@ class _ChatScreenState extends State<ChatScreen> {
   // `/goal resume`      恢复（active，沿用既有轮次）并立即跑一轮
   // `/goal edit <新>`   修改目标（保留轮次上限，重置步骤/轮次/证据）
   // `/goal clear`       删除目标（含持久化）
+  /// 解析并执行 `/goal` 目标管理命令，支持新建、暂停、恢复、修改和清除。
   Future<void> _handleGoalCommand(String arg) async {
     final a = arg.trim();
     final lower = a.toLowerCase();
@@ -5501,6 +5537,7 @@ class _ChatScreenState extends State<ChatScreen> {
     return b.toString().trimRight();
   }
 
+  /// 将目标状态枚举映射为中文显示文案。
   String _goalStatusLabel(GoalStatus s) => switch (s) {
         GoalStatus.active => '进行中',
         GoalStatus.paused => '已暂停',
@@ -5779,6 +5816,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
 
+  /// 分派执行单条斜杠命令，未识别时返回 false 交由普通消息流程处理。
   Future<bool> _dispatchSlashCommand(String request) async {
     // ★ /compact 手动压缩（2026-10-24，C2 的 P2 欠账）：拦截在**落用户气泡
     //   之前** —— /compact 是命令不是对话内容，不该出现在会话流里。
@@ -6397,14 +6435,15 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 弹个提示只会打断他在新会话里做的事。
   /// 但必须留下可排查的痕迹 —— 否则将来有人报"结果没出现"时无从判断。
   void _logDroppedRun(_RunOrigin origin) {
-    // ignore: avoid_print
-    print(
-      'HERC-GUARD 已切换会话，丢弃运行结果'
-      '（发起时 session=${origin.sessionId ?? tr('(自动新建)')} / '
-      'ws=${origin.workspaceId} / gen=${origin.ctxGen}；'
-      '当前 session=$_activeSessionId / gen=$_ctxGen）'
-      '—— 数据已由 Kotlin 落盘，切回原会话可见',
-    );
+    if (kDebugMode) {
+      debugPrint(
+        'HERC-GUARD 已切换会话，丢弃运行结果'
+        '（发起时 session=${origin.sessionId ?? tr('(自动新建)')} / '
+        'ws=${origin.workspaceId} / gen=${origin.ctxGen}；'
+        '当前 session=$_activeSessionId / gen=$_ctxGen）'
+        '—— 数据已由 Kotlin 落盘，切回原会话可见',
+      );
+    }
   }
 
   /// 运行失败的处理 —— **同样要过会话守卫**。
@@ -6480,6 +6519,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 不许抢滚动权（见下面的说明）。
   int _scrollSettleGen = 0;
 
+  /// 将消息列表滚动到底部，支持强制贴底与多帧稳定校准。
   void _scrollToBottom({
     bool force = false,
     bool settle = false,
@@ -6553,6 +6593,7 @@ class _ChatScreenState extends State<ChatScreen> {
     step(settle ? 24 : 0, null, 0);
   }
 
+  /// 释放滚动控制器、通知器并取消所有定时器与事件订阅。
   @override
   void dispose() {
     // ★ 计划自动隐藏/收起计时器（2026-10-30 P0）：不取消会在卸载后回调，
@@ -6620,6 +6661,7 @@ class _ChatScreenState extends State<ChatScreen> {
       );
     });
   }
+  /// 构建聊天主屏的顶栏、侧边栏、消息列表与输入区界面。
   @override
   Widget build(BuildContext context) {
     // ★ 2026-12-07：内容在最底部时呼出键盘，让消息列表随键盘同步上推，不被键盘挡住。
@@ -7344,6 +7386,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// 切换到指定子智能体的全屏视图并滚动到底部。
   void _openSubAgentScreen(SubAgentRunItem item) {
     setState(() {
       if (!_liveSubAgents.any((x) => x.id == item.id)) {
@@ -7364,6 +7407,7 @@ class _ChatScreenState extends State<ChatScreen> {
     return _buildSubAgentMessages(sub);
   }
 
+  /// 将子智能体的思考、流式文本、工具步骤与总结投影为消息列表。
   List<HMessage> _buildSubAgentMessages(SubAgentRunItem sub) {
     final out = <HMessage>[];
     // 1) 思考与流式正文汇报（复用主会话 HStepStream）
@@ -7982,6 +8026,7 @@ class _ChatScreenState extends State<ChatScreen> {
     return a.isNotEmpty && a == b;
   }
 
+  /// 根据显示行类型构建单条消息、折叠工具组或上下文压缩提示卡片。
   Widget _buildDisplayRow(_DisplayRow row, Hue h) {
     switch (row) {
       case _SingleRow(:final message):
@@ -8346,6 +8391,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 用来避免"关层后 await 返回 null ⇒ 又按拒绝回一次"，把用户在岛上点的允许覆盖掉。
   String? _approvalClosedByIsland;
 
+  /// 弹出危险操作审批抽屉并向后端回传用户决定。
   Future<void> _showApprovalDialog(
     BuildContext context, {
     required String callId,
@@ -8382,9 +8428,10 @@ class _ChatScreenState extends State<ChatScreen> {
     final mode = widget.settings.value.permission;
     if (mode == PermissionMode.fullAccess) {
       // 与文件里其它诊断日志同一写法（真机排障要看 logcat）
-      // ignore: avoid_print
-      print('[heracles][approval] 完全访问档收到审批请求（tool=$tool）'
-          '⇒ 直接放行、不弹窗（Kotlin 侧漏判档位时由这里兜住）');
+      if (kDebugMode) {
+        debugPrint('[heracles][approval] 完全访问档收到审批请求（tool=$tool）'
+            '⇒ 直接放行、不弹窗（Kotlin 侧漏判档位时由这里兜住）');
+      }
       await _bridge.replyApproval(callId: callId, decision: 'once');
       return;
     }
@@ -8611,6 +8658,7 @@ class _NewContentButton extends StatelessWidget {
   /// 没有新内容也想一键回到底部）。文案分开才不会撒谎。
   final bool hasNewContent;
 
+  /// 构建右下角悬浮的回到底部圆形按钮。
   @override
   Widget build(BuildContext context) {
     return Tooltip(
@@ -8659,6 +8707,7 @@ class _AskPendingBubble extends StatelessWidget {
   final String summary;
   final VoidCallback onTap;
 
+  /// 构建输入区上方的待回答提问常驻提示气泡。
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -8743,6 +8792,7 @@ class _PendingAsk {
     return fb.isEmpty ? tr('模型提了一个问题') : fb;
   }
 
+  /// 导出当前提问面板的作答草稿快照。
   AskDraft get draft => AskDraft(
         picked: {
           for (final e in picked.entries) e.key: <String>{...e.value},
@@ -8752,6 +8802,7 @@ class _PendingAsk {
         page: page,
       );
 
+  /// 将提问面板保存的草稿状态写回当前待答对象。
   void applyDraft(AskDraft d) {
     picked = {
       for (final e in d.picked.entries) e.key: <String>{...e.value},
@@ -8995,6 +9046,7 @@ SessionUsage? sessionUsageFromRows(List<Map<String, dynamic>> rows) {
   return found ? acc : null;
 }
 
+/// 从会话持久化行中容错解析结构化附件列表。
 List<HAttachment> attachmentsFromRow(Object? raw, String messageId) {
   if (raw is! List) return const [];
   final out = <HAttachment>[];
@@ -9019,6 +9071,7 @@ List<HAttachment> attachmentsFromRow(Object? raw, String messageId) {
   return out;
 }
 
+/// 剥离模型输出中的协议 JSON 外壳并返回可读正文。
 String stripProtocolShell(String raw) {
   final s = raw.trim();
   if (!s.startsWith('{') || !s.endsWith('}')) return raw;
@@ -9059,6 +9112,7 @@ class _Hint extends StatelessWidget {  const _Hint({
   final String? actionLabel;
   final VoidCallback? onAction;
 
+  /// 构建空态提示图标、标题、说明文案与主操作按钮。
   @override
   Widget build(BuildContext context) {
     return Center(
@@ -9132,6 +9186,7 @@ class _WelcomeState extends StatelessWidget {
 
   static const _suggestions = kWelcomeSuggestions;
 
+  /// 构建首屏欢迎问候语及可点击的建议胶囊列表。
   @override
   Widget build(BuildContext context) {
     // ★ 可滚动（2026-10-26 真机溢出修复）：键盘弹起时消息区高度
@@ -9189,6 +9244,7 @@ class _SuggestChip extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
+  /// 构建单条空态建议胶囊按钮。
   @override
   Widget build(BuildContext context) {
     return Pressable(
@@ -9247,6 +9303,7 @@ class _GoalStrip extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onClear;
 
+  /// 构建会话列表顶部常驻的当前任务目标胶囊条。
   @override
   Widget build(BuildContext context) {
     // ★ 2026-11-30（用户纠正）：「目标不是其他颜色的怎么注意的到？不知道的还以为
@@ -9342,6 +9399,7 @@ class _SetupBanner extends StatelessWidget {
   final Hue h;
   final VoidCallback onOpenSettings;
 
+  /// 构建未配置模型 API Key 时的顶部引导横幅。
   @override
   Widget build(BuildContext context) {
     return Container(

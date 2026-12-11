@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
@@ -228,6 +229,7 @@ class WorkspaceDrawer extends StatefulWidget {
 
   final bool loading;
 
+  /// 创建工作区抽屉的状态对象。
   @override
   State<WorkspaceDrawer> createState() => _WorkspaceDrawerState();
 }
@@ -236,18 +238,22 @@ class _WorkspaceDrawerState extends State<WorkspaceDrawer> {
   bool _selecting = false;
   final Set<(String, String)> _selected = {};
 
+  /// 进入会话多选模式。
   void _enterSelect() => setState(() => _selecting = true);
 
+  /// 退出会话多选模式并清空已选集合。
   void _exitSelect() => setState(() {
         _selecting = false;
         _selected.clear();
       });
 
+  /// 切换指定会话的选中状态。
   void _toggleKey(String wid, String sid) => setState(() {
         final k = (wid, sid);
         if (!_selected.remove(k)) _selected.add(k);
       });
 
+  /// 构建持有抽屉多选状态的主体视图。
   @override
   Widget build(BuildContext context) {
     final batchWired = widget.onBatchArchiveSessions != null ||
@@ -397,6 +403,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
   final void Function(bool archive)? onBatchArchiveTap;
   final VoidCallback? onBatchDeleteTap;
 
+  /// 构建工作区侧边栏抽屉的完整布局。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -578,6 +585,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
     );
   }
 
+  /// 根据加载状态、空态、搜索与分组选项渲染抽屉主体列表。
   Widget _body(BuildContext context, Hue h) {
     if (loading) {
       return Center(
@@ -637,6 +645,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
     }
   }
 
+  /// 渲染按工作区分组展示的会话列表。
   Widget _groupedList(BuildContext context, List<HWorkspace> visible, Hue h) {
     // ★ 不再按 `sessions.isNotEmpty` 过滤（2026-10-20）：空工作区也要列出来，
     //   否则用户新建的工作区在侧边栏不可见、也没法给它建第一个会话。
@@ -839,6 +848,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
     );
   }
 
+  /// 渲染多选模式下的顶部计数与全选/取消操作栏。
   Widget _selectionHeader(Hue h) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(HSpace.xl, HSpace.md, HSpace.sm, 0),
@@ -868,6 +878,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
     );
   }
 
+  /// 构建多选操作栏中的紧凑文字按钮。
   Widget _textAction(Hue h, String label, VoidCallback? onTap) => InkWell(
         borderRadius: BorderRadius.circular(8),
         onTap: onTap,
@@ -877,6 +888,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
         ),
       );
 
+  /// 渲染搜索或筛选无匹配会话时的居中提示。
   Widget _noResults(Hue h) => Center(
         child: Padding(
           padding: const EdgeInsets.all(HSpace.xl),
@@ -890,6 +902,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
         ),
       );
 
+  /// 渲染尚未添加任何工作区时的空态引导视图。
   Widget _empty(Hue h) => Center(
         // ★ 2026-11-02：包一层滚动 —— 空态内容是**固定高度**，而抽屉里
         //   新增了三条导航行后，body 的可用高度被压矮；矮窗口（测试默认
@@ -941,6 +954,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
   // 头部（原型 04，2026-10-25 按用户指定式样重做）：App 图标 +
   // Heracles / 端侧智能体两行标题，右上角黑方钮 = 新建会话
   // （不再单占一整行描边大按钮，也没有 × —— 关抽屉靠滑/点遮罩）。
+  /// 渲染抽屉顶部品牌标题与快捷新建会话按钮。
   Widget _header(BuildContext context, Hue h) => Padding(
         padding: const EdgeInsets.fromLTRB(HSpace.lg, HSpace.md, HSpace.lg, 0),
         child: Row(
@@ -1078,6 +1092,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
     );
   }
 
+  /// 渲染当前激活搜索词的提示横幅及清除按钮。
   Widget _searchBanner(Hue h) => Padding(
         padding: const EdgeInsets.fromLTRB(HSpace.lg, 0, HSpace.lg, HSpace.sm),
         child: Row(
@@ -1103,6 +1118,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
 
   // ------------------------------------------------------------ 视图选项
 
+  /// 打开底部视图选项抽屉并在关闭时提交分组、排序与筛选变更。
   Future<void> _openViewOptions(BuildContext context, Hue h) async {
     var draft = viewOptions;
 
@@ -1191,6 +1207,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
     }
   }
 
+  /// 构建底部选项抽屉中的分组小标题文本。
   Widget _sheetGroupLabel(Hue h, String text) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
         child: Text(
@@ -1367,6 +1384,7 @@ class _SectionHeader extends StatefulWidget {
   /// 进入多选模式（批量归档 / 删除）；未接批量回调时不画这个入口。
   final VoidCallback? onSelectMode;
 
+  /// 创建区块头弹性搜索栏的状态对象。
   @override
   State<_SectionHeader> createState() => _SectionHeaderState();
 }
@@ -1393,6 +1411,7 @@ class _SectionHeaderState extends State<_SectionHeader>
   static const _spring =
       SpringDescription(mass: 1, stiffness: 320, damping: 27);
 
+  /// 初始化弹性搜索动画控制器并绑定输入与焦点监听。
   @override
   void initState() {
     super.initState();
@@ -1401,14 +1420,17 @@ class _SectionHeaderState extends State<_SectionHeader>
     _focus.addListener(_onFocusChanged);
   }
 
+  /// 文本变化时刷新界面以更新清空按钮显隐。
   void _onTextChanged() {
     if (mounted) setState(() {});
   }
 
+  /// 焦点变化时同步输入框边框高亮状态。
   void _onFocusChanged() {
     if (mounted) setState(() => _focused = _focus.hasFocus);
   }
 
+  /// 外部清空搜索词时同步清空未聚焦的输入框内容。
   @override
   void didUpdateWidget(_SectionHeader old) {
     super.didUpdateWidget(old);
@@ -1421,6 +1443,7 @@ class _SectionHeaderState extends State<_SectionHeader>
     }
   }
 
+  /// 释放搜索栏的监听、动画控制器、文本控制器与焦点节点。
   @override
   void dispose() {
     _ctrl.removeListener(_onTextChanged);
@@ -1431,6 +1454,7 @@ class _SectionHeaderState extends State<_SectionHeader>
     super.dispose();
   }
 
+  /// 弹性展开搜索框并请求输入框焦点。
   void _openSearch() {
     _ctrl.text = widget.searchQuery;
     setState(() => _expanded = true);
@@ -1440,6 +1464,7 @@ class _SectionHeaderState extends State<_SectionHeader>
     });
   }
 
+  /// 收起搜索框、失焦并清除当前搜索词。
   void _cancelSearch() {
     _focus.unfocus();
     _ctrl.clear();
@@ -1448,14 +1473,17 @@ class _SectionHeaderState extends State<_SectionHeader>
     _anim.animateWith(SpringSimulation(_spring, _anim.value, 0, 0));
   }
 
+  /// 提交去除首尾空白后的搜索关键词。
   void _submitSearch() => widget.onSearchChanged(_ctrl.text.trim());
 
+  /// 清空输入框文本与已生效搜索词并保持输入焦点。
   void _clearText() {
     _ctrl.clear();
     if (widget.searchQuery.isNotEmpty) widget.onSearchChanged('');
     _focus.requestFocus();
   }
 
+  /// 构建收起态区块标题工具栏与展开态弹性搜索框。
   @override
   Widget build(BuildContext context) {
     final h = widget.h;
@@ -1586,6 +1614,7 @@ class _SectionHeaderState extends State<_SectionHeader>
     );
   }
 
+  /// 构建带清除与提交按钮的胶囊形搜索输入框。
   Widget _searchBox(Hue h) {
     return Container(
       height: 40,
@@ -1668,6 +1697,7 @@ class _AddWorkspaceMenu extends StatelessWidget {
   final VoidCallback? onPickFolder;
   final VoidCallback? onAddApp;
 
+  /// 构建添加工作区的图标按钮。
   @override
   Widget build(BuildContext context) {
     return InkWell(
@@ -1744,6 +1774,7 @@ class _MiniAction extends StatelessWidget {
   final VoidCallback? onTap;
   final Color? color;
 
+  /// 构建区块头中的方形迷你图标操作按钮。
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -1811,6 +1842,7 @@ class _WorkspaceGroup extends StatelessWidget {
   final void Function(String draggedId, String targetId, bool before)?
       onReorderSession;
 
+  /// 构建工作区折叠头及其下属会话列表。
   @override
   Widget build(BuildContext context) {
     // 「当前」标记 = 含活跃会话的那个工作区（原型 04：行尾小字）
@@ -1964,9 +1996,11 @@ class _WorkspaceGroup extends StatelessWidget {
     );
   }
 
+  /// 打开工作区长按菜单以新建会话、浏览目录或移除工作区。
   void _workspaceMenu(BuildContext context) {
-    // ignore: avoid_print
-    print('HERC-WSMENU 打开工作区菜单 ${workspace.path}');
+    if (kDebugMode) {
+      debugPrint('HERC-WSMENU 打开工作区菜单 ${workspace.path}');
+    }
     showModalBottomSheet<void>(
       enableDrag: false,
       context: context,
@@ -2136,11 +2170,13 @@ class _ManualDropRow extends StatefulWidget {
   ) onMove;
   final Widget child;
 
+  /// 创建手动排序拖拽落点行的状态对象。
   @override
   State<_ManualDropRow> createState() => _ManualDropRowState();
 }
 
 class _ManualDropRowState extends State<_ManualDropRow> {
+  /// 构建接受同工作区会话拖拽并按中线判断前后插入的落点容器。
   @override
   Widget build(BuildContext context) {
     return DragTarget<SessionDragData>(
@@ -2193,6 +2229,7 @@ class _SessionRow extends StatelessWidget {
   /// 包好递进来）；非手动模式为 null，行面与从前完全一致。
   final Widget? dragHandle;
 
+  /// 构建单条会话行及其多选、状态标记和拖拽手柄布局。
   @override
   Widget build(BuildContext context) {
     final active = session.active;
@@ -2312,6 +2349,7 @@ class _DrawerNavRow extends StatelessWidget {
   /// 空实现不画（本行只在宿主接了回调时才出现）。
   final VoidCallback? onTap;
 
+  /// 构建抽屉顶部的紧凑功能导航行。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

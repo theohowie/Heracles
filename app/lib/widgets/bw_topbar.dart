@@ -52,6 +52,7 @@ class DynamicIsland extends StatefulWidget {
   /// 不新增编辑 API）。为 null 时不显示调整入口。
   final VoidCallback? onAdjust;
 
+  /// 创建灵动岛的状态对象。
   @override
   State<DynamicIsland> createState() => _DynamicIslandState();
 }
@@ -63,12 +64,14 @@ class _DynamicIslandState extends State<DynamicIsland>
     duration: const Duration(milliseconds: 1400),
   )..repeat(reverse: true);
 
+  /// 释放呼吸动画控制器资源。
   @override
   void dispose() {
     _pulse.dispose();
     super.dispose();
   }
 
+  /// 获取当前进行中步骤的标题文案。
   String get _current {
     if (widget.steps.isEmpty) return '';
     if (widget.activeIndex >= 0 && widget.activeIndex < widget.steps.length) {
@@ -77,6 +80,7 @@ class _DynamicIslandState extends State<DynamicIsland>
     return widget.steps.last;
   }
 
+  /// 构建收起态或展开态的计划灵动岛视图。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -268,6 +272,7 @@ class _StepDot extends StatelessWidget {
   final Color bg;
   final Color dim;
 
+  /// 根据步骤状态绘制对应的圆点指示器。
   @override
   Widget build(BuildContext context) {
     switch (state) {
@@ -333,11 +338,13 @@ class ContextRing extends StatelessWidget {
   final int limitTokens;
   final VoidCallback? onTap;
 
+  /// 计算已用上下文占上限的比例，上限未知时返回 null。
   double? get ratio {
     if (limitTokens <= 0) return null;
     return usedTokens / limitTokens;
   }
 
+  /// 构建上下文占用圆环与中心百分比文本。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -387,6 +394,7 @@ class _RingPainter extends CustomPainter {
   final Color arc;
   final double strokeWidth;
 
+  /// 绘制底轨圆环及按比例裁切的进度弧线。
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
@@ -413,6 +421,7 @@ class _RingPainter extends CustomPainter {
     }
   }
 
+  /// 当比例、颜色或线宽变化时触发重绘。
   @override
   bool shouldRepaint(_RingPainter old) =>
       old.ratio != ratio ||
@@ -455,6 +464,7 @@ class TopMetricLine extends StatelessWidget {
   final double? ratio;
   final Color color;
 
+  /// 构建带迷你圆环与单行文本的顶栏指标行。
   @override
   Widget build(BuildContext context) {
     return Row(
@@ -523,6 +533,7 @@ class PlainToolLine extends StatefulWidget {
   /// 可选内联预览组件（如 `render_html_to_image` 渲染成功后直接展示生成的图片）。
   final Widget? preview;
 
+  /// 创建工具行组件的状态对象。
   @override
   State<PlainToolLine> createState() => _PlainToolLineState();
 }
@@ -530,6 +541,7 @@ class PlainToolLine extends StatefulWidget {
 class _PlainToolLineState extends State<PlainToolLine> {
   late bool _expanded = widget.initialExpanded;
 
+  /// 构建可点击展开明细或打开文件的纯文字工具行。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -647,6 +659,7 @@ class _StepTrack extends StatefulWidget {
   final Color color;
   final Color dim;
 
+  /// 创建收起态步骤轨道的状态对象。
   @override
   State<_StepTrack> createState() => _StepTrackState();
 }
@@ -678,6 +691,7 @@ class _StepTrackState extends State<_StepTrack> {
   /// 现在 -1 只表示"没有当前步"，怎么滚由 doneCount 决定（见 [_scrollToActive]）。
   int _lastActive = -1;
 
+  /// 初始化并安排首帧后将轨道滚动至当前步骤。
   @override
   void initState() {
     super.initState();
@@ -686,6 +700,7 @@ class _StepTrackState extends State<_StepTrack> {
         .addPostFrameCallback((_) => _scrollToActive(animate: false));
   }
 
+  /// 步骤进度或数量变化时更新当前步并平滑滚动轨道。
   @override
   void didUpdateWidget(_StepTrack old) {
     super.didUpdateWidget(old);
@@ -698,11 +713,13 @@ class _StepTrackState extends State<_StepTrack> {
     }
   }
 
+  /// 记录最近一次有效的当前步骤下标。
   void _captureActive() {
     final a = widget.activeIndex;
     if (a >= 0 && a < widget.steps) _lastActive = a;
   }
 
+  /// 释放轨道滚动控制器。
   @override
   void dispose() {
     _ctrl.dispose();
@@ -750,6 +767,7 @@ class _StepTrackState extends State<_StepTrack> {
     }
   }
 
+  /// 构建横向步骤数字轨道与右侧已完成计数。
   @override
   Widget build(BuildContext context) {
     // ★ 收起态 = [数字轨道][固定 done/total]（2026-10-29 第 1 条）。

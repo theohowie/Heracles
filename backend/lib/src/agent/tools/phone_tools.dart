@@ -77,6 +77,7 @@ observePhoneUi(Capabilities caps) async {
   );
 }
 
+/// 构建手机界面操作工具集（优先无障碍服务，不可用时回落手机 shell）。
 List<Tool> buildPhoneTools(
   ToolFactory f,
   Capabilities caps, {
@@ -379,6 +380,7 @@ List<Tool> buildPhoneTools(
   ];
 }
 
+/// 判断文本是否仅包含可见 ASCII 字符（决定能否走 shell 输入）。
 bool _isAsciiVisible(String text) {
   for (final r in text.runes) {
     if (r < 0x20 || r > 0x7e) return false;

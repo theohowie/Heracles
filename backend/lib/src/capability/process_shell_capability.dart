@@ -61,6 +61,7 @@ class ProcessShellCapability implements ShellCapability {
   final String _workRoot;
   final String? _executable;
 
+  /// 命令执行的工作目录绝对路径。
   String get workRoot => _workRoot;
 
   /// 平台默认 shell。
@@ -76,6 +77,7 @@ class ProcessShellCapability implements ShellCapability {
     return Platform.isWindows ? 'cmd.exe' : '/system/bin/sh';
   }
 
+  /// 根据当前平台与可执行程序生成启动 shell 的参数列表。
   List<String> _shellArgs(String command) {
     if (Platform.isWindows && (_executable == null || _executable == 'cmd.exe')) {
       return ['/c', command];
@@ -146,6 +148,7 @@ class ProcessShellCapability implements ShellCapability {
   // 执行
   // ==========================================================================
 
+  /// 启动子进程执行命令并流式收集输出，支持超时终止与输出截断。
   @override
   Future<CapabilityResult> run(
     String command, {
@@ -294,11 +297,13 @@ class ProcessShellCapability implements ShellCapability {
     }
   }
 
+  /// 将异常对象转为截断到 300 字符的可读字符串。
   static String _humanize(Object e) {
     final s = e.toString();
     return s.length > 300 ? '${s.substring(0, 300)}…' : s;
   }
 
+  /// 将字节数格式化为易读的 B/KB/MB 文本。
   static String _formatSize(int bytes) {
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
@@ -317,8 +322,10 @@ class _CappedBuffer {
   var _bytes = 0;
   var _truncated = false;
 
+  /// 是否因超出字节上限而发生过输出截断。
   bool get truncated => _truncated;
 
+  /// 按字节上限追加输出片段，超限后丢弃后续内容但保持可读。
   void write(String chunk) {
     if (_truncated) return;
     final remaining = maxBytes - _bytes;
@@ -346,6 +353,7 @@ class _CappedBuffer {
     _truncated = true;
   }
 
+  /// 返回当前缓冲中已保留的全部文本内容。
   @override
   String toString() => _buf.toString();
 }

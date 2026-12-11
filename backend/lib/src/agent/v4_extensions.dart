@@ -38,6 +38,7 @@ class SkillEntry {
   final String source;
   final bool enabled;
 
+  /// 序列化技能条目为 JSON 映射。
   Map<String, Object?> toJson() => {
         'name': name,
         'description': description,
@@ -52,6 +53,7 @@ class SkillEntry {
         systemPrompt: body,
       );
 
+  /// 返回修改启用状态后的技能副本。
   SkillEntry copyWith({bool? enabled}) => SkillEntry(
         name: name,
         description: description,
@@ -78,6 +80,7 @@ class SkillParseResult {
   const SkillParseResult({this.skill, this.error});
   final SkillEntry? skill;
   final String? error;
+  /// 是否解析成功。
   bool get ok => skill != null;
 }
 
@@ -143,6 +146,7 @@ class SkillRegistry {
 
   final Map<String, SkillEntry> _skills;
 
+  /// 返回全部已注册技能列表。
   List<SkillEntry> get all => _skills.values.toList(growable: false);
 
   /// 已启用的技能（注入系统提示时用）。
@@ -179,6 +183,7 @@ class SkillRegistry {
   /// 移除（卸载）；未知 ⇒ false。
   bool remove(String name) => _skills.remove(name) != null;
 
+  /// 按名称查找已注册的技能条目。
   SkillEntry? byName(String name) => _skills[name];
 }
 
@@ -213,6 +218,7 @@ class McpServerConfig {
   final Map<String, String> env;
   final bool enabled;
 
+  /// 序列化 MCP 服务器配置为 JSON 映射。
   Map<String, Object?> toJson() => {
         'name': name,
         'transport': transport,
@@ -223,6 +229,7 @@ class McpServerConfig {
         'enabled': enabled,
       };
 
+  /// 返回修改启用状态后的配置副本。
   McpServerConfig copyWith({bool? enabled}) => McpServerConfig(
         name: name,
         transport: transport,
@@ -268,6 +275,7 @@ class McpConfigStore {
 
   final Map<String, McpServerConfig> _servers;
 
+  /// 返回全部 MCP 服务器配置列表。
   List<McpServerConfig> get all => _servers.values.toList(growable: false);
 
   /// 新增/更新（校验失败 ⇒ 返回人话原因，不写入）。
@@ -281,8 +289,10 @@ class McpConfigStore {
   /// 删除（未知 ⇒ false）。
   bool remove(String name) => _servers.remove(name) != null;
 
+  /// 按名称查找 MCP 服务器配置。
   McpServerConfig? byName(String name) => _servers[name];
 
+  /// 启用或停用指定名称的 MCP 服务器，未知名称返回 false。
   bool setEnabled(String name, bool enabled) {
     final s = _servers[name];
     if (s == null) return false;
@@ -338,6 +348,7 @@ class AutomationTask {
   /// 每次运行是否**开一个新会话**（false = 复用同一个会话，形成连续上下文）。
   final bool newSessionPerRun;
 
+  /// 序列化自动化任务配置为 JSON 映射。
   Map<String, Object?> toJson() => {
         'id': id,
         'title': title,
@@ -352,6 +363,7 @@ class AutomationTask {
         'newSessionPerRun': newSessionPerRun,
       };
 
+  /// 返回更新启用状态或运行历史后的任务副本。
   AutomationTask copyWith({bool? enabled, List<AutomationRun>? runHistory}) =>
       AutomationTask(
         id: id,
@@ -381,6 +393,7 @@ class AutomationRun {
   final String? error;
   final int durationMs;
 
+  /// 序列化单次运行记录为 JSON 映射。
   Map<String, Object?> toJson() => {
         'ts': ts,
         'ok': ok,
@@ -423,8 +436,10 @@ class AutomationStore {
   /// **执行**是否需要 App 在前台（2026-11-02 现状 = true，如实标注）。
   static const bool executionRequiresAppForeground = true;
 
+  /// 返回全部自动化任务列表。
   List<AutomationTask> get all => _tasks.values.toList(growable: false);
 
+  /// 校验并写入或更新自动化任务，失败返回错误原因。
   String? upsert(AutomationTask t) {
     final err = validateAutomationTask(t);
     if (err != null) return err;
@@ -432,8 +447,10 @@ class AutomationStore {
     return null;
   }
 
+  /// 按 ID 移除自动化任务，不存在时返回 false。
   bool remove(String id) => _tasks.remove(id) != null;
 
+  /// 启用或停用指定 ID 的自动化任务，未知 ID 返回 false。
   bool setEnabled(String id, bool enabled) {
     final t = _tasks[id];
     if (t == null) return false;

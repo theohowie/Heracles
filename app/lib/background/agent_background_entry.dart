@@ -34,6 +34,8 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import 'dart:ui' show DartPluginRegistrant;
 
 import 'package:flutter/services.dart';
@@ -80,19 +82,22 @@ void runAgentBackgroundMain() {
   //   没有它，`GeneratedPluginRegistrant` 在 native 侧注册的通道不会连到
   //   本 Isolate 的 Dart 侧，`WidgetsFlutterBinding.ensureInitialized()`
   //   会一直等 ⇒ 表现为"引擎建出来了，但入口永远不就绪"（真机复现过）。
-  // ignore: avoid_print
-  print('HERC-BGENGINE dart 入口开始执行');
+  if (kDebugMode) {
+    debugPrint('HERC-BGENGINE dart 入口开始执行');
+  }
   DartPluginRegistrant.ensureInitialized();
   // 后台 Isolate 也要初始化 binding —— 通道/插件都依赖它。
   WidgetsFlutterBinding.ensureInitialized();
   _bindChannel();
-  // ignore: avoid_print
-  print('HERC-BGENGINE dart 通道已绑定');
+  if (kDebugMode) {
+    debugPrint('HERC-BGENGINE dart 通道已绑定');
+  }
   // 注意：这里**不 await** 任何长任务。入口返回后 Engine 仍然存活
   // （由 Kotlin Service 持有），通道回调继续工作。
   unawaited(_announceReady());
 }
 
+/// 绑定后台执行通道的方法处理器，响应宿主下发的任务控制指令。
 void _bindChannel() {
   kAgentRuntimeChannel.setMethodCallHandler((call) async {
     switch (call.method) {
@@ -150,6 +155,7 @@ void _bindChannel() {
   });
 }
 
+/// 获取或懒初始化后台 [AgentRuntime] 实例。
 Future<AgentRuntime> _ensureRuntime() async {
   final existing = _runtime;
   if (existing != null) return existing;
@@ -159,6 +165,7 @@ Future<AgentRuntime> _ensureRuntime() async {
   return runtime;
 }
 
+/// 将后台任务事件转发至宿主通道，发送失败时静默忽略。
 void _forwardEvent(BackgroundTaskEvent event) {
   // 失败不能抛：事件发不出去不该把任务本身搞崩。
   unawaited(kAgentRuntimeChannel
@@ -166,6 +173,7 @@ void _forwardEvent(BackgroundTaskEvent event) {
       .catchError((Object _) {}));
 }
 
+/// 通知宿主后台 Engine 已就绪并附带诊断信息。
 Future<void> _announceReady() async {
   _readySent = true;
   try {
@@ -198,9 +206,13 @@ class BackgroundCancelToken {
   final Completer<void> _signal = Completer<void>();
   LocalRunHandle? activeHandle;
 
+  /// 任务是否已被请求取消。
   bool get isCancelled => _cancelled;
+
+  /// 当取消触发时完成的 Future，用于中断退避等待。
   Future<void> get onCancelled => _signal.future;
 
+  /// 标记取消状态并尝试中断当前活跃的 [LocalRunHandle]。
   Future<void> cancel() async {
     _cancelled = true;
     if (!_signal.isCompleted) _signal.complete();
@@ -213,6 +225,7 @@ class BackgroundCancelToken {
   }
 }
 
+/// 构造生产环境默认的后台 [AgentRuntime] 执行器。
 AgentRuntime _defaultRunnerFactory(BackgroundEventSink sink) {
   BackgroundCancelToken? activeToken;
   return ExecutorAgentRuntime(
@@ -543,8 +556,9 @@ Future<BackgroundTaskOutcome> runTaskInBackground(
           completedSteps: task.completedSteps,
         );
   if (review != null) {
-    // ignore: avoid_print
-    print('HERC-BGENGINE 拒绝自动恢复（副作用未知）：${task.id} ${task.resumeLastTool}');
+    if (kDebugMode) {
+      debugPrint('HERC-BGENGINE 拒绝自动恢复（副作用未知）：${task.id} ${task.resumeLastTool}');
+    }
     sink(BackgroundTaskEvent(
       taskId: task.id,
       kind: 'needs_review',
@@ -605,8 +619,9 @@ Future<BackgroundTaskOutcome> runTaskInBackground(
       message: '网络中断，${delay.inSeconds} 秒后自动重试',
       atMs: DateTime.now().millisecondsSinceEpoch,
     ));
-    // ignore: avoid_print
-    print('HERC-BGENGINE 网络中断，准备第 ${attempt + 1} 次重试（等待 ${delay.inSeconds}s）');
+    if (kDebugMode) {
+      debugPrint('HERC-BGENGINE 网络中断，准备第 ${attempt + 1} 次重试（等待 ${delay.inSeconds}s）');
+    }
     if (cancelToken != null) {
       await Future.any<void>([
         Future<void>.delayed(delay),
@@ -632,6 +647,7 @@ Future<BackgroundTaskOutcome> runTaskInBackground(
   }
 }
 
+/// 使用 [LocalAgentExecutor] 在后台单次执行任务并透传进度事件。
 Future<BackgroundTaskOutcome> _runTaskOnce(
   BackgroundTask task,
   BackgroundEventSink sink, {
@@ -678,8 +694,9 @@ Future<BackgroundTaskOutcome> _runTaskOnce(
         ? task.instruction
         : '$resumeNote\n\n---\n\n${task.instruction}';
     if (resumeNote != null) {
-      // ignore: avoid_print
-      print('HERC-BGENGINE 恢复执行：${task.id}（不是重新开始）');
+      if (kDebugMode) {
+        debugPrint('HERC-BGENGINE 恢复执行：${task.id}（不是重新开始）');
+      }
     }
     final handle = await executor.run(
       request: request,

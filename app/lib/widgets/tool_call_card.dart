@@ -236,6 +236,7 @@ class ToolGroupRow extends StatelessWidget {
   /// 名子里推不出成败（同一工具可能这次成、下次败）。
   final bool failed;
 
+  /// 构建工具分组折叠行。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -328,6 +329,7 @@ String toolCallLabel(String tool, Map<String, String> args,
   return failed ? '$head（失败）' : head;
 }
 
+/// 将内部工具名映射为面向用户的中文动作短语（未登记则原样返回）。
 String friendlyToolName(String tool) => switch (tool) {
       'write_file' => '修改文件代码',
       'read_file' => '读取文件',
@@ -667,11 +669,13 @@ class DiffStat {
   /// 结果里到底有没有 diff 结构（没有 ⇒ 不显示"+0 −0"这种假统计）。
   final bool isDiff;
 
+  /// 是否包含任意新增或删除行数。
   bool get hasChanges => added > 0 || removed > 0;
 
   /// `+12 −3`（用真正的减号 U+2212，不是连字符 —— 与 GitHub / DeepSeek harness 一致）。
   String get label => '+$added −$removed';
 
+  /// 返回包含增删统计与有效性标记的调试字符串。
   @override
   String toString() => 'DiffStat($label, isDiff=$isDiff)';
 }
@@ -814,6 +818,7 @@ class ToolCallCard extends StatefulWidget {
   /// 保证单独使用本组件时（测试、预览）可见行为与正式默认档相同。
   final StepDetail stepDetail;
 
+  /// 创建工具调用卡片对应的状态对象。
   @override
   State<ToolCallCard> createState() => _ToolCallCardState();
 }
@@ -856,6 +861,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
   final ScrollController _resV = ScrollController();
   final ScrollController _resH = ScrollController();
 
+  /// 释放命令层与结果层的四个滚动控制器。
   @override
   void dispose() {
     _cmdV.dispose();
@@ -865,6 +871,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
     super.dispose();
   }
 
+  /// 构建工具调用标题行及按档位展开的明细区域。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -1160,6 +1167,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
     );
   }
 
+  /// 构建双层命令卡片（命令层、结果层及右上角悬浮退出码与复制按钮）。
   Widget _commandCard(Hue h, HToolCall call, CommandSurface surface) {
     final running = call.status == ToolStatus.running;
     final exitCode = commandExitCodeOf(call);
@@ -1280,6 +1288,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
     );
   }
 
+  /// 复制当前命令及清理后的输出文本到剪贴板。
   void _copyCommand(HToolCall call) => copyToolCallCommand(context, call);
 
   /// 命令层：逐行 = 前缀（首行状态点+执行面名 / 其余行号）+ 命令。
@@ -1329,6 +1338,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
     );
   }
 
+  /// 构建命令层单行内容（首行显示状态点与执行面名，后续行显示行号）。
   Widget _commandLine(Hue h, int index, String line,
       CommandSurface surface, Color dotColor, TextStyle style) {
     final prefix = index == 0
@@ -1502,6 +1512,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
     return '';
   }
 
+  /// 构建写类工具的文件改动摘要与可折叠完整 diff 区块。
   Widget _diffSection(BuildContext context, Hue h, HToolCall call) {
     // 失败 ⇒ 整个 diff 区块不渲染（连参数原文也不当 diff 展示）
     if (call.status == ToolStatus.failure) return const SizedBox.shrink();
@@ -1669,6 +1680,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
     return '${v.substring(0, limit)}…';
   }
 
+  /// 判断文本在当前展示档位下是否需要截断。
   bool _isTruncated(String v, StepDetail detail) =>
       !detail.fullResult && v.length > StepDetail.summaryChars;
 
@@ -1720,6 +1732,7 @@ class _ToolCallCardState extends State<ToolCallCard> {
     );
   }
 
+  /// 构建单个参数名值对行，并在文本被截断时淡化文字颜色。
   Widget _kv(Hue h, String k, String v, {bool truncated = false}) => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1825,9 +1838,11 @@ class MarkdownImageScope extends InheritedWidget {
 
   final String? baseDir;
 
+  /// 获取祖先作用域提供的相对图片基准目录（不存在时返回 null）。
   static String? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<MarkdownImageScope>()?.baseDir;
 
+  /// 当图片解析根目录变化时通知依赖子树重建。
   @override
   bool updateShouldNotify(covariant MarkdownImageScope oldWidget) =>
       baseDir != oldWidget.baseDir;
@@ -1862,6 +1877,7 @@ class MarkdownLite extends StatelessWidget {
   /// 正文 / 标题 / 列表的墨色（[color] 优先）。
   Color _ink(Hue h) => color ?? h.text;
 
+  /// 按块级语法扫描并构建 Markdown 内容列（代码块、表格、引用、图片网格与行级文本）。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -2066,6 +2082,7 @@ class MarkdownLite extends StatelessWidget {
   // 代码块 / 引用
   // ============================================================
 
+  /// 渲染支持横向滚动的围栏代码块容器。
   Widget _codeBlock(Hue h, String code) {
     return Container(
       width: double.infinity,
@@ -2119,6 +2136,7 @@ class MarkdownLite extends StatelessWidget {
   // 逐行渲染（标题 / 列表 / 段落 / 空行）
   // ============================================================
 
+  /// 渲染单行 Markdown（标题、无序列表、空行或普通段落）。
   Widget _line(Hue h, String line) {
     final t = line.trimLeft();
 
@@ -2164,6 +2182,7 @@ class MarkdownLite extends StatelessWidget {
     return _rich(h, line);
   }
 
+  /// 渲染指定字号的加粗标题文本。
   Widget _heading(Hue h, String text, double size) {
     return Padding(
       padding: const EdgeInsets.only(top: HSpace.xs),
@@ -2234,6 +2253,7 @@ class _LinkifiedLine extends StatefulWidget {
   final TextStyle base;
   final Color accent;
 
+  /// 创建行内富文本链接状态对象。
   @override
   State<_LinkifiedLine> createState() => _LinkifiedLineState();
 }
@@ -2242,24 +2262,28 @@ class _LinkifiedLineState extends State<_LinkifiedLine> {
   List<InlineToken> _tokens = const <InlineToken>[];
   List<TapGestureRecognizer?> _taps = const <TapGestureRecognizer?>[];
 
+  /// 初始化状态并解析当前行的行内标记与链接手势。
   @override
   void initState() {
     super.initState();
     _parse();
   }
 
+  /// 当行文本变更时重新解析行内标记与手势识别器。
   @override
   void didUpdateWidget(covariant _LinkifiedLine oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.line != widget.line) _parse();
   }
 
+  /// 释放所有行内链接的点击手势识别器。
   @override
   void dispose() {
     _disposeTaps();
     super.dispose();
   }
 
+  /// 释放已创建的点击手势识别器并清空列表。
   void _disposeTaps() {
     for (final t in _taps) {
       t?.dispose();
@@ -2267,6 +2291,7 @@ class _LinkifiedLineState extends State<_LinkifiedLine> {
     _taps = const <TapGestureRecognizer?>[];
   }
 
+  /// 先释放旧识别器，再将行文本解析为行内 token 及对应的点击回调。
   void _parse() {
     _disposeTaps();
     _tokens = parseMarkdownInline(widget.line);
@@ -2281,6 +2306,7 @@ class _LinkifiedLineState extends State<_LinkifiedLine> {
     });
   }
 
+  /// 根据行内 token 类型（粗体、行内代码、可点击链接）计算文本样式。
   TextStyle _styleFor(InlineToken t) {
     var s = widget.base;
     if (t.kind == InlineKind.bold) {
@@ -2305,6 +2331,7 @@ class _LinkifiedLineState extends State<_LinkifiedLine> {
     return s;
   }
 
+  /// 将解析后的行内 token 与点击手势组装为可渲染的富文本。
   @override
   Widget build(BuildContext context) {
     final spans = <TextSpan>[
@@ -2330,6 +2357,7 @@ class _ClaimHorizontalDrag extends StatelessWidget {
 
   final Widget child;
 
+  /// 使用透明手势识别器占住横向拖动竞技场，防止误触外层侧滑抽屉。
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -2381,6 +2409,7 @@ class CommandSheetTrailing extends StatelessWidget {
   final bool showExitCode;
   final VoidCallback? onCopy;
 
+  /// 构建详情抽屉标题栏右侧的退出码胶囊与复制按钮组。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -2452,6 +2481,7 @@ class CommandSheetTitle extends StatelessWidget {
   final int? exitCode;
   final VoidCallback? onCopy;
 
+  /// 构建包含标题、退出码胶囊与复制按钮的抽屉标题栏。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -2563,6 +2593,7 @@ class MarkdownImageGrid extends StatelessWidget {
   final List<({String alt, String rawSrc})> images;
   final String? baseDir;
 
+  /// 组装当前批次全部图片条目并打开全屏多图画廊。
   void _openGallery(BuildContext context, int index) {
     final gallery = <ImageGalleryItem>[
       for (final img in images)
@@ -2579,6 +2610,7 @@ class MarkdownImageGrid extends StatelessWidget {
     showImageGalleryViewer(context, gallery, initialIndex: index);
   }
 
+  /// 构建最多 2 行 3 列的正方形图片网格，超出 6 张时在末格叠加数量角标。
   @override
   Widget build(BuildContext context) {
     if (images.isEmpty) return const SizedBox.shrink();
@@ -2652,6 +2684,7 @@ class MarkdownInlineImage extends StatefulWidget {
   final int overflowCount;
   final VoidCallback? onTap;
 
+  /// 创建内联图片组件对应的状态对象。
   @override
   State<MarkdownInlineImage> createState() => _MarkdownInlineImageState();
 }
@@ -2659,18 +2692,22 @@ class MarkdownInlineImage extends StatefulWidget {
 class _MarkdownInlineImageState extends State<MarkdownInlineImage> {
   Future<Uint8List?>? _channelBytesFuture;
 
+  /// 解析后的图片路径或 URL。
   String get _resolved =>
       resolveMarkdownImageSrc(widget.rawSrc, baseDir: widget.baseDir);
 
+  /// 解析后的图片地址是否为网络 URL。
   bool get _isNetwork =>
       _resolved.startsWith('http://') || _resolved.startsWith('https://');
 
+  /// 初始化状态并在本地文件直读不可用时触发设备通道回退加载。
   @override
   void initState() {
     super.initState();
     _initFallbackIfNeeded();
   }
 
+  /// 图片地址或根目录变化时重置通道缓存并按需重新加载。
   @override
   void didUpdateWidget(covariant MarkdownInlineImage oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -2681,6 +2718,7 @@ class _MarkdownInlineImageState extends State<MarkdownInlineImage> {
     }
   }
 
+  /// 本地路径文件不存在时发起通过设备通道读取字节的异步请求。
   void _initFallbackIfNeeded() {
     if (_isNetwork) return;
     final path = _resolved;
@@ -2690,6 +2728,7 @@ class _MarkdownInlineImageState extends State<MarkdownInlineImage> {
     }
   }
 
+  /// 通过设备通道 `fs.readBytes` 读取图片字节数据，失败时返回 null。
   Future<Uint8List?> _loadViaChannel(String path) async {
     try {
       final raw = await const DeviceChannelClient()
@@ -2702,6 +2741,7 @@ class _MarkdownInlineImageState extends State<MarkdownInlineImage> {
     return null;
   }
 
+  /// 为图片内容包上圆角边框、可选超限数量蒙版与点击手势。
   Widget _frame(Hue h, Widget child, {VoidCallback? onTap}) {
     final effectiveTap = widget.onTap ?? onTap;
     final content = Stack(
@@ -2750,6 +2790,7 @@ class _MarkdownInlineImageState extends State<MarkdownInlineImage> {
         : GestureDetector(onTap: effectiveTap, child: shaped);
   }
 
+  /// 图片加载失败或不可读时展示图标与文件名占位行。
   Widget _fallback(Hue h) {
     final label = widget.alt.isNotEmpty
         ? widget.alt
@@ -2775,6 +2816,7 @@ class _MarkdownInlineImageState extends State<MarkdownInlineImage> {
     );
   }
 
+  /// 按网络图、本地文件或设备通道字节回退顺序构建内联图片视图。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

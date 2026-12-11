@@ -31,6 +31,7 @@ class WirelessAdbResult {
   final int? exitCode;
   final bool timedOut;
 
+  /// 从原生通道返回的 Map 解析生成操作结果对象。
   factory WirelessAdbResult.fromMap(Map<String, Object?> m) =>
       WirelessAdbResult(
         ok: m['ok'] == true,
@@ -70,6 +71,7 @@ class WirelessAdbStatus {
     serverPort: '',
   );
 
+  /// 从原生通道返回的 Map 解析生成无线 ADB 当前状态。
   factory WirelessAdbStatus.fromMap(Map<String, Object?> m) =>
       WirelessAdbStatus(
         binaryReady: m['binaryReady'] == true,
@@ -88,6 +90,7 @@ class WirelessAdbService {
 
   final MethodChannel _ch;
 
+  /// 查询原生侧当前的无线 ADB 状态（二进制就绪、配对与可达性）。
   Future<WirelessAdbStatus> status() async {
     try {
       final raw = await _ch.invokeMethod<Map<Object?, Object?>>('status');
@@ -100,8 +103,10 @@ class WirelessAdbService {
     }
   }
 
+  /// 对内置无线 ADB 环境执行自检并返回原始检查输出。
   Future<WirelessAdbResult> selfTest() => _call('selfTest');
 
+  /// 使用主机、配对端口与 6 位配对码执行无线调试配对。
   Future<WirelessAdbResult> pair({
     required String host,
     required int pairPort,
@@ -112,11 +117,13 @@ class WirelessAdbService {
     'pairingCode': pairingCode,
   });
 
+  /// 连接到指定主机与端口的无线 ADB 调试服务。
   Future<WirelessAdbResult> connect({
     required String host,
     required int port,
   }) => _call('connect', {'host': host, 'port': port});
 
+  /// 断开当前已连接的无线 ADB 会话。
   Future<WirelessAdbResult> disconnect() => _call('disconnect');
 
   /// 打开系统「关于手机」—— 开发者模式的入口（连点「版本号」7 次）。
@@ -139,9 +146,11 @@ class WirelessAdbService {
   Future<WirelessAdbResult> cancelPairingNotification() =>
       _call('cancelPairingNotification');
 
+  /// 通过无线 ADB 执行单条 shell 命令并等待超时内返回结果。
   Future<WirelessAdbResult> run(String command, {int timeoutMs = 120000}) =>
       _call('run', {'command': command, 'timeoutMs': timeoutMs});
 
+  /// 统一调用原生 MethodChannel 方法并兜底捕获平台异常。
   Future<WirelessAdbResult> _call(
     String method, [
     Map<String, Object?>? args,

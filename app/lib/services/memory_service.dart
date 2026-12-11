@@ -119,6 +119,7 @@ class MemoryServiceError implements Exception {
         if (address != null) 'address': address,
       };
 
+  /// 返回包含错误码、提示与可选寻址信息的字符串表示。
   @override
   String toString() => 'MemoryServiceError($code): $message'
       '${address == null ? '' : ' @ $address'}';
@@ -254,6 +255,7 @@ class ScopedMemoryEntry {
         expiresAt: expiresAt,
       );
 
+  /// 返回不含记忆正文、仅含作用域、来源与字数的调试摘要。
   @override
   String toString() =>
       'ScopedMemoryEntry(${scope.wireName}, $source, ${text.length} 字)';
@@ -392,6 +394,7 @@ class _FileScan {
   final int skippedForeign;
   final bool truncated;
 
+  /// 文件中的非存活行数（总行数减去存活条目数）。
   int get invalidLines =>
       totalLines > entries.length ? totalLines - entries.length : 0;
 }
@@ -1114,6 +1117,7 @@ class ScopedMemoryService {
   // 本地（workspace/session）写事务
   // --------------------------------------------------------------------------
 
+  /// 在文件写队列内校验文本、按需淘汰旧条目并将新记忆追加到本地 JSONL。
   Future<MemoryWriteOutcome> _writeLocal(
     _ResolvedAddress resolved,
     String text, {
@@ -1171,6 +1175,7 @@ class ScopedMemoryService {
     });
   }
 
+  /// 在文件写队列内按同 id 追加新版本以更新本地记忆条目。
   Future<MemoryWriteOutcome> _updateLocal(
     _ResolvedAddress resolved,
     String id,
@@ -1290,6 +1295,7 @@ class ScopedMemoryService {
     });
   }
 
+  /// 按需创建工作区记忆目录及其 `session` 子目录，并缓存已创建的目录。
   Future<void> _ensureDirs(String path) async {
     final memoryDir = _memoryDirOf(path);
     final dirs = <String>[
@@ -1303,8 +1309,10 @@ class ScopedMemoryService {
     }
   }
 
+  /// 判断路径是否位于工作区记忆目录的 `session` 子目录下。
   bool _hasSessionDir(String path) => path.contains('/$memoryDirRel/session/');
 
+  /// 从记忆文件路径中截取所属的 `.heracles/memory` 目录路径。
   String _memoryDirOf(String path) {
     final i = path.indexOf('/$memoryDirRel/');
     return i > 0 ? path.substring(0, i + memoryDirRel.length + 1) : path;
@@ -1338,6 +1346,7 @@ class ScopedMemoryService {
     );
   }
 
+  /// 读取指定记忆文件并解析、折叠墓碑，返回未过滤过期条目的扫描结果。
   Future<_FileScan> _scanFile(
     String path, {
     required MemoryScope scope,
@@ -1536,6 +1545,7 @@ class ScopedMemoryService {
     );
   }
 
+  /// 读取记忆文件全文并计算其 UTF-8 字节长度。
   Future<int> _fileBytes(String path) async {
     final text = (await _readText(path)).text;
     return _utf8Length(text);
@@ -1603,6 +1613,7 @@ class ScopedMemoryService {
   // global 作用域（走 memory.* 通道）
   // --------------------------------------------------------------------------
 
+  /// 通过 `memory.list` 读取全局记忆，旧版设备桥不支持时回落解析 `memory.read`。
   Future<MemoryScanResult> _readGlobal({required bool includeExpired}) async {
     final raw = await _ch.call('memory.list', <String, Object?>{
       'includeExpired': includeExpired,
@@ -1664,6 +1675,7 @@ class ScopedMemoryService {
     );
   }
 
+  /// 调用 `memory.userEdit` 通道执行用户对全局记忆的增删改及清空操作。
   Future<MemoryWriteOutcome> _globalUserEdit(Map<String, Object?> args) async {
     final raw = await _ch.call('memory.userEdit', args);
     final err = errorOf(raw);
@@ -1687,6 +1699,7 @@ class ScopedMemoryService {
     );
   }
 
+  /// 将通道返回的 Map 解码为 [ScopedMemoryEntry]，缺少必填字段时返回 `null`。
   ScopedMemoryEntry? _entryFromChannel(Map<String, Object?> j) {
     final id = j['id'];
     final text = j['text'];
@@ -1710,6 +1723,7 @@ class ScopedMemoryService {
   // 小工具
   // --------------------------------------------------------------------------
 
+  /// 校验记忆正文非空、未超过长度上限且不含疑似密钥或令牌。
   void _checkEntryText(String raw) {
     final t = raw.trim();
     if (t.isEmpty) {
@@ -1733,6 +1747,7 @@ class ScopedMemoryService {
     }
   }
 
+  /// 按关键词相关性与创建时间降序筛选并排序记忆条目。
   List<ScopedMemoryEntry> _rankByQuery(
     List<ScopedMemoryEntry> entries,
     Set<String> keywords,
@@ -1751,11 +1766,13 @@ class ScopedMemoryService {
     ].take(limit).toList();
   }
 
+  /// 估算一组记忆条目按 JSONL 行落盘后的 UTF-8 总字节数。
   int _entriesBytes(List<ScopedMemoryEntry> entries) => entries.fold<int>(
         0,
         (n, e) => n + _utf8Length(jsonEncode(e.toJson())) + 1,
       );
 
+  /// 将已解析的内部寻址上下文序列化为错误上报用的 Map。
   Map<String, Object?> _resolvedAddressJson(_ResolvedAddress r) =>
       <String, Object?>{
         'scope': r.scope.wireName,
@@ -1763,6 +1780,7 @@ class ScopedMemoryService {
         if (r.workspacePath != null) 'workspacePath': r.workspacePath,
       };
 
+  /// 规范化文件路径分隔符并折叠多余斜杠及末尾斜杠。
   static String _normalizeFsPath(String raw) {
     var t = raw.trim().replaceAll('\\', '/');
     t = t.replaceAll(RegExp('/{2,}'), '/');
@@ -1770,8 +1788,10 @@ class ScopedMemoryService {
     return t;
   }
 
+  /// 计算字符串的 UTF-8 编码字节数。
   static int _utf8Length(String s) => utf8.encode(s).length;
 
+  /// 输出记忆服务调试日志（调用方须确保不含记忆正文）。
   void _log(String message) {
     // SEC：只允许 id/条数/长度 —— 调用方保证 message 里没有记忆正文
     debugPrint('[heracles][memory] $message');

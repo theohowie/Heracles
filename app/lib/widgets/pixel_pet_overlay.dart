@@ -29,10 +29,12 @@ class PetGroundMeasurer extends SingleChildRenderObjectWidget {
 
   final ValueNotifier<double> heightNotifier;
 
+  /// 创建用于同步子组件高度的渲染对象。
   @override
   RenderObject createRenderObject(BuildContext context) =>
       _RenderPetGroundMeasurer(heightNotifier);
 
+  /// 更新渲染对象持有的高度通知器。
   @override
   void updateRenderObject(
     BuildContext context,
@@ -48,6 +50,7 @@ class _RenderPetGroundMeasurer extends RenderProxyBox {
   ValueNotifier<double> heightNotifier;
   double _lastReported = -1;
 
+  /// 完成布局并在帧后将变更的高度写入 [heightNotifier]。
   @override
   void performLayout() {
     super.performLayout();
@@ -85,6 +88,7 @@ class PixelPetOverlay extends StatefulWidget {
   /// 任务完成触发器（值递增时触发宠物「任务完成庆祝动作」）。
   final ValueListenable<int>? celebrateTrigger;
 
+  /// 创建像素宠物浮层的状态对象。
   @override
   State<PixelPetOverlay> createState() => _PixelPetOverlayState();
 }
@@ -119,6 +123,7 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
   static const double _edgePad = 24;
   static const double _hitPad = 10;
 
+  /// 初始化庆祝事件监听并启动逐帧驱动的 Ticker。
   @override
   void initState() {
     super.initState();
@@ -126,6 +131,7 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
     _ticker = createTicker(_onTick)..start();
   }
 
+  /// 在组件更新时重新绑定 `celebrateTrigger` 监听。
   @override
   void didUpdateWidget(covariant PixelPetOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -135,6 +141,7 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
     }
   }
 
+  /// 移除事件监听并释放 Ticker 资源。
   @override
   void dispose() {
     widget.celebrateTrigger?.removeListener(_onCelebrateTriggered);
@@ -142,6 +149,7 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
     super.dispose();
   }
 
+  /// 响应任务完成触发器，切换为连跳庆祝动作并播放金星特效。
   void _onCelebrateTriggered() {
     if (!mounted || _mode == _PetMode.drag) return;
     setState(() {
@@ -155,6 +163,7 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
     });
   }
 
+  /// 计算宠物当前脚底基准线距离底部的安全高度。
   double _currentGroundBottom() {
     final raw = widget.groundHeightListenable?.value ?? 0.0;
     if (raw <= 0) return 0.0;
@@ -162,6 +171,7 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
     return (raw - widget.groundInset).clamp(0.0, maxGround);
   }
 
+  /// 每帧推进宠物物理状态、巡逻计时与粒子特效进度。
   void _onTick(Duration elapsed) {
     if (_lastTick == Duration.zero) {
       _lastTick = elapsed;
@@ -294,6 +304,7 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
     }
   }
 
+  /// 处理轻点交互，触发小跳动作与爱心气泡特效。
   void _onTap() {
     if (_mode == _PetMode.drag) return;
     setState(() {
@@ -308,6 +319,7 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
     });
   }
 
+  /// 开始拖拽宠物，进入悬空拖拽状态并清零垂直速度。
   void _onPanStart(DragStartDetails details) {
     setState(() {
       _mode = _PetMode.drag;
@@ -316,6 +328,7 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
     });
   }
 
+  /// 更新拖拽坐标、朝向及随横向速度变化的钟摆倾角。
   void _onPanUpdate(DragUpdateDetails details) {
     final maxX = math.max(_edgePad, _stageW - widget.spriteSize - _edgePad);
     final groundBottom = _currentGroundBottom();
@@ -332,6 +345,7 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
     });
   }
 
+  /// 结束拖拽，悬空时切换为下落状态，贴地时恢复巡逻。
   void _onPanEnd(DragEndDetails details) {
     setState(() {
       if (_y > 1) {
@@ -346,6 +360,7 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
     });
   }
 
+  /// 拖拽手势取消时按当前高度恢复下落或待机状态。
   void _onPanCancel() {
     setState(() {
       if (_y > 1) {
@@ -358,6 +373,7 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
     });
   }
 
+  /// 返回当前动作模式与动画相位对应的精灵帧名称。
   String get _currentFrame {
     switch (_mode) {
       case _PetMode.drag:
@@ -376,6 +392,7 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
     }
   }
 
+  /// 构建包含地面投影、头顶特效与可交互宠物本体的舞台层。
   Widget _buildStage(BuildContext context, double groundBottom) {
     final h = Hue.of(context);
     return LayoutBuilder(
@@ -478,6 +495,7 @@ class _PixelPetOverlayState extends State<PixelPetOverlay>
     );
   }
 
+  /// 根据地面高度监听构建像素宠物浮层。
   @override
   Widget build(BuildContext context) {
     final listenable = widget.groundHeightListenable;
@@ -519,6 +537,7 @@ class _PetFxPainter extends CustomPainter {
     '..y..',
   ];
 
+  /// 按字符点阵网格在画布上逐像素绘制迷你图案。
   void _drawMini(Canvas canvas, List<String> grid, double ox, double oy, double px, Color color) {
     final paint = Paint()
       ..color = color
@@ -535,6 +554,7 @@ class _PetFxPainter extends CustomPainter {
     }
   }
 
+  /// 绘制点击爱心或任务完成时的三颗闪烁金星特效。
   @override
   void paint(Canvas canvas, Size size) {
     if (!celebrate) {
@@ -551,6 +571,7 @@ class _PetFxPainter extends CustomPainter {
     _drawMini(canvas, _star, size.width * 0.74, 6, 2.0, accent);
   }
 
+  /// 判断特效类型或闪烁帧是否变化以决定是否重绘。
   @override
   bool shouldRepaint(covariant _PetFxPainter oldDelegate) =>
       oldDelegate.celebrate != celebrate ||

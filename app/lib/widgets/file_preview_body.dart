@@ -569,12 +569,14 @@ Future<FilePreviewData> loadFilePreviewData(
   }
 }
 
+/// 从设备通道返回值中提取字节数组。
 Uint8List? _extractBytes(dynamic rawBytes) {
   if (rawBytes is Uint8List) return rawBytes;
   if (rawBytes is List) return Uint8List.fromList(rawBytes.cast<int>());
   return null;
 }
 
+/// 将字节数格式化为易读的文件大小字符串。
 String? _formatFileBytes(int? bytes) {
   if (bytes == null || bytes < 0) return null;
   if (bytes < 1024) return '$bytes B';
@@ -600,6 +602,7 @@ class FilePreviewHeaderActions extends StatelessWidget {
   final bool fullscreen;
   final VoidCallback onToggleFullscreen;
 
+  /// 构建包含模式切换与全屏展开按钮的标题栏操作区。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -662,6 +665,7 @@ class _ModePillSegmented extends StatelessWidget {
   final bool showCode;
   final ValueChanged<bool> onChanged;
 
+  /// 构建「预览 / 代码」胶囊分段切换控件。
   @override
   Widget build(BuildContext context) {
     Widget seg(String label, bool active, VoidCallback onTap) {
@@ -721,6 +725,7 @@ class FilePreviewBody extends StatelessWidget {
   final bool showCode;
   final bool fullscreen;
 
+  /// 根据文件类型与视图模式渲染对应的预览内容。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -1014,6 +1019,7 @@ class _SpreadsheetPreviewView extends StatefulWidget {
   final List<PreviewSheetTable> sheets;
   final Hue h;
 
+  /// 创建表格预览组件的状态对象。
   @override
   State<_SpreadsheetPreviewView> createState() => _SpreadsheetPreviewViewState();
 }
@@ -1021,6 +1027,7 @@ class _SpreadsheetPreviewView extends StatefulWidget {
 class _SpreadsheetPreviewViewState extends State<_SpreadsheetPreviewView> {
   int _sheetIdx = 0;
 
+  /// 构建支持多工作表切换与横向滚动的表格预览视图。
   @override
   Widget build(BuildContext context) {
     final h = widget.h;
@@ -1123,6 +1130,7 @@ class _PptxVisualDeckView extends StatelessWidget {
   final PptxVisualDeck deck;
   final Hue h;
 
+  /// 构建逐页展示的 PPTX 幻灯片视觉预览列表。
   @override
   Widget build(BuildContext context) {
     final slides = deck.slides;
@@ -1171,6 +1179,7 @@ class _PptxVisualDeckView extends StatelessWidget {
     );
   }
 
+  /// 打开指定幻灯片的全屏双指缩放查看弹窗。
   void _openSlideZoom(
     BuildContext context,
     PptxVisualSlide slide,
@@ -1244,6 +1253,7 @@ class _PptxSlideCanvas extends StatelessWidget {
 
   static const double _logicalW = 960.0;
 
+  /// 构建按比例缩放的单页幻灯片逻辑画布。
   @override
   Widget build(BuildContext context) {
     final logicalH = _logicalW / aspectRatio;
@@ -1277,6 +1287,7 @@ class _PptxSlideCanvas extends StatelessWidget {
     );
   }
 
+  /// 根据元素位置、尺寸与旋转角度构建单个幻灯片视觉元素。
   Widget _buildElement(PptxVisualElement el, double cw, double ch) {
     final left = el.left * cw;
     final top = el.top * ch;
@@ -1314,6 +1325,7 @@ class _PptxSlideCanvas extends StatelessWidget {
     );
   }
 
+  /// 构建幻灯片中的形状、线条及富文本段落组件。
   Widget _buildShape(PptxShapeElement el) {
     if (el.isLine && el.strokeColor != null) {
       return Center(
@@ -1438,6 +1450,7 @@ class _PptxSlideCanvas extends StatelessWidget {
     return textBox;
   }
 
+  /// 构建幻灯片中的表格元素组件。
   Widget _buildTable(PptxTableElement el) {
     final maxCols = el.rows.fold<int>(
       0,

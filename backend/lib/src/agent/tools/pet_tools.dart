@@ -48,6 +48,7 @@ List<Tool> buildPetTools() {
             'type': 'object',
             'description':
                 '纯文字绘制时使用：单字符到 #RRGGBB 十六进制颜色的映射（`.` 固定表示透明）',
+            'properties': <String, Object?>{},
             'additionalProperties': {'type': 'string'},
           },
           'idle': {

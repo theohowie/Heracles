@@ -127,12 +127,14 @@ class GitService implements GitCapability {
   // 内部工具
   // ==========================================================================
 
+  /// 将异常转换为截断后的 [CapabilityFailure]。
   CapabilityFailure _fail(Object e, {bool retryable = false}) {
     final s = e.toString();
     final clipped = s.length > 300 ? '${s.substring(0, 300)}…' : s;
     return CapabilityFailure(clipped, isRetryable: retryable);
   }
 
+  /// 打开指定路径对应的 Git 仓库句柄。
   git.Repository _open(String path, {bool writable = true}) => git.Repository.open(
         _resolve(path),
         access: writable
@@ -159,6 +161,7 @@ class GitService implements GitCapability {
         timezone: '+0000',
       );
 
+  /// 将 UTC 秒级时间戳格式化为可读时间字符串。
   String _fmtTime(int seconds) {
     final dt =
         DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
@@ -191,6 +194,7 @@ class GitService implements GitCapability {
   // 只读
   // ==========================================================================
 
+  /// 判断指定路径是否位于有效的 Git 仓库内。
   @override
   Future<bool> isRepository(String path) async {
     try {
@@ -200,6 +204,7 @@ class GitService implements GitCapability {
     }
   }
 
+  /// 读取并返回仓库当前工作区与暂存区的状态摘要。
   @override
   Future<CapabilityResult> status(String path) async {
     git.Repository? repo;
@@ -223,6 +228,7 @@ class GitService implements GitCapability {
     }
   }
 
+  /// 读取并返回指定分支或 HEAD 的最近提交记录。
   @override
   Future<CapabilityResult> log(
     String path, {
@@ -256,6 +262,7 @@ class GitService implements GitCapability {
     }
   }
 
+  /// 列出暂存区或工作区中的文件改动清单。
   @override
   Future<CapabilityResult> diff(
     String path, {
@@ -299,6 +306,7 @@ class GitService implements GitCapability {
     }
   }
 
+  /// 列出仓库的本地分支及远端跟踪分支。
   @override
   Future<CapabilityResult> branches(String path) async {
     git.Repository? repo;
@@ -341,6 +349,7 @@ class GitService implements GitCapability {
     }
   }
 
+  /// 查看指定提交的作者、时间及完整提交信息。
   @override
   Future<CapabilityResult> showCommit(String path, {required String id}) async {
     git.Repository? repo;
@@ -372,6 +381,7 @@ class GitService implements GitCapability {
   // 改本仓库
   // ==========================================================================
 
+  /// 在指定目录初始化新的 Git 仓库并设置默认分支。
   @override
   Future<CapabilityResult> init(String path,
       {String defaultBranch = 'main'}) async {
@@ -393,6 +403,7 @@ class GitService implements GitCapability {
     }
   }
 
+  /// 将指定文件或全部改动加入 Git 暂存区。
   @override
   Future<CapabilityResult> stage(String path,
       {List<String> paths = const []}) async {
@@ -423,6 +434,7 @@ class GitService implements GitCapability {
     }
   }
 
+  /// 将指定文件或全部改动从暂存区撤回。
   @override
   Future<CapabilityResult> unstage(String path,
       {List<String> paths = const []}) async {
@@ -456,6 +468,7 @@ class GitService implements GitCapability {
     }
   }
 
+  /// 提交当前暂存区中的所有改动并生成新提交。
   @override
   Future<CapabilityResult> commit(
     String path, {
@@ -502,6 +515,7 @@ class GitService implements GitCapability {
     }
   }
 
+  /// 切换或新建分支，并在需要时自动建立远端跟踪分支。
   @override
   Future<CapabilityResult> checkout(
     String path, {
@@ -592,6 +606,7 @@ class GitService implements GitCapability {
     }
   }
 
+  /// 从 `origin` 远端拉取最新引用和对象但不自动合并。
   @override
   Future<CapabilityResult> fetch(String path, {String? token}) async {
     git.Repository? repo;
@@ -675,6 +690,7 @@ class GitService implements GitCapability {
     }
   }
 
+  /// 判断 `maybeAncestor` 是否为 `of` 的祖先提交（用于快进检查）。
   bool _isAncestor(git.Repository repo, git.ObjectId maybeAncestor, git.ObjectId of) {
     // 沿着 of 的父链往上找，看能不能碰到 maybeAncestor。
     final seen = <git.ObjectId>{};
@@ -689,6 +705,7 @@ class GitService implements GitCapability {
     return false;
   }
 
+  /// 将当前分支推送到 `origin` 远端并按需设置上游跟踪。
   @override
   Future<CapabilityResult> push(
     String path, {

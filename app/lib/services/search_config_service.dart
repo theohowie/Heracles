@@ -62,13 +62,16 @@ class SecureSearchCredStore implements SearchCredStore {
   /// 测试替身…）。**不要**把它暴露给 UI 层当作"读全部凭据"的入口。
   final FlutterSecureStorage storage;
 
+  /// 从安全存储读取指定键的值。
   @override
   Future<String?> read(String key) => storage.read(key: key);
 
+  /// 向安全存储写入或覆盖指定键的值。
   @override
   Future<void> write(String key, String value) =>
       storage.write(key: key, value: value);
 
+  /// 从安全存储删除指定键。
   @override
   Future<void> delete(String key) => storage.delete(key: key);
 }
@@ -97,6 +100,7 @@ class SearchSaveResult {
   /// 机器码；成功或"非契约内错误"时为 `null`。
   final String? code;
 
+  /// 返回保存结果状态与错误信息的字符串表示。
   @override
   String toString() =>
       ok ? 'SearchSaveResult.ok()' : 'SearchSaveResult.failed($code): $message';
@@ -111,6 +115,7 @@ class SearchConfigException implements Exception {
   final String message;
   final String? code;
 
+  /// 返回脱敏错误码与异常说明的字符串表示。
   @override
   String toString() => 'SearchConfigException(${code ?? '-'}): $message';
 }
@@ -173,6 +178,7 @@ class SearchConfigService {
     return (endpoint: ep, key: key);
   }
 
+  /// 读取配置并迁移清理遗留的 API Key，同时更新本地缓存的 endpoint。
   Future<({String endpoint, bool hasKey})> _readMigrateKey() async {
     final r = await _readRawMigrating();
     _lastEndpoint = (r.endpoint ?? '').trim();

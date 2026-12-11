@@ -29,10 +29,12 @@ object AgentTaskEventBus {
     private val listeners = mutableListOf<(Map<String, Any?>) -> Unit>()
     private val lock = Any()
 
+    /** 注册后台任务事件的内存订阅者。 */
     fun addListener(listener: (Map<String, Any?>) -> Unit) {
         synchronized(lock) { listeners.add(listener) }
     }
 
+    /** 注销后台任务事件的内存订阅者。 */
     fun removeListener(listener: (Map<String, Any?>) -> Unit) {
         synchronized(lock) { listeners.remove(listener) }
     }

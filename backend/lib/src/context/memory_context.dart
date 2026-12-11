@@ -121,6 +121,7 @@ class MemoryRecord {
   bool get isUserConfirmed =>
       source == sourceUser || source == sourcePromoted;
 
+  /// 返回该记忆条目的可读摘要字符串。
   @override
   String toString() =>
       'MemoryRecord(${scope.wireName}, $source, ${text.length} 字)';
@@ -259,6 +260,7 @@ class MemoryAddress {
         if (workspacePath != null) 'workspacePath': workspacePath,
       };
 
+  /// 返回寻址信息的调试字符串表示。
   @override
   String toString() => 'MemoryAddress(${toJson()})';
 }
@@ -286,6 +288,7 @@ class MemoryAddressError implements Exception {
   /// 出错时的寻址形状（排障用）。
   final Map<String, Object?>? address;
 
+  /// 返回包含错误码与寻址信息的可读异常描述。
   @override
   String toString() =>
       'MemoryAddressError($code): $message${address == null ? "" : " @ $address"}';

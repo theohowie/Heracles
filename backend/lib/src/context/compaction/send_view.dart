@@ -56,12 +56,14 @@ class ClearedRef {
   /// 类别。
   final ClearedKind kind;
 
+  /// 将当前清理记录序列化为 JSON 映射。
   Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
         'originalChars': originalChars,
         'kind': kind.name,
       };
 
+  /// 返回清理记录的可读字符串表示。
   @override
   String toString() => 'ClearedRef(${kind.name}, $id, $originalChars 字符)';
 }
@@ -94,8 +96,10 @@ class SendView {
         estTokens: estimateMessagesTokens(messages),
       );
 
+  /// 当前发送视图包含的消息数量。
   int get messageCount => messages.length;
 
+  /// 返回发送视图规模与已清理块数的摘要字符串。
   @override
   String toString() =>
       'SendView(${messages.length} 条 / 约 $estTokens token / 已清 ${clearedRefs.length} 块)';

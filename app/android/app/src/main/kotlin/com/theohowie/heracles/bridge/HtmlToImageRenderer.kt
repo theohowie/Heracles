@@ -30,6 +30,7 @@ object HtmlToImageRenderer {
     private const val MAX_WIDTH_PX = 2160
     private const val TIMEOUT_MS = 15_000L
 
+    /** 将指定路径的 HTML 文件离屏渲染并保存为 PNG 或 JPG 图片。 */
     suspend fun renderToImage(
         context: Context,
         htmlPath: String,
@@ -62,6 +63,7 @@ object HtmlToImageRenderer {
             var finished = false
             var webViewRef: WebView? = null
 
+            /** 结束本次渲染流程，销毁临时 WebView 并恢复协程返回结果。 */
             fun finish(payload: Map<String, Any?>) {
                 if (finished) return
                 finished = true
@@ -103,6 +105,7 @@ object HtmlToImageRenderer {
                     wv.settings.allowContentAccess = true
                     wv.settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
 
+                    /** 按指定宽高精确测量并布局离屏 WebView。 */
                     fun layoutWebView(w: Int, h: Int) {
                         val wSpec = View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY)
                         val hSpec = View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
@@ -112,6 +115,7 @@ object HtmlToImageRenderer {
 
                     layoutWebView(targetW, initialH)
 
+                    /** 将当前已布局的 WebView 内容绘制到位图并写入目标图片文件。 */
                     fun captureNow(finalH: Int) {
                         if (finished) return
                         try {
@@ -151,6 +155,7 @@ object HtmlToImageRenderer {
 
                     var pageLoaded = false
                     wv.webViewClient = object : WebViewClient() {
+                        /** 页面加载完成后等待渲染稳定，计算整页高度并触发截图保存。 */
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
                             if (pageLoaded || finished) return

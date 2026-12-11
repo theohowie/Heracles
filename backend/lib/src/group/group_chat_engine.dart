@@ -20,8 +20,10 @@ class GroupCancelToken {
   bool _cancelled = false;
   final List<void Function()> _listeners = <void Function()>[];
 
+  /// 是否已触发取消。
   bool get isCancelled => _cancelled;
 
+  /// 标记为已取消并执行所有已注册的监听回调。
   void cancel() {
     if (_cancelled) return;
     _cancelled = true;
@@ -31,6 +33,7 @@ class GroupCancelToken {
     _listeners.clear();
   }
 
+  /// 注册取消监听回调；若当前已取消则立即执行。
   void addListener(void Function() listener) {
     if (_cancelled) {
       listener();

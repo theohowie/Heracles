@@ -38,6 +38,7 @@ enum JevSource {
     JevSource.local2b => '本地 2B',
   };
 
+  /// 按枚举名解析决策来源，未知值回退为 [JevSource.cloud]。
   static JevSource parse(String? name) =>
       values.firstWhere((e) => e.name == name, orElse: () => JevSource.cloud);
 }
@@ -56,6 +57,7 @@ enum JevReasonSource {
   const JevReasonSource(this.caption);
   final String caption;
 
+  /// 按枚举名解析理由来源，未知值回退为 [JevReasonSource.none]。
   static JevReasonSource parse(String? name) => values.firstWhere(
     (e) => e.name == name,
     orElse: () => JevReasonSource.none,
@@ -98,8 +100,10 @@ class JevConfig {
   /// 构造参数 `reasonEnabled:` 同理只为让旧调用点继续编译。
   final bool reasonEnabled;
 
+  /// 云端基础地址是否已配置为非空值。
   bool get cloudReady => cloudBaseUrl.trim().isNotEmpty;
 
+  /// 返回替换指定配置字段后的新 [JevConfig] 实例。
   JevConfig copyWith({
     JevSource? source,
     String? cloudBaseUrl,
@@ -112,6 +116,7 @@ class JevConfig {
     reasonEnabled: reasonEnabled ?? this.reasonEnabled,
   );
 
+  /// 序列化为用于持久化的 JSON 映射。
   Map<String, Object?> toJson() => {
     'source': source.name,
     'cloudBaseUrl': cloudBaseUrl,
@@ -121,6 +126,7 @@ class JevConfig {
     'reasonEnabled': false,
   };
 
+  /// 从持久化 JSON 映射反序列化 [JevConfig] 并填充默认值。
   factory JevConfig.fromJson(Map<String, dynamic> j) => JevConfig(
     source: JevSource.parse(j['source'] as String?),
     // 存量空值（预置上线前保存过空配置）回落到预置端点/模型，
@@ -133,6 +139,7 @@ class JevConfig {
     reasonEnabled: false,
   );
 
+  /// 若字符串为空或仅含空白，则返回回退默认值。
   static String _orDefault(String? v, String fallback) =>
       (v == null || v.trim().isEmpty) ? fallback : v;
 }
@@ -170,11 +177,13 @@ class JevDecision {
   final String? reason;
   final JevReasonSource reasonSource;
 
+  /// 概率是否达到推荐阈值（≥ 0.5）。
   bool get recommended => yesProb >= 0.5;
 
   /// 置信度 = 指向结论那一侧的概率。
   double get confidence => recommended ? yesProb : 1 - yesProb;
 
+  /// 序列化为用于问答历史落盘的 JSON 映射。
   Map<String, Object?> toJson() => {
     'id': id,
     'question': question,
@@ -186,6 +195,7 @@ class JevDecision {
     'reasonSource': reasonSource.name,
   };
 
+  /// 从 JSON 映射反序列化 [JevDecision] 记录。
   factory JevDecision.fromJson(Map<String, dynamic> j) => JevDecision(
     id: j['id'] as String? ?? '',
     question: j['question'] as String? ?? '',
@@ -217,9 +227,13 @@ class JevDeviceProfile {
   /// App 私有目录 —— 本地模型文件存放根目录的锚点。
   final String appFilesDir;
 
+  /// 总运行内存容量（单位 GB）。
   double get totalRamGb => totalRamMb / 1024;
+
+  /// 可用存储空间容量（单位 GB）。
   double get freeStorageGb => freeStorageMb / 1024;
 
+  /// 从宿主通道返回的原始 Map 构建 [JevDeviceProfile]。
   factory JevDeviceProfile.fromMap(Map<dynamic, dynamic> m) => JevDeviceProfile(
     model: m['model'] as String? ?? '未知机型',
     totalRamMb: (m['totalRamMb'] as num?)?.toInt() ?? 0,
@@ -246,6 +260,7 @@ class JevRecommendation {
   /// 依据说明（内存/存储数字与门槛）。
   final String detail;
 
+  /// 推荐档位对应的本地决策来源，仅云端时返回 null。
   JevSource? get source => switch (tier) {
     JevTier.local2b => JevSource.local2b,
     JevTier.local08 => JevSource.local08,
@@ -350,6 +365,7 @@ const kJevModelSpecs = <JevModelSpec>[
   ),
 ];
 
+/// 根据 [JevSource] 查找对应的本地模型下载规格，未匹配时返回 null。
 JevModelSpec? jevSpecFor(JevSource source) {
   for (final s in kJevModelSpecs) {
     if (s.source == source) return s;

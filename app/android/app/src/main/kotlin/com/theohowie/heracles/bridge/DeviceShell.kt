@@ -11,8 +11,9 @@ import java.io.InputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** Process-scoped state for one `exec.run` RPC. */
+/** 进程级命令状态注册表，用于跟踪单次 `exec.run` RPC 的取消、超时与完成状态。 */
 internal class DeviceCommandRegistry {
+    /** 单次命令执行的状态条目，记录取消请求、完成标记与终止回调。 */
     private data class Entry(
         var cancelRequested: Boolean = false,
         var completed: Boolean = false,
@@ -22,12 +23,14 @@ internal class DeviceCommandRegistry {
     private val lock = Any()
     private val entries = mutableMapOf<String, Entry>()
 
+    /** 注册一条新的执行命令；ID 为空或已存在时返回 false。 */
     fun register(id: String): Boolean = synchronized(lock) {
         if (id.isBlank() || entries.containsKey(id)) return@synchronized false
         entries[id] = Entry()
         true
     }
 
+    /** 绑定子进程终止回调；若在绑定前已收到取消或已完成信号，立即执行终止并返回 false。 */
     fun attach(id: String, cancelAction: () -> Unit): Boolean {
         val cancelImmediately = synchronized(lock) {
             val entry = entries[id] ?: return@synchronized true
@@ -43,6 +46,7 @@ internal class DeviceCommandRegistry {
         return !cancelImmediately
     }
 
+    /** 请求取消指定命令并触发已绑定的进程终止回调；命令不存在或已完成时返回 false。 */
     fun cancel(id: String): Boolean {
         val action = synchronized(lock) {
             val entry = entries[id] ?: return false
@@ -55,14 +59,17 @@ internal class DeviceCommandRegistry {
         return true
     }
 
+    /** 标记指定命令已正常结束，阻止后续重复触发取消回调。 */
     fun markCompleted(id: String) = synchronized(lock) {
         entries[id]?.completed = true
     }
 
+    /** 查询指定命令是否已被请求取消。 */
     fun wasCancelled(id: String): Boolean = synchronized(lock) {
         entries[id]?.cancelRequested == true
     }
 
+    /** 尝试将命令标记为超时结束；若已取消或已完成则返回 false。 */
     fun markTimedOut(id: String): Boolean = synchronized(lock) {
         val entry = entries[id] ?: return@synchronized false
         if (entry.completed || entry.cancelRequested) return@synchronized false
@@ -70,6 +77,7 @@ internal class DeviceCommandRegistry {
         true
     }
 
+    /** 清理已完成命令的注册记录，释放内存。 */
     fun finish(id: String) {
         synchronized(lock) { entries.remove(id) }
     }
@@ -166,16 +174,20 @@ class DeviceShell {
      * @return `{ok, code, stdout, stderr, timedOut, truncated?}` ——
      *         `ok` 恒等于 `code == 0 && !timedOut`；**任何失败都不抛**，用 `error` 说明
      */
+    /** 注册一条命令执行记录以支持后续取消跟踪。 */
     fun registerExecution(executionId: String): Boolean =
         commandRegistry.register(executionId)
 
+    /** 请求取消指定执行 ID 对应的正在运行或待启动命令。 */
     fun cancelExecution(executionId: String): Boolean =
         commandRegistry.cancel(executionId)
 
+    /** 清理指定执行 ID 对应的命令注册记录。 */
     fun finishExecution(executionId: String) {
         commandRegistry.finish(executionId)
     }
 
+    /** 执行一条 shell 命令并返回包含退出码、输出及超时与取消状态的映射。 */
     suspend fun run(
         cmd: String,
         cwd: String?,
@@ -428,6 +440,7 @@ class DeviceShell {
         }
     }
 
+    /** 轮询等待子进程结束，并在超时、取消或协程取消时及时返回。 */
     private suspend fun awaitProcess(
         done: CountDownLatch,
         timeoutMs: Long,
@@ -471,10 +484,13 @@ class DeviceShell {
     private interface RemoteProc {
         val stdout: InputStream
         val stderr: InputStream
+        /** 阻塞等待远程进程退出并返回其退出码。 */
         fun waitFor(): Int
+        /** 终止远程进程及其关联资源。 */
         fun destroy()
     }
 
+    /** 根据当前可用路由（Stellar 或 Shizuku）启动远程命令进程。 */
     private fun launch(route: DeviceShellManager.Route, command: String): RemoteProc =
         when (route) {
             // Stellar 的 destroy() 只终止远端外层进程；StellarProc 会把
@@ -500,7 +516,9 @@ class DeviceShell {
         )
         override val stdout: InputStream get() = p.inputStream
         override val stderr: InputStream get() = p.errorStream
+        /** 阻塞等待 Stellar 进程退出并返回退出码。 */
         override fun waitFor(): Int = p.waitFor()
+        /** 销毁 Stellar 进程并忽略终止过程中的异常。 */
         override fun destroy() {
             runCatching { p.destroy() }
         }
@@ -519,7 +537,9 @@ class DeviceShell {
             get() = android.os.ParcelFileDescriptor.AutoCloseInputStream(p.inputStream)
         override val stderr: InputStream
             get() = android.os.ParcelFileDescriptor.AutoCloseInputStream(p.errorStream)
+        /** 阻塞等待 Shizuku 进程退出并返回退出码。 */
         override fun waitFor(): Int = p.waitFor()
+        /** 销毁 Shizuku 进程并忽略终止过程中的异常。 */
         override fun destroy() {
             runCatching { p.destroy() }
         }
@@ -541,6 +561,7 @@ class DeviceShell {
             isDaemon = true
         }
 
+        /** 持续读取进程输出流直到 EOF，并在超出上限后丢弃多余内容但保持排空。 */
         override fun run() {
             try {
                 val r = input.bufferedReader()

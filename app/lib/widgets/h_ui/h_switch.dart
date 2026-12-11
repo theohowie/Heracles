@@ -24,6 +24,7 @@ class HSwitch extends StatefulWidget {
   final ValueChanged<bool>? onChanged;
   final bool optimistic;
 
+  /// 创建弹性开关组件的状态实例。
   @override
   State<HSwitch> createState() => _HSwitchState();
 }
@@ -38,6 +39,7 @@ class _HSwitchState extends State<HSwitch> with SingleTickerProviderStateMixin {
   double _to = 0;
   double? _dragPos;
 
+  /// 根据初始开关状态设置滑块起始位置。
   @override
   void initState() {
     super.initState();
@@ -45,6 +47,7 @@ class _HSwitchState extends State<HSwitch> with SingleTickerProviderStateMixin {
     _c.value = 1;
   }
 
+  /// 外部状态变更时触发滑块向新目标位平滑过渡，避免手势落位后重复播放动画。
   @override
   void didUpdateWidget(HSwitch old) {
     super.didUpdateWidget(old);
@@ -60,18 +63,21 @@ class _HSwitchState extends State<HSwitch> with SingleTickerProviderStateMixin {
     }
   }
 
+  /// 释放开关动画控制器。
   @override
   void dispose() {
     _c.dispose();
     super.dispose();
   }
 
+  /// 获取当前滑块在 `[0, 1]` 区间的归一化位置。
   double get _pos {
     if (_dragPos != null) return _dragPos!;
     final t = Curves.easeOutCubic.transform(_c.value);
     return _from + (_to - _from) * t;
   }
 
+  /// 计算切换动画过程中的果冻横向拉伸比例。
   double get _stretch {
     if (_dragPos != null || !_c.isAnimating) return 0;
     return 0.38 *
@@ -79,6 +85,7 @@ class _HSwitchState extends State<HSwitch> with SingleTickerProviderStateMixin {
         (1 - _c.value * 0.15);
   }
 
+  /// 启动滑块从当前或指定起点向目标状态的切换动画。
   void _animateTo(double target, {double? from}) {
     final start = from ?? _pos;
     _from = start;
@@ -92,12 +99,14 @@ class _HSwitchState extends State<HSwitch> with SingleTickerProviderStateMixin {
     _c.forward(from: 0);
   }
 
+  /// 点击切换开关状态并按需执行乐观动画。
   void _toggle() {
     final target = widget.value ? 0.0 : 1.0;
     if (widget.optimistic) _animateTo(target);
     widget.onChanged?.call(target == 1);
   }
 
+  /// 构建带点击与横向拖拽手势的 50×30 弹性开关视图。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

@@ -78,7 +78,7 @@ class OpenAIClient extends LLMClient {
     while (true) {
       try {
         _logger.info(
-          'Sending request to OpenAI (Attempt ${retryCount + 1}), baseUrl: $baseUrl, timeout: ${timeout.inSeconds} seconds, proxy:${proxyUrl ?? 'none'} , message length: ${messages.length}, tools: ${tools?.length}, model: ${modelConfig.model}',
+          'Sending request to OpenAI (Attempt ${retryCount + 1}), baseUrl: ${redactUrlForLog(baseUrl)}, timeout: ${timeout.inSeconds} seconds, proxy: ${redactUrlForLog(proxyUrl)}, message length: ${messages.length}, tools: ${tools?.length}, model: ${modelConfig.model}',
         );
         final startTime = DateTime.now();
         final response = await _client.post(
@@ -117,7 +117,7 @@ class OpenAIClient extends LLMClient {
             }
           }
           throw Exception(
-            'Failed to generate from OpenAI: ${response.statusCode} ${response.statusMessage} ${response.data}',
+            'Failed to generate from OpenAI: ${response.statusCode} ${response.statusMessage} ${redactErrorText(response.data, apiKey: _apiKey)}',
           );
         }
       } on DioException catch (e) {

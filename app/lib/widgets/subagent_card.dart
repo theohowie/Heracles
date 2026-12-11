@@ -131,6 +131,7 @@ class _AgentRoleBadge extends StatelessWidget {
 
   final String role;
 
+  /// 构建子代理或主智能体的角色徽章组件。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -208,6 +209,7 @@ class _SubAgentTeamSheetBody extends StatelessWidget {
   final VoidCallback onSelectLead;
   final void Function(SubAgentRunItem item) onSelect;
 
+  /// 将毫秒耗时格式化为中文时长文本。
   String _fmtZhDuration(int ms) {
     if (ms <= 0) return '0秒';
     final totalSec = (ms / 1000).round();
@@ -217,6 +219,7 @@ class _SubAgentTeamSheetBody extends StatelessWidget {
     return '$m分$s秒';
   }
 
+  /// 构建团队成员列表与共享任务列表视图。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -555,6 +558,7 @@ class SubAgentDelegationCard extends StatelessWidget {
   final List<SubAgentRunItem> items;
   final void Function(SubAgentRunItem item) onOpenSubAgent;
 
+  /// 构建主会话内联的子智能体任务交付卡片。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -743,6 +747,7 @@ class SubAgentStepLog {
   final Map<String, String> args;
   final String? result;
 
+  /// 返回用于详情时间线展示的单行步骤文本。
   String get displayLine {
     if (status == 'handoff') {
       return detail.isNotEmpty ? '⇄ $detail' : '⇄ ${tr('团队交付')}';
@@ -793,6 +798,7 @@ class SubAgentRunItem {
   final List<SubAgentStepLog> steps;
   final String summary;
 
+  /// 返回当前子代理角色对应的本地化标签。
   String get roleLabel => switch (role) {
         'researcher' => tr('调研员'),
         'coder' => tr('实现员'),
@@ -800,6 +806,7 @@ class SubAgentRunItem {
         _ => tr('子代理'),
       };
 
+  /// 返回更新指定运行状态字段后的快照副本。
   SubAgentRunItem copyWith({
     bool? running,
     bool? ok,
@@ -855,11 +862,13 @@ class SubAgentGroupCard extends StatefulWidget {
   /// 全部子代理完成后，允许用户手动关闭进度卡。
   final VoidCallback? onDismiss;
 
+  /// 将毫秒耗时格式化为简短的英文时长字符串。
   static String fmtDuration(int ms) {
     if (ms < 1000) return '${ms}ms';
     return '${(ms / 1000).toStringAsFixed(1)}s';
   }
 
+  /// 创建并绑定进度卡状态对象。
   @override
   State<SubAgentGroupCard> createState() => _SubAgentGroupCardState();
 }
@@ -867,6 +876,7 @@ class SubAgentGroupCard extends StatefulWidget {
 class _SubAgentGroupCardState extends State<SubAgentGroupCard> {
   bool _collapsed = false;
 
+  /// 弹出展示指定子代理详情与实时步骤的底部抽屉。
   void _openDetail(BuildContext context, SubAgentRunItem initialItem) {
     showHSheet<void>(
       context,
@@ -887,6 +897,7 @@ class _SubAgentGroupCardState extends State<SubAgentGroupCard> {
     );
   }
 
+  /// 构建可折叠的多智能体团队协作进度卡片。
   @override
   Widget build(BuildContext context) {
     final items = widget.items;
@@ -1095,6 +1106,7 @@ class _SubAgentDetailBody extends StatefulWidget {
   final bool directChatEnabled;
   final void Function(SubAgentRunItem item, String message) onSend;
 
+  /// 创建并绑定子代理详情抽屉的状态对象。
   @override
   State<_SubAgentDetailBody> createState() => _SubAgentDetailBodyState();
 }
@@ -1103,12 +1115,14 @@ class _SubAgentDetailBodyState extends State<_SubAgentDetailBody> {
   final TextEditingController _inputCtrl = TextEditingController();
   bool _thoughtExpanded = false;
 
+  /// 释放文本输入控制器资源。
   @override
   void dispose() {
     _inputCtrl.dispose();
     super.dispose();
   }
 
+  /// 从实时列表中查找当前子代理的最新快照，未命中则回退初始项。
   SubAgentRunItem _resolveItem(List<SubAgentRunItem>? list) {
     if (list == null) return widget.initialItem;
     for (final it in list) {
@@ -1117,6 +1131,7 @@ class _SubAgentDetailBodyState extends State<_SubAgentDetailBody> {
     return widget.initialItem;
   }
 
+  /// 校验并提交用户直接发送给子代理的消息。
   void _submit(SubAgentRunItem current) {
     final text = _inputCtrl.text.trim();
     if (text.isEmpty) return;
@@ -1124,6 +1139,7 @@ class _SubAgentDetailBodyState extends State<_SubAgentDetailBody> {
     widget.onSend(current, text);
   }
 
+  /// 构建子代理运行概览、折叠思考区、输出正文、步骤列表与直聊输入栏。
   Widget _buildContent(BuildContext context, SubAgentRunItem item) {
     final h = Hue.of(context);
     final bodyText = item.summary.isNotEmpty
@@ -1281,6 +1297,7 @@ class _SubAgentDetailBodyState extends State<_SubAgentDetailBody> {
     );
   }
 
+  /// 构建子代理详情主体，并在存在实时源时随流式快照刷新。
   @override
   Widget build(BuildContext context) {
     final listenable = widget.liveItems;

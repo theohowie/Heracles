@@ -152,6 +152,7 @@ class MainActivity : FlutterActivity() {
 
     // ------------------------------------------------------------ 生命周期
 
+    /** 初始化 Activity，处理自检与通知入口，并在 Android 13+ 请求通知权限。 */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // ★ 归因用：savedInstanceState != null ⇒ 这次是**系统恢复**（App 被回收过），
@@ -206,12 +207,14 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** 标记应用进入前台并同步通知无障碍服务。 */
     override fun onResume() {
         super.onResume()
         appInForeground = true
         HeraclesAccessibilityService.setAppInForeground(true)
     }
 
+    /** 标记应用退到后台并同步通知无障碍服务。 */
     override fun onPause() {
         appInForeground = false
         HeraclesAccessibilityService.setAppInForeground(false)
@@ -301,6 +304,7 @@ class MainActivity : FlutterActivity() {
         findViewById<FlutterView>(FlutterActivity.FLUTTER_VIEW_ID)?.hasRenderedFirstFrame() == true
     }.getOrDefault(false)
 
+    /** 取消协程作用域并重置后台任务事件总线，避免向已分离引擎发送事件。 */
     override fun onDestroy() {
         scope.cancel()
         // ★ 2026-12-02：Activity/引擎销毁后，事件总线里的 sink 全部失效。
@@ -312,6 +316,7 @@ class MainActivity : FlutterActivity() {
 
     // ------------------------------------------------------------ 通道挂载
 
+    /** 注册 PlatformView 与所有原生桥接通道，并绑定后台任务事件转发。 */
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
@@ -400,10 +405,12 @@ class MainActivity : FlutterActivity() {
             VoiceRecorder.EVENT_CHANNEL,
         ).setStreamHandler(
             object : EventChannel.StreamHandler {
+                /** 绑定语音录音事件流接收器。 */
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
                     voiceRecorder.setEventSink(events)
                 }
 
+                /** 解绑语音录音事件流接收器。 */
                 override fun onCancel(arguments: Any?) {
                     voiceRecorder.setEventSink(null)
                 }
@@ -435,6 +442,7 @@ class MainActivity : FlutterActivity() {
                 "agentBgEvent",
                 payload,
                 object : MethodChannel.Result {
+                    /** 记录后台事件推送成功日志。 */
                     override fun success(result: Any?) {
                         android.util.Log.i(
                             "HERC-BGENGINE",
@@ -442,53 +450,23 @@ class MainActivity : FlutterActivity() {
                         )
                     }
 
+                    /** 记录后台事件推送失败日志。 */
                     override fun error(code: String, msg: String?, details: Any?) {
                         android.util.Log.w("HERC-BGENGINE", "推送 UI 事件失败：$code $msg")
                     }
 
+                    /** 记录 Dart 侧未实现后台事件处理的警告日志。 */
                     override fun notImplemented() {
                         android.util.Log.w("HERC-BGENGINE", "推送 UI 事件：Dart 未实现 agentBgEvent")
                     }
                 },
             )
         }
-        //
-        // 后台 Engine 的 Dart 只能把事件发到它自己的通道（Service 收），
-        // UI Engine 收不到 —— 所以由 Service 广播到进程内总线
-        // `AgentTaskEventBus`，UI 通过这条 EventChannel 订阅。
-        // 无订阅者时事件丢弃是**正确**的：权威状态在 `AgentTaskStore`，
-        // UI 起来后可用 `agentBg.status` 拉一次快照。
-        EventChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            AGENT_BG_EVENTS_CHANNEL,
-        ).setStreamHandler(
-            object : EventChannel.StreamHandler {
-                private var listener: ((Map<String, Any?>) -> Unit)? = null
-
-                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
-                    if (events == null) return
-                    val l: (Map<String, Any?>) -> Unit = { payload ->
-                        android.util.Log.i("HERC-BGENGINE", "投递 UI 事件 kind=${payload["kind"]}")
-                        runCatching { events.success(payload) }
-                            .onFailure { android.util.Log.w("HERC-BGENGINE", "投递失败：${it.message}") }
-                    }
-                    listener = l
-                    AgentTaskEventBus.addListener(l)
-                    android.util.Log.i(
-                        "HERC-BGENGINE",
-                        "UI 已订阅后台任务事件（listeners=${AgentTaskEventBus.listenerCount()}）",
-                    )
-                }
-
-                override fun onCancel(arguments: Any?) {
-                    listener?.let { AgentTaskEventBus.removeListener(it) }
-                    listener = null
-                    android.util.Log.i("HERC-BGENGINE", "UI 取消订阅后台任务事件")
-                }
-            },
-        )
+        // 后台任务事件已统一由 MethodChannel("heracles/command") 的 agentBgEvent 推送，
+        // 废弃的 EventChannel("heracles/agent_bg_events") 已清理。
     }
 
+    /** 分发来自 `heracles/command` 通道的原生方法调用。 */
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             // ---- 工作区（登记表在本地 prefs，SAF/POSIX 由 DeviceFs 自行路由） ----
@@ -838,8 +816,8 @@ class MainActivity : FlutterActivity() {
             "installApk" -> {
                 val rawPath = (call.argument<String>("path") ?: "").trim()
                 val apkFile = java.io.File(rawPath)
-                val cacheRoot = java.io.File(cacheDir, "updates").canonicalPath
-                val filesRoot = java.io.File(filesDir, "updates").canonicalPath
+                val cacheRoot = java.io.File(cacheDir, "updates").canonicalPath + java.io.File.separator
+                val filesRoot = java.io.File(filesDir, "updates").canonicalPath + java.io.File.separator
                 val canonical = runCatching { apkFile.canonicalPath }.getOrNull() ?: ""
                 if (rawPath.isEmpty() || !apkFile.exists() ||
                     (!canonical.startsWith(cacheRoot) && !canonical.startsWith(filesRoot))
@@ -893,6 +871,7 @@ class MainActivity : FlutterActivity() {
     private fun reply(result: MethodChannel.Result, value: Any?) {
         // ★ 2026-11-27：编码失败（例如返回值里混进 org.json 类型）以前被
         //   runCatching 静默吞掉 ⇒ Dart 侧 await 永久挂起。现在记日志，别再吞。
+        /** 安全发送通道响应并记录编码异常。 */
         fun send() {
             runCatching { result.success(value) }
                 .onFailure { android.util.Log.e("HeraclesReply", "reply failed", it) }
@@ -1461,6 +1440,7 @@ otify_user 工具的宿主实现，2026-11-02）。
         )
     }
 
+    /** 统一查询并汇总各设备权限的当前授权状态。 */
     private fun handleDevicePermissions(result: MethodChannel.Result) {
         val ctx = applicationContext
         val shizuku = runCatching {
@@ -1500,6 +1480,7 @@ otify_user 工具的宿主实现，2026-11-02）。
             if (registry.list().any { it.isSaf }) "granted" else "denied"
         }.getOrDefault("unknown")
 
+        /** 检查指定运行时权限是否已授予。 */
         fun has(perm: String): Boolean =
             ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
 
@@ -1678,6 +1659,7 @@ otify_user 工具的宿主实现，2026-11-02）。
 
     // ------------------------------------------------------------ 选择器回调
 
+    /** 接收文件选择、拍照与文件夹选择器的经典 Activity 返回结果。 */
     @Deprecated("Flutter embedding 仍走经典回调路径")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         // ★ 2026-10-29 埋点：证明系统有没有把结果交回来（含 resultCode）
@@ -1715,9 +1697,6 @@ otify_user 工具的宿主实现，2026-11-02）。
     }
 
     companion object {
-        /** 后台任务事件通道（与 Dart AgentBackgroundClient 逐字一致）。 */
-        const val AGENT_BG_EVENTS_CHANNEL = "heracles/agent_bg_events"
-
         private const val TAG = "HeraclesAct"
 
         /**
@@ -1755,12 +1734,15 @@ otify_user 工具的宿主实现，2026-11-02）。
                             "islandAction",
                             payload,
                             object : MethodChannel.Result {
+                                /** 小岛动作成功送达 Dart 侧时的空回调。 */
                                 override fun success(result: Any?) = Unit
+                                /** 小岛动作调用失败时的空回调。 */
                                 override fun error(
                                     errorCode: String,
                                     errorMessage: String?,
                                     errorDetails: Any?,
                                 ) = Unit
+                                /** Dart 侧未就绪时暂存小岛动作待后续消费。 */
                                 override fun notImplemented() {
                                     pendingIslandAction = payload
                                 }
@@ -1793,18 +1775,21 @@ otify_user 工具的宿主实现，2026-11-02）。
                         "foregroundServiceTimeout",
                         marker,
                         object : MethodChannel.Result {
+                            /** Dart 侧确认接收超时信号后标记记录已确认。 */
                             override fun success(result: Any?) {
                                 if (result == true) {
                                     ForegroundServiceTimeoutStore.acknowledge(context, id)
                                 }
                             }
 
+                            /** 前台服务超时通知失败时的空回调。 */
                             override fun error(
                                 errorCode: String,
                                 errorMessage: String?,
                                 errorDetails: Any?,
                             ) = Unit
 
+                            /** Dart 侧未实现超时回调时的空处理。 */
                             override fun notImplemented() = Unit
                         },
                     )

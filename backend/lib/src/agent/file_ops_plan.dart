@@ -31,6 +31,7 @@ class PlannedOp {
   final FileOpStatus status;
   final List<String> reasons;
 
+  /// 当前操作是否因错误而被阻塞。
   bool get blocked => status == FileOpStatus.error;
 }
 
@@ -39,8 +40,13 @@ class FileOpsPlan {
   FileOpsPlan({required this.ops});
   final List<PlannedOp> ops;
 
+  /// 计划中状态为错误的操作数量。
   int get errorCount => ops.where((o) => o.status == FileOpStatus.error).length;
+
+  /// 计划中状态为警告的操作数量。
   int get warnCount => ops.where((o) => o.status == FileOpStatus.warn).length;
+
+  /// 计划是否非空且无阻塞错误可执行。
   bool get canExecute => errorCount == 0 && ops.isNotEmpty;
 }
 

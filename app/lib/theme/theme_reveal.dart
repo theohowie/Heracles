@@ -22,6 +22,7 @@ class ThemeReveal {
   Future<void> Function(Offset center, VoidCallback apply, bool toDark)?
       _handler;
 
+  /// 注册主题切换动画处理器。
   void registerHandler(
       Future<void> Function(Offset center, VoidCallback apply, bool toDark)
           handler) {
@@ -46,6 +47,7 @@ class ThemeRevealHost extends StatefulWidget {
 
   final Widget child;
 
+  /// 创建状态对象。
   @override
   State<ThemeRevealHost> createState() => _ThemeRevealHostState();
 }
@@ -63,12 +65,14 @@ class _ThemeRevealHostState extends State<ThemeRevealHost>
   double _maxR = 0;
   bool _toDark = true;
 
+  /// 初始化状态并注册主题扩散动画处理器。
   @override
   void initState() {
     super.initState();
     ThemeReveal.instance.registerHandler(_run);
   }
 
+  /// 释放动画控制器和截图资源。
   @override
   void dispose() {
     _ctrl.dispose();
@@ -76,6 +80,7 @@ class _ThemeRevealHostState extends State<ThemeRevealHost>
     super.dispose();
   }
 
+  /// 截取当前界面并在切换主题后执行圆形扩散或收回动画。
   Future<void> _run(Offset center, VoidCallback apply, bool toDark) async {
     final ctx = ThemeReveal.instance.boundaryKey.currentContext;
     final ro = ctx?.findRenderObject();
@@ -120,6 +125,7 @@ class _ThemeRevealHostState extends State<ThemeRevealHost>
     img.dispose();
   }
 
+  /// 构建包裹截图边界与圆揭动画遮罩的组件树。
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -172,6 +178,7 @@ class _RevealPainter extends CustomPainter {
   /// true = 旧图挖洞（新主题从洞里扩散）；false = 旧图只留在圆内
   final bool expand;
 
+  /// 按当前圆半径裁剪并绘制旧主题界面快照。
   @override
   void paint(Canvas canvas, Size _) {
     final rect = Offset.zero & size;
@@ -198,6 +205,7 @@ class _RevealPainter extends CustomPainter {
     canvas.restore();
   }
 
+  /// 判断快照、半径或扩散方向变化时是否需要重绘。
   @override
   bool shouldRepaint(_RevealPainter old) =>
       old.image != image || old.radius != radius || old.expand != expand;

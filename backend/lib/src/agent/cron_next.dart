@@ -66,6 +66,7 @@ class CronExpression {
     );
   }
 
+  /// 解析单个 cron 字段（支持 `*`、范围、步长与逗号列表）。
   static Set<int> _field(String token, int min, int max, {required String name}) {
     final out = <int>{};
     for (final part in token.split(',')) {
@@ -97,6 +98,7 @@ class CronExpression {
     return out;
   }
 
+  /// 解析单个取值或 `a-b` 起止范围并校验边界。
   static List<int> _range(String t, int min, int max, String name) {
     final dash = t.split('-');
     if (dash.length == 1) {
@@ -126,6 +128,7 @@ class CronExpression {
     return true;
   }
 
+  /// 判断给定时间是否完全匹配该 cron 表达式。
   bool matches(DateTime t) =>
       matchesDay(t) && hours.contains(t.hour) && minutes.contains(t.minute);
 }

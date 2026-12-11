@@ -53,6 +53,7 @@ class Hue {
   /// 遮罩/棋盘等半透明层
   Color get scrim => dark ? const Color(0xCC000000) : const Color(0x33FFFFFF);
 
+  /// 从当前 [context] 最近的 [HueScope] 获取主题语义色。
   static Hue of(BuildContext context) {
     final s = context.dependOnInheritedWidgetOfExactType<HueScope>();
     assert(s != null, 'HueScope 未挂载 —— 检查 main.dart 是否包了 HueScope');
@@ -214,6 +215,7 @@ class HueScope extends InheritedWidget {
   final Hue hue;
   final Locale locale;
 
+  /// 判断主题颜色或语言环境变化时是否需要通知子树重建。
   @override
   bool updateShouldNotify(HueScope old) =>
       old.hue.dark != hue.dark ||
@@ -269,8 +271,14 @@ class HColors {
 
   /// 根据主题选语义色 —— 浅色下用更深的变体保证对比度
   static Color successOn(bool dark) => dark ? success : successDeep;
+
+  /// 根据深浅色模式返回对比度足够的警告语义色。
   static Color warnOn(bool dark) => dark ? warn : warnDeep;
+
+  /// 根据深浅色模式返回对比度足够的错误语义色。
   static Color errorOn(bool dark) => dark ? error : errorDeep;
+
+  /// 根据深浅色模式返回对比度足够的信息语义色。
   static Color infoOn(bool dark) => dark ? info : infoDeep;
 }
 
@@ -342,28 +350,13 @@ const kMonoFallback = <String>[
 ];
 
 /// 统一字阶（2026-10-24 用户拍板，概念图同款）。
-///
-/// 全 App 只用这一组字号：页面标题 22 粗体、分组标题 13 半粗体、
-/// 正文 15、次要 13、说明 12；等宽字体只用于代码与数字。
+/// 全 App 字号规范：只保留两级字号（主题 [kTitleSize] 21 / 正文 [kBodySize] 15），
+/// 等宽字体只用于代码与数字。
 class HTxt {
   HTxt._();
 
-  /// 页面标题（设置页、外观页等）
-  static const pageTitle =
-      TextStyle(fontSize: 22, fontWeight: FontWeight.w700);
-
-  /// 分组小字标题（设置页的「通用设置」等）
-  static const sectionTitle =
-      TextStyle(fontSize: 13, fontWeight: FontWeight.w600);
-
   /// 正文
-  static const body = TextStyle(fontSize: 15);
-
-  /// 次要文字（副标题、状态值）
-  static const secondary = TextStyle(fontSize: 13);
-
-  /// 说明文字（脚注、提示）
-  static const caption = TextStyle(fontSize: 12);
+  static const body = TextStyle(fontSize: kBodySize);
 
   /// 代码 / 数字（等宽，回退链见 kMonoFallback）
   static TextStyle mono(double size) => TextStyle(
@@ -373,6 +366,7 @@ class HTxt {
       );
 }
 
+/// 根据主题风格与深浅色模式构建应用全局 [ThemeData]。
 ThemeData buildHeraclesTheme({
   // ignore: unused_parameter — 黑白方向下强调色固定，见 Hue.forDark 注释
   int accentHex = 0xFF161616,

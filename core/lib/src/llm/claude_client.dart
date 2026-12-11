@@ -103,7 +103,7 @@ class ClaudeClient extends LLMClient {
     while (true) {
       try {
         _logger.info(
-          'Sending request to Claude API, baseUrl: $baseUrl, timeout: ${timeout.inSeconds}s, proxy: ${proxyUrl ?? 'none'}, messages: ${messages.length}, tools: ${tools?.length}, model: ${modelConfig.model}',
+          'Sending request to Claude API, baseUrl: ${redactUrlForLog(baseUrl)}, timeout: ${timeout.inSeconds}s, proxy: ${redactUrlForLog(proxyUrl)}, messages: ${messages.length}, tools: ${tools?.length}, model: ${modelConfig.model}',
         );
         final startTime = DateTime.now();
         final response = await _client.post(
@@ -137,7 +137,7 @@ class ClaudeClient extends LLMClient {
         }
 
         throw Exception(
-          'Claude API Error: ${response.statusCode} ${response.data}',
+          'Claude API Error: ${response.statusCode} ${redactErrorText(response.data, apiKey: _apiKey)}',
         );
       } on DioException catch (e) {
         if (isLlmRequestCancelled(e)) rethrow;

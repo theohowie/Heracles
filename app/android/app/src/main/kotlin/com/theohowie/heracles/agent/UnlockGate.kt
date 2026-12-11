@@ -75,6 +75,7 @@ object UnlockGate {
     fun registerUnlockListener(context: Context, onUnlocked: () -> Unit) {
         if (receiver != null) return
         val r = object : BroadcastReceiver() {
+            /** 监听设备解锁广播，注销自身并触发恢复回调。 */
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 if (intent?.action != Intent.ACTION_USER_PRESENT) return
                 Log.i(TAG, "设备已解锁 ⇒ 继续被暂停的任务")
@@ -94,6 +95,7 @@ object UnlockGate {
         }.onFailure { Log.w(TAG, "注册解锁监听失败：${it.message}") }
     }
 
+    /** 注销已注册的设备解锁广播接收器。 */
     fun unregister(context: Context) {
         val r = receiver ?: return
         receiver = null

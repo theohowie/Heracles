@@ -46,6 +46,7 @@ class _UsageSheet extends StatefulWidget {
   final ContextUsage contextUsage;
   final VoidCallback onClose;
 
+  /// 创建用量抽屉的状态对象。
   @override
   State<_UsageSheet> createState() => _UsageSheetState();
 }
@@ -54,12 +55,14 @@ class _UsageSheetState extends State<_UsageSheet> {
   final _page = PageController();
   int _index = 0;
 
+  /// 释放分页控制器资源。
   @override
   void dispose() {
     _page.dispose();
     super.dispose();
   }
 
+  /// 构建含分页指示器及上下文/缓存两页的用量半抽屉。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -154,6 +157,7 @@ class _ContextPage extends StatelessWidget {
     'summary': '历史摘要',
   };
 
+  /// 构建展示上下文分项环形图与各分项占用的页面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -312,6 +316,7 @@ class _CachePage extends StatelessWidget {
 
   final SessionUsage usage;
 
+  /// 构建展示累计与稳态缓存命中率及 Token 明细的页面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -377,6 +382,7 @@ class _CachePage extends StatelessWidget {
   }
 }
 
+/// 构建可选色点标记的左右对齐键值对信息行。
 Widget _kv(Hue h, String k, String v, {Color? swatch}) {
   return Padding(
     padding: const EdgeInsets.symmetric(vertical: 7),
@@ -415,6 +421,7 @@ class _DonutPainter extends CustomPainter {
   final double? total;
   final Color trackColor;
 
+  /// 绘制环形底轨及按各分项占比分隔的弧段。
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
@@ -450,6 +457,7 @@ class _DonutPainter extends CustomPainter {
     }
   }
 
+  /// 当总量或分段数据变化时触发重绘。
   @override
   bool shouldRepaint(_DonutPainter old) =>
       old.total != total ||

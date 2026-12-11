@@ -38,6 +38,7 @@ object ApprovalNotifier {
     /** 固定通知 id：同一时刻只该有一条待审批提醒（新审批覆盖旧的）。 */
     private const val NOTIFY_ID = 3101
 
+    /** 确保审批提醒高优先级通知渠道已创建。 */
     private fun ensureChannel(ctx: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
@@ -79,6 +80,7 @@ object ApprovalNotifier {
                 },
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
+            /** 构造通知栏快捷审批按钮的广播 PendingIntent。 */
             fun actionIntent(decision: String, reqCode: Int): PendingIntent {
                 val intent = Intent(ctx, ApprovalActionReceiver::class.java).apply {
                     action = ACTION_DECISION
@@ -137,6 +139,7 @@ object ApprovalNotifier {
  * 决策经 [MainActivity.dispatchIslandAction] 走现有 `gateDecision` 通道回传 Dart。
  */
 class ApprovalActionReceiver : BroadcastReceiver() {
+    /** 接收通知栏快捷审批广播并回传用户的审批决策。 */
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != ApprovalNotifier.ACTION_DECISION) return
         val callId = intent.getStringExtra(ApprovalNotifier.EXTRA_CALL_ID)?.trim().orEmpty()
@@ -173,6 +176,7 @@ class ApprovalActionReceiver : BroadcastReceiver() {
  */
 object BatteryExemption {
 
+    /** 查询当前应用是否已加入系统电池优化白名单。 */
     fun isExempt(ctx: Context): Boolean = runCatching {
         val pm = ctx.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
             ?: return false

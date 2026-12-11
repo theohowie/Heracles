@@ -160,6 +160,7 @@ class InputMentionMenu extends StatelessWidget {
     );
   }
 
+  /// 构建输入框上方的候选菜单界面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -285,7 +286,10 @@ class InputTrigger {
   final int start;
   final int end;
 
+  /// 当前触发词是否为 `@` 文件引用。
   bool get isFile => kind == InputTriggerKind.file;
+
+  /// 当前触发词是否为 `/` 斜杠命令。
   bool get isCommand => kind == InputTriggerKind.command;
 }
 
@@ -355,6 +359,7 @@ class ParsedCommands {
   /// 不是命令的行（用户的请求正文）。
   final String freeText;
 
+  /// 是否既没有斜杠命令也没有正文内容。
   bool get isEmpty => commands.isEmpty && !sawPlan && freeText.isEmpty;
 }
 

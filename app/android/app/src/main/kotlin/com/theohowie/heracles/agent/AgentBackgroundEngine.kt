@@ -104,6 +104,7 @@ class AgentBackgroundEngine(private val context: Context) {
         }
     }
 
+    /** 初始化并创建后台 FlutterEngine，注册插件与桥接通道后执行后台 Dart 入口。 */
     private fun startEngine(bundlePath: String?) {
         if (engine != null) return
         val e = FlutterEngine(context)
@@ -129,8 +130,11 @@ class AgentBackgroundEngine(private val context: Context) {
         Handler(Looper.getMainLooper()).postDelayed({
             Log.i(TAG, "1.5s 后状态：dartReady=$dartReady")
             ch.invokeMethod("ping", null, object : MethodChannel.Result {
+                /** 处理强制 ping 调用成功的结果并输出日志。 */
                 override fun success(res: Any?) { Log.i(TAG, "强制 ping 成功：$res") }
+                /** 处理强制 ping 调用失败的错误并输出告警日志。 */
                 override fun error(code: String, msg: String?, d: Any?) { Log.w(TAG, "强制 ping 失败：$code $msg") }
+                /** 处理后台未实现 ping 方法的回调并输出告警日志。 */
                 override fun notImplemented() { Log.w(TAG, "强制 ping notImplemented") }
             })
         }, 1500)
@@ -138,6 +142,7 @@ class AgentBackgroundEngine(private val context: Context) {
 
     private val pendingReady = mutableListOf<(() -> Unit)?>()
 
+    /** 处理来自后台 Dart 入口的方法调用（就绪通知与任务事件）。 */
     private fun handleDartCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "backgroundEngineReady" -> {
@@ -172,12 +177,15 @@ class AgentBackgroundEngine(private val context: Context) {
             return
         }
         ch.invokeMethod(method, args, object : MethodChannel.Result {
+            /** 将后台方法调用成功的结果透传给调用方回调。 */
             override fun success(res: Any?) = result?.invoke(res) ?: Unit
+            /** 记录方法调用失败并返回统一错误结果给调用方回调。 */
             override fun error(code: String, msg: String?, details: Any?) {
                 Log.w(TAG, "$method 失败：$code $msg")
                 result?.invoke(mapOf("ok" to false, "error" to (msg ?: code)))
             }
 
+            /** 在后台未实现目标方法时向调用方返回未实现错误。 */
             override fun notImplemented() {
                 result?.invoke(mapOf("ok" to false, "error" to "后台未实现 $method"))
             }

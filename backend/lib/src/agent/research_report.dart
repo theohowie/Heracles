@@ -25,6 +25,7 @@ library;
 class ResearchReportError implements Exception {
   const ResearchReportError(this.message);
   final String message;
+  /// 返回报错原因文本。
   @override
   String toString() => message;
 }

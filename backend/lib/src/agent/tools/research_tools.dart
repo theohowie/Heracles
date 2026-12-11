@@ -20,6 +20,7 @@ import '../../tools/tool_factory.dart';
 import '../document_read.dart' show kDocumentMaxBytes;
 import '../research_report.dart';
 
+/// 构建调研报告工具集（提供 `write_research_report` 工具）。
 List<Tool> buildResearchTools(ToolFactory f, Capabilities caps) {
   final ws = caps.workspace;
 
@@ -148,6 +149,7 @@ List<Tool> buildResearchTools(ToolFactory f, Capabilities caps) {
   ];
 }
 
+/// 解析并校验报告中的结论列表。
 List<ResearchFinding> _parseFindings(Object? raw) {
   if (raw is! List || raw.isEmpty) {
     throw const ResearchReportError('findings 必须是非空数组。');
@@ -168,6 +170,7 @@ List<ResearchFinding> _parseFindings(Object? raw) {
   return out;
 }
 
+/// 解析并校验来源冲突列表，缺省时返回空列表。
 List<ResearchConflict> _parseConflicts(Object? raw) {
   if (raw == null) return const [];
   if (raw is! List) {
@@ -208,6 +211,7 @@ List<ResearchConflict> _parseConflicts(Object? raw) {
   return out;
 }
 
+/// 解析并校验单条结论或立场的非空来源列表。
 List<ResearchSource> _parseSources(Object? raw, {required String where}) {
   if (raw is! List || raw.isEmpty) {
     throw ResearchReportError('$where 缺少 sources（必须是非空数组）。');
@@ -228,6 +232,7 @@ List<ResearchSource> _parseSources(Object? raw, {required String where}) {
   return out;
 }
 
+/// 统计结论列表中去重后的有效来源 URL 数量。
 int _sourceCount(List<ResearchFinding> findings) {
   final urls = <String>{};
   for (final f in findings) {

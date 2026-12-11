@@ -68,3 +68,40 @@ String joinApiPath(String baseUrl, String path) {
 
   return hasVersion ? '$base/$tail' : '$base/v1/$tail';
 }
+
+/// 脱敏 URL 用于日志输出：去除 `userInfo`（代理账号密码）、query 参数（如 `?key=...`）与 fragment。
+String redactUrlForLog(String? rawUrl) {
+  if (rawUrl == null || rawUrl.trim().isEmpty) return 'none';
+  final uri = Uri.tryParse(rawUrl.trim());
+  if (uri == null || uri.scheme.isEmpty || uri.host.isEmpty) {
+    return '<redacted-url>';
+  }
+  final port = uri.hasPort ? ':${uri.port}' : '';
+  return '${uri.scheme}://${uri.host}$port${uri.path}';
+}
+
+final RegExp _bearerSecretPattern =
+    RegExp(r'Bearer\s+[A-Za-z0-9._\-/+]+=*', caseSensitive: false);
+final RegExp _skSecretPattern = RegExp(r'\bsk[-_][A-Za-z0-9_\-]{8,}\b');
+final RegExp _googleKeyPattern = RegExp(r'\bAIza[0-9A-Za-z_\-]{20,}\b');
+
+/// 脱敏接口错误响应或异常文本：屏蔽当前 [apiKey]、Bearer Token、`sk-*`、`AIza*` 等敏感凭据并限制长度。
+String redactErrorText(
+  Object? raw, {
+  String? apiKey,
+  int maxChars = 400,
+}) {
+  var text = (raw ?? '').toString().trim();
+  if (text.isEmpty) return '';
+  final key = apiKey?.trim() ?? '';
+  if (key.isNotEmpty) {
+    text = text.replaceAll(key, '***');
+  }
+  text = text.replaceAll(_bearerSecretPattern, 'Bearer ***');
+  text = text.replaceAll(_skSecretPattern, '***');
+  text = text.replaceAll(_googleKeyPattern, '***');
+  if (text.length > maxChars) {
+    text = '${text.substring(0, maxChars)}…';
+  }
+  return text;
+}

@@ -35,6 +35,7 @@ import 'package:heracles/i18n/l10n.dart';
 class SandboxScreen extends StatefulWidget {
   const SandboxScreen({super.key});
 
+  /// 创建沙箱管理页对应的状态对象。
   @override
   State<SandboxScreen> createState() => _SandboxScreenState();
 }
@@ -57,6 +58,7 @@ class _SandboxScreenState extends State<SandboxScreen> {
   String _suiteStage = '';
   StreamSubscription<SandboxOutputChunk>? _suiteProgressSub;
 
+  /// 加载沙箱与编译环境状态并订阅编译环境安装进度流。
   @override
   void initState() {
     super.initState();
@@ -73,6 +75,7 @@ class _SandboxScreenState extends State<SandboxScreen> {
     });
   }
 
+  /// 取消编译环境进度订阅并释放沙箱服务资源。
   @override
   void dispose() {
     _suiteProgressSub?.cancel();
@@ -80,12 +83,14 @@ class _SandboxScreenState extends State<SandboxScreen> {
     super.dispose();
   }
 
+  /// 刷新 T2 编译环境安装状态与磁盘占用信息。
   Future<void> _refreshSuite() async {
     final s = await _service.buildSuiteStatus();
     if (!mounted) return;
     setState(() => _suite = s);
   }
 
+  /// 刷新沙箱安装状态及已挂载点列表。
   Future<void> _refresh() async {
     final st = await _service.status();
     final mounts = await _service.listMounts();
@@ -96,6 +101,7 @@ class _SandboxScreenState extends State<SandboxScreen> {
     });
   }
 
+  /// 激活内置沙箱环境并更新界面状态与提示。
   Future<void> _activate() async {
     if (_activating) return;
     setState(() => _activating = true);
@@ -115,6 +121,7 @@ class _SandboxScreenState extends State<SandboxScreen> {
     }
   }
 
+  /// 弹出二次确认后重置整个沙箱环境及缓存。
   Future<void> _reset() async {
     if (_resetting) return;
     final ok = await showBwConfirmSheet(
@@ -143,6 +150,7 @@ class _SandboxScreenState extends State<SandboxScreen> {
     }
   }
 
+  /// 构建沙箱状态、挂载点、编译环境及管理操作列表。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -196,6 +204,7 @@ class _SandboxScreenState extends State<SandboxScreen> {
     );
   }
 
+  /// 构建沙箱各区块的小节标题文本。
   Widget _sectionLabel(Hue h, String text) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 0, 4, HSpace.sm),
@@ -210,6 +219,7 @@ class _SandboxScreenState extends State<SandboxScreen> {
     );
   }
 
+  /// 构建统一圆角背景的设置卡片容器。
   Widget _card(Hue h, Widget child) {
     return Container(
       decoration: BoxDecoration(
@@ -221,6 +231,7 @@ class _SandboxScreenState extends State<SandboxScreen> {
     );
   }
 
+  /// 构建显示沙箱就绪状态与激活按钮的顶部卡片。
   Widget _statusCard(Hue h, SandboxStatus? st) {
     final installed = st?.installed ?? false;
     return _card(
@@ -332,6 +343,7 @@ class _SandboxScreenState extends State<SandboxScreen> {
     );
   }
 
+  /// 构建展示逻辑挂载点列表及其读写权限的卡片。
   Widget _mountsCard(Hue h, SandboxStatus? st) {
     final installed = st?.installed ?? false;
     if (!installed) {
@@ -659,6 +671,7 @@ class _SandboxScreenState extends State<SandboxScreen> {
     return r.message.isEmpty ? tr('后端未返回原因') : r.message;
   }
 
+  /// 构建触发重置沙箱操作的危险操作卡片。
   Widget _resetCard(Hue h) {
     return GestureDetector(
       onTap: _resetting ? null : _reset,

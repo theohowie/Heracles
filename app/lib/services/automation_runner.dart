@@ -112,8 +112,10 @@ class AutomationRunReport {
   /// 但下次打开读不到，可能重复跑一次。没有改动时恒为 true（没有待落盘内容）。
   final bool saved;
 
+  /// 本条 pending 记录是否被跳过执行。
   bool get skipped => status == AutomationRunStatus.skipped;
 
+  /// 复制当前报告并更新持久化状态标记 [saved]。
   AutomationRunReport _withSaved(bool value) => AutomationRunReport(
         taskId: taskId,
         title: title,
@@ -124,6 +126,7 @@ class AutomationRunReport {
         saved: value,
       );
 
+  /// 返回便于调试与日志排查的报告摘要字符串。
   @override
   String toString() =>
       'AutomationRunReport($taskId, $status, ok=$ok, saved=$saved'
@@ -185,6 +188,7 @@ class AutomationRunner {
     return completer.future;
   }
 
+  /// 在串行队列内拉取 pending 任务、校验去重并执行与回写状态。
   Future<List<AutomationRunReport>> _consumeAndRunOnce() async {
     final pending = await _consume();
     if (pending.isEmpty) return const <AutomationRunReport>[];
@@ -412,6 +416,7 @@ class AutomationRunner {
     );
   }
 
+  /// 将原始 JSON 列表解析为 [AutomationRun] 运行历史列表。
   List<AutomationRun> _historyFrom(Object? value) {
     if (value is! List) return const <AutomationRun>[];
     final out = <AutomationRun>[];
@@ -428,6 +433,7 @@ class AutomationRunner {
     return out;
   }
 
+  /// 安全地将动态值转换为整数，无法解析时回退为 `0`。
   int _asInt(Object? v) {
     if (v is int) return v;
     if (v is num) return v.toInt();
@@ -435,12 +441,14 @@ class AutomationRunner {
     return 0;
   }
 
+  /// 安全地将动态值转换为字符串，为空时返回 [fallback]。
   String _asString(Object? v, {String fallback = ''}) {
     if (v == null) return fallback;
     if (v is String) return v;
     return v.toString();
   }
 
+  /// 裁剪错误或日志消息至 [max] 字符并保留省略号提示。
   String _clip(String message, [int max = ContractAutomation.maxErrorChars]) {
     final text = message.trim();
     if (text.length <= max) return text;
@@ -455,7 +463,10 @@ class _TaskMap {
   final Map<String, AutomationTask> byId;
   final List<Map<String, Object?>> raws;
 
+  /// 按任务 ID 获取解析后的 [AutomationTask] 对象。
   AutomationTask? operator [](String id) => byId[id];
+
+  /// 按任务 ID 查找对应的原始任务 JSON 字典。
   Map<String, Object?>? rawOf(String id) {
     for (final m in raws) {
       if (m['id'] == id) return m;

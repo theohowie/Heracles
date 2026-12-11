@@ -718,6 +718,7 @@ TableData computeResultTable(
   }
 }
 
+/// 按指定分析操作将表格数据渲染为可读的 Markdown 文本报告。
 String _render(
   TableData t,
   String operation,
@@ -867,11 +868,13 @@ String _render(
   return buf.toString();
 }
 
+/// 按契约上限截断过长的输出文本并附加截断提示。
 String _cap(String text) => text.length <= ContractTable.maxOutputChars
     ? text
     : '${text.substring(0, ContractTable.maxOutputChars)}\n'
         '……（输出超过 ${ContractTable.maxOutputChars} 字符，已截断）';
 
+/// 从能力执行结果元数据中提取字节数组。
 List<int>? _bytesOf(CapabilityResult r) {
   if (r is! CapabilitySuccess) return null;
   final raw = r.metadata?['bytes'];

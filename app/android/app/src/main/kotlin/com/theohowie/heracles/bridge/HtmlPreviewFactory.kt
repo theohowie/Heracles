@@ -18,6 +18,7 @@ import io.flutter.plugin.platform.PlatformViewFactory
  * 无需额外引入外部 Flutter WebView 插件。
  */
 class HtmlPreviewFactory : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
+    /** 解析参数并创建 HTML 预览 PlatformView 实例。 */
     override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
         @Suppress("UNCHECKED_CAST")
         val map = args as? Map<String, Any?> ?: emptyMap()
@@ -28,6 +29,7 @@ class HtmlPreviewFactory : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
     }
 }
 
+/** 基于原生 WebView 承载离线或在线 HTML 预览内容的 PlatformView 封装。 */
 private class HtmlPreviewPlatformView(
     context: Context,
     html: String,
@@ -51,8 +53,10 @@ private class HtmlPreviewPlatformView(
         loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", null)
     }
 
+    /** 返回用于展示预览内容的原生 WebView 实例。 */
     override fun getView(): View = webView
 
+    /** 停止页面加载并销毁 WebView 以释放原生资源。 */
     override fun dispose() {
         webView.stopLoading()
         webView.destroy()

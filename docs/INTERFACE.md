@@ -1494,4 +1494,13 @@ Stellar / Shizuku 都不可用时，若无线 ADB 已配置 host+port，则兜�
 | `view_image` | 内核工具 | `{path}`：读取工作区图片（PNG/JPEG/WebP/GIF，≤8 MB，按魔数校验），通过 `_ViewImageInjectionHook` 将真实 `ImagePart` 注入多模态上下文 |
 | `render_html_to_image` | 内核工具 | `{html_path, output_path?, width?, full_page?}`：调用宿主离屏渲染后自动读取成图并注入视觉上下文，不经手机截屏 |
 | `html.renderImage` | `heracles/device` 方法 | `{workspace, treeUri, htmlPath, outputPath, width, height, fullPage, delayMs}` → `{ok, path, width, height, bytes}`（Android `HtmlToImageRenderer` 软件层离屏 Chromium WebView 渲染） |
-| `heracles/in_app_browser` | Android PlatformView | 内置 Chromium 浏览器视图（支持导航、进度、缩放、Cookie/DOM Storage），供聊天链接与 `+` 菜单统一抽屉调用 |
+| `heracles/in_app_browser` | Android PlatformView | 内置 Chromium 浏览器视图（支持导航、进度、缩放、Cookie/DOM Storage；已禁用 `file://`/`content://` 与混合内容），供聊天链接与 `+` 菜单统一抽屉调用 |
+
+---
+
+## v1.1.0 契约补充（2026-12-12 正式版）
+
+- **新增工具 `create_pet_sprite`（工具总数 83，含 27 个别名）**：纯 Dart 桌面像素宠物生成工具，支持基于用户最新参考图（`use_latest_image: true` + `grid_size: 24..40`）自动抗黑边去底像素化，或纯文字调色板 + 动作帧矩阵（`idle`/`walk1`/`walk2`/`drag`/`tap`/`fall`/`celebrate`）生成并应用到输入框上方，前端自动渲染 512×512 像素预览卡。
+- **通道清理**：正式移除已废弃的 `EventChannel("heracles/agent_bg_events")`，后台任务事件统一由 `MethodChannel("heracles/command")` 的 `agentBgEvent` 推送。
+- **网络安全基线**：`AndroidManifest.xml` 关闭全局明文 HTTP（`usesCleartextTraffic="false"`），改由 `res/xml/network_security_config.xml` 仅放行 `127.0.0.1` / `localhost`。
+- **代码与贡献规范**：详见 [docs/CONTRIBUTING.md](CONTRIBUTING.md)。

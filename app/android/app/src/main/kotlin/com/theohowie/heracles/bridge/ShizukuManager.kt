@@ -133,6 +133,7 @@ object ShizukuManager {
         // ⚠️ listener 用 object 表达式（不能用 SAM + lambda 内自引用）：
         //    移除时需要引用 listener 自身 —— SAM lambda 无法在体内引用自己。
         val listener = object : Shizuku.OnRequestPermissionResultListener {
+            /** 处理 Shizuku 权限弹窗回调并在授权后执行目标命令。 */
             override fun onRequestPermissionResult(requestCode: Int, grantResult: Int) {
                 if (requestCode != REQUEST_CODE) return
                 Shizuku.removeRequestPermissionResultListener(this)
@@ -178,6 +179,7 @@ object ShizukuManager {
             return
         }
         val listener = object : Shizuku.OnRequestPermissionResultListener {
+            /** 处理 Shizuku 权限弹窗回调并在授权后执行目标命令。 */
             override fun onRequestPermissionResult(requestCode: Int, grantResult: Int) {
                 if (requestCode != REQUEST_CODE) return
                 Shizuku.removeRequestPermissionResultListener(this)

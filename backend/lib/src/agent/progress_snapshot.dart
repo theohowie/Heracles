@@ -54,6 +54,7 @@ class ProgressSnapshot {
   /// 错误签名（失败输出的归一化 hash）；`null` = 本轮没有失败输出/拿不到。
   final String? errorSignature;
 
+  /// 将进展快照序列化为用于 checkpoint 存储的 JSON 映射。
   Map<String, Object?> toJson() => {
         'filesSignature': filesSignature,
         'changedFiles': changedFiles,
@@ -62,6 +63,7 @@ class ProgressSnapshot {
         'errorSignature': ?errorSignature,
       };
 
+  /// 从 checkpoint JSON 对象反序列化进展快照，格式非法时返回 null。
   static ProgressSnapshot? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final files = raw['filesSignature'];

@@ -101,6 +101,7 @@ class InAppBrowserSheet extends StatefulWidget {
   final VoidCallback onClose;
   final VoidCallback? onBack;
 
+  /// 创建内置浏览器抽屉的状态对象。
   @override
   State<InAppBrowserSheet> createState() => _InAppBrowserSheetState();
 }
@@ -121,6 +122,7 @@ class _InAppBrowserSheetState extends State<InAppBrowserSheet> {
   int _progress = 0;
   late bool _fullscreen = widget.initialFullscreen;
 
+  /// 解析初始加载地址（内联 HTML 优先使用 baseUrl，否则规范化 initialUrl）。
   String _resolveInitialUrl() {
     if ((widget.initialHtml ?? '').isNotEmpty) {
       return widget.baseUrl ?? '';
@@ -128,6 +130,7 @@ class _InAppBrowserSheetState extends State<InAppBrowserSheet> {
     return normalizeBrowserInput(widget.initialUrl ?? '');
   }
 
+  /// 初始化地址栏文本控制器与焦点节点。
   @override
   void initState() {
     super.initState();
@@ -135,6 +138,7 @@ class _InAppBrowserSheetState extends State<InAppBrowserSheet> {
     _urlFocus = FocusNode();
   }
 
+  /// 注销原生通道回调并释放控制器与焦点资源。
   @override
   void dispose() {
     _channel?.setMethodCallHandler(null);
@@ -143,12 +147,14 @@ class _InAppBrowserSheetState extends State<InAppBrowserSheet> {
     super.dispose();
   }
 
+  /// 绑定原生 WebView 视图对应的 MethodChannel 并监听状态回传。
   void _onPlatformViewCreated(int viewId) {
     final ch = MethodChannel('heracles/in_app_browser/$viewId');
     ch.setMethodCallHandler(_onNativeCall);
     _channel = ch;
   }
 
+  /// 处理原生 WebView 推送的页面状态更新（URL、标题、导航栈与加载进度）。
   Future<dynamic> _onNativeCall(MethodCall call) async {
     if (call.method != 'state' || !mounted) return null;
     final raw = call.arguments;
@@ -178,6 +184,7 @@ class _InAppBrowserSheetState extends State<InAppBrowserSheet> {
     return null;
   }
 
+  /// 规范化输入内容并通知原生 WebView 加载目标地址。
   void _navigate(String raw) {
     final target = normalizeBrowserInput(raw);
     _urlFocus.unfocus();
@@ -190,8 +197,13 @@ class _InAppBrowserSheetState extends State<InAppBrowserSheet> {
     unawaited(_channel?.invokeMethod<void>('loadUrl', {'url': target}));
   }
 
+  /// 通知原生 WebView 返回上一页。
   void _goBack() => unawaited(_channel?.invokeMethod<void>('goBack'));
+
+  /// 通知原生 WebView 前进下一页。
   void _goForward() => unawaited(_channel?.invokeMethod<void>('goForward'));
+
+  /// 根据当前加载状态触发停止加载或重新刷新。
   void _reloadOrStop() {
     if (_loading) {
       unawaited(_channel?.invokeMethod<void>('stopLoading'));
@@ -200,6 +212,7 @@ class _InAppBrowserSheetState extends State<InAppBrowserSheet> {
     }
   }
 
+  /// 构建浏览器工具栏中的语义化图标按钮。
   Widget _navIconButton(
     Hue h, {
     required Key key,
@@ -230,6 +243,7 @@ class _InAppBrowserSheetState extends State<InAppBrowserSheet> {
     );
   }
 
+  /// 构建包含工具栏、加载进度条与原生 WebView 视口的浏览器抽屉界面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

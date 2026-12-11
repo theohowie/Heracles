@@ -88,6 +88,7 @@ class SandboxBridge(
         context.getSharedPreferences("sandbox_installed_envs", Context.MODE_PRIVATE)
     }
 
+    /** 生成当前 rootfs 对应的环境清单存储键。 */
     private fun envStateKey(): String {
         val root = core.rootfs.rootfsHostPath()
             ?: error("rootfs 尚未就绪，不能读写环境清单")
@@ -97,6 +98,7 @@ class SandboxBridge(
         return "rootfs:$digest"
     }
 
+    /** 读取当前 rootfs 已记录的已安装环境列表。 */
     private fun installedEnvs(): List<String> = runCatching {
         val raw = envPreferences.getString(envStateKey(), "[]") ?: "[]"
         val array = org.json.JSONArray(raw)
@@ -142,12 +144,15 @@ class SandboxBridge(
             // 沙箱内部事件目前不向 Dart 暴露；将来要展示“正在解包 rootfs”再接
             eventSink = com.heracles.sandbox.runtime.NoOpEventSink,
             pathResolver = object : com.heracles.sandbox.runtime.PathResolver {
+                /** 将沙箱内路径转换为宿主机物理路径。 */
                 override fun sandboxToHost(sandboxPath: String): String =
                     core.rootfs.sandboxToHost(sandboxPath)
 
+                /** 将宿主机路径转换为沙箱内路径。 */
                 override fun hostToSandbox(hostPath: String): String? =
                     core.rootfs.hostToSandbox(hostPath)
 
+                /** 返回 rootfs 在宿主机上的根目录路径。 */
                 override fun rootfsHostRoot(): String? = core.rootfs.rootfsHostPath()
             },
             // 沙箱只报通道可用性；**权限决策在 Heracles 控制面（Dart 门禁）**
@@ -188,6 +193,7 @@ class SandboxBridge(
                             timeoutMillis = timeoutMs,
                         ),
                         object : com.heracles.sandbox.runtime.ExecutionSink {
+                            /** 收集工具链激活命令的标准输出与错误输出。 */
                             override fun onOutput(stream: Int, chunk: String, sequence: Long) {
                                 if (stream ==
                                     com.heracles.sandbox.runtime.ExecutionSink.STREAM_STDERR
@@ -198,9 +204,13 @@ class SandboxBridge(
                                 }
                             }
 
+                            /** 忽略工具链命令的进度回调。 */
                             override fun onProgress(percent: Int, message: String) = Unit
+                            /** 忽略工具链命令的退出回调。 */
                             override fun onExit(result: ExecutionResult) = Unit
+                            /** 忽略工具链命令的错误回调。 */
                             override fun onError(code: Int, message: String) = Unit
+                            /** 返回工具链命令是否已取消（恒为否）。 */
                             override fun isCancelled(): Boolean = false
                         },
                     )
@@ -276,6 +286,7 @@ class SandboxBridge(
     fun runSelfTest() {
         scope.launch {
             val tag = "SandboxSelfTest"
+            /** 输出沙箱自检日志到 logcat。 */
             fun log(msg: String) = android.util.Log.i(tag, msg)
 
             log("=== 沙箱自检开始 ===")
@@ -308,10 +319,15 @@ class SandboxBridge(
                                 timeoutMillis = 60_000,
                             ),
                             object : com.heracles.sandbox.runtime.ExecutionSink {
+                                /** 忽略自检命令的流式输出回调。 */
                                 override fun onOutput(stream: Int, chunk: String, sequence: Long) = Unit
+                                /** 忽略自检命令的进度回调。 */
                                 override fun onProgress(percent: Int, message: String) = Unit
+                                /** 忽略自检命令的退出回调。 */
                                 override fun onExit(result: ExecutionResult) = Unit
+                                /** 忽略自检命令的错误回调。 */
                                 override fun onError(code: Int, message: String) = Unit
+                                /** 返回自检命令是否已取消（恒为否）。 */
                                 override fun isCancelled(): Boolean = false
                             },
                         )
@@ -342,10 +358,15 @@ class SandboxBridge(
                                 timeoutMillis = 60_000,
                             ),
                             object : com.heracles.sandbox.runtime.ExecutionSink {
+                                /** 忽略自检命令的流式输出回调。 */
                                 override fun onOutput(stream: Int, chunk: String, sequence: Long) = Unit
+                                /** 忽略自检命令的进度回调。 */
                                 override fun onProgress(percent: Int, message: String) = Unit
+                                /** 忽略自检命令的退出回调。 */
                                 override fun onExit(result: ExecutionResult) = Unit
+                                /** 忽略自检命令的错误回调。 */
                                 override fun onError(code: Int, message: String) = Unit
+                                /** 返回自检命令是否已取消（恒为否）。 */
                                 override fun isCancelled(): Boolean = false
                             },
                         )
@@ -362,6 +383,7 @@ class SandboxBridge(
 
     // ---------------------------------------------------------------- 分发
 
+    /** 统一拦截方法通道分发异常并回传错误。 */
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         try {
             dispatch(call, result)
@@ -370,6 +392,7 @@ class SandboxBridge(
         }
     }
 
+    /** 按方法名分发来自 Dart 的沙箱通道调用。 */
     private fun dispatch(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             // ★ 2026-10-29 卡顿修复：`statusMap()` 会统计 rootfs 体积（遍历几万个文件），
@@ -660,15 +683,20 @@ class SandboxBridge(
                                             timeoutMillis = timeoutMs,
                                         ),
                                         object : com.heracles.sandbox.runtime.ExecutionSink {
+                                            /** 忽略环境安装命令的流式输出回调。 */
                                             override fun onOutput(
                                                 stream: Int,
                                                 chunk: String,
                                                 sequence: Long,
                                             ) = Unit
 
+                                            /** 忽略环境安装命令的进度回调。 */
                                             override fun onProgress(percent: Int, message: String) = Unit
+                                            /** 忽略环境安装命令的退出回调。 */
                                             override fun onExit(result: ExecutionResult) = Unit
+                                            /** 忽略环境安装命令的错误回调。 */
                                             override fun onError(code: Int, message: String) = Unit
+                                            /** 返回环境安装命令是否已取消（恒为否）。 */
                                             override fun isCancelled(): Boolean = false
                                         },
                                     )
@@ -727,15 +755,20 @@ class SandboxBridge(
                                             timeoutMillis = 120_000L,
                                         ),
                                         object : com.heracles.sandbox.runtime.ExecutionSink {
+                                            /** 忽略环境卸载命令的流式输出回调。 */
                                             override fun onOutput(
                                                 stream: Int,
                                                 chunk: String,
                                                 sequence: Long,
                                             ) = Unit
 
+                                            /** 忽略环境卸载命令的进度回调。 */
                                             override fun onProgress(percent: Int, message: String) = Unit
+                                            /** 忽略环境卸载命令的退出回调。 */
                                             override fun onExit(result: ExecutionResult) = Unit
+                                            /** 忽略环境卸载命令的错误回调。 */
                                             override fun onError(code: Int, message: String) = Unit
+                                            /** 返回环境卸载命令是否已取消（恒为否）。 */
                                             override fun isCancelled(): Boolean = false
                                         },
                                     )
@@ -824,6 +857,7 @@ class SandboxBridge(
         }
     }
 
+    /** 在 IO 线程异步执行沙箱命令并通过输出通道推流。 */
     private fun executeAsync(
         command: String,
         workdir: String,
@@ -857,6 +891,7 @@ class SandboxBridge(
             try {
                 runBlocking {
                     core.executeAndWait(request, object : com.heracles.sandbox.runtime.ExecutionSink {
+                        /** 将命令的标准输出或错误输出片段转发到主线程输出通道。 */
                         override fun onOutput(stream: Int, chunk: String, sequence: Long) {
                             mainHandler.post {
                                 outputChannel?.invokeMethod(
@@ -866,6 +901,7 @@ class SandboxBridge(
                             }
                         }
 
+                        /** 将命令执行进度转发到主线程输出通道。 */
                         override fun onProgress(percent: Int, message: String) {
                             mainHandler.post {
                                 outputChannel?.invokeMethod(
@@ -875,8 +911,10 @@ class SandboxBridge(
                             }
                         }
 
+                        /** 忽略退出事件回调（最终结果由后续 done 事件统一发送）。 */
                         override fun onExit(result: ExecutionResult) = Unit
 
+                        /** 将执行错误通知转发到主线程输出通道。 */
                         override fun onError(code: Int, message: String) {
                             mainHandler.post {
                                 outputChannel?.invokeMethod(
@@ -886,6 +924,7 @@ class SandboxBridge(
                             }
                         }
 
+                        /** 返回异步命令是否已被取消（恒为否）。 */
                         override fun isCancelled(): Boolean = false
                     })
                 }.let { r ->
@@ -914,13 +953,19 @@ class SandboxBridge(
 
     /** 只等最终结果、不关心流式输出的执行 sink（环境探测这类只读短命令用）。 */
     private object NoopExecutionSink : com.heracles.sandbox.runtime.ExecutionSink {
+        /** 忽略流式输出片段。 */
         override fun onOutput(stream: Int, chunk: String, sequence: Long) = Unit
+        /** 忽略执行进度回调。 */
         override fun onProgress(percent: Int, message: String) = Unit
+        /** 忽略退出事件回调。 */
         override fun onExit(result: ExecutionResult) = Unit
+        /** 忽略错误事件回调。 */
         override fun onError(code: Int, message: String) = Unit
+        /** 返回命令是否已被取消（恒为否）。 */
         override fun isCancelled(): Boolean = false
     }
 
+    /** 组装沙箱安装状态、体积摘要与通道可用性映射。 */
     private fun statusMap(): Map<String, Any?> {        val status = runCatching { core.rootfs.status() }.getOrNull()
         return mapOf(
             "ok" to true,
@@ -931,6 +976,7 @@ class SandboxBridge(
         )
     }
 
+    /** 查询并序列化所有沙箱执行通道信息。 */
     private fun channelsMaps(): List<Map<String, Any?>> = runCatching {
         core.queryChannels().map { c: ChannelInfo ->
             mapOf(
@@ -943,6 +989,7 @@ class SandboxBridge(
         }
     }.getOrDefault(emptyList())
 
+    /** 将沙箱命令执行结果转换为通道返回映射。 */
     private fun executionMap(r: ExecutionResult): Map<String, Any?> = mapOf(
         "exitCode" to r.exitCode,
         "stdout" to r.stdout,
@@ -953,6 +1000,7 @@ class SandboxBridge(
         "truncated" to r.truncated,
     )
 
+    /** 将沙箱文件读写结果转换为通道返回映射。 */
     private fun fileResultMap(r: com.heracles.sandbox.api.FileResult): Map<String, Any?> = mapOf(
         "ok" to r.success,
         "text" to if (r.success) r.asText() else null,
@@ -963,10 +1011,12 @@ class SandboxBridge(
 
     // ---------------------------------------------------------------- 工具
 
+    /** 在主线程安全回传 MethodChannel 调用结果。 */
     private fun reply(result: MethodChannel.Result, value: Any?) {
         mainHandler.post { runCatching { result.success(value) } }
     }
 
+    /** 构造统一的失败响应映射。 */
     private fun failure(reason: String): Map<String, Any?> =
         mapOf("ok" to false, "error" to reason)
 

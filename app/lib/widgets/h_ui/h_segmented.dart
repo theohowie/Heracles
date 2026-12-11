@@ -39,6 +39,7 @@ class HSegmentedControl<T> extends StatelessWidget {
   final Color? labelColor;
   final List<BoxShadow>? blockShadow;
 
+  /// 构建将泛型选项映射为 [HSegmentedBar] 的分段选择器视图。
   @override
   Widget build(BuildContext context) {
     final selectedIdx = options.indexOf(value).clamp(0, options.length - 1);
@@ -96,6 +97,7 @@ class HSegmentedBar extends StatefulWidget {
   final Set<int> disabled;
   final List<Key?>? itemKeys;
 
+  /// 创建多段滑轨组件的状态实例。
   @override
   State<HSegmentedBar> createState() => _HSegmentedBarState();
 }
@@ -114,6 +116,7 @@ class _HSegmentedBarState extends State<HSegmentedBar>
   bool _dragging = false;
   int _dragAnchor = 0;
 
+  /// 初始化滑块初始位置与弹性滑动动画控制器。
   @override
   void initState() {
     super.initState();
@@ -131,12 +134,14 @@ class _HSegmentedBarState extends State<HSegmentedBar>
       });
   }
 
+  /// 选中下标变化时触发滑块向目标位置平移动画。
   @override
   void didUpdateWidget(HSegmentedBar old) {
     super.didUpdateWidget(old);
     if (widget.selected != old.selected) _flyTo(widget.selected);
   }
 
+  /// 启动滑块从当前位置飞向目标下标的动画。
   void _flyTo(int target) {
     _flyFrom = _pos;
     _flyDest = target.toDouble();
@@ -144,17 +149,20 @@ class _HSegmentedBarState extends State<HSegmentedBar>
     _ctrl.forward(from: 0);
   }
 
+  /// 释放动画控制器资源。
   @override
   void dispose() {
     _ctrl.dispose();
     super.dispose();
   }
 
+  /// 根据局部水平坐标计算命中的分段下标。
   int _indexAt(double x) {
     if (_segW <= 0) return widget.selected;
     return (x / _segW).floor().clamp(0, widget.labels.length - 1);
   }
 
+  /// 响应横向拖拽开始，记录拖拽起点并中断当前动画。
   void _dragStart(DragStartDetails d) {
     _dragging = true;
     _ctrl.stop();
@@ -162,6 +170,7 @@ class _HSegmentedBarState extends State<HSegmentedBar>
     _dragUpdate(d.localPosition.dx);
   }
 
+  /// 随拖拽水平坐标更新滑块位置与运动方向微凸起幅度。
   void _dragUpdate(double x) {
     if (_segW <= 0) return;
     final n = widget.labels.length;
@@ -173,6 +182,7 @@ class _HSegmentedBarState extends State<HSegmentedBar>
     });
   }
 
+  /// 结束拖拽并吸附到最近可用分段或回弹原位。
   void _dragEnd() {
     if (!_dragging) return;
     _dragging = false;
@@ -184,6 +194,7 @@ class _HSegmentedBarState extends State<HSegmentedBar>
     }
   }
 
+  /// 构建带圆角裁剪轨道、滑动色块与选项文本的分段条视图。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

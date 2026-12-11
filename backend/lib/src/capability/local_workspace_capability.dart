@@ -50,6 +50,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
   /// 工作区根的绝对路径（用于错误信息里回告，不含尾部分隔符）。
   String get rootPath => _root.path;
 
+  /// 规范化工作区根目录路径并去除尾部分隔符。
   static Directory _normalizeRoot(String workRoot) {
     if (workRoot.trim().isEmpty) {
       throw ArgumentError('workRoot 不能为空');
@@ -144,6 +145,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
     return parts.join('/');
   }
 
+  /// 判断规范化后的绝对路径是否位于工作区根目录内。
   bool _isInsideRoot(String absolute) {
     final norm = _stripTrailingSep(absolute.replaceAll(r'\', '/'));
     final root = _stripTrailingSep(_root.path.replaceAll(r'\', '/'));
@@ -151,6 +153,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
     return norm.startsWith('$root/');
   }
 
+  /// 去除路径末尾多余的正斜杠分隔符。
   String _stripTrailingSep(String p) =>
       p.length > 1 && p.endsWith('/') ? p.substring(0, p.length - 1) : p;
 
@@ -171,9 +174,11 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
   CapabilityFailure _fail([String? reason]) =>
       CapabilityFailure(reason ?? _lastError ?? '路径无法解析');
 
+  /// 将文件系统异常包装为带操作名的 [CapabilityFailure]。
   static CapabilityFailure _ex(String action, Object e) =>
       CapabilityFailure('$action 失败：${_humanize(e)}');
 
+  /// 将异常对象转为截断到 300 字符的可读字符串。
   static String _humanize(Object e) {
     final s = e.toString();
     return s.length > 300 ? '${s.substring(0, 300)}…' : s;
@@ -183,6 +188,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
   // 列目录
   // ==========================================================================
 
+  /// 列出指定工作区目录下的文件与子目录。
   @override
   Future<CapabilityResult> list(
     String path, {
@@ -245,6 +251,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
     );
   }
 
+  /// 将文件系统实体格式化为带类型与大小的单行描述。
   String _describe(FileSystemEntity entity) {
     final rel = _relativeOf(entity.path);
     try {
@@ -259,6 +266,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
     }
   }
 
+  /// 将工作区内的绝对路径转换为统一正斜杠分隔的相对路径。
   String _relativeOf(String absolute) {
     final root = _root.path;
     if (absolute == root) return '.';
@@ -268,6 +276,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
     return rel.replaceAll(r'\', '/');
   }
 
+  /// 将字节数格式化为易读的 B/KB/MB 文本。
   static String _formatSize(int bytes) {
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
@@ -278,6 +287,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
   // 读文件
   // ==========================================================================
 
+  /// 按行读取工作区文本文件，并附带固定宽度行号前缀。
   @override
   Future<CapabilityResult> read(
     String path, {
@@ -355,6 +365,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
   String _numbered(int lineNo, String content) =>
       '${lineNo.toString().padLeft(ContractWorkspace.lineNumberWidth)}| $content';
 
+  /// 嗅探文件前若干字节是否包含 NUL 字节以判定是否为二进制文件。
   static bool _looksBinary(List<int> bytes) {
     final n = bytes.length < ContractWorkspace.binarySniffBytes
         ? bytes.length
@@ -369,6 +380,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
   // 写文件
   // ==========================================================================
 
+  /// 将文本内容写入工作区文件（要求父目录已存在）。
   @override
   Future<CapabilityResult> write(String path, String content) async {
     final abs = _resolve(path);
@@ -400,6 +412,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
   // 编辑（唯一命中）
   // ==========================================================================
 
+  /// 在文件中执行唯一文本精确匹配并替换为新内容。
   @override
   Future<CapabilityResult> edit(String path, String oldText, String newText) async {
     final abs = _resolve(path);
@@ -489,6 +502,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
     return best!.length > 120 ? '${best.substring(0, 120)}…' : best;
   }
 
+  /// 计算两个字符串从头开始的最长公共前缀长度。
   int _commonPrefixLen(String a, String b) {
     final n = a.length < b.length ? a.length : b.length;
     var i = 0;
@@ -498,6 +512,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
     return i;
   }
 
+  /// 统计修改前后的行数变化并返回可读摘要。
   String _lineDelta(String before, String after) {
     final b = const LineSplitter().convert(before).length;
     final a = const LineSplitter().convert(after).length;
@@ -739,6 +754,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
     return from;
   }
 
+  /// 截取最多 8 行文本生成用于错误回告的预览片段。
   String _preview(List<String> lines) {
     if (lines.isEmpty) return '  （空）';
     final shown = lines.take(8).map((l) => '  | $l').join('\n');
@@ -749,6 +765,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
   // 目录 / 存在性 / 删除 / 移动 / 复制
   // ==========================================================================
 
+  /// 递归创建工作区内的指定目录。
   @override
   Future<CapabilityResult> mkdir(String path) async {
     final abs = _resolve(path);
@@ -829,6 +846,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
     }
   }
 
+  /// 检查工作区内指定相对路径的文件或目录是否存在。
   @override
   Future<bool> exists(String path) async {
     final abs = _resolve(path);
@@ -840,6 +858,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
     }
   }
 
+  /// 删除工作区内的文件或目录，非空目录需显式开启递归。
   @override
   Future<CapabilityResult> delete(String path, {bool recursive = false}) async {
     final abs = _resolve(path);
@@ -883,6 +902,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
     }
   }
 
+  /// 在工作区内移动或重命名文件及目录。
   @override
   Future<CapabilityResult> move(String from, String to) async {
     final fromAbs = _resolve(from);
@@ -913,6 +933,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
     }
   }
 
+  /// 在工作区内复制单个文件或递归复制目录。
   @override
   Future<CapabilityResult> copy(String from, String to) async {
     final fromAbs = _resolve(from);
@@ -959,6 +980,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
   // findFiles —— 自己实现的 glob（不引依赖）
   // ==========================================================================
 
+  /// 按 glob 模式递归搜索工作区内的文件路径。
   @override
   Future<CapabilityResult> findFiles(
     String pattern, {
@@ -1023,6 +1045,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
   // grepFiles —— 正则搜内容
   // ==========================================================================
 
+  /// 使用正则表达式递归搜索工作区文本文件中的匹配行。
   @override
   Future<CapabilityResult> grepFiles(
     String pattern, {
@@ -1122,6 +1145,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
     );
   }
 
+  /// 纯 Dart 本地工作区不支持离屏 HTML 渲染，直接返回不可用失败。
   @override
   Future<CapabilityResult> renderHtmlToImage({
     required String htmlPath,
@@ -1160,6 +1184,7 @@ class LocalWorkspaceCapability implements WorkspaceCapability {
 class _Glob {
   const _Glob._();
 
+  /// 将支持通配与多选的 glob 模式字符串编译为正则表达式。
   static RegExp toRegExp(String pattern) {
     final buf = StringBuffer('^');
     var i = 0;

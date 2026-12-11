@@ -43,6 +43,7 @@ class SkillsScreen extends StatefulWidget {
   /// 工作区路径（测试注入用；null = 运行时解析）。
   final String? workspacePathOverride;
 
+  /// 创建技能页状态对象。
   @override
   State<SkillsScreen> createState() => _SkillsScreenState();
 }
@@ -135,6 +136,7 @@ class _SkillsScreenState extends State<SkillsScreen> {
     }
   }
 
+  /// 将技能包格式标识转换为可读中文标签。
   String _formatLabel(String format) => switch (format) {
         'skill-md' => 'SKILL.md',
         'yaml+md' => 'skill.yaml + skill.md',
@@ -159,12 +161,14 @@ class _SkillsScreenState extends State<SkillsScreen> {
     }
   }
 
+  /// 初始化状态并加载技能列表。
   @override
   void initState() {
     super.initState();
     _reload();
   }
 
+  /// 重新解析工作区并刷新技能快照与错误列表。
   Future<void> _reload() async {
     if (!mounted) return;
     setState(() => _loading = true);
@@ -213,6 +217,7 @@ class _SkillsScreenState extends State<SkillsScreen> {
     }
   }
 
+  /// 构建技能管理页面，展示内置、用户技能及扫描错误。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -356,6 +361,7 @@ class _SkillsScreenState extends State<SkillsScreen> {
     );
   }
 
+  /// 构建技能分组标题文本。
   Widget _groupLabel(Hue h, String text) => Padding(
         padding: const EdgeInsets.only(top: HSpace.sm, bottom: 6),
         child: Text(text,

@@ -42,6 +42,7 @@ class VoicePartial {
   /// 是否是结束时的最终结果。
   final bool isFinal;
 
+  /// 比较两个部分识别结果是否在会话、文本和终态上完全一致。
   @override
   bool operator ==(Object other) =>
       other is VoicePartial &&
@@ -49,9 +50,11 @@ class VoicePartial {
       other.text == text &&
       other.isFinal == isFinal;
 
+  /// 计算部分识别结果对象的哈希值。
   @override
   int get hashCode => Object.hash(sessionId, text, isFinal);
 
+  /// 返回便于调试的识别结果字符串表示。
   @override
   String toString() =>
       'VoicePartial(session: $sessionId, final: $isFinal, text: "$text")';
@@ -241,7 +244,10 @@ class VoiceDraft {
 
   // ------------------------------------------------------------------ 内部
 
+  /// 返回插入锚点之前保持不变的原文前缀。
   String _prefix() => _base.substring(0, _anchor);
+
+  /// 返回插入锚点之后保持不变的原文后缀。
   String _suffix() => _base.substring(_anchor);
 
   /// 把应用前的一个 offset 映射到「替换草稿段后」的位置：
@@ -256,6 +262,7 @@ class VoiceDraft {
     return shifted.clamp(_anchor, _anchor + newLen);
   }
 
+  /// 将草稿更新前的选区起止偏移量映射到更新后的文本位置。
   TextSelection _mapSelection(TextSelection sel, int oldLen, int newLen) =>
       TextSelection(
         baseOffset: _mapOffset(sel.baseOffset, oldLen, newLen),
@@ -263,6 +270,7 @@ class VoiceDraft {
         affinity: sel.affinity,
       );
 
+  /// 将选区的起止偏移量限制在合法文本长度范围内。
   TextSelection _clampSelection(TextSelection sel, int maxOffset) =>
       TextSelection(
         baseOffset: sel.baseOffset.clamp(0, maxOffset),

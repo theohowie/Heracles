@@ -33,6 +33,7 @@ class SkillPackageFile {
   final String path;
   final String content;
 
+  /// 返回文件摘要字符串（路径与字节数）。
   @override
   String toString() => 'SkillPackageFile($path, ${content.length}B)';
 }
@@ -55,6 +56,7 @@ class SkillPackageResult {
   /// 命中的形态：`skill-md` / `yaml+md` / `yaml-only`（便于日志与 UI 说明）。
   final String format;
 
+  /// 是否成功解析出技能条目。
   bool get ok => skill != null;
 }
 

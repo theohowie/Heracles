@@ -95,6 +95,7 @@ class SandboxStatus {
   /// 四条通道的可用性与风险等级。**不含 allow/deny** —— 授权是门禁的事。
   final List<SandboxChannelInfo> channels;
 
+  /// 沙箱是否已就绪（rootfs 已安装且 PRoot 可执行）。
   bool get ready => installed && prootReady;
 }
 
@@ -118,6 +119,7 @@ class SandboxChannelInfo {
   /// 风险等级 0/1/2（与 `RiskLevel` 对应）。
   final int risk;
 
+  /// 返回通道名称、可用状态与风险等级的摘要字符串。
   @override
   String toString() => '$name(${available ? "可用" : "不可用"}/风险$risk)';
 }
@@ -142,8 +144,10 @@ class SandboxExecResult {
   final bool cancelled;
   final bool truncated;
 
+  /// 命令是否正常结束（退出码为 0 且未超时、未取消）。
   bool get success => exitCode == 0 && !timedOut && !cancelled;
 
+  /// 从原生通道返回的映射表构造执行结果。
   factory SandboxExecResult.fromMap(Map<Object?, Object?> m) => SandboxExecResult(
         exitCode: (m['exitCode'] as num?)?.toInt() ?? -1,
         stdout: (m['stdout'] as String?) ?? '',
@@ -179,6 +183,7 @@ class SandboxMount {
   /// 模型看到的完整前缀，如 `@workspace`。
   String get prefix => '@$name';
 
+  /// 从原生通道返回的映射表构造挂载点描述。
   factory SandboxMount.fromMap(Map<Object?, Object?> m) => SandboxMount(
         name: (m['name'] as String?) ?? '',
         backend: SandboxMountBackend.values.firstWhere(
@@ -275,8 +280,13 @@ class SandboxService {
   MethodChannel? _outputChannel;
   bool _listening = false;
 
+  /// 沙箱命令执行的流式输出与进度事件流。
   Stream<SandboxOutputChunk> get outputStream => _outputs.stream;
+
+  /// 沙箱命令执行完成的事件流。
   Stream<SandboxExecDone> get doneStream => _dones.stream;
+
+  /// 沙箱侧执行出错的事件流。
   Stream<SandboxExecError> get errorStream => _errors.stream;
 
   /// 开始监听流式通道。**幂等**；App 启动时调一次即可。
@@ -288,6 +298,7 @@ class SandboxService {
     _listening = true;
   }
 
+  /// 分发原生侧推送的输出、进度、完成与错误回调事件。
   Future<void> _handleOutputCall(MethodCall call) async {
     switch (call.method) {
       case 'output':
@@ -578,6 +589,7 @@ class SandboxService {
     return _channelsFrom(raw);
   }
 
+  /// 注销流式通道监听并关闭全部输出事件流控制器。
   void dispose() {
     _outputChannel?.setMethodCallHandler(null);
     _listening = false;
@@ -588,6 +600,7 @@ class SandboxService {
 
   // -------------------------------------------------------------- 内部
 
+  /// 将原生通道返回的原始映射表解析为 [SandboxStatus]。
   SandboxStatus _statusFrom(Map<String, Object?> raw) => SandboxStatus(
         installed: (raw['installed'] as bool?) ?? false,
         rootfsSummary: (raw['rootfsSummary'] as String?) ?? '',
@@ -595,6 +608,7 @@ class SandboxService {
         channels: _channelsFrom(raw),
       );
 
+  /// 从原生通道响应中解析四条通道的可用性与风险列表。
   List<SandboxChannelInfo> _channelsFrom(Map<String, Object?> raw) {
     final list = raw['channels'];
     if (list is! List) return const <SandboxChannelInfo>[];
@@ -609,6 +623,7 @@ class SandboxService {
     }).toList(growable: false);
   }
 
+  /// 将动态回调参数安全转换为键值映射表。
   static Map<Object?, Object?> _asMap(Object? v) =>
       v is Map ? v : const <Object?, Object?>{};
 }
@@ -617,7 +632,10 @@ class SandboxService {
 class SandboxSubmit {
   const SandboxSubmit._(this.ok, this.id, this.error);
 
+  /// 构造提交成功的执行任务句柄。
   factory SandboxSubmit.submitted(String id) => SandboxSubmit._(true, id, null);
+
+  /// 构造提交失败的结果对象。
   factory SandboxSubmit.failed(String error) => SandboxSubmit._(false, '', error);
 
   final bool ok;
@@ -641,8 +659,13 @@ class SandboxOutputChunk {
   final int progressPercent;
   final String progressMessage;
 
+  /// 当前片段是否来自标准输出（stdout）。
   bool get isStdout => stream == 1;
+
+  /// 当前片段是否来自标准错误（stderr）。
   bool get isStderr => stream == 2;
+
+  /// 当前片段是否为进度通知帧。
   bool get isProgress => stream == 0;
 }
 
@@ -696,6 +719,7 @@ class SandboxFileResult {
   /// 是否「挂载点未注册」。
   bool get isUnknownMount => errorCode == kSandboxCodeMountUnknown;
 
+  /// 从原生通道返回的映射表构造文件或挂载操作结果。
   factory SandboxFileResult.fromMap(Map<String, Object?> m) => SandboxFileResult(
         ok: m['ok'] == true,
         text: m['text'] as String?,
@@ -720,6 +744,7 @@ class SandboxSnapshotResult {
 
   final String? error;
 
+  /// 快照操作是否成功。
   bool get ok => error == null;
 }
 
@@ -753,6 +778,7 @@ class SandboxEnvProfile {
   final String proxy;
   final List<String> envs;
 
+  /// 从原生通道返回的映射表构造沙箱环境画像。
   factory SandboxEnvProfile.fromMap(Map<String, dynamic> m) {
     final net = (m['network'] as Map?) ?? const {};
     return SandboxEnvProfile(
@@ -799,6 +825,7 @@ class SandboxEnvInstallResult {
   /// 安装完成但持久状态写入失败时的警告，不将其伪装成安装失败。
   final String? registryWarning;
 
+  /// 从原生通道返回的映射表构造环境安装或卸载结果。
   factory SandboxEnvInstallResult.fromMap(Map<String, dynamic> m) =>
       SandboxEnvInstallResult(
         ok: (m['ok'] as bool?) ?? false,
@@ -843,6 +870,7 @@ class SandboxBuildSuiteStatus {
 
   final String? error;
 
+  /// 状态查询是否成功。
   bool get ok => error == null;
 
   /// 缺哪一项（UI 要如实说"缺 Gradle"，而不是笼统说"未就绪"）。
@@ -900,6 +928,7 @@ class SandboxBuildSuiteResetResult {
   /// 给人看的一句话（含失败原因 / 注意事项）。
   final String message;
 
+  /// 从原生通道返回的映射表构造 T2 编译环境卸载结果。
   factory SandboxBuildSuiteResetResult.fromMap(Map<dynamic, dynamic> raw) {
     return SandboxBuildSuiteResetResult(
       ok: raw['ok'] == true,

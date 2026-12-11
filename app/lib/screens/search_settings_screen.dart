@@ -28,6 +28,7 @@ class SearchSettingsScreen extends StatefulWidget {
   /// 搜索配置通道（已就绪）。测试可注入替身；默认走真通道。
   final SearchConfigService? service;
 
+  /// 创建搜索服务设置页对应的状态对象。
   @override
   State<SearchSettingsScreen> createState() => _SearchSettingsScreenState();
 }
@@ -44,12 +45,14 @@ class _SearchSettingsScreenState extends State<SearchSettingsScreen> {
   bool _saving = false;
   String? _saveMessage;
 
+  /// 在初始化时异步加载已保存的搜索接口配置。
   @override
   void initState() {
     super.initState();
     _reload();
   }
 
+  /// 从安全存储读取搜索 endpoint 并更新三态加载结果。
   Future<void> _reload() async {
     try {
       final r = await _service.read();
@@ -68,6 +71,7 @@ class _SearchSettingsScreenState extends State<SearchSettingsScreen> {
     }
   }
 
+  /// 校验并保存输入的搜索 endpoint，成功后重新加载配置。
   Future<void> _save() async {
     if (_saving) return;
     setState(() {
@@ -91,6 +95,7 @@ class _SearchSettingsScreenState extends State<SearchSettingsScreen> {
     }
   }
 
+  /// 清除已保存的搜索配置并刷新页面状态。
   Future<void> _clear() async {
     if (_saving) return;
     setState(() {
@@ -111,6 +116,7 @@ class _SearchSettingsScreenState extends State<SearchSettingsScreen> {
     }
   }
 
+  /// 构建搜索配置状态展示、地址输入与操作按钮界面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

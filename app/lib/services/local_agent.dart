@@ -55,6 +55,7 @@ import 'dart:collection';
 import 'dart:convert';
 
 import 'package:dio/dio.dart' show CancelToken;
+import 'package:flutter/foundation.dart';
 import 'package:heracles_backend/heracles_backend.dart';
 
 import '../models/attachment.dart';
@@ -120,6 +121,7 @@ String _workspaceFilePath(String workspace, String name) {
   return '$base/$name';
 }
 
+/// 将执行面 wire 值映射为历史命令卡落盘口径（`sandbox` / `mobileShell` / `unknown`）。
 String toolRowSurfaceOf({String? finishedWire, String? requestedWire}) {
   final wire = finishedWire ?? requestedWire;
   return switch (wire) {
@@ -231,6 +233,7 @@ Map<String, dynamic> buildToolRow({
 /// 埋在 `_drive` 的收尾大块里，只能靠端到端假 LLM 覆盖，回归成本高且容易
 /// "绿但没测到"。抽出来后矩阵可逐条断言。
 class RunStopDecision {
+  /// 创建一次运行的续跑判定结果。
   const RunStopDecision({
     required this.reason,
     required this.canContinue,
@@ -378,6 +381,7 @@ bool hasUnmatchedToolCallsAfterCheckpoint(
 
 /// 一次 run 的句柄。
 class LocalRunHandle {
+  /// 创建一次运行的控制句柄。
   LocalRunHandle({
     required this.events,
     required this.result,
@@ -409,9 +413,11 @@ class LocalRunHandle {
   /// 向指定运行中的子智能体直接发送指令/插话。
   final bool Function(String subagentId, String text) enqueueSubAgentSteer;
 
+  /// 默认插队拒收回调（未接入插队能力时返回未接受）。
   static ({bool accepted, bool added}) _rejectSteer(String text) =>
       (accepted: false, added: false);
 
+  /// 默认子代理插话拒收回调（未接入子代理插话时返回 `false`）。
   static bool _rejectSubAgentSteer(String subagentId, String text) => false;
 }
 
@@ -502,8 +508,12 @@ class LocalAskGate implements AskGate, ApprovalWaiver {
 
   /// 是否有提问/审批正挂着（测试轮询用；生产不需要）。
   bool get hasPendingAsk => _pending != null && !_pending!.isCompleted;
+
+  /// 当前是否有工具审批请求正挂起等待用户决定。
   bool get hasPendingApproval =>
       _pendingApproval != null && !_pendingApproval!.isCompleted;
+
+  /// 当前挂起审批请求对应的工具调用 ID。
   String? get pendingApprovalCallId => _pendingApprovalCallId;
 
   /// push 一条 approval 决策（**每条决定只 push 一次**；调用点各自唯一）。
@@ -686,8 +696,9 @@ class LocalAskGate implements AskGate, ApprovalWaiver {
           // ★ P0（2026-10-30）：超时仍返回 null（不编答案），并发一次
           //   ask_closed{timeout} 让 UI 收掉气泡（只增事件；正常提交不发）。
           _pushAskClosed('timeout');
-          // ignore: avoid_print
-          print('[heracles][ask] 提问超时（${answerTimeout.inMinutes} 分钟）未回答');
+          if (kDebugMode) {
+            debugPrint('[heracles][ask] 提问超时（${answerTimeout.inMinutes} 分钟）未回答');
+          }
           return null;
         },
       );
@@ -846,6 +857,10 @@ class LocalAskGate implements AskGate, ApprovalWaiver {
         );
         return false;
       }
+      // 前一条审批可能选了「始终允许」或全局豁免，唤醒后立即复查避免重复弹窗。
+      if (approvalsWaived || _allowed.contains(toolName)) {
+        return true;
+      }
     }
 
     final c = Completer<bool>();
@@ -889,8 +904,10 @@ class LocalAskGate implements AskGate, ApprovalWaiver {
                   '按拒绝处理（fail-closed）。',
             ),
           );
-          // ignore: avoid_print
-          print('[heracles][approval] 审批超时未决定，按拒绝处理');
+          if (!c.isCompleted) c.complete(false);
+          if (kDebugMode) {
+            debugPrint('[heracles][approval] 审批超时未决定，按拒绝处理');
+          }
           return false;
         },
       );
@@ -969,6 +986,7 @@ class LocalAskGate implements AskGate, ApprovalWaiver {
 ///
 /// 生命周期：一次 run 一个实例（内部持有 `HeraclesAgent` 与取消状态）。
 class LocalAgentExecutor {
+  /// 创建进程内 agent 执行器实例。
   LocalAgentExecutor({
     required this.workspacePath,
     required this.settings,
@@ -1187,8 +1205,9 @@ class LocalAgentExecutor {
       backgroundProtectionStarted = await startBackgroundProtection(
         start: () => startForegroundRun(sid, cancelForReason),
         onUnprotected: (message) {
-          // ignore: avoid_print
-          print('HERC-FGS 后台保护未启动（系统拒绝前台服务）session=$sid');
+          if (kDebugMode) {
+            debugPrint('HERC-FGS 后台保护未启动（系统拒绝前台服务）session=$sid');
+          }
           controller.add(AgentEvent(
             type: AgentEvent.kAgentNotice,
             ts: DateTime.now().millisecondsSinceEpoch,
@@ -1197,8 +1216,9 @@ class LocalAgentExecutor {
         },
       );
       if (backgroundProtectionStarted) {
-        // ignore: avoid_print
-        print('HERC-FGS 前台服务已启动 session=$sid');
+        if (kDebugMode) {
+          debugPrint('HERC-FGS 前台服务已启动 session=$sid');
+        }
       }
     }
 
@@ -1908,6 +1928,7 @@ class LocalAgentExecutor {
     int timeoutMs = 900,
   }) => _buildMemoryContext(read, sessionId: sessionId, timeoutMs: timeoutMs);
 
+  /// 并发读取各作用域记忆并组装为 `MemoryContext`。
   Future<MemoryContext> _buildMemoryContext(
     Future<List<ScopedMemoryEntry>> Function(MemoryScope scope, String? sid)
     read, {
@@ -1969,6 +1990,7 @@ class LocalAgentExecutor {
     }
   }
 
+  /// 组装本轮发送给模型的请求文本（含附件正文、动态上下文与运行提示）。
   String _requestForModel(
     String request,
     List<String> imageNotes,
@@ -2052,6 +2074,7 @@ class LocalAgentExecutor {
         );
   }
 
+  /// 执行单轮 agent 运行：回填历史、翻译事件流、落盘消息并生成运行结果。
   Future<AgentRunResult> _drive(
     HeraclesAgent agent,
     _Translator tr,
@@ -3050,6 +3073,7 @@ class LocalAgentExecutor {
         () => sessionStore.loadMessages(sid, limit: 300),
       );
 
+  /// 读取已启用的技能名称集合；通道缺失或读取失败时返回 `null` 表示不过滤。
   Future<Set<String>?> _enabledSkillNamesOrNull() async {
     try {
       final snap = await SkillsService(workspace: workspacePath).listSkills();
@@ -3115,15 +3139,16 @@ class LocalAgentExecutor {
         : '${firstLine.substring(0, 24)}…';
   }
 
+  /// 将异常对象转换为脱敏后的人类可读错误文本。
   String _humanize(Object e) {
-    final s = e.toString();
-    return s.length > 300 ? '${s.substring(0, 300)}…' : s;
+    return _sanitizeRunFailureMessage(e.toString());
   }
 
   /// **追加 run 失败记录**（只在非取消失败时调用；best-effort，不阻断收尾）。
   ///
   /// `_drive` 是每个 run 的唯一写者，因此同一 run 最多尝试追加一行。
   /// 异常不写日志，避免把通道/异常内容泄露到 log。
+  /// 对失败信息中的 URL、Bearer Token 与 API Key 进行脱敏并截断。
   String _sanitizeRunFailureMessage(String raw) {
     var text = sanitizeMcpError(raw, maxChars: 300);
     // `sanitizeMcpError` redacts URLs and Bearer tokens, but its current
@@ -3136,6 +3161,7 @@ class LocalAgentExecutor {
     return text;
   }
 
+  /// 向会话追加一条系统级运行失败记录（best-effort，失败不抛异常）。
   Future<bool> _appendRunFailureRow({
     required String sid,
     required String message,
@@ -3152,6 +3178,7 @@ class LocalAgentExecutor {
     }
   }
 
+  /// 向会话幂等追加前台服务超时系统记录（按 `markerId` 去重）。
   Future<bool> _appendForegroundTimeoutRow({
     required String sid,
     required String markerId,
@@ -3264,6 +3291,7 @@ class LocalAgentExecutor {
 /// 只包含汇总行里的已知键；缺键/坏值一律按 0（旧文件/手工改过的行不该让
 /// 收尾崩掉）。`cachedReported` 记"这一行有没有 cached 键"。
 class _UsageAccum {
+  /// 创建会话用量累计值对象。
   const _UsageAccum({
     required this.runs,
     required this.turns,
@@ -3309,8 +3337,10 @@ class _UsageAccum {
   final bool cachedReported;
   final double? steadyHitRate;
 
+  /// 将动态字段安全转换为整数（非数字回落为 0）。
   static int _intOf(Object? v) => v is num ? v.toInt() : 0;
 
+  /// 从已落盘的 `session_usage` 行反序列化累计用量并兼容旧字段口径。
   factory _UsageAccum.fromRow(Map<String, dynamic> row) {
     final prompt = _intOf(row['prompt']);
     final hasSplit = row.containsKey('reportedPrompt') ||
@@ -3344,10 +3374,12 @@ class _UsageAccum {
 
 /// `HeraclesEvent` → UI `AgentEvent` 的翻译器（带轮次/步骤状态）。
 class _Translator {
+  /// 创建连接事件输出回调的翻译器实例。
   _Translator(this._sink);
 
   final void Function(AgentEvent) _sink;
 
+  /// 直接向事件流转发已构造好的 `AgentEvent`。
   void rawEvent(AgentEvent ev) => _sink(ev);
 
   String? sessionId;
@@ -3489,14 +3521,17 @@ class _Translator {
   /// 若每个都补一句，界面上一轮冒出好几行重复。
   bool _turnSealed = false;
 
+  /// 当前轮次对应的步骤 ID（`turn-N`）。
   String get _stepId => 'turn-$_turn';
 
   /// 当前轮次（1 起）。给驱动器记录"工具是在哪一轮发起的"用 ——
   /// 框架发起工具后会进入下一轮，工具结果回来时轮次已经变了（见 `toolFinished`）。
   int get currentTurn => _turn;
 
+  /// 当前毫秒级时间戳。
   int get _now => DateTime.now().millisecondsSinceEpoch;
 
+  /// 若当前轮尚未启动计时，则刷新上轮文本并开启新步骤与 `step_started` 事件。
   void _beginIfNeeded({bool reasoning = false}) {
     if (_clock.isRunning) return;
     // ★ 开新一轮之前，先把上一轮还在队列里的正文片发完。
@@ -3589,6 +3624,7 @@ class _Translator {
   /// 把待发的正文片立刻全部发出（收尾/换轮/切通道前必调）。
   void _flushText() => _smoother.flush();
 
+  /// 将平滑器切分出的单个正文片段包装为 `step_delta` 事件发出。
   void _emitTextDelta(String piece) {
     _sink(
       AgentEvent(
@@ -3601,6 +3637,7 @@ class _Translator {
     );
   }
 
+  /// 处理工具调用请求：必要时补齐本轮摘要并结束当前步骤，再发出 `tool_started` 事件。
   void toolRequested(
     String toolName,
     Map<String, dynamic> args, {
@@ -3691,6 +3728,7 @@ class _Translator {
     };
   }
 
+  /// 处理工具调用完成：记录日志与本轮工具状态，必要时发激活引导并发出 `tool_finished` 事件。
   void toolFinished(
     String toolName,
     Map<String, dynamic> args,
@@ -3793,6 +3831,7 @@ class _Translator {
     );
   }
 
+  /// 发送包含完整步骤状态的 `plan_updated` 事件。
   void planUpdated(List<HeraclesPlanStep> steps) {
     // ★ N4（2026-10-24）：改发 plan_updated **完整帧**（前端只读最后一帧，
     //   不做增量拼接）。planSteps/doneCount/activeIndex 兼容保留。
@@ -3909,6 +3948,7 @@ class _Translator {
     );
   }
 
+  /// 记录最近一次重试原因供排障（不向 UI 广播事件）。
   void retrying(String reason) {
     // UI 没有"重试"事件种类。不发 —— 重试是瞬态，成功则无需告知，
     // 失败会由 `failed` 兜底。留个探针供排障（不播到 UI）。
@@ -3917,6 +3957,7 @@ class _Translator {
 
   String? lastRetryReason;
 
+  /// 刷新剩余正文、停止本轮计时、发出 `step_ended` 事件并暂存待落盘的 `step` 记录。
   void endStep({required String status}) {
     // ★ 先把还在队列里的正文片**立刻发完**，再发「本轮结束」。
     //
@@ -3984,12 +4025,14 @@ class _Translator {
   /// 待落盘的步骤记录（由驱动器取走后 append）。取走即清空。
   Map<String, dynamic>? _stepRecord;
 
+  /// 取出并清空暂存的待落盘步骤记录。
   Map<String, dynamic>? takeStepRecord() {
     final r = _stepRecord;
     _stepRecord = null;
     return r;
   }
 
+  /// 刷新剩余正文并发出 `finished` 正常收尾事件。
   void finished(String finalText, int turns, int wallMs) {
     // 同上：收尾事件之前必须把正文发完，否则最后几片会跟在 `finished` 后面。
     _flushText();
@@ -4009,6 +4052,7 @@ class _Translator {
   ///
   /// 与 [failed] 的区别：failed = 出错；这里是"没做完但可继续"（轮数/token 预算/
   /// 无进展/超时/进程被杀/用户取消）。UI 用它渲染"任务被中断 + 继续"卡。
+  /// 刷新剩余正文并发出 `failed` 错误收尾事件。
   void failed(String message) {
     // 失败也要先把正文发完：`_reportRunFailure` 之后这条 run 就结束了，
     // 留在队列里的片永远没有出口（且其中可能有**已经生成好的正文**）。
@@ -4072,6 +4116,7 @@ class _Translator {
 }
 
 class _ToolRecord {
+  /// 创建单次工具调用的结果记录。
   _ToolRecord(this.tool, this.result, this.isError, this.durationMs);
   final String tool;
   final String result;
@@ -4108,6 +4153,7 @@ class _ToolRecord {
 /// 再按 15ms 一片地磨，就是把"已完成的回答"人为拖慢。所以：
 /// 队列只剩最后一片时立即发；显式 [flush] 时全发。
 class _TextSmoother {
+  /// 创建绑定片段输出回调的正文平滑器。
   _TextSmoother(this._emit);
 
   /// 真正往 `_sink` 写事件的回调。
@@ -4172,6 +4218,7 @@ class _TextSmoother {
     }
   }
 
+  /// 安全发送单个文本片段，忽略流关闭等出口异常以避免发送泵挂起。
   void _emitPiece(String piece) {
     try {
       _emit(piece);

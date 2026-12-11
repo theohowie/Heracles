@@ -15,6 +15,7 @@ class ElasticSwitch extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
   final bool optimistic;
 
+  /// 构建委托给 [HSwitch] 的弹性开关组件。
   @override
   Widget build(BuildContext context) {
     return HSwitch(

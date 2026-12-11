@@ -76,6 +76,7 @@ Uint8List buildPptx(List<SlideSpec> slides) {
 class PptxWriteError implements Exception {
   const PptxWriteError(this.message);
   final String message;
+  /// 返回写入异常的可读错误消息。
   @override
   String toString() => message;
 }
@@ -88,6 +89,7 @@ const _titleH = 1200150;
 const _bodyTop = 1752600;
 const _bodyH = 4200000;
 
+/// 生成 `[Content_Types].xml`，声明公共部件与各页幻灯片的 MIME 类型。
 String _contentTypes(int slideCount) {
   final overrides = StringBuffer();
   for (var i = 1; i <= slideCount; i++) {
@@ -113,6 +115,7 @@ String _contentTypes(int slideCount) {
       '</Types>';
 }
 
+/// 生成包级关系文件 `_rels/.rels`，指向 `ppt/presentation.xml`。
 String _rootRels() => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
     'relationships">'
@@ -121,6 +124,7 @@ String _rootRels() => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     'Target="ppt/presentation.xml"/>'
     '</Relationships>';
 
+/// 生成主演示文稿 `ppt/presentation.xml`，注册母版与全部幻灯片尺寸及 ID。
 String _presentation(int slideCount) {
   final ids = StringBuffer();
   for (var i = 0; i < slideCount; i++) {
@@ -141,6 +145,7 @@ String _presentation(int slideCount) {
       '</p:presentation>';
 }
 
+/// 生成 `ppt/_rels/presentation.xml.rels`，关联母版与各页幻灯片部件。
 String _presentationRels(int slideCount) {
   final rels = StringBuffer()
     ..write('<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/'
@@ -156,11 +161,13 @@ String _presentationRels(int slideCount) {
       'relationships">$rels</Relationships>';
 }
 
+/// 生成母版与版式共用的空白形状树 `<p:spTree>` 骨架。
 String _emptyTree() => '<p:spTree>'
     '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/>'
     '</p:nvGrpSpPr><p:grpSpPr/>'
     '</p:spTree>';
 
+/// 生成最小幻灯片母版 `ppt/slideMasters/slideMaster1.xml`。
 String _slideMaster() =>
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<p:sldMaster '
@@ -176,6 +183,7 @@ String _slideMaster() =>
     '</p:sldLayoutIdLst>'
     '</p:sldMaster>';
 
+/// 生成母版关系文件，指向 `slideLayout1.xml`。
 String _slideMasterRels() =>
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
@@ -185,6 +193,7 @@ String _slideMasterRels() =>
     'Target="../slideLayouts/slideLayout1.xml"/>'
     '</Relationships>';
 
+/// 生成空白幻灯片版式 `ppt/slideLayouts/slideLayout1.xml`。
 String _slideLayout() =>
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<p:sldLayout '
@@ -197,6 +206,7 @@ String _slideLayout() =>
     '<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>'
     '</p:sldLayout>';
 
+/// 生成版式关系文件，回指 `slideMaster1.xml`。
 String _slideLayoutRels() =>
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
@@ -206,6 +216,7 @@ String _slideLayoutRels() =>
     'Target="../slideMasters/slideMaster1.xml"/>'
     '</Relationships>';
 
+/// 生成单页幻灯片的关系文件，关联空白版式 `slideLayout1.xml`。
 String _slideRels() => '<?xml version="1.0" encoding="UTF-8" '
     'standalone="yes"?>'
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
@@ -215,6 +226,7 @@ String _slideRels() => '<?xml version="1.0" encoding="UTF-8" '
     'Target="../slideLayouts/slideLayout1.xml"/>'
     '</Relationships>';
 
+/// 根据 [spec] 生成包含标题框与项目符号正文框的单页幻灯片 XML。
 String _slide(SlideSpec spec) {
   final body = StringBuffer();
   if (spec.bullets.isEmpty) {
@@ -261,6 +273,7 @@ String _slide(SlideSpec spec) {
       '</p:sld>';
 }
 
+/// 生成带缩进层级与项目符号的单段 `<a:p>` XML。
 String _bulletParagraph(String text, int level, {bool dim = false}) {
   final marL = 342900 * (level + 1);
   final indent = -342900;
@@ -271,6 +284,7 @@ String _bulletParagraph(String text, int level, {bool dim = false}) {
       '<a:t>${_esc(text)}</a:t></a:r></a:p>';
 }
 
+/// 转义 XML 文本和属性值中的特殊字符（`&`、`<`、`>`、`"`）。
 String _esc(String s) => s
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')

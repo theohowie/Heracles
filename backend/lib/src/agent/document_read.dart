@@ -83,6 +83,7 @@ DocumentText readDocument(Uint8List bytes, String fileName) {
 // OOXML（docx/xlsx/pptx）
 // ============================================================================
 
+/// 解析 docx 压缩包中的正文 XML 并提取纯文本。
 DocumentText _readDocx(Uint8List bytes) {
   final entries = unzipEntries(bytes);
   if (entries == null) {
@@ -101,6 +102,7 @@ DocumentText _readDocx(Uint8List bytes) {
   return DocumentText(ok: true, text: text);
 }
 
+/// 逐表解析 xlsx 工作簿内容并拼接为制表符分隔文本。
 DocumentText _readXlsx(Uint8List bytes) {
   final entries = unzipEntries(bytes);
   if (entries == null) {
@@ -142,6 +144,7 @@ DocumentText _readXlsx(Uint8List bytes) {
   return DocumentText(ok: true, text: text, tables: rendered);
 }
 
+/// 按幻灯片页码顺序提取 pptx 中的段落文本。
 DocumentText _readPptx(Uint8List bytes) {
   final entries = unzipEntries(bytes);
   if (entries == null) {
@@ -176,6 +179,7 @@ DocumentText _readPptx(Uint8List bytes) {
 // PDF：只提文本层
 // ============================================================================
 
+/// 提取 PDF 文本层字面字符串并统计页数。
 DocumentText _readPdf(Uint8List bytes) {
   final raw = latin1.decode(bytes, allowInvalid: true);
   if (!raw.startsWith('%PDF')) {
@@ -201,6 +205,7 @@ DocumentText _readPdf(Uint8List bytes) {
   return DocumentText(ok: true, text: text, pages: pages);
 }
 
+/// 还原 PDF 字符串字面量中的常见转义字符。
 String _unescapePdf(String s) => s
     .replaceAll(r'\(', '(')
     .replaceAll(r'\)', ')')

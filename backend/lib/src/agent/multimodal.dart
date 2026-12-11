@@ -35,6 +35,7 @@ class ImageInput {
   /// 解码后的近似字节数（用于诊断/日志，不参与请求）。
   int get approxBytes => (base64Data.length * 3) ~/ 4;
 
+  /// 返回包含 MIME 类型与近似大小的可读字符串。
   @override
   String toString() => 'ImageInput($mimeType, ~${approxBytes ~/ 1024} KB)';
 }

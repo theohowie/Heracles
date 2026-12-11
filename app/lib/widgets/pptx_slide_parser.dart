@@ -28,6 +28,7 @@ class PptxVisualDeck {
   final double slideHeightEmu;
   final List<PptxVisualSlide> slides;
 
+  /// 返回限制在合理范围内的幻灯片宽高比，缺省时回退为 16:9。
   double get aspectRatio {
     if (slideWidthEmu <= 0 || slideHeightEmu <= 0) return 16 / 9;
     return (slideWidthEmu / slideHeightEmu).clamp(0.5, 3.0);
@@ -112,6 +113,7 @@ class PptxParagraph {
   final String? bullet;
   final double spaceAfterPt;
 
+  /// 判断该段落的所有文本片段是否均为空。
   bool get isEmpty => runs.every((r) => r.text.isEmpty);
 }
 
@@ -439,18 +441,21 @@ class _PlaceholderTemplate {
   final TextAlign? textAlign;
 }
 
+/// 判断文档根节点是否允许显示母版非占位装饰元素。
 bool _showMasterSp(XmlDocument doc) {
   final root = doc.rootElement;
   final attr = root.getAttribute('showMasterSp');
   return attr != '0' && attr != 'false';
 }
 
+/// 读取母版中的颜色映射表并更新主题配色映射。
 void _applyClrMap(XmlDocument masterDoc, Map<String, Color> colors) {
   final clrMap = _firstDescendant(masterDoc, 'clrMap');
   if (clrMap == null) return;
   _applyClrMapElement(clrMap, colors);
 }
 
+/// 应用布局或幻灯片节点上的颜色映射覆盖配置。
 void _applyClrMapOvr(XmlDocument doc, Map<String, Color> colors) {
   final ovr = _firstDescendant(doc, 'clrMapOvr');
   if (ovr == null) return;
@@ -460,6 +465,7 @@ void _applyClrMapOvr(XmlDocument doc, Map<String, Color> colors) {
   }
 }
 
+/// 根据 XML 映射节点将主题色键重定向到目标配色槽位。
 void _applyClrMapElement(XmlElement mapEl, Map<String, Color> colors) {
   final snapshot = Map<String, Color>.from(colors);
   for (final key in const [
@@ -481,6 +487,7 @@ void _applyClrMapElement(XmlElement mapEl, Map<String, Color> colors) {
   }
 }
 
+/// 从母版或版式收集占位符的几何位置与默认文字样式模板。
 void _collectPlaceholders(
   XmlDocument doc,
   Map<String, Color> themeColors,
@@ -543,6 +550,7 @@ void _collectPlaceholders(
   }
 }
 
+/// 用覆盖模板的非空属性合并基础占位符模板。
 _PlaceholderTemplate _mergePlaceholder(
   _PlaceholderTemplate? base,
   _PlaceholderTemplate over,
@@ -558,6 +566,7 @@ _PlaceholderTemplate _mergePlaceholder(
   );
 }
 
+/// 递归遍历形状树（含组合形状），解析其中的形状、连接线、图片与表格元素。
 void _parseSpTree({
   required XmlElement spTree,
   required String docPath,
@@ -661,6 +670,7 @@ void _parseSpTree({
   }
 }
 
+/// 解析连接线形状（cxnSp）的位置、旋转角度与描边样式。
 PptxShapeElement? _parseConnector({
   required XmlElement cxn,
   required Map<String, Color> themeColors,
@@ -706,6 +716,7 @@ PptxShapeElement? _parseConnector({
   );
 }
 
+/// 解析单个形状（sp），结合占位符模板继承生成填充、描边与富文本段落。
 PptxShapeElement? _parseShape({
   required XmlElement sp,
   required String docPath,
@@ -972,6 +983,7 @@ PptxShapeElement? _parseShape({
   );
 }
 
+/// 将 OOXML 段落对齐属性值转换为 Flutter 的 [TextAlign]。
 TextAlign? _parseAlgn(String? algn) => switch (algn) {
       'ctr' => TextAlign.center,
       'r' => TextAlign.right,
@@ -980,6 +992,7 @@ TextAlign? _parseAlgn(String? algn) => switch (algn) {
       _ => null,
     };
 
+/// 解析嵌入图片元素（pic）的坐标盒并提取关联媒体字节。
 PptxImageElement? _parsePic({
   required XmlElement pic,
   required String docPath,
@@ -1014,6 +1027,7 @@ PptxImageElement? _parsePic({
   );
 }
 
+/// 解析图形框内的表格（a:tbl）及其单元格文本、字号与填充色。
 PptxTableElement? _parseTable({
   required XmlElement frame,
   required Map<String, Color> themeColors,
@@ -1091,6 +1105,7 @@ PptxTableElement? _parseTable({
   );
 }
 
+/// 根据背景色亮度自动选择高对比度的默认文字颜色。
 Color _defaultTextColorForBg(Color? bg) {
   if (bg == null) return const Color(0xFF1F2329);
   return bg.computeLuminance() < 0.35
@@ -1098,6 +1113,7 @@ Color _defaultTextColorForBg(Color? bg) {
       : const Color(0xFF1F2329);
 }
 
+/// 读取 xfrm 节点中的偏移坐标、尺寸（EMU）与旋转角度。
 _XfrmBox? _readXfrm(XmlElement xfrm) {
   final off = _firstChild(xfrm, 'off');
   final ext = _firstChild(xfrm, 'ext');
@@ -1111,6 +1127,7 @@ _XfrmBox? _readXfrm(XmlElement xfrm) {
   return _XfrmBox(x: x, y: y, cx: cx, cy: cy, rotDeg: rotRaw / 60000.0);
 }
 
+/// 读取组合形状内部的子坐标系原点与宽高（chOff / chExt）。
 _XfrmBox? _readChildXfrm(XmlElement xfrm) {
   final off = _firstChild(xfrm, 'chOff');
   final ext = _firstChild(xfrm, 'chExt');
@@ -1123,6 +1140,7 @@ _XfrmBox? _readChildXfrm(XmlElement xfrm) {
   return _XfrmBox(x: x, y: y, cx: cx, cy: cy);
 }
 
+/// 从文档背景节点提取纯色、渐变或图片背景。
 _SlideBg? _extractBgFromDoc(
   XmlDocument doc,
   String docPath,
@@ -1165,6 +1183,7 @@ _SlideBg? _extractBgFromDoc(
   return null;
 }
 
+/// 解析主题配色方案（theme1.xml）并生成带默认回退的主题色表。
 Map<String, Color> _parseThemeColors(Map<String, Uint8List> files) {
   final out = <String, Color>{
     'dk1': const Color(0xFF1F2329),
@@ -1203,6 +1222,7 @@ Map<String, Color> _parseThemeColors(Map<String, Uint8List> files) {
   return out;
 }
 
+/// 从颜色容器节点提取 sRGB、主题色或系统色并应用色彩修饰。
 Color? _extractColor(XmlElement container, Map<String, Color> themeColors) {
   final srgb = _firstChild(container, 'srgbClr');
   if (srgb != null) {
@@ -1223,6 +1243,7 @@ Color? _extractColor(XmlElement container, Map<String, Color> themeColors) {
   return null;
 }
 
+/// 按 tint、shade、alpha 与亮度修饰子节点调整基础颜色。
 Color _applyColorMods(Color color, XmlElement clrEl) {
   var result = color;
   final tint = _firstChild(clrEl, 'tint');
@@ -1276,6 +1297,7 @@ Color _applyColorMods(Color color, XmlElement clrEl) {
   return result;
 }
 
+/// 解析渐变填充（gradFill）中的色标列表并构造线性渐变对象。
 LinearGradient? _extractGradient(
   XmlElement gradFill,
   Map<String, Color> themeColors,
@@ -1298,6 +1320,7 @@ LinearGradient? _extractGradient(
   );
 }
 
+/// 将 6 位或 8 位十六进制颜色字符串解析为 [Color]。
 Color? _parseHexColor(String? raw) {
   if (raw == null) return null;
   final s = raw.trim().replaceAll('#', '');
@@ -1312,6 +1335,7 @@ Color? _parseHexColor(String? raw) {
   return null;
 }
 
+/// 将 UTF-8 字节数组安全解码并解析为 XML 文档。
 XmlDocument? _parseXml(Uint8List? bytes) {
   if (bytes == null || bytes.isEmpty) return null;
   try {
@@ -1321,6 +1345,7 @@ XmlDocument? _parseXml(Uint8List? bytes) {
   }
 }
 
+/// 解析 `.rels` 关系表 XML，返回关系 ID 到目标路径的映射。
 Map<String, String> _parseRels(Uint8List? bytes) {
   final doc = _parseXml(bytes);
   if (doc == null) return const {};
@@ -1335,6 +1360,7 @@ Map<String, String> _parseRels(Uint8List? bytes) {
   return map;
 }
 
+/// 根据部件 XML 路径推算其对应的 `_rels` 关系文件路径。
 String _relsPathFor(String xmlPath) {
   final idx = xmlPath.lastIndexOf('/');
   if (idx < 0) return '_rels/$xmlPath.rels';
@@ -1343,6 +1369,7 @@ String _relsPathFor(String xmlPath) {
   return '$dir/_rels/$file.rels';
 }
 
+/// 基于基准文件路径解析相对或根路径目标为规范化压缩包路径。
 String _resolveRelative(String baseFile, String target) {
   if (target.startsWith('/')) return _normPath(target.substring(1));
   final idx = baseFile.lastIndexOf('/');
@@ -1360,9 +1387,11 @@ String _resolveRelative(String baseFile, String target) {
   return parts.join('/');
 }
 
+/// 统一路径分隔符为正斜杠并移除前导斜杠。
 String _normPath(String path) =>
     path.replaceAll('\\', '/').replaceFirst(RegExp(r'^/+'), '');
 
+/// 查找父元素下第一个匹配局部名称的直接子元素。
 XmlElement? _firstChild(XmlElement parent, String localName) {
   for (final c in parent.childElements) {
     if (c.name.local == localName) return c;
@@ -1370,9 +1399,11 @@ XmlElement? _firstChild(XmlElement parent, String localName) {
   return null;
 }
 
+/// 返回父元素下所有匹配局部名称的直接子元素列表。
 List<XmlElement> _childrenByLocalName(XmlElement parent, String localName) =>
     parent.childElements.where((c) => c.name.local == localName).toList();
 
+/// 在节点子树中查找第一个匹配局部名称的后代元素。
 XmlElement? _firstDescendant(XmlNode root, String localName) {
   for (final d in root.descendants.whereType<XmlElement>()) {
     if (d.name.local == localName) return d;
@@ -1380,9 +1411,11 @@ XmlElement? _firstDescendant(XmlNode root, String localName) {
   return null;
 }
 
+/// 遍历节点子树中所有匹配局部名称的后代元素。
 Iterable<XmlElement> _descendantsByLocalName(XmlNode root, String localName) =>
     root.descendants.whereType<XmlElement>().where((e) => e.name.local == localName);
 
+/// 按局部名称读取元素上的属性值，忽略命名空间前缀。
 String? _attrByLocalName(XmlElement el, String localName) {
   for (final a in el.attributes) {
     if (a.name.local == localName) return a.value;

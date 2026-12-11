@@ -37,6 +37,7 @@ const List<Color> _kGroupAvatarPalette = <Color>[
   Color(0xFF047857),
 ];
 
+/// 根据成员标识和昵称生成圆角方形头像组件。
 Widget _buildMemberAvatar(String seed, String name, {double size = 40}) {
   var hash = 0;
   for (final code in seed.codeUnits) {
@@ -65,6 +66,7 @@ Widget _buildMemberAvatar(String seed, String name, {double size = 40}) {
   );
 }
 
+/// 将发言顺序枚举转换为界面展示标签。
 String _speakOrderLabel(GroupSpeakOrder order) => switch (order) {
       GroupSpeakOrder.race => tr('抢着发言'),
       GroupSpeakOrder.sequential => tr('顺序发言'),
@@ -81,6 +83,7 @@ class GroupChatScreen extends StatefulWidget {
   final SettingsController settingsController;
   final GroupModelStreamInvoker? modelInvokerForTest;
 
+  /// 创建群聊主界面状态对象。
   @override
   State<GroupChatScreen> createState() => _GroupChatScreenState();
 }
@@ -102,6 +105,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   int _streamingRound = 0;
   final Map<String, _StreamingSlot> _streamingSlots = <String, _StreamingSlot>{};
 
+  /// 初始化输入框监听并加载初始群聊房间与消息。
   @override
   void initState() {
     super.initState();
@@ -109,6 +113,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     unawaited(_loadInitial());
   }
 
+  /// 取消运行中任务并释放输入与滚动控制器。
   @override
   void dispose() {
     _cancelToken?.cancel();
@@ -119,6 +124,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     super.dispose();
   }
 
+  /// 同步输入框是否包含非空文本的状态。
   void _onInputChanged() {
     final has = _inputCtrl.text.trim().isNotEmpty;
     if (has != _hasInputText && mounted) {
@@ -126,6 +132,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     }
   }
 
+  /// 加载群聊房间列表及首个房间的历史消息。
   Future<void> _loadInitial() async {
     final rooms = await GroupChatStore.listRooms();
     final active = rooms.firstOrNull;
@@ -142,6 +149,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     _scrollToBottom();
   }
 
+  /// 切换当前激活的群聊房间并加载其消息记录。
   Future<void> _selectRoom(GroupRoom room) async {
     _cancelToken?.cancel();
     final msgs = await GroupChatStore.loadMessages(room.id);
@@ -155,6 +163,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     _scrollToBottom();
   }
 
+  /// 新建群聊房间并按需跳转到群聊信息配置页。
   Future<void> _createRoom({bool openInfoAfter = true}) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     final room = GroupRoom(
@@ -177,6 +186,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     }
   }
 
+  /// 删除指定群聊房间并切换到剩余的首个房间。
   Future<void> _deleteRoom(GroupRoom room) async {
     if (_activeRoom?.id == room.id) {
       _cancelToken?.cancel();
@@ -197,6 +207,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     });
   }
 
+  /// 持久化更新当前群聊房间配置并刷新房间列表。
   Future<void> _persistActiveRoom(GroupRoom updated) async {
     final stamped = updated.copyWith(
       updatedAtMs: DateTime.now().millisecondsSinceEpoch,
@@ -210,6 +221,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     });
   }
 
+  /// 在帧绘制完成后将消息列表平滑滚动到底部。
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scrollCtrl.hasClients) return;
@@ -221,6 +233,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     });
   }
 
+  /// 计算新一轮发言的起始轮次编号。
   int _nextStartRound() {
     var maxR = 0;
     for (final m in _messages) {
@@ -229,6 +242,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     return maxR + 1;
   }
 
+  /// 发送 God 消息并在空闲时启动多成员群聊轮次。
   Future<void> _sendGodMessage() async {
     final room = _activeRoom;
     final text = _inputCtrl.text.trim();
@@ -273,6 +287,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     );
   }
 
+  /// 驱动群聊引擎按轮次调度成员模型并处理流式事件。
   Future<void> _runGroupRounds({
     required GroupRoom room,
     required String triggerText,
@@ -349,10 +364,12 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     }
   }
 
+  /// 取消当前正在进行的群聊并发生成任务。
   void _stopRunning() {
     _cancelToken?.cancel();
   }
 
+  /// 弹出群聊房间切换、删除与新建底部抽屉。
   Future<void> _openRoomsSheet() async {
     final h = Hue.of(context);
     await showHSheet<void>(
@@ -436,6 +453,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     );
   }
 
+  /// 弹出最大发言轮次选择底部抽屉。
   Future<void> _openRoundsPickerSheet() async {
     final room = _activeRoom;
     if (room == null) return;
@@ -484,6 +502,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     }
   }
 
+  /// 跳转至群聊信息与成员配置页面并处理返回操作。
   Future<void> _openGroupInfoPage() async {
     final room = _activeRoom;
     if (room == null) return;
@@ -511,6 +530,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     }
   }
 
+  /// 向输入框末尾插入指定成员的 @提及并聚焦输入。
   void _insertMentionByName(String name) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
@@ -524,6 +544,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     _inputFocus.requestFocus();
   }
 
+  /// 处理麦克风按钮点击，触发或停止语音输入。
   Future<void> _onMicTap() async {
     final voice = VoiceInputController.shared();
     if (voice.phase == VoiceInputPhase.idle) {
@@ -539,6 +560,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     );
   }
 
+  /// 弹出快捷操作抽屉以进入群聊信息或切换房间。
   Future<void> _onPlusTap() async {
     await showHSheet<void>(
       context,
@@ -572,6 +594,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     );
   }
 
+  /// 构建群聊主界面，包含顶栏、消息列表与底部输入托盘。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -764,6 +787,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     );
   }
 
+  /// 构建 God 用户专属的方形头像组件。
   Widget _godAvatar(Hue h, {double size = 40}) {
     return Container(
       width: size,
@@ -784,6 +808,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     );
   }
 
+  /// 构建右侧对齐的 God 消息气泡。
   Widget _buildGodBubble(Hue h, GroupMessage msg, {required bool showName}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: HSpace.md, left: 44),
@@ -840,6 +865,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     );
   }
 
+  /// 构建左侧对齐的群成员消息气泡及流式/错误状态。
   Widget _buildMemberBubble(
     Hue h, {
     required String memberId,
@@ -1190,6 +1216,7 @@ class _GroupChatInfoPage extends StatefulWidget {
   final ValueChanged<GroupRoom> onRoomChanged;
   final Future<void> Function() onClearHistory;
 
+  /// 创建群聊信息页状态对象。
   @override
   State<_GroupChatInfoPage> createState() => _GroupChatInfoPageState();
 }
@@ -1197,17 +1224,20 @@ class _GroupChatInfoPage extends StatefulWidget {
 class _GroupChatInfoPageState extends State<_GroupChatInfoPage> {
   late GroupRoom _room;
 
+  /// 初始化本地可编辑的群聊房间副本。
   @override
   void initState() {
     super.initState();
     _room = widget.room;
   }
 
+  /// 更新房间状态并回调通知上层持久化。
   void _update(GroupRoom next) {
     setState(() => _room = next);
     widget.onRoomChanged(next);
   }
 
+  /// 弹出角色编辑器以新增、修改或移除群聊成员。
   Future<void> _addOrEditMember([GroupMember? existing]) async {
     if (widget.configuredModels.isEmpty) {
       showHToast(context, tr('请先在模型设置中配置服务商'), kind: HToastKind.error);
@@ -1238,6 +1268,7 @@ class _GroupChatInfoPageState extends State<_GroupChatInfoPage> {
     _update(_room.copyWith(members: list));
   }
 
+  /// 弹出编辑框修改群聊名称。
   Future<void> _editTitle() async {
     final saved = await showHSheet<String>(
       context,
@@ -1256,6 +1287,7 @@ class _GroupChatInfoPageState extends State<_GroupChatInfoPage> {
     }
   }
 
+  /// 弹出编辑框修改 God 群规则与场景说明。
   Future<void> _editRules() async {
     final saved = await showHSheet<String>(
       context,
@@ -1275,6 +1307,7 @@ class _GroupChatInfoPageState extends State<_GroupChatInfoPage> {
     }
   }
 
+  /// 弹出抽屉选择群成员发言风格。
   Future<void> _pickSpeakOrder() async {
     final picked = await showHSheet<GroupSpeakOrder>(
       context,
@@ -1298,6 +1331,7 @@ class _GroupChatInfoPageState extends State<_GroupChatInfoPage> {
     }
   }
 
+  /// 弹出抽屉选择群聊默认最大轮次。
   Future<void> _pickMaxRounds() async {
     final h = Hue.of(context);
     final picked = await showHSheet<int>(
@@ -1344,6 +1378,7 @@ class _GroupChatInfoPageState extends State<_GroupChatInfoPage> {
     }
   }
 
+  /// 构建微信风格的群聊信息设置页面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -1563,6 +1598,7 @@ class _GroupMemberEditorSheet extends StatefulWidget {
   final List<ModelProviderConfig> providers;
   final List<ConfiguredModelOption> configuredModels;
 
+  /// 创建角色编辑抽屉状态对象。
   @override
   State<_GroupMemberEditorSheet> createState() =>
       _GroupMemberEditorSheetState();
@@ -1575,6 +1611,7 @@ class _GroupMemberEditorSheetState extends State<_GroupMemberEditorSheet> {
   late String _selectedModelId;
   late bool _enabled;
 
+  /// 初始化角色表单控制器及默认选中的服务商与模型。
   @override
   void initState() {
     super.initState();
@@ -1592,6 +1629,7 @@ class _GroupMemberEditorSheetState extends State<_GroupMemberEditorSheet> {
     _selectedModelId = initial.modelId;
   }
 
+  /// 获取当前选中服务商的显示名称。
   String _selectedProviderName() {
     final p = widget.providers
         .where((e) => e.id == _selectedProviderId)
@@ -1599,6 +1637,7 @@ class _GroupMemberEditorSheetState extends State<_GroupMemberEditorSheet> {
     return p?.name ?? '';
   }
 
+  /// 弹出服务商与模型选择器并更新角色分配的模型。
   Future<void> _pickModel() async {
     final picked = await showProviderModelPickerSheet(
       context,
@@ -1616,6 +1655,7 @@ class _GroupMemberEditorSheetState extends State<_GroupMemberEditorSheet> {
     }
   }
 
+  /// 释放角色昵称与人设文本控制器。
   @override
   void dispose() {
     _nameCtrl.dispose();
@@ -1623,6 +1663,7 @@ class _GroupMemberEditorSheetState extends State<_GroupMemberEditorSheet> {
     super.dispose();
   }
 
+  /// 构建角色信息编辑表单与确认/移除按钮栏。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -1798,6 +1839,7 @@ class _GroupTextEditSheet extends StatefulWidget {
   final int maxLines;
   final ValueChanged<String> onSubmit;
 
+  /// 创建文本编辑抽屉状态对象。
   @override
   State<_GroupTextEditSheet> createState() => _GroupTextEditSheetState();
 }
@@ -1806,12 +1848,14 @@ class _GroupTextEditSheetState extends State<_GroupTextEditSheet> {
   late final TextEditingController _ctrl =
       TextEditingController(text: widget.initialValue);
 
+  /// 释放文本输入控制器。
   @override
   void dispose() {
     _ctrl.dispose();
     super.dispose();
   }
 
+  /// 构建单字段文本编辑表单及保存按钮。
   @override
   Widget build(BuildContext context) {
     return Column(

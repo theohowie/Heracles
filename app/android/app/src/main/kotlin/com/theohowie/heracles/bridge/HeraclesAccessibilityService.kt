@@ -49,6 +49,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         const val SERVICE_CLASS =
             "com.theohowie.heracles.bridge.HeraclesAccessibilityService"
 
+        /** 检查系统设置中是否已启用本无障碍服务。 */
         fun isEnabled(context: Context): Boolean {
             val raw = runCatching {
                 Settings.Secure.getString(
@@ -70,13 +71,16 @@ class HeraclesAccessibilityService : AccessibilityService() {
             }
         }
 
+        /** 检查无障碍服务实例当前是否已连接。 */
         fun isConnected(): Boolean = instance != null
 
+        /** 更新应用前后台状态并同步悬浮小岛显示。 */
         fun setAppInForeground(value: Boolean) {
             appInForeground = value
             instance?.mainHandler?.post { instance?.syncIslandVisibility() }
         }
 
+        /** 绑定会话信息并显示运行状态悬浮小岛。 */
         fun showIsland(
             sessionId: String,
             workspacePath: String,
@@ -95,6 +99,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
             return true
         }
 
+        /** 更新悬浮小岛当前展示的状态文案。 */
         fun updateIsland(text: String): Boolean {
             val svc = instance ?: return false
             islandText = text.ifBlank { "Heracles · 执行中" }
@@ -102,6 +107,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
             return true
         }
 
+        /** 请求隐藏悬浮小岛并同步窗口可见性。 */
         fun hideIsland(): Boolean {
             islandVisibleRequested = false
             instance?.mainHandler?.post { instance?.syncIslandVisibility() }
@@ -115,6 +121,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         //    不复述敏感原文（密码/验证码/聊天正文）。
         @Volatile private var islandGate: IslandGate? = null
 
+        /** 在悬浮小岛上展示待决策卡片并强制展开面板。 */
         fun showGate(
             gateId: String,
             kind: String,
@@ -132,6 +139,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
             return true
         }
 
+        /** 清除当前待决策卡片并重新同步小岛显示状态。 */
         fun clearGate(): Boolean {
             islandGate = null
             val svc = instance ?: return true
@@ -150,25 +158,31 @@ class HeraclesAccessibilityService : AccessibilityService() {
         fun awaitAutomationResume(timeoutMs: Long = RESUME_TIMEOUT_MS): Boolean =
             takeoverGate.awaitResume(timeoutMs)
 
+        /** 设置用户接管暂停状态并刷新小岛界面。 */
         fun setTakeoverPaused(paused: Boolean) {
             if (paused) takeoverGate.pause() else takeoverGate.resume()
             instance?.mainHandler?.post { instance?.updateIslandUi() }
         }
 
+        /** 返回当前是否处于用户接管暂停状态。 */
         fun isTakeoverPaused(): Boolean = takeoverGate.isPaused()
 
+        /** 返回用户是否已请求退出自动操控。 */
         fun hasAutomationExited(): Boolean = takeoverGate.hasExited()
 
+        /** 标记退出自动操控并从窗口移除悬浮小岛。 */
         fun requestExitAutomation() {
             takeoverGate.exit()
             islandVisibleRequested = false
             instance?.mainHandler?.post { instance?.removeIsland() }
         }
 
+        /** 重置接管闸门的暂停与退出状态。 */
         fun resetAutomationState() {
             takeoverGate.reset()
         }
 
+        /** 返回无障碍服务、前台应用及悬浮小岛的当前状态快照。 */
         fun status(context: Context): Map<String, Any?> {
             val svc = instance
             return mapOf(
@@ -182,6 +196,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
             )
         }
 
+        /** 抓取当前活动应用窗口的无障碍树并序列化为 XML。 */
         fun observe(): Map<String, Any?> {
             val svc = instance ?: return failure(
                 "E_PHONE_NO_SERVICE",
@@ -208,6 +223,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
             )
         }
 
+        /** 根据动作类型分发并执行对应的无障碍界面操作。 */
         fun act(action: String, args: Map<String, Any?>): Map<String, Any?> {
             val svc = instance
                 ?: return failure("E_PHONE_NO_SERVICE", "无障碍服务未启用或未连接。")
@@ -224,6 +240,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
             }
         }
 
+        /** 按包名、组件名或应用名称查找并启动目标应用。 */
         fun launchApp(context: Context, target: String): Map<String, Any?> {
             val q = target.trim()
             if (q.isEmpty()) return failure("E_PHONE_BAD_ARG", "target 不能为空。")
@@ -267,6 +284,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
             }
         }
 
+        /** 构造统一格式的失败响应映射。 */
         private fun failure(code: String, message: String): Map<String, Any?> =
             mapOf("ok" to false, "code" to code, "error" to message)
     }
@@ -294,6 +312,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
     private var lastWindowTitle: String = ""
     private var lastDumpNodeCount: Int = 0
 
+    /** 服务连接成功时保存单例、获取窗口管理器并同步小岛显示。 */
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
@@ -301,6 +320,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         syncIslandVisibility()
     }
 
+    /** 监听无障碍事件并记录非系统界面的前台包名。 */
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString().orEmpty()
         if (pkg.isNotEmpty() && !isSystemSurfacePackage(pkg)) {
@@ -313,17 +333,21 @@ class HeraclesAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** 无障碍服务被系统中断时的空实现回调。 */
     override fun onInterrupt() {}
 
+    /** 服务销毁时清空单例引用并移除悬浮小岛。 */
     override fun onDestroy() {
         instance = null
         removeIsland()
         super.onDestroy()
     }
 
+    /** 将 dp 数值按当前屏幕密度换算为像素值。 */
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
+    /** 根据可见请求和待决策卡状态添加或移除悬浮小岛。 */
     private fun syncIslandVisibility() {
         // ★ 2026-11-25（用户裁定）：**运行期间小岛恒显示**，不再因为 App 在前台就收起。
         //   用户原话：「运行的时候岛屿没了，用户怎么监控做到哪了？」
@@ -337,6 +361,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** 创建悬浮小岛视图层级并添加到无障碍悬浮窗中。 */
     private fun addIslandIfNeeded() {
         if (islandView != null) {
             updateIslandText()
@@ -551,6 +576,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** 将最新状态文案更新到小岛收起态与展开态文本控件。 */
     private fun updateIslandText() {
         // ★ 2026-11-25：文案可以是多行（已完成 / 现在 / 下一步）。
         //   收起态只显示第一行（胶囊放不下），展开态显示全部。
@@ -561,6 +587,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         updateIslandUi()
     }
 
+    /** 根据接管暂停状态刷新小岛文案、按钮标签和状态点颜色。 */
     private fun updateIslandUi() {
         val paused = isTakeoverPaused()
         val firstLine = islandText.substringBefore('\n').trim()
@@ -580,6 +607,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         islandDot?.setTextColor(stateColor)
     }
 
+    /** 以属性动画切换悬浮小岛的收起与展开状态。 */
     private fun setIslandExpanded(expanded: Boolean) {
         if (islandExpanded == expanded) return
         val root = islandView ?: return
@@ -632,6 +660,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
                 runCatching { wm.updateViewLayout(root, lp) }
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
+                /** 在动画结束时锁定小岛最终尺寸、圆角和可见性。 */
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     if (islandAnimator !== animation) return
                     lp.width = endWidth
@@ -655,11 +684,13 @@ class HeraclesAccessibilityService : AccessibilityService() {
         animator.start()
     }
 
+    /** 计算指定区间内的三次平滑插值进度。 */
     private fun _smooth(start: Float, end: Float, value: Float): Float {
         val p = ((value - start) / (end - start)).coerceIn(0f, 1f)
         return p * p * (3f - 2f * p)
     }
 
+    /** 创建悬浮小岛使用的圆角操作按钮。 */
     private fun actionButton(
         context: Context,
         label: String,
@@ -683,16 +714,19 @@ class HeraclesAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** 为指定视图绑定点击回调。 */
     private fun installTap(view: View, action: () -> Unit) {
         view.setOnClickListener { action() }
     }
 
+    /** 暂停自动操控并通知 Dart 侧用户已接管控制权。 */
     private fun takeOverAutomation() {
         setTakeoverPaused(true)
         updateIslandUi()
         notifyDartIslandAction("takeover")
     }
 
+    /** 恢复自动操控、同步小岛显示并通知 Dart 侧。 */
     private fun resumeAutomation() {
         setTakeoverPaused(false)
         updateIslandUi()
@@ -700,11 +734,13 @@ class HeraclesAccessibilityService : AccessibilityService() {
         syncIslandVisibility()
     }
 
+    /** 通知 Dart 侧退出自动操控并关闭悬浮小岛。 */
     private fun exitAutomation() {
         notifyDartIslandAction("exit")
         requestExitAutomation()
     }
 
+    /** 向主界面派发悬浮小岛操作事件到 Dart 侧。 */
     private fun notifyDartIslandAction(action: String) {
         MainActivity.dispatchIslandAction(
             mapOf(
@@ -715,6 +751,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         )
     }
 
+    /** 拉起主界面并附带小岛关联的会话与工作区参数。 */
     private fun openIslandSession() {
         lastOpenSessionForTest = islandSessionId
         val intent = Intent(this, MainActivity::class.java).apply {
@@ -729,6 +766,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         runCatching { startActivity(intent) }
     }
 
+    /** 取消动画、从窗口移除悬浮小岛并清空相关视图引用。 */
     private fun removeIsland() {
         val view = islandView ?: return
         islandAnimator?.cancel()
@@ -748,6 +786,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         runCatching { windowManager?.removeView(view) }
     }
 
+    /** 读取系统状态栏高度用于定位悬浮小岛顶部偏移。 */
     private fun statusBarHeight(): Int {
         val id = resources.getIdentifier("status_bar_height", "dimen", "android")
         return if (id > 0) resources.getDimensionPixelSize(id) else dp(24)
@@ -783,11 +822,13 @@ class HeraclesAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** 判断包名是否属于需要忽略的系统界面进程。 */
     private fun isSystemSurfacePackage(pkg: String): Boolean =
         pkg == "com.android.systemui" ||
             pkg == "miui.systemui.plugin" ||
             pkg == "com.miui.securitycenter"
 
+    /** 候选无障碍窗口及其优先级评分数据。 */
     private data class WindowCandidate(
         val window: AccessibilityWindowInfo,
         val root: AccessibilityNodeInfo,
@@ -795,6 +836,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         val score: Int,
     )
 
+    /** 将无障碍根节点树序列化为 XML 字符串。 */
     private fun serialize(root: AccessibilityNodeInfo): String {
         lastDumpNodeCount = 0
         val out = StringBuilder(8192)
@@ -802,6 +844,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         val seen = Collections.newSetFromMap(
             IdentityHashMap<AccessibilityNodeInfo, Boolean>(),
         )
+        /** 递归遍历无障碍节点并输出其属性与子节点 XML。 */
         fun walk(node: AccessibilityNodeInfo?, depth: Int) {
             if (node == null || depth > 60 || lastDumpNodeCount >= 900 || !seen.add(node)) return
             val bounds = Rect()
@@ -837,6 +880,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         return out.toString()
     }
 
+    /** 将单个 XML 属性名与转义后的截断属性值写入缓冲区。 */
     private fun appendAttr(out: StringBuilder, name: String, raw: String) {
         val value = if (raw.length > 600) raw.substring(0, 600) + "…" else raw
         out.append(' ').append(name).append("=\"")
@@ -849,6 +893,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
             .append('"')
     }
 
+    /** 执行点击操作，优先按坐标手势点击，否则查找并触发节点点击。 */
     private fun tap(args: Map<String, Any?>): Map<String, Any?> {
         val x = numberArg(args, "x")
         val y = numberArg(args, "y")
@@ -863,6 +908,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         return gestureTap(rect.exactCenterX(), rect.exactCenterY(), 0L)
     }
 
+    /** 执行长按操作，优先取目标节点中心点，否则使用传入坐标。 */
     private fun longPress(args: Map<String, Any?>): Map<String, Any?> {
         val node = findNode(args)
         if (node != null) {
@@ -875,6 +921,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         return gestureTap(x.toFloat(), y.toFloat(), 650L)
     }
 
+    /** 向当前聚焦或首个可编辑输入框写入指定文本。 */
     private fun typeText(args: Map<String, Any?>): Map<String, Any?> {
         val text = (args["text"] as? String).orEmpty()
         if (text.isEmpty()) return failure("E_PHONE_BAD_ARG", "type 缺少 text。")
@@ -893,6 +940,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** 根据起止坐标与时长派发滑动手势。 */
     private fun swipe(args: Map<String, Any?>): Map<String, Any?> {
         val x1 = numberArg(args, "x") ?: return failure("E_PHONE_BAD_ARG", "swipe 缺少 x。")
         val y1 = numberArg(args, "y") ?: return failure("E_PHONE_BAD_ARG", "swipe 缺少 y。")
@@ -913,6 +961,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** 将按键参数映射为系统全局导航动作并执行。 */
     private fun keyAction(args: Map<String, Any?>): Map<String, Any?> {
         val key = (args["key"] as? String).orEmpty().trim().lowercase()
         return when (key) {
@@ -923,6 +972,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** 调用无障碍服务执行系统级全局动作并返回结果。 */
     private fun globalAction(action: Int, name: String): Map<String, Any?> =
         if (performGlobalAction(action)) {
             mapOf("ok" to true, "action" to name, "message" to "已执行系统动作：$name")
@@ -930,6 +980,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
             failure("E_PHONE_ACTION_FAILED", "系统拒绝动作：$name")
         }
 
+    /** 在指定屏幕坐标派发点击或长按手势。 */
     private fun gestureTap(x: Float, y: Float, holdMs: Long): Map<String, Any?> {
         val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder()
@@ -946,6 +997,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** 按文本、包含子串、资源 ID 或序号广度优先查找匹配节点。 */
     private fun findNode(args: Map<String, Any?>): AccessibilityNodeInfo? {
         val root = automationRoot() ?: return null
         val text = (args["text"] as? String)?.trim().orEmpty()
@@ -978,9 +1030,11 @@ class HeraclesAccessibilityService : AccessibilityService() {
         return null
     }
 
+    /** 查找当前已获得焦点的可编辑输入节点。 */
     private fun findFocusedEditable(): AccessibilityNodeInfo? =
         findEditable(requireFocused = true)
 
+    /** 广度优先查找界面中符合条件的可编辑输入节点。 */
     private fun findEditable(requireFocused: Boolean = false): AccessibilityNodeInfo? {
         val root = automationRoot() ?: return null
         val queue = ArrayDeque<AccessibilityNodeInfo>()
@@ -995,6 +1049,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         return null
     }
 
+    /** 从参数映射中解析指定键对应的长整型数值。 */
     private fun numberArg(args: Map<String, Any?>, key: String): Long? =
         when (val value = args[key]) {
             is Number -> value.toLong()
@@ -1002,11 +1057,13 @@ class HeraclesAccessibilityService : AccessibilityService() {
             else -> null
         }
 
+    /** 构造实例方法使用的统一失败响应映射。 */
     private fun failure(code: String, message: String): Map<String, Any?> =
         mapOf("ok" to false, "code" to code, "error" to message)
 
     // ★ 2026-11-23：待决策卡（审批/提问直答）。Dart 经 `phone.island.gate` 推入，
     //   用户点选后 value 原样回传（Kotlin 不解释语义，路由在 Dart 侧）。
+    /** 渲染小岛待决策卡片并按需强制展开小岛窗口。 */
     private fun renderIslandGate() {
         val container = islandGateContainer ?: return
         container.removeAllViews()
@@ -1107,6 +1164,7 @@ class HeraclesAccessibilityService : AccessibilityService() {
         //    [setIslandExpanded] 的动画收尾统一写入，避免两处互相覆盖。
     }
 
+    /** 将用户在小岛待决策卡片上的选择回传给 Dart 侧。 */
     private fun notifyDartGateDecision(gateId: String, value: String) {
         MainActivity.dispatchIslandAction(
             mapOf(

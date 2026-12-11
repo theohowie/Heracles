@@ -83,8 +83,10 @@ class McpProbeResult {
   /// 探的是哪台（便于并发探活时对上号）。
   final String? serverName;
 
+  /// 是否已成功连接（即状态为 [ContractMcp.statusConnected]）。
   bool get isConnected => status == ContractMcp.statusConnected;
 
+  /// 将探活结果序列化为可跨通道传输的 JSON 映射。
   Map<String, Object?> toJson() => <String, Object?>{
         'status': status,
         'tools': tools,
@@ -93,6 +95,7 @@ class McpProbeResult {
         'serverName': serverName,
       };
 
+  /// 返回包含服务器名、状态、工具数与耗时的可读摘要。
   @override
   String toString() => 'McpProbeResult(${serverName ?? '?'}: $status'
       '${tools == null ? '' : ', $tools tools'}, ${latencyMs}ms)'
@@ -103,6 +106,7 @@ class McpProbeResult {
 class _ProbeFailure implements Exception {
   const _ProbeFailure(this.message);
   final String message;
+  /// 返回探活失败的可读错误描述。
   @override
   String toString() => message;
 }
@@ -333,6 +337,7 @@ Future<void> _notify(
   );
 }
 
+/// 向 MCP 端点发送单条 JSON-RPC POST 请求并校验 HTTP 状态码，失败时抛出 [_ProbeFailure]。
 Future<Response<String>> _post(
   Dio dio,
   String url,
@@ -514,7 +519,7 @@ String redactMcpUrl(String raw) {
 String sanitizeMcpError(String raw, {int maxChars = 240}) {
   var t = raw.trim();
   if (t.isEmpty) return '未知错误（没有给出原因）。';
-  t = t.replaceAll(_authHeaderPattern, r'$1***');
+  t = t.replaceAllMapped(_authHeaderPattern, (m) => '${m.group(1)}***');
   t = t.replaceAll(_bearerPattern, 'Bearer ***');
   t = t.replaceAllMapped(_urlPattern, (m) => redactMcpUrl(m.group(0)!));
   if (t.length > maxChars) t = '${t.substring(0, maxChars)}…';

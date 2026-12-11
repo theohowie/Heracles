@@ -112,6 +112,7 @@ class GitBranchSheet extends StatefulWidget {
   final VoidCallback? onAdvanced;
   final bool showTitle;
 
+  /// 创建分支选择面板的状态对象。
   @override
   State<GitBranchSheet> createState() => _GitBranchSheetState();
 }
@@ -123,6 +124,7 @@ class _GitBranchSheetState extends State<GitBranchSheet> {
   List<String> _all = const [];
   bool _loading = true;
 
+  /// 初始化搜索框监听并触发分支列表异步加载。
   @override
   void initState() {
     super.initState();
@@ -133,6 +135,7 @@ class _GitBranchSheetState extends State<GitBranchSheet> {
     unawaited(_load());
   }
 
+  /// 异步加载分支列表并更新加载状态。
   Future<void> _load() async {
     try {
       final r = await widget.loader();
@@ -150,12 +153,14 @@ class _GitBranchSheetState extends State<GitBranchSheet> {
     }
   }
 
+  /// 释放搜索框控制器资源。
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
   }
 
+  /// 返回按当前搜索关键词过滤后的分支列表。
   List<String> get _visible {
     if (_query.isEmpty) return _all;
     final k = _query.toLowerCase();
@@ -165,6 +170,7 @@ class _GitBranchSheetState extends State<GitBranchSheet> {
     ];
   }
 
+  /// 构建自适应视口高度的分支选择面板。
   @override
   Widget build(BuildContext context) {
     final h = widget.h;
@@ -190,6 +196,7 @@ class _GitBranchSheetState extends State<GitBranchSheet> {
     );
   }
 
+  /// 构建包含搜索框、分支列表和底部操作按钮的面板主体。
   Widget _sheetBody(Hue h) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, HSpace.sm),

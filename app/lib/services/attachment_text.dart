@@ -54,6 +54,7 @@ class AttachmentContext {
   /// 给用户的说明（读不出 / 被截断 / 扫描件…）。空 = 一切正常。
   final List<String> notes;
 
+  /// 是否存在可拼入请求的正文文本块。
   bool get hasBlock => block.trim().isNotEmpty;
 }
 

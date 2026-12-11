@@ -28,6 +28,7 @@ class CheckpointDiffPreview {
   /// 未变化的文件数。
   final int unchanged;
 
+  /// 是否存在需要恢复或删除的文件变更。
   bool get hasChanges => willRestore > 0 || willDelete > 0;
 }
 
@@ -53,17 +54,21 @@ class WorkspaceCheckpointService {
   /// 单次快照最多扫描文件数。
   static const int _maxFiles = 500;
 
+  /// 将会话 ID 规范化为可用于文件名的安全字符串。
   static String _safeSessionName(String sessionId) {
     final cleaned = sessionId.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
     return cleaned.isEmpty ? 'default' : cleaned;
   }
 
+  /// 返回工作区下的检查点根目录。
   static Directory _rootDir(String workspacePath) =>
       Directory('$workspacePath${Platform.pathSeparator}.heracles${Platform.pathSeparator}checkpoints');
 
+  /// 返回内容寻址文件块存储目录。
   static Directory _blobsDir(String workspacePath) =>
       Directory('${_rootDir(workspacePath).path}${Platform.pathSeparator}blobs');
 
+  /// 返回指定会话的检查点索引文件。
   static File _sessionIndexFile(String workspacePath, String sessionId) =>
       File('${_rootDir(workspacePath).path}${Platform.pathSeparator}${_safeSessionName(sessionId)}.json');
 
@@ -81,6 +86,7 @@ class WorkspaceCheckpointService {
     return '${bytes.length.toRadixString(16)}_${h1.toRadixString(16).padLeft(8, '0')}_${h2.toRadixString(16).padLeft(8, '0')}';
   }
 
+  /// 扫描工作区文件，过滤忽略目录与超限文件并按上限截断。
   static Map<String, File> _scanWorkspaceFiles(String workspacePath) {
     final root = Directory(workspacePath);
     if (!root.existsSync()) return const <String, File>{};
@@ -164,6 +170,7 @@ class WorkspaceCheckpointService {
     }
   }
 
+  /// 从索引文件读取并解析会话检查点映射，失败时返回空映射。
   static Map<String, dynamic> _loadSessionIndex(File idxFile) {
     if (!idxFile.existsSync()) return <String, dynamic>{};
     try {
@@ -173,6 +180,7 @@ class WorkspaceCheckpointService {
     return <String, dynamic>{};
   }
 
+  /// 读取指定会话在 [turnIndex] 轮次记录的文件哈希清单。
   Map<String, String>? _loadManifest(
     String workspacePath,
     String sessionId,
@@ -189,6 +197,7 @@ class WorkspaceCheckpointService {
     };
   }
 
+  /// 检查指定会话在 [turnIndex] 轮次是否存在可用检查点。
   bool hasCheckpoint({
     required String workspacePath,
     required String sessionId,

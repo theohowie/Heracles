@@ -187,6 +187,7 @@ class InlineToken {
   /// 点击的是**行内代码**（样式仍按等宽，不是普通链接蓝）。
   final bool asCode;
 
+  /// 当前行内单元是否包含可点击的非空目标。
   bool get tappable => target != null && target!.trim().isNotEmpty;
 }
 

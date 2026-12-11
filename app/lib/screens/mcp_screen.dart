@@ -28,6 +28,7 @@ class McpScreen extends StatefulWidget {
   /// 测试可注入替身；默认走真宿主通道。
   final McpService? service;
 
+  /// 创建页面对应的状态对象。
   @override
   State<McpScreen> createState() => _McpScreenState();
 }
@@ -40,12 +41,14 @@ class _McpScreenState extends State<McpScreen> {
   String? _error;
   bool _busy = false;
 
+  /// 初始化状态并加载 MCP 服务器列表。
   @override
   void initState() {
     super.initState();
     _reload();
   }
 
+  /// 重新拉取所有已配置的 MCP 服务器列表并更新界面。
   Future<void> _reload() async {
     setState(() => _loading = true);
     try {
@@ -65,6 +68,7 @@ class _McpScreenState extends State<McpScreen> {
     }
   }
 
+  /// 打开添加或编辑 MCP 服务器的上拉抽屉表单。
   Future<void> _openEditorSheet([McpServerConfig? cfg]) async {
     final saved = await showHSheet<bool>(
       context,
@@ -82,6 +86,7 @@ class _McpScreenState extends State<McpScreen> {
     }
   }
 
+  /// 切换指定 MCP 服务器的启用状态并保存配置。
   Future<void> _toggleEnabled(McpServerConfig cfg, bool next) async {
     if (_busy) return;
     setState(() {
@@ -107,6 +112,7 @@ class _McpScreenState extends State<McpScreen> {
     await _reload();
   }
 
+  /// 长按服务器行时弹出编辑或删除操作菜单。
   Future<void> _openRowMenu(McpServerConfig cfg) async {
     final h = Hue.of(context);
     await showModalBottomSheet<void>(
@@ -153,6 +159,7 @@ class _McpScreenState extends State<McpScreen> {
     );
   }
 
+  /// 弹出删除确认框并在确认后移除该 MCP 服务器配置。
   Future<void> _confirmDelete(McpServerConfig cfg) async {
     final ok = await showBwConfirmSheet(
       context,
@@ -171,6 +178,7 @@ class _McpScreenState extends State<McpScreen> {
     await _reload();
   }
 
+  /// 构建 MCP 服务器管理页面主体。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -215,6 +223,7 @@ class _McpScreenState extends State<McpScreen> {
     );
   }
 
+  /// 构建空状态引导卡或服务器列表卡片。
   Widget _buildList(Hue h) {
     if (_servers.isEmpty) {
       return Container(
@@ -249,6 +258,7 @@ class _McpScreenState extends State<McpScreen> {
     );
   }
 
+  /// 构建单个 MCP 服务器展示行及快捷开关。
   Widget _serverRow(Hue h, McpServerConfig cfg) {
     return GestureDetector(
       key: Key('mcp-row-${cfg.name}'),
@@ -285,6 +295,7 @@ class _McpEditorSheetBody extends StatefulWidget {
   final VoidCallback onSaved;
   final VoidCallback onCancel;
 
+  /// 创建编辑抽屉表单对应的状态对象。
   @override
   State<_McpEditorSheetBody> createState() => _McpEditorSheetBodyState();
 }
@@ -294,18 +305,21 @@ class _McpEditorSheetBodyState extends State<_McpEditorSheetBody> {
   bool _saving = false;
   String? _error;
 
+  /// 根据初始配置创建表单草稿控制器。
   @override
   void initState() {
     super.initState();
     _d = _McpDraft.from(widget.initial);
   }
 
+  /// 释放表单草稿持有的文本控制器。
   @override
   void dispose() {
     _d.dispose();
     super.dispose();
   }
 
+  /// 校验并提交保存表单中的 MCP 服务器配置。
   Future<void> _save() async {
     if (_saving) return;
     setState(() {
@@ -324,6 +338,7 @@ class _McpEditorSheetBodyState extends State<_McpEditorSheetBody> {
     widget.onSaved();
   }
 
+  /// 构建 MCP 服务器表单输入项与操作按钮行。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -464,6 +479,7 @@ class _McpDraft {
   String transport;
   bool enabled;
 
+  /// 释放草稿中的所有文本输入控制器。
   void dispose() {
     name.dispose();
     command.dispose();
@@ -472,6 +488,7 @@ class _McpDraft {
     env.dispose();
   }
 
+  /// 将当前表单输入解析并转换为 [McpServerConfig] 实例。
   McpServerConfig toConfig() {
     final envMap = <String, String>{};
     for (final line in env.text.split('\n')) {

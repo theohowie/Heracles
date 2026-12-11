@@ -130,6 +130,7 @@ Uint8List buildTableXlsx(
   });
 }
 
+/// 生成单行 XLSX `<row>` XML，按类型输出数值或 `inlineStr` 单元格。
 String _rowXml(int rowIndex, List<String> cells, {bool bold = false}) {
   final buf = StringBuffer('<row r="$rowIndex">');
   for (var c = 0; c < cells.length; c++) {
@@ -166,6 +167,7 @@ String? _asPlainNumber(String raw) {
   return s;
 }
 
+/// 将 0 起的列下标转换为 Excel 列字母（如 0 → `A`、26 → `AA`）。
 String _columnLetter(int index) {
   var i = index;
   final buf = StringBuffer();
@@ -177,6 +179,7 @@ String _columnLetter(int index) {
   return String.fromCharCodes(buf.toString().codeUnits.reversed);
 }
 
+/// 转义 XML 属性与文本中的特殊字符（`&`、`<`、`>`、`"`）。
 String _esc(String s) => s
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')

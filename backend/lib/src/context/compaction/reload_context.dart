@@ -84,6 +84,7 @@ class RecentFileRef {
   /// 是否超过 [CompactionConfig.largeFileTokenThreshold]（超了只给路径）。
   final bool tooLarge;
 
+  /// 将当前文件引用渲染为摘要视图中的条目文本。
   String render() {
     if (!contentKnown) {
       return '- $path（未读取到内容，需要请看文件本身）';

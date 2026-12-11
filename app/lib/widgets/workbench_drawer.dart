@@ -36,6 +36,7 @@ class WorkbenchDrawer extends StatelessWidget {
   final String? workspaceName;
   final String? gitBranch;
 
+  /// 构建右侧工作台功能入口抽屉列表。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -155,6 +156,7 @@ class _WorkbenchTile extends StatelessWidget {
   final VoidCallback onTap;
   final String? trailing;
 
+  /// 构建工作台抽屉内的单个功能入口行。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

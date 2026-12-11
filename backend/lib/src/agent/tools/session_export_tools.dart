@@ -18,6 +18,7 @@ import 'dart:typed_data';
 
 import '../session_export.dart';
 
+/// 构建会话导出工具集（将脱敏后的会话 JSONL 导出为 Markdown）。
 List<Tool> buildSessionExportTools(ToolFactory f, Capabilities caps) {
   final ws = caps.workspace;
 

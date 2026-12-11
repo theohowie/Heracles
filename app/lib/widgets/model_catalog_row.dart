@@ -44,6 +44,7 @@ class ModelCatalogRow extends StatelessWidget {
   final String contextPlaceholder;
   final String maxOutputPlaceholder;
 
+  /// 构建模型目录行及其可展开的上下文窗口和最大输出配置面板。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -129,6 +130,7 @@ class ModelCatalogRow extends StatelessWidget {
     );
   }
 
+  /// 构建用于输入模型 token 限额的数字输入框。
   Widget _num(Hue h, TextEditingController c, String placeholder) => HTextField(
         controller: c,
         keyboardType: TextInputType.number,
@@ -146,6 +148,7 @@ class ModelCatalogRow extends StatelessWidget {
   static const double _iconSlotSize = 34;
   static const double _iconSize = 18;
 
+  /// 将图标居中放入固定 34×34 槽位，并在可点击时包装为独立按钮。
   Widget _iconSlot({required Widget child, VoidCallback? onTap}) {
     final box = SizedBox(
       width: _iconSlotSize,

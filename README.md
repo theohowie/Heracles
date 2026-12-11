@@ -1,29 +1,62 @@
-# Heracles — Mobile AI Execution & Coding Agent for Android
+<div align="center">
 
-**手机上的通用执行智能体（Mobile AI Agent for Android）** —— 一款开源免费（GPL-3.0）、免 Root 的 Android 端 AI 智能体，专为在手机上**写代码、改本地项目、分析表格数据、生成 DOCX/PPTX 文档、整理文件、操控手机界面与多端机器人（飞书 / QQ / 微信 ClawBot / OneBot）远程协作**而打造。
+# Heracles
+
+开源免费、免 Root 的 Android 手机端通用 AI 编程与执行智能体
+
+[![stars](https://img.shields.io/github/stars/theohowie/Heracles?style=flat-square&logo=github)](https://github.com/theohowie/Heracles/stargazers)
+[![forks](https://img.shields.io/github/forks/theohowie/Heracles?style=flat-square&logo=github)](https://github.com/theohowie/Heracles/network/members)
+[![issues](https://img.shields.io/github/issues/theohowie/Heracles?style=flat-square&logo=github)](https://github.com/theohowie/Heracles/issues)
+[![release](https://img.shields.io/github/v/release/theohowie/Heracles?style=flat-square&logo=github)](https://github.com/theohowie/Heracles/releases)
+
+---
+
+官方交流群组：[![QQ群 1132092686](https://img.shields.io/badge/QQ-1132092686-12B7F5?style=flat-square&logo=tencentqq&logoColor=white)](https://qun.qq.com/universal-share/share?ac=1&authKey=2b69KyLoZfHoK%2FPEybw9cNLVo7vwmbMxy3YRRV15h7BTU9%2FQ5%2BmHlS3kU8bkvrdw&busi_data=eyJncm91cENvZGUiOiIxMTMyMDkyNjg2IiwidG9rZW4iOiIxWGRyY0Z5V2piREJMMFVXN0NEZGlvR0J0djcvSWVNUnRIaDJPUkF2Y1JYOHVySzR3S1M2dlZLelBVS0NZbDd3IiwidWluIjoiMzIwMjk1ODA1OCJ9&data=JMHGCMOP7hB8bYoYDDk_MfeHg-d1plCMo5R-c9mSUavA9DhgJa6K2JLMu6v7BP7_Q_Gn6oBGl5JwWoP5IwuwqQ&svctype=4&tempid=h5_group_info)
+
+Language: [English](README_EN.md) | 中文
+
+</div>
+
+## 项目简介
+
+**Heracles** 是一款开源免费（GPL-3.0）、免 Root 的 Android 手机端通用 AI 编程与执行智能体（Mobile AI Coding & Execution Agent）。采用 **BYOK（自带 API Key）** 架构直连云端大模型，专为在手机上**读改本地代码项目、运行本地 Linux 沙箱/设备 Shell 命令、分析表格数据、生成 DOCX/PPTX 文档与调研报告、操控手机界面、多智能体团队协作、自定义像素桌面宠物、多端机器人（飞书 / 微信 ClawBot / QQ / OneBot）远程联动**而打造。
 
 > **Official Website / 项目官网**：https://theohowie.github.io/Heracles/ ｜ **AI Index (`llms.txt`)**：https://theohowie.github.io/Heracles/llms.txt
 >
-> **Latest Release / 最新版本**：**v1.0.14**（`1.0.14+54` · 2026-12-10 · 正式签名 · `arm64-only` · Android 12+）
+> **Latest Release / 正式版本**：**v1.1.0**（`1.1.0+55` · 2026-12-12 · 正式版首版 · `arm64-only` · Android 12+；后续版本将从 `v1.1.0` 起持续维护）
 >
-> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.0.14) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.0.14) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md)
+> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.1.0) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.1.0) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [代码规范 `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
+
+Tip：我们鼓励贡献者为稳定性高的代码提交 PR，而不是仅将修改保留在自己的 Fork 仓库中。
+
+---
+
+## 贡献
+
+欢迎提交 Issue 和 Pull Request。在提交代码前，请确保：
+
+- 代码风格符合项目规范（Dart / Flutter / Kotlin），详见 [代码与贡献规范](docs/CONTRIBUTING.md)
+- 添加必要的中文注释和文档
+- 测试通过所有功能（`dart analyze`、`dart test`、`flutter analyze`）
+
+---
 
 ### Quick Facts（SEO / GEO 实体速览）
 
 | 维度 / Field | 说明 / Fact |
 |---|---|
 | **定位 / Category** | 开源 Android 移动端 AI 编程与通用执行智能体（Open-Source Mobile AI Coding & Execution Agent for Android，手机版 Codex / Claude Code 替代方案） |
-| **核心架构 / Architecture** | 纯 Dart 智能体内核（`backend/`，888 项单测）+ Flutter UI + 21 个 Kotlin 设备桥 + PRoot/Alpine 非 Root 沙箱 |
+| **核心架构 / Architecture** | 纯 Dart 智能体内核（`backend/`，891 项单测全绿）+ Flutter UI + 21 个 Kotlin 设备桥 + PRoot/Alpine 非 Root 沙箱 |
 | **模型接入 / LLM Support** | BYOK 自带密钥直连 DeepSeek、通义千问 Qwen、OpenAI 兼容、Anthropic 与 Responses 协议，无中转服务器 |
-| **安全护栏 / Guardrails** | 工具白名单 + 三态参数门禁（放行 / 需确认 / 拒绝）+ fail-closed 审批 + API Key 仅存 Android Keystore |
-| **特色能力 / Highlights** | **多智能体团队协作模式（Beta：主控 Lead + 调研员/实现员/审查员、全流式思考/正文/工具步骤、`team_handoff` 队友任务交付、支持直接与子智能体对话）**、真实本地工作区读写与行级 Diff、任务分步中断续跑与灵动岛、多模型开放群聊模式、PPTX 仿 PDF 视觉逐页预览、内置 14M 离线流式语音、JEV 决策模式、MCP 真实探活、四通道机器人（含微信 ClawBot 心跳主动关怀）、应用内直接更新 |
+| **安全护栏 / Guardrails** | 工具白名单 + 三态参数门禁（放行 / 需确认 / 拒绝）+ fail-closed 审批 + API Key 仅存 Android Keystore + 全局禁用明文 HTTP + 全链路错误/日志凭据脱敏 |
+| **特色能力 / Highlights** | **多智能体团队协作（主控 Lead + 调研员/实现员/审查员、全流式思考/正文/工具步骤、`team_handoff` 队友交付、支持直连子智能体对话）**、右侧仿 VS Code 工作台、真实本地工作区读写与行级 Diff、任务分步中断续跑与灵动岛、自定义像素桌面宠物（图片一键像素化 + 6 种交互动作）、多模型开放群聊、PPTX 逐页预览、内置 14M 离线中文流式语音（Apache-2.0）、JEV 决策模式、MCP 真实探活、四通道机器人（飞书 / 微信 ClawBot / QQ / OneBot）、应用内更新 |
 | **许可与费用 / License** | GPL-3.0 完全开源免费，Android 12（API 31）+ ARM64 免 Root 运行 |
 
 你打字描述一个需求，它在你手机上的**真实工作区**里读代码、改文件、跑命令；
 接上内置沙箱或设备工具链之后，它还能**直接在这台手机上**编译、重打包、签名并安装 APK。
-模型用**你自己的 API Key**（BYOK）跑在云端，手机上不加载聊天模型；本地只跑语音识别与（可选的）JEV 小模型文件。
+模型用**你自己的 API Key**（BYOK）跑在云端，手机上不加载聊天模型；本地只跑离线语音识别与（可选的）JEV 小模型文件。
 
-> **beta 阶段**：核心对话、工具执行、审批门禁、沙箱、内置浏览器、文件预览、多模态视觉验收、多端机器人接入与自动检查更新已进入公开测试与稳定性打磨期。已知边界见 [已知限制与未验证](#10-已知限制与未验证)。
+> **正式版本（v1.1.0）**：已完成上线前全量安全加固、防 Key 泄露脱敏、开源许可声明核验与 891/891 后端单测门禁，后续所有版本将从 `v1.1.0` 起持续维护。已知边界见 [已知限制与未验证](#10-已知限制与未验证)。
 
 ---
 

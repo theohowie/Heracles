@@ -34,6 +34,7 @@ class HSheetHandle extends StatelessWidget {
   static const double topPadding = 8;
   static const double bottomPadding = 8;
 
+  /// 构建顶部居中拖拽手柄视图。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -132,6 +133,7 @@ class HSheet extends StatefulWidget {
     reverseCurve: exitCurve,
   );
 
+  /// 创建统一上拉抽屉的状态实例。
   @override
   State<HSheet> createState() => _HSheetState();
 }
@@ -157,6 +159,7 @@ class _HSheetState extends State<HSheet> with TickerProviderStateMixin {
 
   static const Duration _switchOutDuration = Duration(milliseconds: 160);
 
+  /// 初始化入场、多级切换收起与拖拽回弹动画控制器。
   @override
   void initState() {
     super.initState();
@@ -189,6 +192,7 @@ class _HSheetState extends State<HSheet> with TickerProviderStateMixin {
       });
   }
 
+  /// 监听 `pageKey` 变更以触发切换动效，或在非切换态同步最新内容。
   @override
   void didUpdateWidget(covariant HSheet oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -199,6 +203,7 @@ class _HSheetState extends State<HSheet> with TickerProviderStateMixin {
     }
   }
 
+  /// 将 widget 当前标题、操作栏与主体快照同步到展示状态。
   void _syncShownFromWidget() {
     _shownTitle = widget.title;
     _shownOnBack = widget.onBack;
@@ -207,6 +212,7 @@ class _HSheetState extends State<HSheet> with TickerProviderStateMixin {
     _shownFooter = widget.footer;
   }
 
+  /// 执行多级抽屉「先向下收起旧页，再替换内容并向上弹出新页」的过渡动效。
   Future<void> _runSwitchTransition() async {
     _switchingOut = true;
     _enterCtrl.stop();
@@ -227,6 +233,7 @@ class _HSheetState extends State<HSheet> with TickerProviderStateMixin {
     _enterCtrl.forward(from: 0);
   }
 
+  /// 释放入场、切换与回弹动画控制器。
   @override
   void dispose() {
     _enterCtrl.dispose();
@@ -235,6 +242,7 @@ class _HSheetState extends State<HSheet> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  /// 触发抽屉关闭流程，优先调用外部拦截回调，否则弹出当前路由。
   void _dismiss({bool fromCloseButton = false}) {
     if (_dismissing || (!fromCloseButton && !widget.dismissible)) return;
     final cb = widget.onDismissRequest;
@@ -247,11 +255,13 @@ class _HSheetState extends State<HSheet> with TickerProviderStateMixin {
     }
   }
 
+  /// 响应抓手垂直拖拽开始，停止回弹动画。
   void _onHandleDragStart(DragStartDetails _) {
     if (!widget.dismissible) return;
     _snapBackCtrl.stop();
   }
 
+  /// 随垂直拖拽更新抽屉下滑偏移量。
   void _onHandleDragUpdate(DragUpdateDetails details) {
     if (!widget.dismissible || _dismissing) return;
     setState(() {
@@ -259,6 +269,7 @@ class _HSheetState extends State<HSheet> with TickerProviderStateMixin {
     });
   }
 
+  /// 结束拖拽并根据位移或速度决定关闭抽屉或弹性回弹。
   void _onHandleDragEnd(DragEndDetails details) {
     if (!widget.dismissible || _dismissing) return;
     final velocity = details.primaryVelocity ?? 0;
@@ -275,6 +286,7 @@ class _HSheetState extends State<HSheet> with TickerProviderStateMixin {
       ..forward();
   }
 
+  /// 拖拽被取消时将抽屉弹性回弹至原位。
   void _onHandleDragCancel() {
     if (_dragOffset <= 0 || _dismissing) return;
     _snapBackAnim = Tween<double>(begin: _dragOffset, end: 0).animate(
@@ -285,6 +297,7 @@ class _HSheetState extends State<HSheet> with TickerProviderStateMixin {
       ..forward();
   }
 
+  /// 构建右上角圆形关闭按钮。
   Widget _buildCloseButton(Hue h) {
     return Semantics(
       label: '关闭',
@@ -315,6 +328,7 @@ class _HSheetState extends State<HSheet> with TickerProviderStateMixin {
     );
   }
 
+  /// 构建带避让状态栏、标题栏、可滚动内容区与拖拽关闭热区的抽屉视图。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -539,6 +553,7 @@ class HSheetSearchField extends StatelessWidget {
   final String hint;
   final ValueChanged<String>? onChanged;
 
+  /// 构建抽屉专用胶囊搜索输入框。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

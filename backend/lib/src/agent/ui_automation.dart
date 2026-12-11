@@ -23,6 +23,7 @@ library;
 class UiAutomationError implements Exception {
   const UiAutomationError(this.message);
   final String message;
+  /// 返回错误消息文本。
   @override
   String toString() => message;
 }
@@ -70,10 +71,19 @@ class UiNode {
   final int right;
   final int bottom;
 
+  /// 节点边界框宽度（像素）。
   int get width => right - left;
+
+  /// 节点边界框高度（像素）。
   int get height => bottom - top;
+
+  /// 节点是否具有正的宽高（在屏幕上可见）。
   bool get visible => width > 0 && height > 0;
+
+  /// 节点中心点 X 坐标。
   int get centerX => left + width ~/ 2;
+
+  /// 节点中心点 Y 坐标。
   int get centerY => top + height ~/ 2;
 
   /// 一句人话摘要（模型据此选目标）。
@@ -120,6 +130,7 @@ class UiDump {
       if (n.clickable && n.enabled && n.visible) n,
   ];
 
+  /// 带有非空文本或内容描述的节点列表。
   List<UiNode> get withText => [
     for (final n in nodes)
       if (n.label.isNotEmpty) n,
@@ -294,6 +305,7 @@ List<int>? _parseBounds(String raw) {
   return [for (var i = 1; i <= 4; i++) int.tryParse(m.group(i) ?? '') ?? 0];
 }
 
+/// 还原 XML 属性值中的常见实体转义字符。
 String _unescape(String s) => s
     .replaceAll('&lt;', '<')
     .replaceAll('&gt;', '>')
@@ -309,6 +321,7 @@ class UiSelector {
   final int? index;
   final ({int x, int y})? xy;
 
+  /// 是否未指定任何定位条件。
   bool get isEmpty =>
       (text ?? '').trim().isEmpty &&
       (contains ?? '').trim().isEmpty &&
@@ -390,6 +403,7 @@ UiNode resolveUiTarget(UiDump dump, UiSelector sel) {
   return clickable.single;
 }
 
+/// 将选择器条件格式化为可读描述字符串，用于错误提示。
 String _describeSelector(UiSelector s) {
   final parts = <String>[];
   if ((s.text ?? '').isNotEmpty) parts.add('text=${s.text}');
@@ -460,6 +474,7 @@ String keyCommand(String key) {
 /// 观察界面的命令：dump 到临时文件再 cat（一次 shell 往返，避免两次超时叠加）。
 const String kUiDumpPath = '/sdcard/.heracles_ui.xml';
 
+/// 生成单次往返抓取并读取界面控件树 XML 的 shell 命令。
 String observeCommand({String path = kUiDumpPath}) =>
     'uiautomator dump $path >/dev/null 2>&1; cat $path';
 

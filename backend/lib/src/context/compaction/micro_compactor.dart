@@ -278,6 +278,7 @@ class MicroCompactor {
   static String _mediaKey(int messageIndex, int partIndex) =>
       'media:$messageIndex:$partIndex';
 
+  /// 提取内容分片列表中的纯文本并拼接返回。
   static String _partsText(List<UserContentPart> parts) {
     final buf = StringBuffer();
     for (final p in parts) {

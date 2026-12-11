@@ -111,6 +111,7 @@ class DeviceFs(
     /** 失败形状（**唯一**的错误出口，保证 Dart 侧只需要读 `ok` / `error`）。 */
     private fun fail(reason: String): Map<String, Any?> = mapOf("ok" to false, "error" to reason)
 
+    /** 构造成功返回结果映射，包含 `ok = true` 与附加键值对。 */
     private fun ok(vararg pairs: Pair<String, Any?>): Map<String, Any?> =
         mutableMapOf<String, Any?>("ok" to true).apply { putAll(pairs) }
 
@@ -192,6 +193,7 @@ class DeviceFs(
         )
     }
 
+    /** 若目标档案文件尚不存在，则以 UTF-8 写入默认模板内容。 */
     private fun ensureAgentFile(file: File, template: String) {
         if (file.exists()) return
         file.writeText(template, Charsets.UTF_8)
@@ -248,6 +250,7 @@ class DeviceFs(
 
             // ⚠️ SAF 递归 = 每层一次 listFiles()，每次 listFiles() 是 N 次 IPC。
             // 所以这里**只展开一层**的预算就够：到量就停。
+            /** 递归遍历 SAF 目录树并按数量上限收集条目。 */
             fun walk(dir: DocumentFile, base: String, depth: Int) {
                 if (entries.size >= limit) {
                     truncated = true
@@ -287,6 +290,7 @@ class DeviceFs(
         val dir = File(p)
         if (!dir.isDirectory) return@guard fail("目录不存在或不是目录：$p")
 
+        /** 递归遍历本地文件系统目录树并按数量上限收集条目。 */
         fun walk(d: File, depth: Int) {
             if (entries.size >= limit) {
                 truncated = true
@@ -314,6 +318,7 @@ class DeviceFs(
         okResult(entries, truncated)
     }
 
+    /** 构造 `fs.list` 的成功返回结果，附带条目列表与截断标记。 */
     private fun okResult(entries: List<Map<String, Any?>>, truncated: Boolean) =
         ok("entries" to entries, "truncated" to truncated)
 
@@ -337,6 +342,7 @@ class DeviceFs(
         slice(text, offsetLine, maxLines, forcedTruncated = false)
     }
 
+    /** 按起始行号与最大行数切片文本并计算截断状态。 */
     private fun slice(
         text: String,
         offsetLine: Int,
@@ -352,6 +358,7 @@ class DeviceFs(
         return ok("text" to body, "truncated" to truncated)
     }
 
+    /** 按 SAF 或本地路径读取完整 UTF-8 文本内容。 */
     private fun readTextInternal(path: String): String {
         val saf = registry.matchSaf(path)
         if (saf != null) {
@@ -697,12 +704,23 @@ class DeviceFs(
             return@guard ok()
         }
         val f = File(p)
-        f.parentFile?.let { parent ->
-            if (!parent.isDirectory && !parent.mkdirs()) {
-                throw IllegalStateException("无法创建父目录：${parent.absolutePath}")
-            }
+        val parent = f.parentFile
+        if (parent != null && !parent.isDirectory && !parent.mkdirs()) {
+            throw IllegalStateException("无法创建父目录：${parent.absolutePath}")
         }
-        f.writeBytes(bytes)
+        // 原子写入：先写同目录临时文件再 rename，避免进程被杀导致 index.json / .jsonl 截断损坏
+        val tmp = File(parent ?: f.absoluteFile.parentFile, ".${f.name}.${System.nanoTime()}.tmp")
+        try {
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(f)) {
+                // 部分 FUSE / 外置存储不支持覆盖 rename，降级为原地写入
+                f.writeBytes(bytes)
+                tmp.delete()
+            }
+        } catch (t: Throwable) {
+            runCatching { tmp.delete() }
+            throw t
+        }
         ok()
     }
 
@@ -748,6 +766,7 @@ class DeviceFs(
         writeToDoc(created, bytes, fileName)
     }
 
+    /** 通过 ContentResolver 将字节数组截断写入指定的 DocumentFile。 */
     private fun writeToDoc(doc: DocumentFile, bytes: ByteArray, name: String) {
         context.contentResolver.openOutputStream(doc.uri, "wt")?.use { out ->
             out.write(bytes)
@@ -829,6 +848,7 @@ class DeviceFs(
     /** 递归数子项，到 `cap` 就停（用于"删之前先看有多大"）。 */
     private fun countSaf(dir: DocumentFile, cap: Int): Int {
         var n = 0
+        /** 递归统计 SAF 目录下的子项数量，超过上限即提前返回。 */
         fun walk(d: DocumentFile, depth: Int) {
             if (n > cap) return
             val children = runCatching { d.listFiles() }.getOrNull() ?: return

@@ -45,8 +45,10 @@ class SecureKeyStore {
     aOptions: AndroidOptions.defaultOptions,
   );
 
+  /// 生成指定提供商在安全存储中的键名。
   static String _keyOf(String providerId) => 'api_key/$providerId';
 
+  /// 将 API Key 写入安全存储；若为空或哨兵值则删除对应条目。
   Future<void> write(String providerId, String apiKey) {
     // ★ 绝不把哨兵写进 Keystore（2026-10-14 真机 bug）★
     //
@@ -62,6 +64,7 @@ class SecureKeyStore {
     return _storage.write(key: _keyOf(providerId), value: apiKey);
   }
 
+  /// 从安全存储读取指定提供商的 API Key，若无效或为哨兵值则返回空串。
   Future<String> read(String providerId) =>
       _storage.read(key: _keyOf(providerId)).then((v) {
         // ★ 读到哨兵等于没读到（历史 bug 可能写进过）——
@@ -70,6 +73,7 @@ class SecureKeyStore {
         return v;
       });
 
+  /// 从安全存储中删除指定提供商的 API Key。
   Future<void> delete(String providerId) =>
       _storage.delete(key: _keyOf(providerId));
 }
@@ -313,6 +317,7 @@ class SettingsController extends ValueNotifier<AppSettings> {
     return SettingsController._(s);
   }
 
+  /// 按名称解析枚举值，未命中或为空时返回默认值。
   static T _enumOf<T extends Enum>(List<T> values, String? name, T fallback) {
     if (name == null) return fallback;
     for (final v in values) {
@@ -360,6 +365,7 @@ class SettingsController extends ValueNotifier<AppSettings> {
 
   // ------------------------------------------------------------ 变更方法
 
+  /// 设置并持久化工具执行权限模式。
   Future<void> setPermission(PermissionMode v) =>
       _apply(value.copyWith(permission: v), _kPermission, v.name);
 
@@ -367,24 +373,30 @@ class SettingsController extends ValueNotifier<AppSettings> {
   Future<void> setConfirmMode(ConfirmMode v) =>
       _apply(value.copyWith(confirmMode: v), _kConfirmMode, v.wire);
 
+  /// 设置并持久化应用界面语言。
   Future<void> setLanguage(AppLanguage v) =>
       _apply(value.copyWith(language: v), _kLanguage, v.name);
 
+  /// 设置并持久化模型输出语言。
   Future<void> setModelOutputLanguage(AppLanguage v) => _apply(
         value.copyWith(modelOutputLanguage: v),
         _kModelOutputLanguage,
         v.name,
       );
 
+  /// 设置并持久化应用外观主题模式。
   Future<void> setAppearance(AppAppearance v) =>
       _apply(value.copyWith(appearance: v), _kAppearance, v.name);
 
+  /// 设置并持久化界面视觉风格。
   Future<void> setThemeStyle(AppThemeStyle v) =>
       _apply(value.copyWith(themeStyle: v), _kThemeStyle, v.name);
 
+  /// 设置并持久化正文基础字号（限制在 12 到 20 之间）。
   Future<void> setFontSize(double v) => _apply(
       value.copyWith(fontSize: v.clamp(12, 20)), _kFontSize, v.clamp(12, 20));
 
+  /// 设置并持久化执行步骤的详情展示级别。
   Future<void> setStepDetail(StepDetail v) =>
       _apply(value.copyWith(stepDetail: v), _kStepDetail, v.name);
 
@@ -428,12 +440,15 @@ class SettingsController extends ValueNotifier<AppSettings> {
     await _prefs.setString(_kActiveProvider, providerId);
   }
 
+  /// 设置并持久化任务忙碌时发送消息的处理策略。
   Future<void> setBusySend(BusySendBehavior v) =>
       _apply(value.copyWith(busySend: v), _kBusySend, v.name);
 
+  /// 设置并持久化主题强调色（十六进制 ARGB 值）。
   Future<void> setAccentHex(int v) =>
       _apply(value.copyWith(accentHex: v), _kAccentHex, v);
 
+  /// 设置并持久化界面毛玻璃视觉效果开关。
   Future<void> setGlassEffect(bool v) =>
       _apply(value.copyWith(glassEffect: v), _kGlassEffect, v);
 
@@ -545,6 +560,7 @@ class SettingsController extends ValueNotifier<AppSettings> {
     );
   }
 
+  /// 从 JSON 字符串反序列化自定义像素宠物精灵列表。
   static List<PetSprite> _decodePetSprites(String? raw) {
     if (raw == null || raw.trim().isEmpty) return const <PetSprite>[];
     try {
@@ -585,6 +601,7 @@ class SettingsController extends ValueNotifier<AppSettings> {
     await _prefs.setString(_kSubAgentModels, jsonEncode(next));
   }
 
+  /// 将 JSON 字符串安全解码为字符串键值映射。
   static Map<String, String> _decodeStringMap(String? raw) {
     if (raw == null || raw.trim().isEmpty) return const <String, String>{};
     try {
@@ -665,6 +682,7 @@ class SettingsController extends ValueNotifier<AppSettings> {
     );
   }
 
+  /// 移除指定提供商配置并同步删除其安全存储中的 API Key。
   Future<void> removeProvider(String id) async {
     // ★ Key 的安全存储条目一并删除（不留孤儿密文）
     await _secureKeys.delete(id);
@@ -676,6 +694,7 @@ class SettingsController extends ValueNotifier<AppSettings> {
     );
   }
 
+  /// 立即更新内存中的设置状态，并将对应键值写入 SharedPreferences。
   Future<void> _apply(AppSettings next, String key, Object v) async {
     value = next; // 先通知 UI，保证响应即时
     if (v is String) {

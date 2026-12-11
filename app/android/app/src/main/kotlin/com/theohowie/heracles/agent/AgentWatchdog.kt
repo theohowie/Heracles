@@ -61,6 +61,7 @@ object AgentWatchdog {
         }.onFailure { Log.w(TAG, "安排补偿检查失败：${it.message}") }
     }
 
+    /** 取消已安排的恢复补偿检查闹钟。 */
     fun cancel(context: Context) {
         runCatching {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -69,6 +70,7 @@ object AgentWatchdog {
         }
     }
 
+    /** 构造触发补偿检查广播接收器的 PendingIntent。 */
     private fun checkIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
         context,
         REQUEST_CODE,
@@ -107,6 +109,7 @@ object AgentWatchdog {
         return runCatching { notify(context, t) }.getOrDefault(false)
     }
 
+    /** 发送待恢复或待确认任务的系统通知提醒。 */
     private fun notify(context: Context, task: AgentTaskStore.StoredTask): Boolean {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL_ID) == null) {
@@ -161,6 +164,7 @@ object AgentWatchdog {
 
 /** 闹钟触发的 Receiver：只做一次检查（进程可能因此按需冷启动）。 */
 class AgentWatchdogReceiver : BroadcastReceiver() {
+    /** 接收定时检查广播并触发待恢复任务检查。 */
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != AgentWatchdog.ACTION_CHECK) return
         runCatching { AgentWatchdog.check(context) }

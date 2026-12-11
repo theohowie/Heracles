@@ -49,6 +49,7 @@ class _TerminalSheetBody extends StatefulWidget {
 
   final String? workdir;
 
+  /// 创建并绑定终端抽屉主体状态对象。
   @override
   State<_TerminalSheetBody> createState() => _TerminalSheetBodyState();
 }
@@ -75,6 +76,7 @@ class _TerminalSheetBodyState extends State<_TerminalSheetBody> {
     'apk update',
   ];
 
+  /// 挂载沙箱输出通道并订阅输出、完成与错误事件流。
   @override
   void initState() {
     super.initState();
@@ -121,6 +123,7 @@ class _TerminalSheetBodyState extends State<_TerminalSheetBody> {
     });
   }
 
+  /// 取消沙箱事件订阅并释放输入与滚动控制器。
   @override
   void dispose() {
     _outSub?.cancel();
@@ -131,6 +134,7 @@ class _TerminalSheetBodyState extends State<_TerminalSheetBody> {
     super.dispose();
   }
 
+  /// 在当前帧绘制完成后将终端输出列表滚动到底部。
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scrollCtrl.hasClients) return;
@@ -138,6 +142,7 @@ class _TerminalSheetBodyState extends State<_TerminalSheetBody> {
     });
   }
 
+  /// 在当前选中的沙箱或手机宿主环境中执行终端命令并更新输出状态。
   Future<void> _runCommand([String? overrideCmd]) async {
     final cmd = (overrideCmd ?? _cmdCtrl.text).trim();
     if (cmd.isEmpty || _running) return;
@@ -227,6 +232,7 @@ class _TerminalSheetBodyState extends State<_TerminalSheetBody> {
     }
   }
 
+  /// 构建环境切换栏、快捷命令条、输出日志区与底部命令输入行。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -466,6 +472,7 @@ class _SurfaceChip extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  /// 构建沙箱或手机执行面的切换胶囊按钮。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

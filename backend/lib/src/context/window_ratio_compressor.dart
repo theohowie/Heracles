@@ -311,10 +311,12 @@ class WindowRatioCompressor implements ContextCompressor, CompactionFallback {
   // CompactionFallback 的实现（D/E 两层用；口径与压缩决策同一套）
   // ---------------------------------------------------------------------
 
+  /// 返回当前决策口径下的上下文 token 占用量。
   @override
   int decisionUsage(AgentState state) =>
       _decisionUsage(state, window: modelWindowTokens);
 
+  /// 按当前轮次的偏差系数将估算占用投影回真实 token 量级。
   @override
   int projectedUsage(AgentState state) {
     final est = _estimateUsage(state);
@@ -322,9 +324,11 @@ class WindowRatioCompressor implements ContextCompressor, CompactionFallback {
     return (est * bias).round();
   }
 
+  /// 执行确定性强制重置，丢弃老轮次并返回丢弃的消息条数。
   @override
   int forceReset(AgentState state) => _forceReset(state);
 
+  /// 按估算目标裁剪历史消息以腾出空间，返回是否实际改动了历史。
   @override
   bool trimToFit(AgentState state, {required int targetEstimateTokens}) =>
       _trimToFit(state, targetEstimateTokens: targetEstimateTokens);

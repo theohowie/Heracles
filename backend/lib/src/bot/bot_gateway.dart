@@ -98,7 +98,10 @@ class BotStateMachine {
   String _status = ContractBot.statusUnconfigured;
   String? _failureReason;
 
+  /// 当前状态机所处的状态标识。
   String get status => _status;
+
+  /// 最近一次失败迁移附带的原因说明。
   String? get failureReason => _failureReason;
 
   /// 迁移表（§N19.2）。key = 当前态，value = 允许迁往的态。
@@ -133,6 +136,7 @@ class BotStateMachine {
     },
   };
 
+  /// 判断当前状态是否允许迁移到目标状态。
   bool canTransition(String to) =>
       _transitions[_status]?.contains(to) ?? false;
 
@@ -170,6 +174,7 @@ class BotAuditEvent {
   final int? textLen;
   final String? code;
 
+  /// 序列化为脱敏后的审计字段映射（长标识符按上限截断）。
   Map<String, Object?> toMap() {
     String? clip(String? v) {
       if (v == null) return null;
@@ -210,8 +215,10 @@ class BotHttpResponse {
   /// 小写响应头键值对（供读取 `x-encrypted-param` 等 CDN 响应头）。
   final Map<String, String> headers;
 
+  /// 按不区分大小写的名称读取响应头值。
   String? header(String name) => headers[name.toLowerCase()];
 
+  /// 将响应体解析为 JSON 对象，非对象或解析失败时返回 null。
   Map<String, Object?>? jsonMap() {
     try {
       final decoded = jsonDecode(body);
@@ -224,12 +231,14 @@ class BotHttpResponse {
 
 /// 可注入的 HTTP 请求客户端（用于飞书 / QQ 官方 / 微信 ClawBot）。
 abstract class BotHttpClient {
+  /// 发送 HTTP GET 请求。
   Future<BotHttpResponse> get(
     Uri uri, {
     Map<String, String> headers = const {},
     Duration? timeout,
   });
 
+  /// 发送 JSON 格式的 HTTP POST 请求。
   Future<BotHttpResponse> postJson(
     Uri uri, {
     Map<String, String> headers = const {},
@@ -237,6 +246,7 @@ abstract class BotHttpClient {
     Duration? timeout,
   });
 
+  /// 发送表单编码的 HTTP POST 请求。
   Future<BotHttpResponse> postForm(
     Uri uri, {
     Map<String, String> headers = const {},
@@ -244,6 +254,7 @@ abstract class BotHttpClient {
     Duration? timeout,
   });
 
+  /// 发送原始字节流的 HTTP POST 请求。
   Future<BotHttpResponse> postBytes(
     Uri uri, {
     Map<String, String> headers = const {},
@@ -258,6 +269,7 @@ class IoBotHttpClient implements BotHttpClient {
 
   final HttpClient _client;
 
+  /// 发送 HTTP GET 请求并支持可选超时控制。
   @override
   Future<BotHttpResponse> get(
     Uri uri, {
@@ -268,6 +280,7 @@ class IoBotHttpClient implements BotHttpClient {
     return timeout != null ? fut.timeout(timeout) : fut;
   }
 
+  /// 发送 JSON 格式的 HTTP POST 请求并支持可选超时控制。
   @override
   Future<BotHttpResponse> postJson(
     Uri uri, {
@@ -279,6 +292,7 @@ class IoBotHttpClient implements BotHttpClient {
     return timeout != null ? fut.timeout(timeout) : fut;
   }
 
+  /// 发送表单编码的 HTTP POST 请求并支持可选超时控制。
   @override
   Future<BotHttpResponse> postForm(
     Uri uri, {
@@ -290,6 +304,7 @@ class IoBotHttpClient implements BotHttpClient {
     return timeout != null ? fut.timeout(timeout) : fut;
   }
 
+  /// 发送原始字节流的 HTTP POST 请求并支持可选超时控制。
   @override
   Future<BotHttpResponse> postBytes(
     Uri uri, {
@@ -301,6 +316,7 @@ class IoBotHttpClient implements BotHttpClient {
     return timeout != null ? fut.timeout(timeout) : fut;
   }
 
+  /// 将 HTTP 响应头规范化为小写键名映射。
   static Map<String, String> _collectHeaders(HttpClientResponse res) {
     final map = <String, String>{};
     res.headers.forEach((name, values) {
@@ -311,6 +327,7 @@ class IoBotHttpClient implements BotHttpClient {
     return map;
   }
 
+  /// 执行原始字节流的 POST 请求并读取响应。
   Future<BotHttpResponse> _sendBytes(
     Uri uri, {
     Map<String, String> headers = const {},
@@ -332,6 +349,7 @@ class IoBotHttpClient implements BotHttpClient {
     );
   }
 
+  /// 执行带显式长度的表单 POST 请求并读取响应。
   Future<BotHttpResponse> _sendForm(
     Uri uri, {
     Map<String, String> headers = const {},
@@ -357,6 +375,7 @@ class IoBotHttpClient implements BotHttpClient {
     );
   }
 
+  /// 执行通用 HTTP 请求（带 JSON 请求体时显式设置长度）。
   Future<BotHttpResponse> _send(
     String method,
     Uri uri, {
@@ -387,8 +406,13 @@ class IoBotHttpClient implements BotHttpClient {
 
 /// 二进制 WebSocket 抽象（飞书 `pbbp2` Protobuf 帧专用）。
 abstract class BotBinarySocket {
+  /// 接收到的二进制帧数据流。
   Stream<List<int>> get frames;
+
+  /// 发送一帧二进制数据。
   void sendBytes(List<int> data);
+
+  /// 关闭底层 WebSocket 连接。
   Future<void> close();
 }
 
@@ -398,6 +422,7 @@ class IoBotBinarySocket implements BotBinarySocket {
 
   final WebSocket _ws;
 
+  /// 连接到指定地址的二进制 WebSocket 服务。
   static Future<BotBinarySocket> connect(
     Uri uri, {
     Map<String, String> headers = const {},
@@ -406,6 +431,7 @@ class IoBotBinarySocket implements BotBinarySocket {
     return IoBotBinarySocket._(ws);
   }
 
+  /// 接收到的二进制帧数据流（文本帧按 UTF-8 转码）。
   @override
   Stream<List<int>> get frames => _ws.map((e) {
         if (e is List<int>) return e;
@@ -413,9 +439,11 @@ class IoBotBinarySocket implements BotBinarySocket {
         return const <int>[];
       });
 
+  /// 发送一帧二进制数据。
   @override
   void sendBytes(List<int> data) => _ws.add(data);
 
+  /// 关闭底层 WebSocket 连接。
   @override
   Future<void> close() => _ws.close();
 }
@@ -435,6 +463,7 @@ class BotGuard {
   final List<int> _proactiveSends = <int>[];
   final List<String> auditJsonl = <String>[];
 
+  /// 返回当前毫秒时间戳（来自注入时钟或系统时间）。
   int nowMs() => _now();
 
   /// 指数退避：`base * 2^attempt` 封顶 max。

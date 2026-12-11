@@ -6,19 +6,11 @@ library;
 
 import 'attachment.dart';
 
-/// 后端类型 —— 与 Kotlin 侧 `ProviderKind` 对应。
-enum BackendKind {
-  /// 本地模型：开发测试用
-  local,
-
-  /// 云端 API：发行版主用法
-  cloud,
-}
-
 /// 一轮对话中的消息。
 sealed class HMessage {
   const HMessage();
 
+  /// 消息唯一标识。
   String get id;
 }
 
@@ -85,6 +77,7 @@ class HChangeFile {
   final int added;
   final int removed;
 
+  /// 序列化为可落盘的键值映射。
   Map<String, dynamic> toMap() =>
       <String, dynamic>{'path': path, 'added': added, 'removed': removed};
 
@@ -124,7 +117,10 @@ class HChanges extends HMessage {
   final String id;
   final List<HChangeFile> files;
 
+  /// 所有变更文件的新增行数总和。
   int get totalAdded => files.fold(0, (s, f) => s + f.added);
+
+  /// 所有变更文件的删除行数总和。
   int get totalRemoved => files.fold(0, (s, f) => s + f.removed);
 }
 
@@ -181,6 +177,7 @@ class HToolCall extends HMessage {
   /// 命令全文（来自 `AgentEvent.command`，不截断）。
   final String? command;
 
+  /// 返回更新部分字段后的工具调用副本。
   HToolCall copyWith({
     String? result,
     ToolStatus? status,
@@ -329,6 +326,7 @@ class HStepStream extends HMessage {
     return stepId;
   }
 
+  /// 返回更新部分字段后的步骤流副本。
   HStepStream copyWith({
     String? title,
     int? index,
@@ -370,6 +368,7 @@ enum StepStage {
   empty,
   error;
 
+  /// 将协议状态字符串容错解析为 [StepStage]。
   static StepStage parse(String? raw) => switch (raw) {
         'running' => StepStage.running,
         'empty' => StepStage.empty,

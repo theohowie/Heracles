@@ -20,6 +20,7 @@ enum SubAgentRole {
   final String id;
   final String label;
 
+  /// 解析角色字符串，未知值默认回退为 [SubAgentRole.researcher]。
   static SubAgentRole parse(String raw) {
     final lower = raw.trim().toLowerCase();
     for (final r in SubAgentRole.values) {

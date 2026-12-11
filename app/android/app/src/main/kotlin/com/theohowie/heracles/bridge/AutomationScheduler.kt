@@ -41,6 +41,7 @@ object AutomationScheduler {
         true
     }.getOrDefault(false)
 
+    /** 读取已保存的自动化任务清单 JSON 字符串。 */
     fun loadTasks(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_TASKS, "[]") ?: "[]"
@@ -81,6 +82,7 @@ object AutomationScheduler {
     /** 每个任务最多排多少个一次性闹钟（与 Dart 侧 horizon 对齐，留余量）。 */
     private const val ONE_SHOT_SLOTS = 8
 
+    /** 计算指定任务与槽位对应的一次性闹钟请求码。 */
     private fun requestCodeFor(id: String, slot: Int): Int = id.hashCode() * 31 + slot
 
     /**
@@ -120,6 +122,7 @@ object AutomationScheduler {
         }
     }
 
+    /** 按固定分钟间隔注册不精确周期闹钟。 */
     private fun registerInterval(
         context: Context,
         am: AlarmManager,
@@ -145,6 +148,7 @@ object AutomationScheduler {
         )
     }
 
+    /** 取消所有已持久化自动化任务对应的闹钟。 */
     fun cancelAll(context: Context) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val tasks = runCatching { JSONArray(loadTasks(context)) }.getOrElse { JSONArray() }
@@ -176,6 +180,7 @@ object AutomationScheduler {
 
 /** **到点触发**：发通知 + 写 pending 标记（**不假装跑了 agent**）。 */
 class AutomationReceiver : BroadcastReceiver() {
+    /** 接收定时任务到点广播，记录待执行标记并弹出提醒通知。 */
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != AutomationScheduler.ACTION_FIRE) return
         val taskId = intent.getStringExtra("taskId").orEmpty()
@@ -220,6 +225,7 @@ class AutomationReceiver : BroadcastReceiver() {
 
 /** **开机重注册**：AlarmManager 的周期闹钟在重启后失效。 */
 class AutomationBootReceiver : BroadcastReceiver() {
+    /** 监听设备开机完成广播并重新注册所有自动化任务闹钟。 */
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         runCatching { AutomationScheduler.rescheduleAll(context) }

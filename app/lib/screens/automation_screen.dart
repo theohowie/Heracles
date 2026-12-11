@@ -36,6 +36,7 @@ class AutomationScreen extends StatefulWidget {
   final Future<String> Function()? load;
   final Future<bool> Function(String tasksJson)? save;
 
+  /// 创建页面状态对象。
   @override
   State<AutomationScreen> createState() => _AutomationScreenState();
 }
@@ -52,12 +53,14 @@ class _AutomationScreenState extends State<AutomationScreen> {
   bool _busy = false;
   String? _error;
 
+  /// 初始化状态并加载自动化任务列表。
   @override
   void initState() {
     super.initState();
     _reload();
   }
 
+  /// 重新读取并解析持久化存储中的自动化任务列表。
   Future<void> _reload() async {
     if (!mounted) return;
     setState(() => _loading = true);
@@ -90,6 +93,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
   // 表单本体在 `widgets/automation_task_sheet.dart`（可单测）：名称、让它做什么、
   // 工作区、模型、执行时间（每天/每周/每月/按间隔）、有效期（留空＝长期）、
   // 每次运行开新会话（可选）。
+  /// 打开新建或编辑自动化任务的底部表单并在提交后持久化。
   Future<void> _openTaskForm({Map<String, dynamic>? initial}) async {
     if (_busy) return;
     final workspaces = await _workspaces();
@@ -151,6 +155,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
     return ws.isEmpty ? null : (ws.first['path'] as String?);
   }
 
+  /// 将任务列表保存至后端并在成功后重新读取刷新状态。
   Future<void> _persist(List<Map<String, dynamic>> next) async {
     setState(() {
       _busy = true;
@@ -178,6 +183,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
     }
   }
 
+  /// 构建自动化任务管理页面，包含任务列表、空态与错误提示。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

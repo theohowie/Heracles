@@ -31,6 +31,7 @@ import 'dart:typed_data';
 class DocWriteError implements Exception {
   const DocWriteError(this.message);
   final String message;
+  /// 返回文档生成错误消息。
   @override
   String toString() => message;
 }
@@ -132,9 +133,11 @@ Uint8List buildDocx(List<DocBlock> blocks) {
   return zipStore(files);
 }
 
+/// 生成单个 Word 正文段落的 XML 片段。
 String _para(String text) =>
     '<w:p><w:r><w:t xml:space="preserve">${_esc(text)}</w:t></w:r></w:p>';
 
+/// 生成带表头与网格样式的 Word 表格 XML 片段。
 String _table(List<String> header, List<List<String>> rows) {
   final width = [header.length, ...rows.map((r) => r.length)]
       .fold<int>(0, (m, v) => v > m ? v : m);
@@ -164,6 +167,7 @@ String _table(List<String> header, List<List<String>> rows) {
   return b.toString();
 }
 
+/// 构建包含正文、标题与列表样式的 styles.xml 内容。
 String _stylesXml() => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
     '<w:style w:type="paragraph" w:default="1" w:styleId="Normal">'
@@ -173,6 +177,7 @@ String _stylesXml() => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<w:name w:val="List Paragraph"/></w:style>'
     '</w:styles>';
 
+/// 生成指定级别与字号的 Word 标题样式定义。
 String _headingStyle(int level, int halfPoints) =>
     '<w:style w:type="paragraph" w:styleId="Heading$level">'
     '<w:name w:val="heading $level"/>'
@@ -180,6 +185,7 @@ String _headingStyle(int level, int halfPoints) =>
     '<w:pPr><w:outlineLvl w:val="${level - 1}"/></w:pPr>'
     '<w:rPr><w:b/><w:sz w:val="$halfPoints"/></w:rPr></w:style>';
 
+/// 转义 XML 文本中的特殊字符。
 String _esc(String s) => s
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
@@ -252,7 +258,10 @@ Uint8List zipStore(Map<String, String> files) {
   return out.toBytes();
 }
 
+/// 将整数编码为 2 字节小端序列表。
 List<int> _le16(int v) => [v & 0xff, (v >> 8) & 0xff];
+
+/// 将整数编码为 4 字节小端序列表。
 List<int> _le32(int v) =>
     [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >> 24) & 0xff];
 
@@ -264,6 +273,7 @@ final List<int> _crcTable = List<int>.generate(256, (n) {
   return c;
 });
 
+/// 计算字节序列的标准 CRC-32 校验值。
 int _crc32(List<int> bytes) {
   var c = 0xFFFFFFFF;
   for (final b in bytes) {

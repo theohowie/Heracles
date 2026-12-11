@@ -232,8 +232,13 @@ abstract class ShellCapability {
 /// 这些是**安全熔断的输入**，不是可选信息：
 /// 电池 < 20% 或温度 > 43°C 必须暂停长任务。
 abstract class DeviceHealthCapability {
+  /// 读取当前电池电量百分比（0–100）；无法获取时返回 `null`。
   Future<int?> batteryPercent();
+
+  /// 读取当前设备温度（摄氏度）；无法获取时返回 `null`。
   Future<double?> temperatureCelsius();
+
+  /// 查询设备当前是否处于充电状态。
   Future<bool> isCharging();
 }
 

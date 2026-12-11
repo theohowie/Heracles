@@ -30,6 +30,7 @@ class InAppBrowserFactory(
     private val messenger: BinaryMessenger,
 ) : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
 
+    /** 解析初始参数并创建内置浏览器 PlatformView 实例。 */
     override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
         @Suppress("UNCHECKED_CAST")
         val map = args as? Map<String, Any?> ?: emptyMap()
@@ -49,6 +50,7 @@ class InAppBrowserFactory(
     }
 }
 
+/** 封装内置 WebView 与 MethodChannel 通信逻辑的浏览器 PlatformView。 */
 private class InAppBrowserPlatformView(
     context: Context,
     messenger: BinaryMessenger,
@@ -76,9 +78,9 @@ private class InAppBrowserPlatformView(
         settings.useWideViewPort = true
         settings.builtInZoomControls = true
         settings.displayZoomControls = false
-        settings.allowFileAccess = true
-        settings.allowContentAccess = true
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        settings.allowFileAccess = false
+        settings.allowContentAccess = false
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         settings.mediaPlaybackRequiresUserGesture = false
 
         runCatching {
@@ -88,25 +90,26 @@ private class InAppBrowserPlatformView(
         }
 
         webViewClient = object : WebViewClient() {
+            /** 拦截非 http、https、about 协议的跳转请求以保障浏览器安全。 */
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?,
             ): Boolean {
                 val scheme = request?.url?.scheme?.lowercase().orEmpty()
-                // http / https / file / about / data 全部留在内置浏览器中打开
+                // 仅允许 http / https / about 在内置浏览器中打开，禁止远程页面跳转到 file:// 或 data:
                 return !(scheme == "http" ||
                     scheme == "https" ||
-                    scheme == "file" ||
-                    scheme == "about" ||
-                    scheme == "data")
+                    scheme == "about")
             }
 
+            /** 页面开始加载时标记加载状态并同步推送最新浏览器状态。 */
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 loading = true
                 pushState(urlOverride = url)
             }
 
+            /** 页面加载结束时重置进度为完成并推送状态给 Flutter 侧。 */
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 loading = false
@@ -114,6 +117,7 @@ private class InAppBrowserPlatformView(
                 pushState(urlOverride = url)
             }
 
+            /** 浏览历史更新时同步刷新 URL 与前进后退状态。 */
             override fun doUpdateVisitedHistory(
                 view: WebView?,
                 url: String?,
@@ -125,6 +129,7 @@ private class InAppBrowserPlatformView(
         }
 
         webChromeClient = object : WebChromeClient() {
+            /** 监听加载进度变化并实时向 Flutter 侧推送状态。 */
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 super.onProgressChanged(view, newProgress)
                 lastProgress = newProgress
@@ -132,6 +137,7 @@ private class InAppBrowserPlatformView(
                 pushState()
             }
 
+            /** 收到网页标题时更新缓存标题并推送最新浏览器状态。 */
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 super.onReceivedTitle(view, title)
                 lastTitle = title?.trim().orEmpty()
@@ -155,6 +161,7 @@ private class InAppBrowserPlatformView(
         }
     }
 
+    /** 将当前 URL、标题、导航能力和加载进度通过 MethodChannel 推送至 Flutter。 */
     private fun pushState(urlOverride: String? = null) {
         if (disposed) return
         val payload = mapOf(
@@ -172,6 +179,7 @@ private class InAppBrowserPlatformView(
         }
     }
 
+    /** 处理来自 Flutter 侧的加载网址、加载 HTML、前进、后退、刷新和停止指令。 */
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "loadUrl" -> {
@@ -207,8 +215,10 @@ private class InAppBrowserPlatformView(
         }
     }
 
+    /** 返回承载网页浏览的原生 WebView 实例。 */
     override fun getView(): View = webView
 
+    /** 标记已销毁、解绑通道处理器并释放 WebView 资源。 */
     override fun dispose() {
         disposed = true
         channel.setMethodCallHandler(null)

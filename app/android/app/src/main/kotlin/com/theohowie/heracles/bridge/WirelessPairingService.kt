@@ -88,13 +88,16 @@ class WirelessPairingService : Service() {
         stopSelf()
     }
 
+    /** 初始化服务并确保无线配对通知渠道已创建。 */
     override fun onCreate() {
         super.onCreate()
         ensureChannel()
     }
 
+    /** 禁用绑定模式，返回空绑定器。 */
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** 处理启动发现、配对码回复与停止配对等服务指令。 */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
@@ -130,6 +133,7 @@ class WirelessPairingService : Service() {
         return START_NOT_STICKY
     }
 
+    /** 销毁服务时停止 mDNS 发现并移除超时回调。 */
     override fun onDestroy() {
         stopSearch()
         mainHandler.removeCallbacks(timeout)
@@ -138,6 +142,7 @@ class WirelessPairingService : Service() {
 
     // ------------------------------------------------------------ 通知
 
+    /** 在 Android O 及以上创建高优先级配对通知渠道。 */
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -155,6 +160,7 @@ class WirelessPairingService : Service() {
         )
     }
 
+    /** 构造带点击回跳主页意图的基础通知构建器。 */
     private fun baseNotification(title: String, text: String?): Notification.Builder =
         Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
@@ -164,6 +170,7 @@ class WirelessPairingService : Service() {
             .setContentIntent(openAppIntent())
             .setCategory(Notification.CATEGORY_SERVICE)
 
+    /** 创建点击通知后回到 MainActivity 的 PendingIntent。 */
     private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
         this,
         REQ_OPEN_APP,
@@ -176,6 +183,7 @@ class WirelessPairingService : Service() {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    /** 构建正在发现无线调试配对端口的前台通知。 */
     private fun searchingNotification(): Notification {
         val stop = PendingIntent.getService(
             this,
@@ -190,6 +198,7 @@ class WirelessPairingService : Service() {
             .build()
     }
 
+    /** 构建正在执行配对操作的前台通知。 */
     private fun workingNotification(): Notification =
         baseNotification("无线调试配对", "正在配对…")
             .setOngoing(true)
@@ -219,6 +228,7 @@ class WirelessPairingService : Service() {
             .build()
     }
 
+    /** 清理发现任务、展示最终配对结果通知并停止服务。 */
     private fun finish(success: Boolean, text: String) {
         stopSearch()
         mainHandler.removeCallbacks(timeout)
@@ -234,6 +244,7 @@ class WirelessPairingService : Service() {
 
     // ------------------------------------------------------------ 配对
 
+    /** 在后台线程使用用户输入的配对码完成配对与自动连接。 */
     private fun handleInput(port: Int, code: String) {
         Thread {
             val bridge = WirelessAdbBridge(this)
@@ -260,6 +271,7 @@ class WirelessPairingService : Service() {
 
     // ------------------------------------------------------------ mDNS
 
+    /** 启动 mDNS 服务发现以监听配对端口与连接端口。 */
     private fun startSearch() {
         if (pairingListener != null) return
         val service = getSystemService(Context.NSD_SERVICE) as? NsdManager ?: return
@@ -285,24 +297,29 @@ class WirelessPairingService : Service() {
         }
     }
 
+    /** 创建用于解析指定 mDNS 服务端口的发现监听器。 */
     private fun discovery(
         type: String,
         onPort: (Int) -> Unit,
     ): NsdManager.DiscoveryListener {
         val service = nsd ?: (getSystemService(Context.NSD_SERVICE) as NsdManager)
         return object : NsdManager.DiscoveryListener {
+            /** 忽略服务发现启动回调。 */
             override fun onDiscoveryStarted(serviceType: String) = Unit
+            /** 发现匹配的 mDNS 服务后发起端口解析。 */
             override fun onServiceFound(info: NsdServiceInfo) {
                 if (!info.serviceType.startsWith(type)) return
                 runCatching {
                     service.resolveService(
                         info,
                         object : NsdManager.ResolveListener {
+                            /** 忽略单次 mDNS 服务解析失败回调。 */
                             override fun onResolveFailed(
                                 serviceInfo: NsdServiceInfo,
                                 errorCode: Int,
                             ) = Unit
 
+                            /** 将解析成功的服务端口回调给上层。 */
                             override fun onServiceResolved(resolved: NsdServiceInfo) {
                                 onPort(resolved.port)
                             }
@@ -311,16 +328,21 @@ class WirelessPairingService : Service() {
                 }
             }
 
+            /** 忽略服务丢失回调。 */
             override fun onServiceLost(serviceInfo: NsdServiceInfo) = Unit
+            /** 忽略服务发现停止回调。 */
             override fun onDiscoveryStopped(serviceType: String) = Unit
+            /** 服务发现启动失败时尝试安全停止当前监听。 */
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 runCatching { service.stopServiceDiscovery(this) }
             }
 
+            /** 忽略停止服务发现失败回调。 */
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
         }
     }
 
+    /** 停止当前的 mDNS 服务发现并清空监听器引用。 */
     private fun stopSearch() {
         val service = nsd ?: (getSystemService(Context.NSD_SERVICE) as? NsdManager)
         pairingListener?.let { runCatching { service?.stopServiceDiscovery(it) } }

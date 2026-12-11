@@ -67,6 +67,7 @@ class ProjectDetection {
   /// 补充说明（例如"Flutter 项目也可出 APK，但 APK 只是能力之一"）。
   final List<String> notes;
 
+  /// 返回面向展示的项目类型中文名称。
   String get label => switch (kind) {
         ProjectKind.node => 'Node/前端',
         ProjectKind.python => 'Python',
@@ -78,6 +79,7 @@ class ProjectDetection {
         ProjectKind.unknown => '未识别',
       };
 
+  /// 将项目识别结果序列化为 JSON 映射。
   Map<String, Object?> toJson() => {
         'kind': kind.name,
         'label': label,

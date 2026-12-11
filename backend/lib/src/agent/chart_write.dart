@@ -30,6 +30,7 @@ class ChartPoint {
 class ChartError implements Exception {
   const ChartError(this.message);
   final String message;
+  /// 返回图表错误消息。
   @override
   String toString() => message;
 }
@@ -42,6 +43,7 @@ const String _grid = '#E5E7EB';
 const String _ink = '#111827';
 const String _muted = '#6B7280';
 
+/// 校验并过滤掉非有限数值的数据点。
 List<ChartPoint> _clean(List<ChartPoint> points) {
   if (points.isEmpty) throw const ChartError('没有数据点，画不了图。');
   if (points.length > kChartMaxPoints) {
@@ -54,17 +56,20 @@ List<ChartPoint> _clean(List<ChartPoint> points) {
   return kept;
 }
 
+/// 裁剪并截断超过 12 个字符的标签。
 String _clipLabel(String s) {
   final t = s.trim();
   return t.length <= 12 ? t : '${t.substring(0, 12)}…';
 }
 
+/// 转义 SVG/XML 特殊字符。
 String _esc(String s) => s
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
 
+/// 格式化数值为简洁的整数或小数字符串。
 String _num(double v) {
   if ((v - v.roundToDouble()).abs() < 1e-9) return v.round().toString();
   var s = v.toStringAsFixed(2);
@@ -74,6 +79,7 @@ String _num(double v) {
   return s.endsWith('.') ? s.substring(0, s.length - 1) : s;
 }
 
+/// 生成 SVG 根节点、背景及标题元素头部。
 String _svgOpen(int width, int height, String title) =>
     '<svg xmlns="http://www.w3.org/2000/svg" width="$width" height="$height" '
     'viewBox="0 0 $width $height" role="img" aria-label="${_esc(title)}">'

@@ -67,6 +67,7 @@ class WorkspaceIndex {
     }
   }
 
+  /// 判断路径是否为允许索引的文本文件且路径长度未超限。
   bool _isTextFile(String path) {
     final dot = path.lastIndexOf('.');
     final ext = dot >= 0 ? path.substring(dot).toLowerCase() : '';
@@ -75,6 +76,7 @@ class WorkspaceIndex {
     return path.length < 512;
   }
 
+  /// 将单个文件的文件名与各行分词结果写入倒排索引。
   void _indexFile(String path, String content) {
     _indexedFiles.add(path);
     // R3：文件名通道（小写化分词）
@@ -137,10 +139,12 @@ class WorkspaceIndex {
 
   /// 索引规模（诊断/测试用）。
   int get indexedFileCount => _indexedFiles.length;
+  /// 已索引的词元总数（诊断/测试用）。
   int get tokenCount => _postings.length;
 
   // ---------------------------------------------------------------- 序列化
 
+  /// 将已索引文件清单与倒排表序列化为 JSON 映射。
   Map<String, dynamic> toJson() => {
         'files': _indexedFiles.toList(),
         'postings': {
@@ -173,9 +177,11 @@ class WorkspaceIndex {
     return out.toList();
   }
 
+  /// 提取路径末尾的文件名。
   static String _baseName(String path) =>
       path.split('/').last;
 
+  /// 将过长文本行截断至 160 字符并附加省略号。
   static String _clip(String s) =>
       s.length <= 160 ? s : '${s.substring(0, 160)}…';
 }

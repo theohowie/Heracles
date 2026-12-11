@@ -56,6 +56,7 @@ String buildSkillFile({
   return '---\nname: $name\ndescription: $desc\n---\n\n${body.trim()}\n';
 }
 
+/// 构建智能体自我扩展工具集（安装技能、连接 MCP、更新全局档案）。
 List<Tool> buildSelfExtensionTools(ToolFactory f, Capabilities caps) {
   final ws = caps.workspace;
   return [
@@ -272,6 +273,7 @@ List<Tool> buildSelfExtensionTools(ToolFactory f, Capabilities caps) {
 
 // ---- 极简 JSON（避免为两个字段引依赖；只支持本工具写出去的对象/字符串）----
 
+/// 尝试将原始字符串解析为 JSON 对象，失败或非对象时返回 null。
 Map<String, Object?>? _tryDecodeJson(String raw) {
   try {
     final decoded = jsonDecode(raw);
@@ -283,5 +285,6 @@ Map<String, Object?>? _tryDecodeJson(String raw) {
   }
 }
 
+/// 将对象序列化为带两空格缩进的 JSON 字符串。
 String _encodeJson(Map<String, Object?> value) =>
     const JsonEncoder.withIndent('  ').convert(value);

@@ -66,6 +66,7 @@ class StreamStepView extends StatefulWidget {
     return full.startsWith(t) && t.length >= 2;
   }
 
+  /// 创建流式步骤视图的状态对象。
   @override
   State<StreamStepView> createState() => _StreamStepViewState();
 }
@@ -74,6 +75,7 @@ class _StreamStepViewState extends State<StreamStepView> {
   /// null = 用户没点过 → 跟随档位的默认；非 null = 用户的选择优先
   bool? _userExpanded;
 
+  /// 当前步骤是否处于展开状态（优先用户手动切换，否则按展示档位默认）。
   bool get _expanded {
     if (_userExpanded != null) return _userExpanded!;
     final d = widget.detail;
@@ -87,12 +89,14 @@ class _StreamStepViewState extends State<StreamStepView> {
   /// 点「思考」两个字展开、再点一次收起。null = 没点过 →
   final ScrollController _reasoningScroll = ScrollController();
 
+  /// 释放思考过程滚动控制器资源。
   @override
   void dispose() {
     _reasoningScroll.dispose();
     super.dispose();
   }
 
+  /// 构建流式步骤视图（含可折叠标题行、思考区、正文汇报与工具子条目）。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -589,6 +593,7 @@ class _ToolSubEntry extends StatefulWidget {
 
   final bool finished;
 
+  /// 创建工具调用子条目的状态对象。
   @override
   State<_ToolSubEntry> createState() => _ToolSubEntryState();
 }
@@ -596,6 +601,7 @@ class _ToolSubEntry extends StatefulWidget {
 class _ToolSubEntryState extends State<_ToolSubEntry> {
   bool _expanded = false;
 
+  /// 构建可展开的工具调用子条目（含文件改动行与生成字数或目标详情）。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

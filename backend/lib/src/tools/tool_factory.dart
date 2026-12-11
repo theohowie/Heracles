@@ -159,9 +159,12 @@ class ToolFactory {
           '工具 `$toolName` 的参数 `$key` 应是 `$type`，收到 ${value.runtimeType}',
         );
       }
-      final min = (spec['minimum'] as num?)?.toInt();
-      final max = (spec['maximum'] as num?)?.toInt();
+      final min = spec['minimum'] as num?;
+      final max = spec['maximum'] as num?;
       if (value is num) {
+        if (value.isNaN || value.isInfinite) {
+          throw ArgumentError('工具 `$toolName` 的参数 `$key` 不能为 NaN 或无穷大');
+        }
         if (min != null && value < min) {
           throw ArgumentError('工具 `$toolName` 的参数 `$key` 最小 $min，收到 $value');
         }
@@ -192,6 +195,7 @@ class ToolFactory {
     return _isFailureText(result);
   }
 
+  /// 按约定前缀判断文本是否属于失败或未执行结果。
   static bool _isFailureText(String s) =>
       s.startsWith('失败（') ||
       s.startsWith('未执行：') ||
@@ -273,6 +277,7 @@ class ToolFactory {
     return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
   }
 
+  /// 构造表示“未执行”的工具结果。
   dynamic _fail(String reason) =>
       AgentToolResult(content: TextPart('未执行：$reason'));
 
@@ -354,18 +359,22 @@ class EditReadTracker {
   final _read = <String>{};
   final _written = <String>{};
 
+  /// 记录目标路径已在本会话中被读取。
   void markRead(String path) => _read.add(path);
 
+  /// 记录目标路径已在本会话中被写入，并同步标记为已读。
   void markWritten(String path) {
     _read.add(path);
     _written.add(path);
   }
 
+  /// 清除目标路径的已读与已写记录。
   void forget(String path) {
     _read.remove(path);
     _written.remove(path);
   }
 
+  /// 在路径移动后迁移对应的已读与已写记录。
   void moved(String from, String to) {
     if (_read.remove(from)) _read.add(to);
     if (_written.remove(from)) _written.add(to);

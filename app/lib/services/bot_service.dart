@@ -50,6 +50,7 @@ class BotChannelSnapshot {
   final String? failureReason;
   final int queuedCount;
 
+  /// 通道状态的中文展示标签。
   String get statusLabel => switch (status) {
         ContractBot.statusConnected => '已连接',
         ContractBot.statusConnecting => '连接中',
@@ -105,6 +106,7 @@ class WechatCareConfig {
     return hour >= quietStartHour || hour < quietEndHour;
   }
 
+  /// 复制当前配置并按需替换指定字段。
   WechatCareConfig copyWith({
     bool? enabled,
     int? intervalMinutes,
@@ -236,13 +238,28 @@ class BotService extends ChangeNotifier {
       <String, LocalAskGate>{};
   StreamSubscription<Map<String, String>>? _islandActionSub;
 
+  /// 当前飞书通道的非敏感配置。
   FeishuConfig get feishuConfig => _feishuCfg;
+
+  /// 当前 QQ 官方机器人通道的非敏感配置。
   QqOfficialConfig get qqOfficialConfig => _qqOfficialCfg;
+
+  /// 当前微信 ClawBot 通道的非敏感配置。
   WechatClawConfig get wechatClawConfig => _wechatClawCfg;
+
+  /// 当前微信主动关怀心跳配置。
   WechatCareConfig get wechatCareConfig => _wechatCareCfg;
+
+  /// 当前 QQ OneBot 11 通道的非敏感配置。
   OneBot11Config get oneBotConfig => _oneBotCfg;
+
+  /// 是否已完成初始配置加载。
   bool get loaded => _loaded;
+
+  /// 是否已记录可发送微信主动关怀的对话目标。
   bool get hasWechatCareTarget => _lastWechatPeerId.isNotEmpty;
+
+  /// 最近一次成功发送微信主动关怀的时间。
   DateTime? get lastWechatCareSentAt => _lastWechatCareSentAt;
 
   /// App 启动时调用（幂等）：加载配置、自动拉起已启用通道、监听前后台切换与通知栏审批回调。
@@ -348,6 +365,7 @@ class BotService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 加载配置并按启用状态拉起各机器人通道。
   Future<void> loadAndStartEnabled() async {
     await load();
     if (_feishuCfg.enabled) unawaited(_restartFeishu());
@@ -356,6 +374,7 @@ class BotService extends ChangeNotifier {
     if (_oneBotCfg.enabled) unawaited(_restartOneBot());
   }
 
+  /// 将各通道的非敏感配置持久化到 SharedPreferences。
   Future<void> _persistConfigs() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
@@ -395,6 +414,7 @@ class BotService extends ChangeNotifier {
   }
 
   // ---- 安全存储读写 ----
+  /// 从安全存储读取指定 [key] 的值，缺失或异常时返回空串。
   Future<String> readSecret(String key) async {
     try {
       return (await _secure.read(key: key))?.trim() ?? '';
@@ -403,6 +423,7 @@ class BotService extends ChangeNotifier {
     }
   }
 
+  /// 将密钥或白名单写入安全存储，若为空则删除对应键。
   Future<void> _writeSecret(String key, String value) async {
     final v = value.trim();
     if (v.isEmpty) {
@@ -412,23 +433,42 @@ class BotService extends ChangeNotifier {
     }
   }
 
+  /// 将空白或标点分隔的 ID 文本解析为去重集合。
   static Set<String> parseIdList(String raw) => raw
       .split(RegExp(r'[\s,，;；]+'))
       .map((s) => s.trim())
       .where((s) => s.isNotEmpty)
       .toSet();
 
+  /// 读取飞书应用的 App Secret。
   Future<String> readFeishuSecret() => readSecret(_kFeishuSecret);
+
+  /// 读取飞书管理员白名单原始配置串。
   Future<String> readFeishuAdminsRaw() => readSecret(_kFeishuAdmins);
+
+  /// 读取 QQ 官方机器人的 Client Secret。
   Future<String> readQqOfficialSecret() => readSecret(_kQqOfficialSecret);
+
+  /// 读取 QQ 官方机器人管理员白名单原始配置串。
   Future<String> readQqOfficialAdminsRaw() => readSecret(_kQqOfficialAdmins);
+
+  /// 读取微信 ClawBot 的 Bot Token。
   Future<String> readWechatClawToken() => readSecret(_kWechatClawToken);
+
+  /// 读取微信 ClawBot 管理员白名单原始配置串。
   Future<String> readWechatClawAdminsRaw() => readSecret(_kWechatClawAdmins);
+
+  /// 读取 OneBot 11 的访问令牌。
   Future<String> readOneBotToken() => readSecret(_kOneBotToken);
+
+  /// 读取 OneBot 11 机器人自身的 QQ 号。
   Future<String> readOneBotSelfId() => readSecret(_kOneBotSelfId);
+
+  /// 读取 OneBot 11 管理员白名单原始配置串。
   Future<String> readOneBotAdminsRaw() => readSecret(_kOneBotAdmins);
 
   // ---- 状态快照 ----
+  /// 获取指定机器人通道 [kind] 的实时状态快照。
   BotChannelSnapshot snapshotOf(BotChannelKind kind) => switch (kind) {
         BotChannelKind.feishu => BotChannelSnapshot(
             kind: kind,
@@ -480,6 +520,7 @@ class BotService extends ChangeNotifier {
   // 保存与启停各通道
   // ===========================================================================
 
+  /// 保存飞书机器人配置与凭据并重启连接器。
   Future<void> saveFeishu({
     required String appId,
     required String appSecret,
@@ -501,6 +542,7 @@ class BotService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 使用临时凭据测试飞书机器人连通性。
   Future<({bool ok, String message})> testFeishu({
     required String appId,
     required String appSecret,
@@ -521,6 +563,7 @@ class BotService extends ChangeNotifier {
     return probe.testConnection();
   }
 
+  /// 发起飞书扫码注册会话并返回二维码信息。
   Future<FeishuQrSession> requestFeishuQr({String? baseUrl}) {
     final c = FeishuConnector(
       config: FeishuConfig(
@@ -537,6 +580,7 @@ class BotService extends ChangeNotifier {
     return c.requestQrRegistration();
   }
 
+  /// 轮询飞书扫码注册的授权结果。
   Future<FeishuQrPollResult> pollFeishuQr(
     String deviceCode, {
     String? baseUrl,
@@ -556,6 +600,7 @@ class BotService extends ChangeNotifier {
     return c.pollQrRegistration(deviceCode);
   }
 
+  /// 保存 QQ 官方机器人配置与凭据并重启连接器。
   Future<void> saveQqOfficial({
     required String appId,
     required String clientSecret,
@@ -575,6 +620,7 @@ class BotService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 使用临时凭据测试 QQ 官方机器人连通性。
   Future<({bool ok, String message})> testQqOfficial({
     required String appId,
     required String clientSecret,
@@ -593,6 +639,7 @@ class BotService extends ChangeNotifier {
     return probe.testConnection();
   }
 
+  /// 发起微信 ClawBot 扫码登录会话并返回二维码信息。
   Future<WechatQrSession> requestWechatQr({String? baseUrl}) {
     final c = WechatClawConnector(
       config: WechatClawConfig(
@@ -608,6 +655,7 @@ class BotService extends ChangeNotifier {
     return c.requestQrCode();
   }
 
+  /// 轮询微信 ClawBot 扫码登录状态。
   Future<WechatQrPollResult> pollWechatQr(String qrcode, {String? baseUrl}) {
     final c = WechatClawConnector(
       config: WechatClawConfig(
@@ -623,6 +671,7 @@ class BotService extends ChangeNotifier {
     return c.pollQrStatus(qrcode);
   }
 
+  /// 保存微信 ClawBot 配置与凭据并重启连接器。
   Future<void> saveWechatClaw({
     required String botToken,
     required String baseUrl,
@@ -642,6 +691,7 @@ class BotService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 使用临时凭据测试微信 ClawBot 连通性。
   Future<({bool ok, String message})> testWechatClaw({
     required String botToken,
     required String baseUrl,
@@ -660,6 +710,7 @@ class BotService extends ChangeNotifier {
     return probe.testConnection();
   }
 
+  /// 保存 QQ OneBot 11 连接配置与凭据并重启连接器。
   Future<void> saveQqOneBot({
     required String host,
     required int port,
@@ -683,12 +734,14 @@ class BotService extends ChangeNotifier {
 
   // ---- 内部重启逻辑 ----
 
+  /// 记录一条脱敏审计事件，最多保留最近 50 条。
   void _recordAudit(BotAuditEvent ev) {
     recentAudit.insert(0, ev);
     if (recentAudit.length > 50) recentAudit.removeLast();
     notifyListeners();
   }
 
+  /// 停止旧实例并按当前配置重启飞书连接器。
   Future<void> _restartFeishu() async {
     await _feishu?.stop();
     _feishu = null;
@@ -705,6 +758,7 @@ class BotService extends ChangeNotifier {
     unawaited(conn.start().whenComplete(notifyListeners));
   }
 
+  /// 停止旧实例并按当前配置重启 QQ 官方连接器。
   Future<void> _restartQqOfficial() async {
     await _qqOfficial?.stop();
     _qqOfficial = null;
@@ -721,6 +775,7 @@ class BotService extends ChangeNotifier {
     unawaited(conn.start().whenComplete(notifyListeners));
   }
 
+  /// 停止旧实例并按当前配置重启微信 ClawBot 连接器与关怀定时器。
   Future<void> _restartWechatClaw() async {
     await _wechatClaw?.stop();
     _wechatClaw = null;
@@ -775,6 +830,7 @@ class BotService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 按当前开关状态重建或取消微信主动关怀心跳定时器。
   void _restartWechatCareTimer() {
     _wechatCareTimer?.cancel();
     _wechatCareTimer = null;
@@ -970,6 +1026,7 @@ class BotService extends ChangeNotifier {
     }
   }
 
+  /// 生成并发送微信主动关怀消息，同时记录脱敏审计事件。
   Future<({bool ok, String message})> _dispatchWechatCare({
     required DateTime now,
     required bool manual,
@@ -1038,6 +1095,7 @@ class BotService extends ChangeNotifier {
     return (ok: false, message: '发送失败（请确认已建立微信会话且未触发限流）');
   }
 
+  /// 停止旧实例并按当前配置重启 OneBot 11 连接器。
   Future<void> _restartOneBot() async {
     await _oneBot?.stop();
     _oneBot = null;
@@ -1054,6 +1112,7 @@ class BotService extends ChangeNotifier {
     unawaited(conn.start().whenComplete(notifyListeners));
   }
 
+  /// 同步前后台可用状态到各连接器，并在回前台时冲刷离线排队消息。
   void _setAppAvailable(bool available) {
     _feishu?.setAppAvailable(available);
     _qqOfficial?.setAppAvailable(available);
@@ -1141,6 +1200,7 @@ class BotService extends ChangeNotifier {
     return normalized;
   }
 
+  /// 接收通道入站消息，按会话 ID 串行排队交由 Agent 处理。
   Future<void> _onInbound(BotInboundMessage msg) {
     if (msg.channel == ContractBot.channelWechatClaw) {
       unawaited(
@@ -1157,6 +1217,7 @@ class BotService extends ChangeNotifier {
     return next;
   }
 
+  /// 执行单条入站消息的 Agent 推理，并将回复文本或媒体指令发回原通道。
   Future<void> _processInbound(BotInboundMessage msg) async {
     final runner = agentRunner ?? _defaultAgentRunner;
     final out = await runner(msg);
@@ -1173,6 +1234,7 @@ class BotService extends ChangeNotifier {
     }
   }
 
+  /// 读取工作区内的目标文件或图片，并通过微信 ClawBot 通道回发。
   Future<void> _replyMediaDirectives(
     BotInboundMessage msg,
     List<({bool isImage, String path})> directives,
@@ -1232,6 +1294,7 @@ class BotService extends ChangeNotifier {
     }
   }
 
+  /// 将文本回复路由到对应的机器人通道发送。
   Future<void> _replyText(BotInboundMessage msg, String text) async {
     switch (msg.channel) {
       case ContractBot.channelFeishu:
@@ -1263,6 +1326,7 @@ class BotService extends ChangeNotifier {
     }
   }
 
+  /// 向原通道记录或回复因需要手机审批而被拒绝的提示。
   Future<void> _replyApprovalDenied(
     BotInboundMessage msg,
     String reasonCode,
@@ -1315,6 +1379,7 @@ class BotService extends ChangeNotifier {
     return '$prefix · $scope';
   }
 
+  /// 默认机器人 Agent 执行器，负责会话初始化、审批挂起通知与回复收集。
   Future<({String reply, bool approvalDenied})> _defaultAgentRunner(
     BotInboundMessage msg,
   ) async {
@@ -1509,6 +1574,7 @@ class BotService extends ChangeNotifier {
     _oneBot = null;
   }
 
+  /// 释放生命周期监听、取消订阅并停止所有活跃连接器。
   @override
   void dispose() {
     _lifecycle?.dispose();

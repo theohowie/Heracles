@@ -66,6 +66,7 @@ class OnboardingWizard extends StatefulWidget {
   final SettingsController settings;
   final VoidCallback onDone;
 
+  /// 创建引导向导状态实例。
   @override
   State<OnboardingWizard> createState() => _OnboardingWizardState();
 }
@@ -94,6 +95,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
   // ---- 第四步：操控手机确认方式 ----
   final VoiceModelController _voice = VoiceModelController.shared();
 
+  /// 初始化监听并加载沙箱状态、权限及语音就绪状态。
   @override
   void initState() {
     super.initState();
@@ -105,10 +107,12 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     _voiceReady = _voice.bundledStreamingReady;
   }
 
+  /// 在设置变更时触发界面重建以刷新状态。
   void _onSettingsChanged() {
     if (mounted) setState(() {});
   }
 
+  /// 移除设置与生命周期监听并释放资源。
   @override
   void dispose() {
     widget.settings.removeListener(_onSettingsChanged);
@@ -126,6 +130,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
 
   // ------------------------------------------------------------ 沙箱
 
+  /// 查询并更新内置沙箱的安装状态。
   Future<void> _loadSandbox() async {
     setState(() => _sandboxChecking = true);
     try {
@@ -145,6 +150,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     }
   }
 
+  /// 解包激活内置沙箱并在完成后刷新状态。
   Future<void> _activateSandbox() async {
     setState(() {
       _sandboxBusy = true;
@@ -162,6 +168,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
 
   // ------------------------------------------------------------ 模型提供商（抽屉编辑 / 新增）
 
+  /// 打开模型提供商配置抽屉并在保存后更新设置与默认选中项。
   Future<void> _openProviderSheet({ModelProviderConfig? initial}) async {
     final saved = await showModalBottomSheet<ModelProviderConfig>(
       enableDrag: false,
@@ -185,6 +192,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     }
   }
 
+  /// 弹出提供商操作菜单以支持编辑或确认删除。
   Future<void> _showProviderActions(ModelProviderConfig provider) async {
     if (provider.isOfficialAccount) return;
     final h = Hue.of(context);
@@ -250,6 +258,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
 
   // ------------------------------------------------------------ 权限
 
+  /// 读取设备各项权限与电池白名单的当前状态。
   Future<void> _loadPerms() async {
     setState(() => _permsLoading = true);
     final perms = await AgentBridge().devicePermissions();
@@ -336,6 +345,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
   }
   // ------------------------------------------------------------ 语音
 
+  /// 下载并初始化本地流式语音模型。
   Future<void> _installVoice() async {
     setState(() {
       _voiceBusy = true;
@@ -357,6 +367,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
 
   // ------------------------------------------------------------ 导航
 
+  /// 当前步骤是否满足进入下一步的前置条件。
   bool get _canGoNext {
     switch (_step) {
       case OnboardingStep.sandbox:
@@ -377,6 +388,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     }
   }
 
+  /// 当前步骤是否允许跳过。
   bool get _canSkip {
     switch (_step) {
       case OnboardingStep.sandbox:
@@ -391,6 +403,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     }
   }
 
+  /// 前进到下一步，若已是最后一步则完成引导。
   void _next() {
     final i = OnboardingStep.values.indexOf(_step);
     if (i >= OnboardingStep.values.length - 1) {
@@ -419,6 +432,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     setState(() => _step = OnboardingStep.values[i + 1]);
   }
 
+  /// 标记引导已完成并触发完成回调。
   Future<void> _finish() async {
     await markOnboardingSeen();
     if (mounted) widget.onDone();
@@ -426,6 +440,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
 
   // ------------------------------------------------------------ UI
 
+  /// 构建引导向导主体页面、步骤指示器与底部导航栏。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -496,6 +511,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     );
   }
 
+  /// 根据当前步骤枚举构建对应的引导页面。
   Widget _body(Hue h) {
     switch (_step) {
       case OnboardingStep.sandbox:
@@ -528,6 +544,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
       );
 
   // ===== 第 1 页：沙箱（对齐 SandboxScreen._statusCard 布局）=====
+  /// 构建第 1 步“激活沙箱”页面。
   Widget _sandboxPage(Hue h) {
     return ListView(
       children: [
@@ -663,6 +680,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
   // ⇒ 页面结构**逐行照搬** `AppearanceSettingsPage`（设置 › 外观）：
   //   深浅（三张预览卡）→ 主题（四张色调卡）。唯一的删减是「显示」组
   //   （界面字号 / 图标风格 / 玻璃效果）—— 那一组引导阶段没有意义。
+  /// 构建第 2 步“选择外观”页面。
   Widget _appearancePage(Hue h) {
     final s = widget.settings.value;
     return ListView(
@@ -711,6 +729,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     );
   }
   // ===== 第 3 页：连接模型（对齐 ModelSettingsPage 列表 + 上拉抽屉配置，支持任意第三方）=====
+  /// 构建第 3 步“连接模型”页面。
   Widget _apiKeyPage(Hue h) {
     final providers = widget.settings.value.providers;
     return ListView(
@@ -762,6 +781,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     );
   }
 
+  /// 构建单个模型提供商的配置状态卡片。
   Widget _buildProviderCard(Hue h, ModelProviderConfig provider) {
     final configured =
         provider.isConfigured || AppSettings.isLocalConfig(provider);
@@ -886,6 +906,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
   }
 
   // ===== 第 4 页：操控手机确认方式（对齐通用设置页确认方式分段卡片）=====
+  /// 构建第 4 步“操控手机确认方式”页面。
   Widget _controlModePage(Hue h) {
     final cur = widget.settings.value.confirmMode;
     return ListView(
@@ -912,6 +933,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
   }
 
   // ===== 第 5 页：开启权限（对齐设备权限页干净列表卡）=====
+  /// 构建第 5 步“开启权限”页面。
   Widget _permissionsPage(Hue h) {
     final p = _perms;
     Widget row({
@@ -997,6 +1019,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
   }
 
   // ===== 第 6 页：语音识别（对齐 VoiceSettingsScreen 布局）=====
+  /// 构建第 6 步“语音识别”页面。
   Widget _voicePage(Hue h) {
     return ListView(
       children: [
@@ -1021,6 +1044,7 @@ class _OnboardingProviderSheet extends StatefulWidget {
 
   final ModelProviderConfig? initial;
 
+  /// 创建提供商配置抽屉状态实例。
   @override
   State<_OnboardingProviderSheet> createState() =>
       _OnboardingProviderSheetState();
@@ -1037,6 +1061,7 @@ class _OnboardingProviderSheetState extends State<_OnboardingProviderSheet> {
   String? _modelsError;
   String? _error;
 
+  /// 初始化表单控制器与初始模型列表。
   @override
   void initState() {
     super.initState();
@@ -1053,6 +1078,7 @@ class _OnboardingProviderSheetState extends State<_OnboardingProviderSheet> {
         out.where((e) => e.trim().isNotEmpty).toList(growable: false);
   }
 
+  /// 释放表单输入控制器。
   @override
   void dispose() {
     _nameCtrl.dispose();
@@ -1062,6 +1088,7 @@ class _OnboardingProviderSheetState extends State<_OnboardingProviderSheet> {
     super.dispose();
   }
 
+  /// 从服务端拉取可用模型列表并更新候选清单。
   Future<void> _fetchModels(StateSetter setSheet, BuildContext sheetCtx) async {
     if (_fetchingModels) return;
     setSheet(() {
@@ -1097,6 +1124,7 @@ class _OnboardingProviderSheetState extends State<_OnboardingProviderSheet> {
     }
   }
 
+  /// 打开 API 协议选择抽屉并更新所选协议。
   Future<void> _openProtocolPicker() async {
     final picked = await showModalBottomSheet<ProviderProtocol>(
       enableDrag: false,
@@ -1140,6 +1168,7 @@ class _OnboardingProviderSheetState extends State<_OnboardingProviderSheet> {
     }
   }
 
+  /// 打开支持搜索和在线拉取的模型选择抽屉。
   Future<void> _openModelPicker() async {
     final searchCtrl = TextEditingController();
     var query = '';
@@ -1248,6 +1277,7 @@ class _OnboardingProviderSheetState extends State<_OnboardingProviderSheet> {
     }
   }
 
+  /// 校验输入内容并构造提供商配置返回给调用方。
   void _submit() {
     final baseUrl = _baseUrlCtrl.text.trim();
     final model = _modelCtrl.text.trim();
@@ -1294,6 +1324,7 @@ class _OnboardingProviderSheetState extends State<_OnboardingProviderSheet> {
     Navigator.of(context).pop(result);
   }
 
+  /// 构建提供商新增或编辑抽屉表单界面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -1458,6 +1489,7 @@ class _OnboardingVoiceSection extends StatefulWidget {
   final String? voiceMsg;
   final VoidCallback onInstallLocal;
 
+  /// 创建语音识别引导区域状态实例。
   @override
   State<_OnboardingVoiceSection> createState() =>
       _OnboardingVoiceSectionState();
@@ -1475,12 +1507,14 @@ class _OnboardingVoiceSectionState extends State<_OnboardingVoiceSection> {
   bool _saving = false;
   String? _status;
 
+  /// 初始化并加载已保存的语音识别服务商配置。
   @override
   void initState() {
     super.initState();
     unawaited(_load());
   }
 
+  /// 从持久化存储加载语音识别服务商配置并回填表单。
   Future<void> _load() async {
     final cfg = await VoiceAsrProviderStore.load();
     if (!mounted) return;
@@ -1496,6 +1530,7 @@ class _OnboardingVoiceSectionState extends State<_OnboardingVoiceSection> {
     });
   }
 
+  /// 切换并保存当前选中的语音识别服务商类型。
   Future<void> _selectKind(VoiceAsrProviderKind kind) async {
     final next = _asr.copyWith(kind: kind);
     await VoiceAsrProviderStore.save(next);
@@ -1506,6 +1541,7 @@ class _OnboardingVoiceSectionState extends State<_OnboardingVoiceSection> {
     });
   }
 
+  /// 校验并持久化千问或豆包云端语音识别凭据。
   Future<void> _save() async {
     setState(() {
       _saving = true;
@@ -1545,6 +1581,7 @@ class _OnboardingVoiceSectionState extends State<_OnboardingVoiceSection> {
     }
   }
 
+  /// 释放所有语音配置输入控制器。
   @override
   void dispose() {
     _qwenKeyCtrl.dispose();
@@ -1557,6 +1594,7 @@ class _OnboardingVoiceSectionState extends State<_OnboardingVoiceSection> {
     super.dispose();
   }
 
+  /// 构建语音识别服务商选择及对应配置卡片。
   @override
   Widget build(BuildContext context) {
     final h = widget.h;

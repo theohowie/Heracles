@@ -50,6 +50,7 @@ class BwSheetHandle extends StatelessWidget {
   static const double width = HSheetHandle.width;
   static const double height = HSheetHandle.height;
 
+  /// 构建统一抽屉抓手组件。
   @override
   Widget build(BuildContext context) => const HSheetHandle();
 }
@@ -104,6 +105,7 @@ class BwSheetShell extends StatelessWidget {
   /// 本实例的高度上限比例（默认 [defaultMaxHeightFactor]）。
   final double maxHeightFactor;
 
+  /// 构建底部抽屉通用外壳。
   @override
   Widget build(BuildContext context) {
     return HSheet(
@@ -125,6 +127,7 @@ class BwSheetShell extends StatelessWidget {
   }
 }
 
+/// 弹出完全访问二次确认抽屉，返回用户是否勾选并确认。
 Future<bool> showFullAccessConfirmSheet(BuildContext context) async {
   final h = Hue.of(context);
   final confirmed = await showModalBottomSheet<bool>(
@@ -154,6 +157,7 @@ class _FullAccessConfirmSheet extends StatefulWidget {
 
   final Hue h;
 
+  /// 创建完全访问确认抽屉状态。
   @override
   State<_FullAccessConfirmSheet> createState() =>
       _FullAccessConfirmSheetState();
@@ -162,6 +166,7 @@ class _FullAccessConfirmSheet extends StatefulWidget {
 class _FullAccessConfirmSheetState extends State<_FullAccessConfirmSheet> {
   bool _checked = false;
 
+  /// 构建完全访问风险提示与确认操作界面。
   @override
   Widget build(BuildContext context) {
     final h = widget.h;
@@ -425,6 +430,7 @@ class BwOptionCard extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback onTap;
 
+  /// 构建抽屉统一单选边框卡。
   @override
   Widget build(BuildContext context) {
     return HRadioOptionCard(
@@ -461,6 +467,7 @@ class BwActionCard extends StatefulWidget {
   final bool danger;
   final VoidCallback onTap;
 
+  /// 创建抽屉动作卡状态。
   @override
   State<BwActionCard> createState() => _BwActionCardState();
 }
@@ -468,10 +475,12 @@ class BwActionCard extends StatefulWidget {
 class _BwActionCardState extends State<BwActionCard> {
   bool _pressed = false;
 
+  /// 更新动作卡按压高亮状态。
   void _setPressed(bool v) {
     if (_pressed != v) setState(() => _pressed = v);
   }
 
+  /// 构建支持按压反馈的抽屉动作卡。
   @override
   Widget build(BuildContext context) {
     final h = widget.h;
@@ -543,6 +552,7 @@ class _ApprovalModeRow extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  /// 构建审批模式单选卡片行。
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -756,6 +766,7 @@ class _ApprovalRequestBody extends StatefulWidget {
   final bool allowStop;
   final VoidCallback onRequestClose;
 
+  /// 创建分步审批请求抽屉主体状态。
   @override
   State<_ApprovalRequestBody> createState() => _ApprovalRequestBodyState();
 }
@@ -771,6 +782,7 @@ class _ApprovalRequestBodyState extends State<_ApprovalRequestBody> {
     if (_step != 0) setState(() => _step = 0);
   }
 
+  /// 构建当前步骤对应的审批抽屉内容。
   @override
   Widget build(BuildContext context) {
     return BwSheetShell(
@@ -789,6 +801,7 @@ class _ApprovalRequestBodyState extends State<_ApprovalRequestBody> {
     );
   }
 
+  /// 构建审批第 1 步（拒绝/允许/始终允许）界面。
   Widget _step0(BuildContext context) {
     final h = widget.h;
     return Column(
@@ -904,6 +917,7 @@ class _ApprovalRequestBodyState extends State<_ApprovalRequestBody> {
     );
   }
 
+  /// 构建「始终允许」第 2 步二次确认界面。
   Widget _step1(BuildContext context) {
     final h = widget.h;
     return Column(
@@ -1073,6 +1087,7 @@ class _BwTextInputSheet extends StatefulWidget {
   final String confirmLabel;
   final String? clearLabel;
 
+  /// 创建通用文本输入抽屉状态。
   @override
   State<_BwTextInputSheet> createState() => _BwTextInputSheetState();
 }
@@ -1081,14 +1096,17 @@ class _BwTextInputSheetState extends State<_BwTextInputSheet> {
   late final TextEditingController _ctl =
       TextEditingController(text: widget.initial);
 
+  /// 释放文本输入控制器资源。
   @override
   void dispose() {
     _ctl.dispose();
     super.dispose();
   }
 
+  /// 去除首尾空白并提交输入文本。
   void _submit() => Navigator.of(context).pop(_ctl.text.trim());
 
+  /// 构建带键盘避让的文本输入抽屉界面。
   @override
   Widget build(BuildContext context) {
     return Padding(

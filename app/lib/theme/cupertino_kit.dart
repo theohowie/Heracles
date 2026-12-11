@@ -170,6 +170,7 @@ class IosTap extends StatefulWidget {
   final VoidCallback? onTap;
   final Widget child;
 
+  /// 创建管理按下透明态的组件状态。
   @override
   State<IosTap> createState() => _IosTapState();
 }
@@ -177,6 +178,7 @@ class IosTap extends StatefulWidget {
 class _IosTapState extends State<IosTap> {
   bool _down = false;
 
+  /// 构建带按压淡出反馈的交互包装组件。
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -266,6 +268,7 @@ class IosButton extends StatelessWidget {
   /// 文字前的小图标（`FilledButton.icon` 的对应物）。
   final Widget? leading;
 
+  /// 构建委托给 [HButton] 的 iOS 风格胶囊按钮。
   @override
   Widget build(BuildContext context) {
     return HButton(

@@ -67,6 +67,7 @@ class HPressable extends StatefulWidget {
   final bool enabled;
   final double pressedScale;
 
+  /// 创建按压缩放反馈组件的状态对象。
   @override
   State<HPressable> createState() => _HPressableState();
 }
@@ -74,10 +75,12 @@ class HPressable extends StatefulWidget {
 class _HPressableState extends State<HPressable> {
   bool _pressed = false;
 
+  /// 更新按压状态并在启用时触发重绘。
   void _set(bool v) {
     if (widget.enabled && _pressed != v) setState(() => _pressed = v);
   }
 
+  /// 构建带指针监听和缩放动画的按压包裹组件。
   @override
   Widget build(BuildContext context) {
     return Listener(
@@ -126,6 +129,7 @@ class HButton extends StatelessWidget {
   /// 可选自定义强调色（默认随 [variant] 与 [Hue] 决定）。
   final Color? color;
 
+  /// 根据语义变体和状态构建回弹式按钮。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -263,6 +267,7 @@ class HIconButton extends StatelessWidget {
   final Color? color;
   final bool busy;
 
+  /// 根据风格和状态构建带回弹效果的圆形图标按钮。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -330,6 +335,7 @@ class HButtonRow extends StatelessWidget {
   final List<Widget> children;
   final double spacing;
 
+  /// 构建并排等宽的按钮行布局。
   @override
   Widget build(BuildContext context) {
     if (children.isEmpty) return const SizedBox.shrink();

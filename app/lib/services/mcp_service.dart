@@ -111,6 +111,7 @@ class McpServiceError implements Exception {
         'error': message,
       };
 
+  /// 返回包含错误码与说明的字符串表示。
   @override
   String toString() => 'McpServiceError($code): $message';
 }
@@ -143,11 +144,13 @@ class McpTestResult {
   /// 报个数字会让人误以为"测过了"。
   final int latencyMs;
 
+  /// 是否已成功连接。
   bool get isConnected => status == ContractMcp.statusConnected;
 
   /// 是否给用户"去改配置"的动作（而不是"重试"）。
   bool get needsConfig => status == ContractMcp.statusNotConfigured;
 
+  /// 返回连接测试结果的可读字符串表示。
   @override
   String toString() =>
       'McpTestResult($status, tools: $tools, ${latencyMs}ms)'
@@ -169,6 +172,7 @@ class McpSaveResult {
   final String? code;
   final String? error;
 
+  /// 返回保存结果的可读字符串表示。
   @override
   String toString() => ok ? 'McpSaveResult(ok)' : 'McpSaveResult($code): $error';
 }
@@ -191,6 +195,7 @@ class McpDeleteResult {
   final String? code;
   final String? error;
 
+  /// 返回删除结果的可读字符串表示。
   @override
   String toString() =>
       'McpDeleteResult(ok: $ok, deleted: $deleted)${code == null ? '' : ': $code'}';
@@ -681,6 +686,7 @@ class McpService {
     }
   }
 
+  /// 将宿主返回结果校验并转换为键值对映射。
   Map<String, Object?> _asMap(Object? raw) {
     if (raw is Map) return raw.cast<String, Object?>();
     throw const McpServiceError(
@@ -689,6 +695,7 @@ class McpService {
     );
   }
 
+  /// 从 JSON 映射解析单个 MCP 服务器配置，名称为空时返回 null。
   McpServerConfig? _serverFrom(Map<String, Object?> j) {
     final name = '${j['name'] ?? ''}'.trim();
     if (name.isEmpty) return null; // 无名配置无法寻址，跳过（已在日志里计数）
@@ -711,6 +718,7 @@ class McpService {
     );
   }
 
+  /// 从宿主响应映射中提取非空错误码。
   String? _codeOf(Map<String, Object?> j) {
     final c = j['code'];
     if (c is! String) return null;
@@ -718,17 +726,20 @@ class McpService {
     return t.isEmpty ? null : t;
   }
 
+  /// 从宿主响应映射中提取错误信息，缺失时返回默认提示。
   String _errorOf(Map<String, Object?> j) {
     final e = j['error'];
     if (e is String && e.trim().isNotEmpty) return e.trim();
     return '宿主没有给出失败原因。';
   }
 
+  /// 输出 MCP 服务层的脱敏调试日志。
   void _log(String message) {
     // SEC：只到这里为止 —— 调用方保证 message 里没有 env 值与 URL 的 query 段。
     debugPrint('[heracles][mcp] $message');
   }
 
+  /// 返回当前服务实例及连接器注入状态的字符串表示。
   @override
   String toString() =>
       'McpService(connector: ${connector == null ? '未接入' : '已注入'})';

@@ -274,6 +274,7 @@ class InputBar extends StatefulWidget {
   /// （`chat_screen._editQueued`：抽屉预填原文、附件与队列位置不变）。
   final ValueChanged<int>? onQueuedEdit;
 
+  /// 创建输入栏状态对象。
   @override
   State<InputBar> createState() => _InputBarState();
 }
@@ -321,6 +322,7 @@ class _InputBarState extends State<InputBar>
   /// 当前会话正在生成时才发光（别的会话在跑不算）
   bool get _glowActive => widget.busy && widget.stopLabel;
 
+  /// 初始化状态、输入监听与语音草稿事件订阅。
   @override
   void initState() {
     super.initState();
@@ -344,6 +346,7 @@ class _InputBarState extends State<InputBar>
     _partialSub = AgentBridge.voicePartials.listen(_onVoicePartial);
   }
 
+  /// 根据运行状态同步流光动画的启停。
   @override
   void didUpdateWidget(InputBar old) {
     super.didUpdateWidget(old);
@@ -354,6 +357,7 @@ class _InputBarState extends State<InputBar>
     }
   }
 
+  /// 释放订阅、动画控制器与输入焦点资源。
   @override
   void dispose() {
     _disposing = true;
@@ -547,6 +551,7 @@ class _InputBarState extends State<InputBar>
     }
   }
 
+  /// 将字节数格式化为可读的文件大小文本。
   static String _humanSize(int bytes) {
     if (bytes <= 0) return '';
     if (bytes < 1024) return '$bytes B';
@@ -604,12 +609,14 @@ class _InputBarState extends State<InputBar>
     _focus.requestFocus();
   }
 
+  /// 根据命令标识查找对应的插入文本。
   String _commandInsert(String id) {
     for (final c in [...kInputSlashCommands, ...widget.extraSlashCommands]) {
       if (c.id == id) return c.insert;
     }
     return '/$id';
   }
+  /// 提交当前输入文本并收起键盘。
   void _send() {
     final text = _controller.text.trim();
     // 允许「只发附件不发文字」
@@ -622,6 +629,7 @@ class _InputBarState extends State<InputBar>
   }
 
 
+  /// 构建底部悬浮输入栏、排队列表、菜单与发光边框。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -1125,6 +1133,7 @@ class _EnvStrip extends StatelessWidget {
   /// 详见 [InputBar.gitBranch]。
   final String? gitBranch;
 
+  /// 构建输入卡底部的环境信息条。
   @override
   Widget build(BuildContext context) {
     // 透明：底色是身后的托盘（比卡宽一圈的灰盘），条带高 44 与
@@ -1179,6 +1188,7 @@ class _EnvStrip extends StatelessWidget {
     );
   }
 
+  /// 构建信息条中的单个可点击状态项。
   Widget _item(Widget icon, String label, VoidCallback? onTap,
       {required bool dim, required Alignment align}) {
     return Align(
@@ -1228,6 +1238,7 @@ class _AttachmentRow extends StatelessWidget {
   final Hue h;
   final void Function(String id)? onRemove;
 
+  /// 构建横向滚动的附件缩略图列表。
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
@@ -1257,6 +1268,7 @@ class _ImageThumb extends StatelessWidget {
   final Hue h;
   final void Function(String id)? onRemove;
 
+  /// 构建带预览与删除按钮的图片缩略图。
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -1315,6 +1327,7 @@ class _FileTile extends StatelessWidget {
   final Hue h;
   final void Function(String id)? onRemove;
 
+  /// 提取并格式化文件扩展名徽标文本。
   String get _ext {
     final dot = a.name.lastIndexOf('.');
     if (dot <= 0 || dot == a.name.length - 1) return 'FILE';
@@ -1322,6 +1335,7 @@ class _FileTile extends StatelessWidget {
     return e.length > 4 ? e.substring(0, 4) : e;
   }
 
+  /// 构建带预览与删除按钮的文件附件卡片。
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -1388,6 +1402,7 @@ class _RemoveBadge extends StatelessWidget {
   final Hue h;
   final VoidCallback onTap;
 
+  /// 构建附件右上角的圆形删除按钮。
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -1423,6 +1438,7 @@ class _MicButton extends StatelessWidget {
   /// 由输入条状态层接管（要抓锚点/收草稿），本组件只管长相与可点性。
   final VoidCallback onMicTap;
 
+  /// 构建随语音输入状态变化的麦克风按钮。
   @override
   Widget build(BuildContext context) {
     final voice = VoiceInputController.shared();
@@ -1477,6 +1493,7 @@ class _VoiceDraftHint extends StatelessWidget {
   final Hue h;
   final bool recognizing;
 
+  /// 构建录音与语音识别中的轻量提示条。
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -1529,6 +1546,7 @@ class _SendButton extends StatelessWidget {
   /// 视觉与点击行为必须一致 —— 图标说了什么，点下去就做什么。
   final bool hasContent;
 
+  /// 构建兼顾发送、停止与等待语义的操作按钮。
   @override
   Widget build(BuildContext context) {
     final active = enabled || busy;
@@ -1587,6 +1605,7 @@ class _CircleButton extends StatelessWidget {
   final Hue h;
   final VoidCallback? onTap;
 
+  /// 构建通用圆形图标按钮。
   @override
   Widget build(BuildContext context) {
     final active = onTap != null;
@@ -1635,6 +1654,7 @@ class _PermissionIconButton extends StatelessWidget {
   final bool enabled;
   final ValueChanged<PermissionMode>? onPicked;
 
+  /// 打开权限审批模式选择抽屉。
   Future<void> _open(BuildContext context) async {
     // ★ 审批模式抽屉（原型 10，2026-10-25 重做）：三档自定义行 +
     //   点「完全访问」在同一位置叠出二次确认抽屉（不先关再开）。
@@ -1647,6 +1667,7 @@ class _PermissionIconButton extends StatelessWidget {
     );
   }
 
+  /// 构建当前权限档位对应的图标按钮。
   @override
   Widget build(BuildContext context) {
     return Pressable(
@@ -1741,6 +1762,7 @@ class _ModelSelector extends StatelessWidget {
     );
   }
 
+  /// 构建显示当前模型名称的选择胶囊按钮。
   @override
   Widget build(BuildContext context) {
     final name = (label == null || label!.isEmpty) ? tr('模型') : label!;
@@ -1857,6 +1879,7 @@ class _QueuedRow extends StatelessWidget {
   /// 已在队首时"置顶"没有意义 —— 不画那个按钮
   final bool canPin;
 
+  /// 构建单条排队待发消息及其操作按钮行。
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -1909,6 +1932,7 @@ class _QueuedRow extends StatelessWidget {
     );
   }
 
+  /// 构建排队行右侧的带提示图标按钮。
   Widget _iconBtn(IconData icon, String tip, VoidCallback onTap,
       {bool accent = false}) {
     return Tooltip(
@@ -1959,6 +1983,7 @@ class _FlowBorderPainter extends CustomPainter {
   final double radius;
   final List<Color> colors;
 
+  /// 绘制输入卡边缘的旋转流光渐变描边。
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
@@ -1993,6 +2018,7 @@ class _FlowBorderPainter extends CustomPainter {
     );
   }
 
+  /// 判断流光圆角或颜色变化时是否需要重绘。
   @override
   bool shouldRepaint(_FlowBorderPainter old) =>
       old.radius != radius || old.colors != colors;
@@ -2035,6 +2061,7 @@ class _RunTierNotice extends StatelessWidget {
   final String text;
   final VoidCallback? onDismiss;
 
+  /// 构建输入卡上方可关闭的切档提示横幅。
   @override
   Widget build(BuildContext context) {
     return Padding(

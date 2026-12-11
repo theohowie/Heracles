@@ -43,6 +43,7 @@ class HSlider extends StatefulWidget {
   /// 可选自定义激活色（默认 `h.text`）。
   final Color? activeColor;
 
+  /// 创建滑轨组件的状态实例。
   @override
   State<HSlider> createState() => _HSliderState();
 }
@@ -53,6 +54,7 @@ class _HSliderState extends State<HSlider> {
   static const double _trackH = 5.5;
   static const double _sliderH = 36.0;
 
+  /// 将原始值限幅并在配置了 [divisions] 时吸附到最近离散刻度。
   double _snap(double raw) {
     final clamped = raw.clamp(widget.min, widget.max);
     final div = widget.divisions;
@@ -62,6 +64,7 @@ class _HSliderState extends State<HSlider> {
     return (widget.min + idx * step).clamp(widget.min, widget.max);
   }
 
+  /// 根据点击或拖拽的局部水平坐标计算新值并触发 `onChanged`。
   void _seek(double dx, double w) {
     final cb = widget.onChanged;
     if (cb == null) return;
@@ -71,6 +74,7 @@ class _HSliderState extends State<HSlider> {
     if (next != widget.value) cb(next);
   }
 
+  /// 构建滑轨、离散刻度点、缩放滑钮及可选标题读数栏。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

@@ -30,6 +30,7 @@ class StretchSegmented extends StatelessWidget {
   final double fontSize;
   final Set<int> disabled;
 
+  /// 构建委托给 [HSegmentedBar] 的弹性分段选择条。
   @override
   Widget build(BuildContext context) {
     return HSegmentedBar(

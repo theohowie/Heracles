@@ -336,6 +336,7 @@ class _AppUpdateDialog extends StatefulWidget {
   final UpdateApkDownloader? apkDownloader;
   final UpdateApkInstaller? apkInstaller;
 
+  /// 创建更新弹窗状态对象。
   @override
   State<_AppUpdateDialog> createState() => _AppUpdateDialogState();
 }
@@ -349,16 +350,19 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
   String? _statusError;
   CancelToken? _cancelToken;
 
+  /// 关闭弹窗时取消进行中的下载请求并释放状态。
   @override
   void dispose() {
     _cancelToken?.cancel('dialog_closed');
     super.dispose();
   }
 
+  /// 判断下载链接是否为 APK 直链或已注入应用内下载器。
   bool get _isDirectApkUrl =>
       widget.info.downloadUrl.toLowerCase().contains('.apk') ||
       widget.apkDownloader != null;
 
+  /// 启动应用内 APK 下载，或回退到系统浏览器与安装流程。
   Future<void> _startUpdate() async {
     if (_downloading) return;
 
@@ -421,6 +425,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
     }
   }
 
+  /// 调起系统安装器安装已下载的 APK，并在界面更新错误状态。
   Future<void> _triggerInstall(String apkPath) async {
     final installer = widget.apkInstaller ?? AppUpdateService.installApk;
     final res = await installer(apkPath);
@@ -434,6 +439,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
     });
   }
 
+  /// 关闭弹窗并改用外部浏览器打开 Release 下载页面。
   Future<void> _openFallbackBrowser() async {
     Navigator.of(context).pop();
     var opened = false;
@@ -452,6 +458,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
     }
   }
 
+  /// 格式化当前下载进度与已接收字节数为展示文案。
   String _formatProgressText() {
     if (_totalBytes > 0) {
       final pct = ((_receivedBytes / _totalBytes) * 100).clamp(0, 100).round();
@@ -463,6 +470,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
     return '${tr('正在下载')} $recMb MB…';
   }
 
+  /// 构建更新提示、下载进度与操作按钮弹窗。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

@@ -78,6 +78,7 @@ class SettingsScreen extends StatelessWidget {
   /// 记忆页数据源（测试注入 mock / 将来由 B1 实现替换）；null = 默认。
   final MemoryDataSource? memorySource;
 
+  /// 构建设置主页的分组卡片列表。
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -280,6 +281,7 @@ class _DevicePermissionEntry extends StatefulWidget {
 
   final VoidCallback onOpen;
 
+  /// 创建设备权限入口行状态。
   @override
   State<_DevicePermissionEntry> createState() => _DevicePermissionEntryState();
 }
@@ -290,12 +292,14 @@ class _DevicePermissionEntryState extends State<_DevicePermissionEntry> {
   /// N8 总览里「未授权」的项数（allFiles 按设计不计）；null = 无数据。
   int? _deniedCount;
 
+  /// 初始化时拉取当前设备权限状态。
   @override
   void initState() {
     super.initState();
     _refresh();
   }
 
+  /// 查询并刷新设备授权与未开启项数。
   Future<void> _refresh() async {
     final st = await AgentBridge().devicePermission();
     final perms = await AgentBridge().devicePermissions();
@@ -316,6 +320,7 @@ class _DevicePermissionEntryState extends State<_DevicePermissionEntry> {
     });
   }
 
+  /// 返回副行展示的权限状态摘要文本。
   String get _badge {
     final n = _deniedCount;
     if (n != null) return n == 0 ? tr('全部开启') : '$n 项未开启';
@@ -323,6 +328,7 @@ class _DevicePermissionEntryState extends State<_DevicePermissionEntry> {
     return _granted! ? tr('已授权') : '未授权';
   }
 
+  /// 构建设备权限入口行并在返回后刷新状态。
   @override
   Widget build(BuildContext context) {
     return _HomeRow(
@@ -345,6 +351,7 @@ class _WirelessAdbEntry extends StatefulWidget {
 
   final Future<void> Function() onOpen;
 
+  /// 创建无线 ADB 入口行状态。
   @override
   State<_WirelessAdbEntry> createState() => _WirelessAdbEntryState();
 }
@@ -352,17 +359,20 @@ class _WirelessAdbEntry extends StatefulWidget {
 class _WirelessAdbEntryState extends State<_WirelessAdbEntry> {
   WirelessAdbStatus? _st;
 
+  /// 初始化时加载无线 ADB 连接状态。
   @override
   void initState() {
     super.initState();
     unawaited(_refresh());
   }
 
+  /// 读取最新的无线 ADB 配对与连接状态。
   Future<void> _refresh() async {
     final st = await const WirelessAdbService().status();
     if (mounted) setState(() => _st = st);
   }
 
+  /// 返回副行展示的无线 ADB 状态文本。
   String get _badge {
     final s = _st;
     if (s == null) return '…';
@@ -375,6 +385,7 @@ class _WirelessAdbEntryState extends State<_WirelessAdbEntry> {
     return s.paired ? tr('已配对，未连接') : tr('未配对');
   }
 
+  /// 构建无线 ADB 入口行并在返回后刷新。
   @override
   Widget build(BuildContext context) {
     return _HomeRow(
@@ -396,6 +407,7 @@ class _WirelessAdbEntryState extends State<_WirelessAdbEntry> {
 class _ShellRouteEntry extends StatefulWidget {
   const _ShellRouteEntry();
 
+  /// 创建设备命令路由入口行状态。
   @override
   State<_ShellRouteEntry> createState() => _ShellRouteEntryState();
 }
@@ -405,12 +417,14 @@ class _ShellRouteEntryState extends State<_ShellRouteEntry> {
   String _label = '…';
   bool _busy = false;
 
+  /// 初始化时查询当前生效的命令执行路由。
   @override
   void initState() {
     super.initState();
     unawaited(_refresh());
   }
 
+  /// 拉取设备命令执行路由标签并刷新显示。
   Future<void> _refresh() async {
     final raw = await _ch.call('shell.route');
     if (!mounted) return;
@@ -419,6 +433,7 @@ class _ShellRouteEntryState extends State<_ShellRouteEntry> {
     });
   }
 
+  /// 运行设备命令自检并弹出原始输出底栏。
   Future<void> _selfTest() async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -483,6 +498,7 @@ class _ShellRouteEntryState extends State<_ShellRouteEntry> {
     await _refresh();
   }
 
+  /// 构建设备命令路由入口行。
   @override
   Widget build(BuildContext context) {
     return _HomeRow(
@@ -501,6 +517,7 @@ class _VoiceEntry extends StatefulWidget {
 
   final VoidCallback onOpen;
 
+  /// 创建语音识别入口行状态。
   @override
   State<_VoiceEntry> createState() => _VoiceEntryState();
 }
@@ -508,6 +525,7 @@ class _VoiceEntry extends StatefulWidget {
 class _VoiceEntryState extends State<_VoiceEntry> {
   final _voice = VoiceModelController.shared();
 
+  /// 初始化时加载语音模型状态并监听变更。
   @override
   void initState() {
     super.initState();
@@ -515,16 +533,19 @@ class _VoiceEntryState extends State<_VoiceEntry> {
     _voice.addListener(_onVoiceChanged);
   }
 
+  /// 响应语音模型状态变化并触发界面重建。
   void _onVoiceChanged() {
     if (mounted) setState(() {});
   }
 
+  /// 释放时移除语音控制器监听器。
   @override
   void dispose() {
     _voice.removeListener(_onVoiceChanged);
     super.dispose();
   }
 
+  /// 返回副行展示的语音模型状态摘要。
   String get _badge {
     if (_voice.engineReady) return 'SenseVoiceSmall · 已就绪';
     if (_voice.preparing) return 'SenseVoiceSmall · 准备中';
@@ -533,6 +554,7 @@ class _VoiceEntryState extends State<_VoiceEntry> {
     return 'SenseVoiceSmall · 未下载';
   }
 
+  /// 构建语音识别入口行并在返回后刷新安装状态。
   @override
   Widget build(BuildContext context) {
     return _HomeRow(
@@ -559,6 +581,7 @@ class _VoiceEntryState extends State<_VoiceEntry> {
 class BackgroundKeepalivePage extends StatelessWidget {
   const BackgroundKeepalivePage({super.key});
 
+  /// 构建后台运行保活设置二级页。
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -579,6 +602,7 @@ class BackgroundKeepalivePage extends StatelessWidget {
 class DevicePermissionPage extends StatefulWidget {
   const DevicePermissionPage({super.key});
 
+  /// 创建设备权限二级页状态。
   @override
   State<DevicePermissionPage> createState() => _DevicePermissionPageState();
 }
@@ -624,6 +648,7 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
   /// 逐项清单是调试信息，不该整墙糊在用户脸上）。
   bool _diagExpanded = false;
 
+  /// 注册生命周期监听并加载初始权限状态。
   @override
   void initState() {
     super.initState();
@@ -631,6 +656,7 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
     _refresh();
   }
 
+  /// 移除生命周期监听并销毁页面状态。
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -663,6 +689,7 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
     }
   }
 
+  /// 拉取设备授权、Shizuku 诊断与六项系统权限状态。
   Future<void> _refresh() async {
     final st = await AgentBridge().devicePermission();
     final perms = await AgentBridge().devicePermissions();
@@ -947,6 +974,7 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
     );
   }
 
+  /// 构建设备权限总览、授权引导与诊断自检界面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -1355,6 +1383,7 @@ class _SandboxEntry extends StatefulWidget {
   /// 打开二级页；**返回后**才完成（副行状态据此刷新）。
   final Future<void> Function() onOpen;
 
+  /// 创建沙箱入口行状态。
   @override
   State<_SandboxEntry> createState() => _SandboxEntryState();
 }
@@ -1362,18 +1391,21 @@ class _SandboxEntry extends StatefulWidget {
 class _SandboxEntryState extends State<_SandboxEntry> {
   bool? _installed;
 
+  /// 初始化时检查沙箱安装状态。
   @override
   void initState() {
     super.initState();
     _refresh();
   }
 
+  /// 查询并更新沙箱是否已激活。
   Future<void> _refresh() async {
     final st = await SandboxService().status();
     if (!mounted) return;
     setState(() => _installed = st.installed);
   }
 
+  /// 构建沙箱入口行并在返回后刷新激活状态。
   @override
   Widget build(BuildContext context) {
     return _HomeRow(
@@ -1402,6 +1434,7 @@ class _SessionCountEntry extends StatefulWidget {
   /// 打开二级页；**返回后**才完成（徽章据此刷新）。
   final Future<void> Function() onOpen;
 
+  /// 创建会话计数入口行状态。
   @override
   State<_SessionCountEntry> createState() => _SessionCountEntryState();
 }
@@ -1409,17 +1442,20 @@ class _SessionCountEntry extends StatefulWidget {
 class _SessionCountEntryState extends State<_SessionCountEntry> {
   String? _badge;
 
+  /// 初始化时读取当前会话数量徽章。
   @override
   void initState() {
     super.initState();
     _reload();
   }
 
+  /// 重新计算并更新数量徽章文本。
   void _reload() {
     final n = widget.countOf();
     setState(() => _badge = n == 0 ? tr('暂无') : '$n 个');
   }
 
+  /// 构建带数量徽章的会话列表入口行。
   @override
   Widget build(BuildContext context) {
     return _HomeRow(
@@ -1593,21 +1629,36 @@ class MemoryWriteOutcome {
 /// [BridgeMemoryDataSource] 只用 HEAD 就有的旧 API 读全局，工作区/会话
 /// **如实降级**；B1 落地后换一个实现即可，页面与测试都不用动。
 abstract class MemoryDataSource {
+  /// 读取指定作用域下的记忆列表与容量信息。
   Future<MemoryScopeSnapshot> loadScope(MemoryScopeView scope);
+
+  /// 读取模型提议待确认的全局记忆列表。
   Future<MemoryProposalsSnapshot> loadProposals();
+
+  /// 读取各作用域记忆注入字符预算。
   Future<MemoryBudgetSnapshot> loadBudget();
+
+  /// 向指定作用域新增一条记忆条目。
   Future<MemoryWriteOutcome> add(
     MemoryScopeView scope,
     String text, {
     String kind = 'other',
   });
+
+  /// 更新指定作用域中某条记忆的正文。
   Future<MemoryWriteOutcome> update(
     MemoryScopeView scope,
     String id,
     String text,
   );
+
+  /// 从指定作用域删除某条记忆。
   Future<MemoryWriteOutcome> remove(MemoryScopeView scope, String id);
+
+  /// 清空指定作用域下的全部记忆。
   Future<MemoryWriteOutcome> clear(MemoryScopeView scope);
+
+  /// 处理模型提议：晋升为全局记忆或忽略。
   Future<MemoryWriteOutcome> resolveProposal(
     String id, {
     required bool promote,
@@ -1637,6 +1688,7 @@ class BridgeMemoryDataSource implements MemoryDataSource {
 
   static const _b1Note = '后端 B1 接入中：本作用域的记忆读取与写入尚未接通';
 
+  /// 加载作用域记忆；目前仅全局作用域返回真实数据，其余降级为未接入。
   @override
   Future<MemoryScopeSnapshot> loadScope(MemoryScopeView scope) async {
     if (scope != MemoryScopeView.global) {
@@ -1661,14 +1713,17 @@ class BridgeMemoryDataSource implements MemoryDataSource {
     return MemoryScopeSnapshot.ok(entries: entries, usedBytes: r.bytes);
   }
 
+  /// 返回未接入状态的记忆提议快照。
   @override
   Future<MemoryProposalsSnapshot> loadProposals() async =>
       const MemoryProposalsSnapshot.unavailable(_b1Note);
 
+  /// 返回未接入状态的记忆注入预算快照。
   @override
   Future<MemoryBudgetSnapshot> loadBudget() async =>
       const MemoryBudgetSnapshot.unavailable(_b1Note);
 
+  /// 向全局记忆新增条目；非全局作用域返回未接入失败。
   @override
   Future<MemoryWriteOutcome> add(
     MemoryScopeView scope,
@@ -1688,6 +1743,7 @@ class BridgeMemoryDataSource implements MemoryDataSource {
         : MemoryWriteOutcome.failure(r.error ?? tr('保存失败'));
   }
 
+  /// 更新全局记忆条目正文；非全局作用域返回未接入失败。
   @override
   Future<MemoryWriteOutcome> update(
     MemoryScopeView scope,
@@ -1703,6 +1759,7 @@ class BridgeMemoryDataSource implements MemoryDataSource {
         : MemoryWriteOutcome.failure(r.error ?? tr('保存失败'));
   }
 
+  /// 删除指定全局记忆条目；非全局作用域返回未接入失败。
   @override
   Future<MemoryWriteOutcome> remove(MemoryScopeView scope, String id) async {
     if (scope != MemoryScopeView.global) {
@@ -1714,6 +1771,7 @@ class BridgeMemoryDataSource implements MemoryDataSource {
         : MemoryWriteOutcome.failure(r.error ?? tr('删除失败'));
   }
 
+  /// 清空全局记忆；非全局作用域返回未接入失败。
   @override
   Future<MemoryWriteOutcome> clear(MemoryScopeView scope) async {
     if (scope != MemoryScopeView.global) {
@@ -1725,6 +1783,7 @@ class BridgeMemoryDataSource implements MemoryDataSource {
         : const MemoryWriteOutcome.failure('清空失败');
   }
 
+  /// 暂不支持处理记忆提议，直接返回未接入提示。
   @override
   Future<MemoryWriteOutcome> resolveProposal(
     String id, {
@@ -1745,6 +1804,7 @@ class _GlobalMemoryEntry extends StatefulWidget {
   /// 可注入数据源（测试用）；null = 默认 [BridgeMemoryDataSource]。
   final MemoryDataSource? source;
 
+  /// 创建全局记忆入口行状态。
   @override
   State<_GlobalMemoryEntry> createState() => _GlobalMemoryEntryState();
 }
@@ -1756,12 +1816,14 @@ class _GlobalMemoryEntryState extends State<_GlobalMemoryEntry> {
   /// null = 还没读到。加载中显示 '…' —— 一闪而过的"暂无记忆"比不显示更骗人。
   String? _badge;
 
+  /// 初始化时加载记忆条目数量徽章。
   @override
   void initState() {
     super.initState();
     _reload();
   }
 
+  /// 重新读取全局与工作区记忆条数并更新副行摘要。
   Future<void> _reload() async {
     final g = await _src.loadScope(MemoryScopeView.global);
     final w = await _src.loadScope(MemoryScopeView.workspace);
@@ -1783,6 +1845,7 @@ class _GlobalMemoryEntryState extends State<_GlobalMemoryEntry> {
     });
   }
 
+  /// 构建全局记忆入口行并在返回后刷新条数。
   @override
   Widget build(BuildContext context) {
     return _HomeRow(
@@ -1829,6 +1892,7 @@ class GlobalMemoryPage extends StatefulWidget {
   /// 当前工作区路径（决定"本工作区"是哪一层）；null = 未知。
   final String? workspacePath;
 
+  /// 创建记忆二级页状态。
   @override
   State<GlobalMemoryPage> createState() => _GlobalMemoryPageState();
 }
@@ -1842,6 +1906,7 @@ const _memoryKindLabels = {
   'other': '其他',
 };
 
+/// 将记忆来源标识映射为界面展示文案。
 String _memorySourceLabel(String source) => switch (source) {
   'user' => '手动添加',
   'agent' => '模型记的',
@@ -1850,6 +1915,7 @@ String _memorySourceLabel(String source) => switch (source) {
   _ => source,
 };
 
+/// 将毫秒时间戳格式化为「月日」短日期。
 String _memoryDate(int ms) {
   final d = DateTime.fromMillisecondsSinceEpoch(ms);
   return '${d.month}月${d.day}日';
@@ -1863,6 +1929,7 @@ const _memoryKindShort = {
   'other': '其他',
 };
 
+/// 将毫秒时间戳格式化为「月日 时:分」时间文本。
 String _memoryDateTime(int ms) {
   final d = DateTime.fromMillisecondsSinceEpoch(ms);
   final hh = d.hour.toString().padLeft(2, '0');
@@ -1897,6 +1964,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
   String? _memoryFileError;
   static const AgentDocsService _docsService = AgentDocsService();
 
+  /// 当前是否携带有有效的会话上下文 ID。
   bool get _hasSession =>
       widget.sessionId != null && widget.sessionId!.isNotEmpty;
 
@@ -1907,12 +1975,14 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
     if (_hasSession) MemoryScopeView.session,
   ];
 
+  /// 初始化时加载记忆文档或各作用域快照。
   @override
   void initState() {
     super.initState();
     _load();
   }
 
+  /// 按单文件模式或三作用域模式加载记忆内容。
   Future<void> _load() async {
     if (_singleFileMode) {
       try {
@@ -1969,6 +2039,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
     });
   }
 
+  /// 弹出底部抽屉以编辑或基于模板创建 MEMORY.md。
   Future<void> _openMemoryMdEditor({required bool createFromTemplate}) async {
     final initial = createFromTemplate || _memoryFileText.isEmpty
         ? AgentDocsPaths.kDefaultMemoryTemplate
@@ -2092,6 +2163,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
     }
   }
 
+  /// 二次确认后将 MEMORY.md 重置为默认模板。
   Future<void> _clearMemoryMd() async {
     final ok = await showBwConfirmSheet(
       context,
@@ -2127,6 +2199,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
     }
   }
 
+  /// 捕获异常并安全读取模型提议列表。
   Future<MemoryProposalsSnapshot> _guardProposals() async {
     try {
       return await _src.loadProposals();
@@ -2135,6 +2208,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
     }
   }
 
+  /// 捕获异常并安全读取记忆注入预算。
   Future<MemoryBudgetSnapshot> _guardBudget() async {
     try {
       return await _src.loadBudget();
@@ -2143,6 +2217,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
     }
   }
 
+  /// 返回记忆作用域对应的中文名称。
   String _scopeNoun(MemoryScopeView scope) => switch (scope) {
     MemoryScopeView.global => '全局记忆',
     MemoryScopeView.workspace => '本工作区记忆',
@@ -2181,6 +2256,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
     showIosToast(context, tr('已清空'));
   }
 
+  /// 二次确认并删除指定作用域中的单条记忆。
   Future<void> _confirmDelete(MemoryScopeView scope, MemoryScopeEntry e) async {
     final ok = await showBwConfirmSheet(
       context,
@@ -2201,6 +2277,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
     await _load();
   }
 
+  /// 弹出记忆新增或编辑抽屉并在保存后刷新列表。
   Future<void> _openEditor({
     required MemoryScopeView scope,
     MemoryScopeEntry? entry,
@@ -2364,12 +2441,14 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
 
   // ------------------------------------------------------------ 三段
 
+  /// 返回作用域段标题下方的说明文案。
   String _scopeCaption(MemoryScopeView scope) => switch (scope) {
     MemoryScopeView.global => '全局记忆对所有会话只读 · 模型只能提议，不能直接写',
     MemoryScopeView.workspace => '本工作区所有会话共享',
     MemoryScopeView.session => '只在本会话生效',
   };
 
+  /// 构建作用域头部的文字操作按钮。
   Widget _scopeAction({
     required Key key,
     required String label,
@@ -2385,6 +2464,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
     ),
   );
 
+  /// 构建单个记忆作用域的标题栏与条目区块。
   Widget _scopeSection(Hue h, MemoryScopeView scope) {
     final snap = _scopes[scope];
     final ok = snap?.status == MemoryLoadStatus.ok;
@@ -2440,6 +2520,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
     );
   }
 
+  /// 按作用域加载状态构建记忆列表、空态或错误重试视图。
   List<Widget> _scopeBody(Hue h, MemoryScopeView scope) {
     final snap = _scopes[scope];
     if (snap == null) {
@@ -2505,6 +2586,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
 
   // ------------------------------------------------------------ 模型想记住
 
+  /// 构建待用户确认的模型提议记忆区块。
   List<Widget> _proposalsSection(Hue h) {
     final p = _proposals;
     if (p == null || p.status != MemoryLoadStatus.ok || p.entries.isEmpty) {
@@ -2537,6 +2619,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
     ];
   }
 
+  /// 构建单条模型提议记忆卡片及忽略/晋升按钮。
   Widget _proposalCard(Hue h, MemoryProposal item) {
     return Container(
       key: ValueKey('memory_proposal_${item.id}'),
@@ -2592,6 +2675,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
     );
   }
 
+  /// 根据模式构建单文件全局记忆页或三作用域记忆管理页。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -2778,6 +2862,7 @@ class _MemoryCard extends StatelessWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
 
+  /// 构建单条记忆卡片的头行、正文与来源元信息。
   @override
   Widget build(BuildContext context) {
     // 卡底元信息：来源（手动添加 / 模型记的 / 旧格式 / 提议晋升）+ 到期标注
@@ -2860,6 +2945,7 @@ class _MemoryEditorSheet extends StatefulWidget {
   final MemoryScopeView scope;
   final MemoryScopeEntry? entry;
 
+  /// 创建记忆编辑抽屉状态。
   @override
   State<_MemoryEditorSheet> createState() => _MemoryEditorSheetState();
 }
@@ -2872,8 +2958,10 @@ class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
   String? _error;
   bool _saving = false;
 
+  /// 当前抽屉是否处于编辑已有记忆模式。
   bool get _isEdit => widget.entry != null;
 
+  /// 校验并提交新增或更新记忆请求。
   Future<void> _save() async {
     final text = _ctrl.text.trim();
     if (text.isEmpty) {
@@ -2898,6 +2986,7 @@ class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
     Navigator.of(context).pop(true);
   }
 
+  /// 构建记忆编辑抽屉的输入框、类别标签与保存按钮。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -3024,6 +3113,7 @@ class GeneralSettingsPage extends StatelessWidget {
 
   final SettingsController controller;
 
+  /// 构建通用设置二级页的显示、行为与权限卡片列表。
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -3196,6 +3286,7 @@ class ModelSettingsPage extends StatelessWidget {
 
   final SettingsController controller;
 
+  /// 构建模型提供商列表与 JEV 决策引擎入口页。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -3252,6 +3343,7 @@ class ModelSettingsPage extends StatelessWidget {
     );
   }
 
+  /// 跳转编辑现有模型提供商并在返回后保存变更。
   Future<void> _edit(BuildContext context, ModelProviderConfig p) async {
     final result = await Navigator.of(context).push<ModelProviderConfig>(
       CupertinoPageRoute(builder: (_) => ProviderEditPage(provider: p)),
@@ -3259,6 +3351,7 @@ class ModelSettingsPage extends StatelessWidget {
     if (result != null) await controller.updateProvider(result);
   }
 
+  /// 跳转新建模型提供商并在返回后添加到配置中。
   Future<void> _add(BuildContext context) async {
     final result = await Navigator.of(context).push<ModelProviderConfig>(
       CupertinoPageRoute(
@@ -3373,6 +3466,7 @@ class _ProviderCard extends StatelessWidget {
     }
   }
 
+  /// 构建模型提供商卡片，展示配置状态与设为默认/编辑按钮。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -3518,6 +3612,7 @@ class _JevCard extends StatefulWidget {
 
   final VoidCallback onEdit;
 
+  /// 创建 JEV 决策引擎卡片状态。
   @override
   State<_JevCard> createState() => _JevCardState();
 }
@@ -3525,12 +3620,14 @@ class _JevCard extends StatefulWidget {
 class _JevCardState extends State<_JevCard> {
   final JevController _jev = JevController.shared();
 
+  /// 首次挂载时加载 JEV 配置与本地模型状态。
   @override
   void initState() {
     super.initState();
     if (!_jev.loaded) unawaited(_jev.load());
   }
 
+  /// 构建展示 JEV 来源与就绪状态的卡片行。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -3636,6 +3733,7 @@ class ProviderEditPage extends StatefulWidget {
   final ModelProviderConfig provider;
   final bool isNew;
 
+  /// 创建提供商编辑页状态。
   @override
   State<ProviderEditPage> createState() => _ProviderEditPageState();
 }
@@ -3787,6 +3885,7 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
   /// 「模型目录」标签 + 右上角轻量入口 + 已选容器（+ 添加）。
   /// 已按参考图重构为内联 UI（见 `_fetchModels` 与 build 里的目录区）。
 
+  /// 释放所有文本输入控制器。
   @override
   void dispose() {
     _name.dispose();
@@ -3825,6 +3924,7 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
         .modelCapabilities;
   }
 
+  /// 组装提供商配置并回传给上级页面保存。
   void _save() {
     // ★ 模型同步（2026-10-14）：目录里的第一项 = 实际发送用的 model。
     //
@@ -3876,6 +3976,7 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
     Navigator.of(context).pop(result);
   }
 
+  /// 构建提供商编辑表单、模型目录与连通性测试界面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -4249,6 +4350,7 @@ class _Field extends StatelessWidget {
   final bool obscure;
   final Widget? trailing;
 
+  /// 构建统一样式的表单输入项。
   @override
   Widget build(BuildContext context) {
     // ★ 2026-11-27：统一输入框（有边框 + 聚焦动效）；label 用浮动标签，
@@ -4274,6 +4376,7 @@ class AppearanceSettingsPage extends StatelessWidget {
 
   final SettingsController controller;
 
+  /// 构建深浅模式、主题风格与显示效果设置页。
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -4393,6 +4496,7 @@ class _ThemeCard extends StatelessWidget {
   final bool dark;
   final VoidCallback onTap;
 
+  /// 构建主题风格预览卡片及其色板圆点。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -4459,6 +4563,7 @@ class _ThemeCard extends StatelessWidget {
     );
   }
 
+  /// 构建单个圆形色板预览点。
   Widget _dot(Color fill, Color ring) => Container(
     width: 18,
     height: 18,
@@ -4490,6 +4595,7 @@ class AboutPage extends StatefulWidget {
   /// 检查更新实现（便于 widget 测试注入）。
   final Future<AppUpdateCheckResult> Function()? updateChecker;
 
+  /// 创建关于页面状态。
   @override
   State<AboutPage> createState() => _AboutPageState();
 }
@@ -4501,6 +4607,7 @@ class _AboutPageState extends State<AboutPage> {
   String _build = '';
   bool _checkingUpdate = false;
 
+  /// 初始化时异步读取应用版本号与构建号。
   @override
   void initState() {
     super.initState();
@@ -4520,6 +4627,7 @@ class _AboutPageState extends State<AboutPage> {
   static const _repoUrl = 'https://github.com/theohowie/Heracles';
   static const _issuesUrl = 'https://github.com/theohowie/Heracles/issues';
 
+  /// 检查应用更新并按结果弹出更新弹窗或状态提示。
   Future<void> _checkUpdate() async {
     if (_checkingUpdate) return;
     setState(() => _checkingUpdate = true);
@@ -4570,6 +4678,7 @@ class _AboutPageState extends State<AboutPage> {
     ).push(CupertinoPageRoute<void>(builder: (_) => const OssLicensesScreen()));
   }
 
+  /// 构建关于页面，展示品牌信息、安全说明、链接与版本信息。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -4687,6 +4796,7 @@ class _AboutSection extends StatelessWidget {
   final String title;
   final List<Widget> children;
 
+  /// 构建关于页的分组标题与圆角卡片容器。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -4737,6 +4847,7 @@ class _CardRow extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
 
+  /// 构建卡片内单行布局，支持左侧标题、右侧值及可选跳转箭头。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -4772,6 +4883,7 @@ class _AppearancePreviewRow extends StatelessWidget {
   final AppAppearance value;
   final void Function(AppAppearance, Offset) onChanged;
 
+  /// 构建并排展示深色、浅色与跟随系统的预览卡片行。
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -4806,6 +4918,7 @@ class _AppearanceOption extends StatelessWidget {
   final bool selected;
   final ValueChanged<Offset> onTap;
 
+  /// 构建单个深浅外观选项卡片，点击时回传卡片中心坐标用于扩散动画。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -4929,6 +5042,7 @@ class _SettingsCard extends StatelessWidget {
   final Widget? trailing;
   final Widget? child;
 
+  /// 构建设置子页的圆角卡片容器。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -4992,6 +5106,7 @@ class _FontSlider extends StatelessWidget {
   final double value;
   final ValueChanged<double> onChanged;
 
+  /// 构建字号连续调节滑杆。
   @override
   Widget build(BuildContext context) {
     return HSlider(
@@ -5015,6 +5130,7 @@ class _SegControl<T> extends StatelessWidget {
   final String Function(T) labelOf;
   final void Function(T) onChanged;
 
+  /// 构建离散选项的弹性分段胶囊控件。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -5041,6 +5157,7 @@ class _CardWarnNote extends StatelessWidget {
 
   final String text;
 
+  /// 构建卡片内嵌的中性警示提示条。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -5081,6 +5198,7 @@ class _GroupCard extends StatelessWidget {
 
   final List<Widget> children;
 
+  /// 构建带行间分隔线的分组圆角卡片容器。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -5127,6 +5245,7 @@ class _HomeRow extends StatelessWidget {
   final String? subtitle;
   final VoidCallback? onTap;
 
+  /// 构建设置主页的分组内导航行。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -5210,6 +5329,7 @@ double _nearestFontStop(double v) {
   return stops.reduce((a, b) => (v - a).abs() <= (v - b).abs() ? a : b);
 }
 
+/// 根据字号数值返回对应的档位名称标签。
 String _fontStopLabel(double v) =>
     v <= 13.0 ? tr('小') : (v >= 18.0 ? tr('大') : '标准');
 
@@ -5217,6 +5337,7 @@ class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.text);
   final String text;
 
+  /// 构建设置分组顶部的标题标签。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -5248,6 +5369,7 @@ class _SectionLabel extends StatelessWidget {
 class _AlwaysAllowedRow extends StatefulWidget {
   const _AlwaysAllowedRow();
 
+  /// 创建「始终允许」工具白名单卡片状态。
   @override
   State<_AlwaysAllowedRow> createState() => _AlwaysAllowedRowState();
 }
@@ -5255,23 +5377,27 @@ class _AlwaysAllowedRow extends StatefulWidget {
 class _AlwaysAllowedRowState extends State<_AlwaysAllowedRow> {
   List<String>? _tools;
 
+  /// 初始化时读取已记住的始终允许工具列表。
   @override
   void initState() {
     super.initState();
     _reload();
   }
 
+  /// 从原生侧刷新始终允许的工具名称列表。
   Future<void> _reload() async {
     final list = await AgentBridge().alwaysAllowedTools();
     if (!mounted) return;
     setState(() => _tools = list);
   }
 
+  /// 清空原生侧保存的始终允许工具白名单并刷新。
   Future<void> _clear() async {
     await AgentBridge().clearAlwaysAllowed();
     await _reload();
   }
 
+  /// 构建「已始终允许的工具」展示与清除卡片。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -5309,11 +5435,13 @@ class _AlwaysAllowedRowState extends State<_AlwaysAllowedRow> {
 class _KeyboardEnterCard extends StatefulWidget {
   const _KeyboardEnterCard();
 
+  /// 创建独立发送按钮设置卡片状态。
   @override
   State<_KeyboardEnterCard> createState() => _KeyboardEnterCardState();
 }
 
 class _KeyboardEnterCardState extends State<_KeyboardEnterCard> {
+  /// 构建键盘回车行为切换开关卡片。
   @override
   Widget build(BuildContext context) {
     return _SettingsCard(
@@ -5351,11 +5479,13 @@ class _KeyboardEnterCardState extends State<_KeyboardEnterCard> {
 class _BackgroundRunCard extends StatefulWidget {
   const _BackgroundRunCard();
 
+  /// 创建后台执行开关卡片状态。
   @override
   State<_BackgroundRunCard> createState() => _BackgroundRunCardState();
 }
 
 class _BackgroundRunCardState extends State<_BackgroundRunCard> {
+  /// 构建后台执行开关设置卡片。
   @override
   Widget build(BuildContext context) {
     return _SettingsCard(
@@ -5391,6 +5521,7 @@ class MultiAgentTeamSettingsPage extends StatelessWidget {
 
   final SettingsController controller;
 
+  /// 构建多智能体团队协作配置页面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -5461,6 +5592,7 @@ class _MultiAgentLimitsSection extends StatefulWidget {
   final AppSettings settings;
   final SettingsController controller;
 
+  /// 创建多智能体运行限制表单状态。
   @override
   State<_MultiAgentLimitsSection> createState() =>
       _MultiAgentLimitsSectionState();
@@ -5472,6 +5604,7 @@ class _MultiAgentLimitsSectionState extends State<_MultiAgentLimitsSection> {
   late final FocusNode _depthFocus;
   late final FocusNode _parallelFocus;
 
+  /// 初始化递归深度与并行上限输入控制器。
   @override
   void initState() {
     super.initState();
@@ -5485,6 +5618,7 @@ class _MultiAgentLimitsSectionState extends State<_MultiAgentLimitsSection> {
     _parallelFocus = FocusNode();
   }
 
+  /// 在外部配置更新且输入框未聚焦时同步显示数值。
   @override
   void didUpdateWidget(covariant _MultiAgentLimitsSection oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -5498,6 +5632,7 @@ class _MultiAgentLimitsSectionState extends State<_MultiAgentLimitsSection> {
     }
   }
 
+  /// 释放文本控制器与焦点节点。
   @override
   void dispose() {
     _depthCtrl.dispose();
@@ -5507,6 +5642,7 @@ class _MultiAgentLimitsSectionState extends State<_MultiAgentLimitsSection> {
     super.dispose();
   }
 
+  /// 解析并提交最大递归深度配置（范围 1..8）。
   void _commitDepth(String raw) {
     final parsed = int.tryParse(raw.trim());
     if (parsed == null) return;
@@ -5518,6 +5654,7 @@ class _MultiAgentLimitsSectionState extends State<_MultiAgentLimitsSection> {
     unawaited(widget.controller.setSubAgentMaxDepth(clamped));
   }
 
+  /// 解析并提交子智能体并行上限配置（范围 1..32）。
   void _commitParallel(String raw) {
     final parsed = int.tryParse(raw.trim());
     if (parsed == null) return;
@@ -5529,6 +5666,7 @@ class _MultiAgentLimitsSectionState extends State<_MultiAgentLimitsSection> {
     unawaited(widget.controller.setSubAgentMaxParallel(clamped));
   }
 
+  /// 构建带「已覆盖 / 恢复默认」操作的数字限制输入项。
   Widget _buildLimitField({
     required Key fieldKey,
     required String label,
@@ -5621,6 +5759,7 @@ class _MultiAgentLimitsSectionState extends State<_MultiAgentLimitsSection> {
     );
   }
 
+  /// 构建最大递归深度与子智能体并行上限表单区域。
   @override
   Widget build(BuildContext context) {
     final s = widget.settings;
@@ -5677,6 +5816,7 @@ class _SubAgentRoleModelsList extends StatelessWidget {
     (id: 'reviewer', label: '审查员'),
   ];
 
+  /// 获取指定角色当前配置的模型名称，未覆盖时返回跟随主模型。
   String _currentModelLabel(String roleId) {
     final raw = settings.subAgentModelOverrides[roleId] ?? '';
     if (raw.isEmpty) return tr('跟随主模型');
@@ -5686,6 +5826,7 @@ class _SubAgentRoleModelsList extends StatelessWidget {
     return modelId.isEmpty ? tr('跟随主模型') : modelId;
   }
 
+  /// 弹出模型选择器为指定团队角色设置独立模型或恢复跟随主模型。
   Future<void> _pickModel(
     BuildContext context,
     String roleId,
@@ -5717,6 +5858,7 @@ class _SubAgentRoleModelsList extends StatelessWidget {
     }
   }
 
+  /// 构建各团队角色模型选择行列表。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -5778,6 +5920,7 @@ class PetSettingsPage extends StatelessWidget {
   final SettingsController controller;
   final VoidCallback? onCustomizePet;
 
+  /// 构建桌面宠物开关、内置/自定义形象选择与样式定制页面。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

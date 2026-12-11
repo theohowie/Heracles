@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:heracles_backend/heracles_backend.dart' as hb;
@@ -37,6 +38,7 @@ enum PermissionAction {
   /// 宿主没回 action（旧版宿主 / 测试通道）—— 如实标未知，不猜。
   unknown;
 
+  /// 解析宿主返回的权限拉起动作字符串。
   static PermissionAction parse(String? raw) => switch (raw) {
     'requested' => PermissionAction.requested,
     'settings_opened' => PermissionAction.settingsOpened,
@@ -104,8 +106,9 @@ Future<void> mirrorGateToIsland(
       case AgentEvent.kApprovalRequired:
         final callId = (event.callId ?? '').trim();
         // 排障（2026-11-26）：审批事件有没有走到"上岛"这一步、callId 是否为空。
-        // ignore: avoid_print
-        print('[heracles][island] 收到审批事件 callId=$callId tool=${event.tool}');
+        if (kDebugMode) {
+          debugPrint('[heracles][island] 收到审批事件 callId=$callId tool=${event.tool}');
+        }
         if (callId.isEmpty) return;
         await island.showIslandGate(
           kind: 'approval',
@@ -219,6 +222,7 @@ bool shouldNotifyApproval({
 String approvalNotificationTitle(AgentEvent event) =>
     event.type == AgentEvent.kAskUser ? '模型在等你回答' : '模型在等你审批';
 
+/// 生成非手机任务等待审批或提问时的本地通知正文。
 String approvalNotificationBody(AgentEvent event) {
   if (event.type == AgentEvent.kAskUser) {
     final qs = event.questions ?? const <Map<String, dynamic>>[];
@@ -409,6 +413,7 @@ class IslandNarrator {
     return '${_clip(now, 34)}\n${_clip(doneLine, 44)}\n${_clip(nextLine, 44)}';
   }
 
+  /// 将当前工具调用事件描述为小岛展示用的短动作文本。
   String _describe(AgentEvent event) {
     final args = event.args ?? const <String, dynamic>{};
     final action = (args['action'] ?? '').toString().trim().toLowerCase();
@@ -455,6 +460,7 @@ class IslandNarrator {
     }
   }
 
+  /// 裁剪并单行化文本，超出最大长度时追加省略号。
   static String _clip(String value, int max) {
     final text = value.trim().replaceAll('\n', ' ');
     if (text.length <= max) return text;
@@ -600,6 +606,8 @@ class AgentBridge {
   ///（一个 Key 下 32K 与 1M 的模型混在一起，取最大值会让小模型
   /// 显示错误上限 → 压缩永不触发 → 请求超限）。
   Map<String, ModelCapabilities> _lastFetchedCaps = const {};
+
+  /// 获取上一次拉取到的模型能力映射。
   Map<String, ModelCapabilities> get lastFetchedCaps => _lastFetchedCaps;
 
   /// 取某个模型的能力（没拉到过返回 null）。
@@ -764,6 +772,7 @@ class AgentBridge {
   /// 同步读（UI 在 build 里用）。
   bool get separateSendButtonForUi => separateSendButton;
 
+  /// 从本地偏好读取是否启用独立发送按钮设置。
   static Future<void> loadSeparateSendButton() async {
     try {
       final p = await SharedPreferences.getInstance();
@@ -771,6 +780,7 @@ class AgentBridge {
     } catch (_) {}
   }
 
+  /// 持久化并更新是否启用独立发送按钮设置。
   static Future<void> writeSeparateSendButton(bool v) async {
     separateSendButton = v;
     try {
@@ -826,6 +836,7 @@ class AgentBridge {
     }
   }
 
+  /// 记录并持久化当前会话最近一次的真实输入 token 数。
   static void _rememberPromptTokens(int v) {
     if (v <= 0) return;
     final sid = _activeSessionId;
@@ -863,6 +874,7 @@ class AgentBridge {
     autoCompactOverride = await readAutoCompactThreshold();
   }
 
+  /// 从本地偏好读取自动压缩阈值，超出有效区间则返回 null。
   static Future<double?> readAutoCompactThreshold() async {
     try {
       final p = await SharedPreferences.getInstance();
@@ -876,6 +888,7 @@ class AgentBridge {
     }
   }
 
+  /// 校验并持久化自动压缩阈值到指定本地偏好键。
   static Future<bool> writeAutoCompactThreshold(double v) async {
     if (v <= 0.05 || v >= 0.95) return false;
     try {
@@ -911,6 +924,7 @@ class AgentBridge {
       StreamController<Map<String, String>>.broadcast();
   static bool _openHandlerInstalled = false;
 
+  /// 获取宿主通知点击触发的打开会话请求流。
   static Stream<Map<String, String>> get openSessionRequests =>
       _openSessionCtl.stream;
 
@@ -937,6 +951,7 @@ class AgentBridge {
   static final StreamController<Map<String, dynamic>> _bgTaskEventCtl =
       StreamController<Map<String, dynamic>>.broadcast();
 
+  /// 获取来自后台 Engine 的任务实时事件流。
   static Stream<Map<String, dynamic>> get backgroundTaskEvents =>
       _bgTaskEventCtl.stream;
 
@@ -944,6 +959,7 @@ class AgentBridge {
   static final StreamController<Map<String, String>> _islandActionCtl =
       StreamController<Map<String, String>>.broadcast();
 
+  /// 获取原生灵动岛回传的交互动作流。
   static Stream<Map<String, String>> get islandActions =>
       _islandActionCtl.stream;
 
@@ -954,9 +970,11 @@ class AgentBridge {
   static Future<bool> Function(Map<String, dynamic> payload)?
   _foregroundTimeoutCancel;
 
+  /// 获取宿主新登记工作区后推送的通知流。
   static Stream<Map<String, dynamic>> get workspaceAdded =>
       _workspaceAddedCtl.stream;
 
+  /// 注册处理宿主推送回调的 MethodChannel 处理器。
   void _installOpenSessionHandler() {
     if (_openHandlerInstalled) return;
     _openHandlerInstalled = true;
@@ -1209,6 +1227,7 @@ class AgentBridge {
     }
   }
 
+  /// 从宿主读取已保存的自动化任务列表 JSON。
   Future<String> loadAutomationTasks() async {
     try {
       final m = await _channel.invokeMapMethod<String, dynamic>(
@@ -1222,6 +1241,7 @@ class AgentBridge {
     }
   }
 
+  /// 取出并清空已到点待执行的自动化任务 ID 列表。
   Future<List<String>> consumePendingAutomation() async {
     try {
       final m = await _channel.invokeMapMethod<String, dynamic>(
@@ -1500,6 +1520,7 @@ class AgentBridge {
 
   final Map<String, SessionStore> _sessionStores = {};
 
+  /// 按工作区路径与 treeUri 获取或创建对应的 SessionStore 实例。
   SessionStore _storeFor(String workspacePath, String treeUri) {
     final key = '$workspacePath|$treeUri';
     return _sessionStores.putIfAbsent(
@@ -1508,6 +1529,7 @@ class AgentBridge {
     );
   }
 
+  /// 列出指定工作区下的所有会话元数据。
   Future<List<HSession>> listSessions(
     String workspacePath, {
     String treeUri = '',
@@ -1567,6 +1589,7 @@ class AgentBridge {
     return store.seedBranch(rows, title: title);
   }
 
+  /// 重命名指定工作区下的会话标题。
   Future<void> renameSession(
     String workspacePath,
     String sessionId,
@@ -1576,6 +1599,7 @@ class AgentBridge {
     await _storeFor(workspacePath, treeUri).renameSession(sessionId, title);
   }
 
+  /// 删除指定工作区下的会话及其记录。
   Future<void> deleteSession(
     String workspacePath,
     String sessionId, {
@@ -1918,10 +1942,11 @@ class AgentBridge {
         final gateId = payload['gateId']?.trim() ?? '';
         final value = payload['value']?.trim() ?? '';
         // 排障（2026-11-26）：岛上到底有没有把决策送回来、回给了谁。
-        // ignore: avoid_print
-        print('[heracles][island] gateDecision 收到: gateId=$gateId value=$value '
-            'pendingApproval=${askGate.hasPendingApproval} '
-            'pendingAsk=${askGate.hasPendingAsk}');
+        if (kDebugMode) {
+          debugPrint('[heracles][island] gateDecision 收到: gateId=$gateId value=$value '
+              'pendingApproval=${askGate.hasPendingApproval} '
+              'pendingAsk=${askGate.hasPendingAsk}');
+        }
         if (gateId.isEmpty || value.isEmpty) return;
         if (askGate.hasPendingApproval) {
           // ★ 2026-11-26（用户反馈「岛上答完，回 App 面板还在」）：
@@ -2269,6 +2294,7 @@ class AgentBridge {
     }
   }
 
+  /// 更新当前聊天前台服务通知的进度文本。
   Future<bool> chatRunUpdate(String text) async {
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>(
@@ -2283,6 +2309,7 @@ class AgentBridge {
     }
   }
 
+  /// 停止当前聊天 Run 对应的前台服务。
   Future<bool> chatRunStop() async {
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>(
@@ -2297,6 +2324,7 @@ class AgentBridge {
     }
   }
 
+  /// 查询宿主是否存在待处理的前台服务超时标记。
   Future<Map<String, dynamic>?> peekForegroundServiceTimeout() async {
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>(
@@ -2331,6 +2359,7 @@ class AgentBridge {
     }
   }
 
+  /// 确认已消费指定 ID 的前台服务超时标记。
   Future<bool> acknowledgeForegroundServiceTimeout(String markerId) async {
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>(
@@ -2766,6 +2795,7 @@ class AgentBridge {
   /// 这份白名单不放进 `AppSettings`：它是**安全决定**，不该被"恢复默认设置"顺手清掉。
   static const _approvalsKey = 'heracles.approvals';
 
+  /// 读取已持久化的「始终允许」工具白名单。
   Future<List<String>> alwaysAllowedTools() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -3179,9 +3209,11 @@ class AgentBridge {
   Future<Map<String, dynamic>?> stopVoiceRecord() =>
       _voiceRecordCall('stopVoiceRecord');
 
+  /// 取消当前语音录音并丢弃临时音频文件。
   Future<Map<String, dynamic>?> cancelVoiceRecord() =>
       _voiceRecordCall('cancelVoiceRecord');
 
+  /// 统一调用宿主语音录音通道方法并转换返回结果。
   Future<Map<String, dynamic>?> _voiceRecordCall(String method) async {
     try {
       final m = await _channel.invokeMapMethod<dynamic, dynamic>(method);
@@ -3224,6 +3256,7 @@ class AgentBridge {
   static final StreamController<VoicePartial> _voicePartials =
       StreamController<VoicePartial>.broadcast();
 
+  /// 获取流式语音识别累积草稿事件的广播流。
   static Stream<VoicePartial> get voicePartials => _voicePartials.stream;
 
   /// 是否已有 UI 在监听草稿事件。
@@ -3331,10 +3364,11 @@ class AgentBridge {
         throw const AgentBridgeException('API Key 不对（401）');
       }
       if (resp.statusCode != 200) {
-        throw AgentBridgeException(
-          'HTTP ${resp.statusCode}：'
-          '${body.length > 100 ? body.substring(0, 100) : body}',
-        );
+        var snippet = hb.sanitizeMcpError(body, maxChars: 100);
+        if (apiKey.isNotEmpty) {
+          snippet = snippet.replaceAll(apiKey, '***');
+        }
+        throw AgentBridgeException('HTTP ${resp.statusCode}：$snippet');
       }
 
       final j = jsonDecode(body);
@@ -3556,6 +3590,7 @@ class AgentBridge {
     }
   }
 
+  /// 将平台通道返回的动态列表安全转换为字符串键映射列表。
   List<Map<String, dynamic>> _maps(dynamic list) => (list as List? ?? const [])
       .whereType<Map<dynamic, dynamic>>()
       .map((e) => e.cast<String, dynamic>())
@@ -3605,6 +3640,7 @@ class VoicePartial {
   /// 发出时刻（epoch 毫秒）。
   final int tsMs;
 
+  /// 将语音草稿对象序列化为键值映射。
   Map<String, dynamic> toMap() => {
     'sessionId': sessionId,
     'text': text,
@@ -4128,6 +4164,7 @@ class AgentEvent {
 
   /// 是不是 token 级（逐字）事件。
   bool get isDelta => type == kReasoningDelta || type == kStepDelta;
+  /// 判断当前事件类型是否为已知的契约事件类型。
   bool get isKnown => _knownTypes.contains(type);
 
   /// 终止事件 —— UI 用它结束"运行中"状态
@@ -4137,6 +4174,7 @@ class AgentEvent {
   bool get isExecutedTool =>
       (type == kToolStarted || type == kToolFinished) && tool != null;
 
+  /// 从事件映射反序列化构造 AgentEvent 实例。
   factory AgentEvent.fromMap(Map<String, dynamic> m) {
     final rawCache = m['cache'];
     final rawArgs = m['args'];
@@ -4232,6 +4270,7 @@ class EventCacheStats {
   /// provider 是否上报了缓存字段
   bool get reportingAvailable => cachedTokens != null;
 
+  /// 从缓存统计映射反序列化构造 EventCacheStats 实例。
   factory EventCacheStats.fromMap(Map<String, dynamic> m) => EventCacheStats(
     cachedTokens: (m['cachedTokens'] as num?)?.toInt(),
     promptTokens: (m['promptTokens'] as num?)?.toInt() ?? 0,
@@ -4317,6 +4356,7 @@ class AgentRunResult {
   /// 不能只闪一下红条或只写「运行失败」。来源 = 事件流里的 `kFailed.message`。
   final String? failureReason;
 
+  /// 从运行结果映射反序列化构造 AgentRunResult 实例。
   factory AgentRunResult.fromMap(Map<String, dynamic> m) {
     final rawTurns = (m['turns'] as List?) ?? const [];
     return AgentRunResult(
@@ -4403,6 +4443,7 @@ class AgentTurn {
       verdict.contains('拒绝') ||
       verdict.contains('循环');
 
+  /// 将本轮用量与耗时转换为 TurnMetrics 指标对象。
   TurnMetrics get metrics => TurnMetrics(
     cachedTokens: cachedTokens,
     promptTokens: promptTokens,
@@ -4410,6 +4451,7 @@ class AgentTurn {
     wallMs: wallMs,
   );
 
+  /// 从轮次记录映射反序列化构造 AgentTurn 实例。
   factory AgentTurn.fromMap(Map<String, dynamic> m) {
     final rawArgs = m['args'];
     return AgentTurn(
@@ -4543,6 +4585,7 @@ class _ForegroundDeadline {
   _DeadlineObserver? _observer;
   bool _done = false;
 
+  /// 注册生命周期监听并在前台时启动超时计时器。
   void start() {
     // 没有 WidgetsBinding（纯 Dart 单测）时退化成普通计时器 —— 功能不变，只是
     // 少了"后台停表"这层保护，而单测本来也不会切前后台。
@@ -4561,6 +4604,7 @@ class _ForegroundDeadline {
     }
   }
 
+  /// 安全读取当前应用生命周期状态，绑定未就绪时返回 null。
   AppLifecycleState? _currentLifecycle() {
     if (_observer == null) return null;
     try {
@@ -4570,6 +4614,7 @@ class _ForegroundDeadline {
     }
   }
 
+  /// 启动或重置一次性前台超时计时器。
   void _arm() {
     if (_done) return;
     _timer?.cancel();
@@ -4580,6 +4625,7 @@ class _ForegroundDeadline {
     });
   }
 
+  /// 暂停并取消当前前台超时计时器。
   void _disarm() {
     _timer?.cancel();
     _timer = null;
@@ -4598,6 +4644,7 @@ class _ForegroundDeadline {
     }
   }
 
+  /// 永久终止超时计时并注销生命周期观察者。
   void cancel() {
     _done = true;
     _disarm();
@@ -4608,6 +4655,7 @@ class _ForegroundDeadline {
     }
   }
 
+  /// 安全移除生命周期观察者，忽略绑定已销毁时的异常。
   static void runCatchingRemoveObserver(WidgetsBindingObserver o) {
     try {
       WidgetsBinding.instance.removeObserver(o);

@@ -116,6 +116,7 @@ class CompactionEvent {
   /// 省下的 token（决策口径；负数表示反而变大了 —— 那不该发生）。
   int get savedTokens => beforeTokens - afterTokens;
 
+  /// 序列化为用于日志、调试或通道传输的 JSON 映射。
   Map<String, dynamic> toJson() => <String, dynamic>{
         'trigger': trigger.name,
         'layers': [for (final l in layersRun) l.name],
@@ -132,6 +133,7 @@ class CompactionEvent {
         'clearedRefs': [for (final r in clearedRefs.values) r.toJson()],
       };
 
+  /// 返回包含触发原因、执行层与前后 token 变化的摘要字符串。
   @override
   String toString() => 'CompactionEvent(${trigger.name}: '
       '${layersRun.map((l) => l.name).join('→')}, '

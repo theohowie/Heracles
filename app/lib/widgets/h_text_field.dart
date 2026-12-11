@@ -84,6 +84,7 @@ class HTextField extends StatefulWidget {
   /// 圆角半径（搜索框常用 [HRadius.pill]，表单用 [HRadius.md]）。
   final double radius;
 
+  /// 创建统一输入框的状态对象。
   @override
   State<HTextField> createState() => _HTextFieldState();
 }
@@ -95,12 +96,14 @@ class _HTextFieldState extends State<HTextField> {
     });
   late final TextEditingController _ownController;
 
+  /// 初始化内部文本控制器及初始值。
   @override
   void initState() {
     super.initState();
     _ownController = TextEditingController(text: widget.initialValue ?? '');
   }
 
+  /// 释放焦点节点与内部文本控制器。
   @override
   void dispose() {
     _focus.dispose();
@@ -108,6 +111,7 @@ class _HTextFieldState extends State<HTextField> {
     super.dispose();
   }
 
+  /// 构建带标题、聚焦边框动效、清空按钮与错误提示的输入框。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

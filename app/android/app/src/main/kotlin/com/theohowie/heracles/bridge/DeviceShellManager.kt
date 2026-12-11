@@ -71,6 +71,7 @@ object DeviceShellManager {
         val isRoot: Boolean get() = uid == 0
     }
 
+    /** 查询 Stellar 服务连接状态、授权状态及运行 UID。 */
     fun stellarStatus(): StellarStatus = try {
         val ping = Stellar.pingBinder()
         StellarStatus(
@@ -82,6 +83,7 @@ object DeviceShellManager {
         StellarStatus(false, false)
     }
 
+    /** 查询 Shizuku 服务连接状态、授权状态及版本是否低于 v11。 */
     fun shizukuStatus(): Triple<Boolean, Boolean, Boolean> = try {
         val ping = Shizuku.pingBinder()
         val pre = runCatching { Shizuku.isPreV11() }.getOrDefault(false)
@@ -276,6 +278,7 @@ object DeviceShellManager {
     ) {
         val listener =
             object : Stellar.OnRequestPermissionResultListener {
+                /** 接收 Stellar 权限请求结果并异步执行挂起命令。 */
                 override fun onRequestPermissionResult(
                     requestCode: Int,
                     allowed: Boolean,

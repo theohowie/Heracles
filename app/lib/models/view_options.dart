@@ -19,6 +19,7 @@ enum SessionGrouping {
   const SessionGrouping(this.label);
   final String label;
 
+  /// 从名称字符串恢复分组方式，未知值默认按工作区分组。
   static SessionGrouping fromName(String? n) =>
       values.firstWhere((e) => e.name == n, orElse: () => byWorkspace);
 }
@@ -37,6 +38,7 @@ enum SessionSorting {
   const SessionSorting(this.label);
   final String label;
 
+  /// 从名称字符串恢复排序方式，未知值默认按最近更新排序。
   static SessionSorting fromName(String? n) =>
       values.firstWhere((e) => e.name == n, orElse: () => recent);
 }
@@ -55,6 +57,7 @@ enum SessionFilter {
   const SessionFilter(this.label);
   final String label;
 
+  /// 从名称字符串恢复筛选条件，未知值默认隐藏已归档会话。
   static SessionFilter fromName(String? n) =>
       values.firstWhere((e) => e.name == n, orElse: () => hideArchived);
 }
@@ -83,6 +86,7 @@ class ViewOptions {
   /// 更新 —— 用户下一次拖动时整表落盘，顺序从此稳定。
   final List<String> manualOrder;
 
+  /// 返回按指定字段覆写后的新视图选项副本。
   ViewOptions copyWith({
     SessionGrouping? grouping,
     SessionSorting? sorting,
@@ -96,6 +100,7 @@ class ViewOptions {
         manualOrder: manualOrder ?? this.manualOrder,
       );
 
+  /// 将视图选项序列化为 JSON 映射以便持久化。
   Map<String, dynamic> toJson() => {
         'grouping': grouping.name,
         'sorting': sorting.name,

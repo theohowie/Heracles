@@ -119,6 +119,7 @@ List<DateTime> nextRunTimes(
   return out;
 }
 
+/// 将动态时间字段解析为正整数毫秒时间戳，非法或非正数返回 null。
 int? _msOf(Object? v) {
   final n = v is num ? v.toInt() : int.tryParse('${v ?? ''}');
   if (n == null || n <= 0) return null;

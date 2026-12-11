@@ -51,8 +51,10 @@ class SkillView {
   final bool enabled;
   final String path;
 
+  /// 判断该技能是否为内置技能。
   bool get isBuiltin => source == ContractSkills.sourceBuiltin;
 
+  /// 返回更新了启用状态后的技能视图副本。
   SkillView copyWith({bool? enabled}) => SkillView(
     name: name,
     description: description,
@@ -70,6 +72,7 @@ class SkillView {
     'path': path,
   };
 
+  /// 返回技能视图的可读调试字符串。
   @override
   String toString() =>
       'SkillView(name: $name, source: $source, enabled: $enabled, path: $path)';
@@ -95,10 +98,13 @@ class SkillsSnapshot {
   final String? error;
   final String? code;
 
+  /// 判断本次技能清单加载是否成功。
   bool get ok => error == null;
 
+  /// 返回内置与用户技能合并后的完整列表。
   List<SkillView> get all => <SkillView>[...builtin, ...user];
 
+  /// 按名称查找对应的技能视图，未找到时返回 null。
   SkillView? viewOf(String name) {
     for (final v in all) {
       if (v.name == name) return v;
@@ -106,6 +112,7 @@ class SkillsSnapshot {
     return null;
   }
 
+  /// 返回技能清单快照的可读调试字符串。
   @override
   String toString() =>
       'SkillsSnapshot(ok: $ok, builtin: ${builtin.length}, '
@@ -230,6 +237,7 @@ class SkillsService {
     }
   }
 
+  /// 获取内置与用户技能合并后的清单快照。
   Future<SkillsSnapshot> listSkills() async {
     var ws = _normalizedWorkspace;
     // ★ 2026-11-27（用户裁定：技能是全局的）：
@@ -504,6 +512,7 @@ class SkillsService {
   // 通道
   // ==========================================================================
 
+  /// 调用宿主技能方法通道并统一处理缺失或异常情况。
   Future<_Reply> _invoke(String method, Map<String, Object?> arguments) async {
     try {
       final data = await _channel
@@ -551,6 +560,7 @@ class SkillsService {
     return t;
   }
 
+  /// 根据启停状态表构建内置技能视图列表。
   List<SkillView> _builtinViews(Map<String, bool> enabled) => <SkillView>[
     for (final e in builtinSkillEntries())
       SkillView(
@@ -572,6 +582,7 @@ class SkillsService {
     code: errChannelMissing,
   );
 
+  /// 构造技能加载失败时的降级快照（保留内置技能）。
   SkillsSnapshot _failedSnapshot(String message, {String? code}) =>
       SkillsSnapshot(
         builtin: _builtinViews(const <String, bool>{}),
@@ -581,6 +592,7 @@ class SkillsService {
         code: code,
       );
 
+  /// 在本地缓存快照中同步更新指定技能的启用状态。
   void _applyEnabled(String name, bool enabled) {
     final snapshot = _last;
     if (snapshot == null) return;
@@ -595,6 +607,7 @@ class SkillsService {
     );
   }
 
+  /// 从本地缓存快照中移除已卸载的用户技能。
   void _dropFromSnapshot(String name) {
     final snapshot = _last;
     if (snapshot == null) return;
@@ -608,6 +621,7 @@ class SkillsService {
     );
   }
 
+  /// 从宿主返回数据中安全提取技能启停状态映射表。
   Map<String, bool> _enabledOf(Object? raw) {
     final out = <String, bool>{};
     if (raw is Map) {
@@ -620,17 +634,20 @@ class SkillsService {
     return out;
   }
 
+  /// 从宿主返回数据中安全提取非空字符串列表。
   List<String> _stringListOf(Object? raw) => <String>[
     if (raw is List)
       for (final e in raw)
         if (e is String && e.trim().isNotEmpty) e,
   ];
 
+  /// 提取宿主响应中的错误信息，缺失时返回兜底文案。
   String _errorOf(Map<String, Object?> data, String fallback) {
     final e = data['error'];
     return e is String && e.trim().isNotEmpty ? e : fallback;
   }
 
+  /// 提取宿主响应中的错误码，缺失或为空时返回 null。
   String? _codeOf(Map<String, Object?> data) {
     final c = data['code'];
     return c is String && c.trim().isNotEmpty ? c : null;

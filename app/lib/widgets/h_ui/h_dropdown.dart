@@ -50,6 +50,7 @@ class HDropdown<T> extends StatefulWidget {
   final bool enabled;
   final double radius;
 
+  /// 创建下拉选择框的状态对象。
   @override
   State<HDropdown<T>> createState() => _HDropdownState<T>();
 }
@@ -57,6 +58,7 @@ class HDropdown<T> extends StatefulWidget {
 class _HDropdownState<T> extends State<HDropdown<T>> {
   bool _open = false;
 
+  /// 弹出单选列表抽屉并处理用户选中的新选项。
   Future<void> _handleTap() async {
     if (!widget.enabled || widget.onChanged == null || widget.options.isEmpty) {
       return;
@@ -79,6 +81,7 @@ class _HDropdownState<T> extends State<HDropdown<T>> {
     }
   }
 
+  /// 构建带动画边框与旋转箭头的下拉选择框。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);

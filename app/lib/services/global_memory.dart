@@ -314,6 +314,7 @@ class GlobalMemory {
   final DeviceChannelClient? _ch;
   final ScopedMemoryService? _service;
 
+  /// 获取设备通道客户端（未注入时使用默认实例）。
   DeviceChannelClient get _channel => _ch ?? const DeviceChannelClient();
 
   /// 用户路径的记忆服务（global 写走 `memory.userEdit`）。
@@ -655,6 +656,7 @@ class MemoryEntry {
   /// session 作用域时的会话 id（其它作用域恒 `null`）。
   final String? sid;
 
+  /// 判断记忆条目在指定时刻是否尚未过期。
   bool isAlive([int? nowMs]) =>
       expiresAt == null || expiresAt! > (nowMs ?? DateTime.now().millisecondsSinceEpoch);
 }

@@ -55,6 +55,7 @@ class KeepaliveRow extends StatelessWidget {
   /// 右侧控件（胶囊 / 按钮）；null = 行尾留白。
   final Widget? trailing;
 
+  /// 构建与设备权限页同规格的单条后台保活设置行。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -113,6 +114,7 @@ class BackgroundKeepaliveCard extends StatefulWidget {
   /// 电池优化是否已忽略（Android 侧写入；缺省 = 未知，不编）
   static const String prefsBatteryIgnored = 'heracles.bg.batteryIgnored';
 
+  /// 创建状态对象。
   @override
   State<BackgroundKeepaliveCard> createState() =>
       _BackgroundKeepaliveCardState();
@@ -143,6 +145,7 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
   /// 是否点过「去授权」——点过而状态仍未变 ⇒ 明说"没有生效"。
   bool _batteryAttempted = false;
 
+  /// 注册生命周期监听并加载保活状态与自启动引导。
   @override
   void initState() {
     super.initState();
@@ -151,6 +154,7 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
     _loadAutostartGuide();
   }
 
+  /// 移除生命周期监听并释放状态资源。
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -163,6 +167,7 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
     if (state == AppLifecycleState.resumed) _reloadPrefs();
   }
 
+  /// 从本地偏好存储重新读取电池优化和上次被杀记录。
   Future<void> _reloadPrefs() async {
     try {
       final p = await SharedPreferences.getInstance();
@@ -178,6 +183,7 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
     }
   }
 
+  /// 通过设备桥加载当前厂商的自启动设置引导路径。
   Future<void> _loadAutostartGuide() async {
     try {
       final g = await _bridge.autostartGuide();
@@ -288,6 +294,7 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
       ),
     );
   }
+  /// 构建包含前台服务、电池优化与自启动入口的保活卡片。
   @override
   Widget build(BuildContext context) {
     final h = Hue.of(context);
@@ -430,6 +437,7 @@ class _BackgroundKeepaliveCardState extends State<BackgroundKeepaliveCard>
     );
   }
 
+  /// 构建行间的缩进分隔线。
   Widget _rowDivider(Hue h) =>
       Divider(height: 1, indent: 18, endIndent: 18, color: h.border);
 

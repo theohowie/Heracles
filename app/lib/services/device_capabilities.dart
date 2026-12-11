@@ -184,11 +184,14 @@ class DeviceRunCommandCanceller {
   final Map<String, Future<void> Function()> _cancelers = {};
   bool _cancelled = false;
 
+  /// 当前 Run 是否已触发取消。
   bool get isCancelled => _cancelled;
 
+  /// 生成唯一的设备命令执行 ID。
   static String newExecutionId() =>
       '${DateTime.now().microsecondsSinceEpoch}-${_sequence++}';
 
+  /// 注册单次命令的取消回调并返回执行 ID；若已取消则返回 null。
   String? register(Future<void> Function(String executionId) cancel) {
     if (_cancelled) return null;
     final executionId = newExecutionId();
@@ -196,8 +199,10 @@ class DeviceRunCommandCanceller {
     return executionId;
   }
 
+  /// 注销已完成命令的取消回调。
   void unregister(String executionId) => _cancelers.remove(executionId);
 
+  /// 标记已取消并并发触发所有待执行命令的取消回调。
   Future<void> cancelAll() async {
     if (_cancelled) return;
     _cancelled = true;
@@ -222,11 +227,13 @@ class DevicePhoneAutomationCapability implements PhoneAutomationCapability {
 
   final DeviceChannelClient _ch;
 
+  /// 从通道响应中提取错误文本。
   String _error(Map<String, Object?> raw) {
     final error = (raw['error'] as String?)?.trim() ?? '';
     return error.isEmpty ? '手机接管通道失败（无错误详情）。' : error;
   }
 
+  /// 将通道失败响应转换为 `CapabilityFailure`。
   CapabilityFailure _failure(
     Map<String, Object?> raw, {
     required bool isRetryable,
@@ -236,6 +243,7 @@ class DevicePhoneAutomationCapability implements PhoneAutomationCapability {
     code: (raw['code'] as String?)?.trim(),
   );
 
+  /// 查询手机无障碍接管能力状态。
   @override
   Future<CapabilityResult> status() async {
     final raw = await _ch.call('phone.status');
@@ -245,6 +253,7 @@ class DevicePhoneAutomationCapability implements PhoneAutomationCapability {
     return CapabilitySuccess(jsonEncode(raw), metadata: raw);
   }
 
+  /// 通过无障碍服务抓取当前屏幕的界面 XML。
   @override
   Future<CapabilityResult> observe() async {
     final raw = await _ch.call('phone.observe');
@@ -267,6 +276,7 @@ class DevicePhoneAutomationCapability implements PhoneAutomationCapability {
     );
   }
 
+  /// 执行无障碍界面交互动作。
   @override
   Future<CapabilityResult> act(String action, Map<String, dynamic> args) async {
     final raw = await _ch.call('phone.act', <String, Object?>{
@@ -282,6 +292,7 @@ class DevicePhoneAutomationCapability implements PhoneAutomationCapability {
     );
   }
 
+  /// 按包名或应用名启动目标应用。
   @override
   Future<CapabilityResult> launchApp(String target) async {
     final raw = await _ch.call('phone.launchApp', <String, Object?>{
@@ -303,6 +314,7 @@ class DevicePhoneAutomationCapability implements PhoneAutomationCapability {
     );
   }
 
+  /// 显示灵动岛状态悬浮窗并返回是否可见。
   Future<bool> showIsland({
     required String sessionId,
     required String workspacePath,
@@ -316,6 +328,7 @@ class DevicePhoneAutomationCapability implements PhoneAutomationCapability {
     return raw['ok'] == true && raw['visible'] == true;
   }
 
+  /// 更新灵动岛悬浮窗的展示文案。
   Future<bool> updateIsland(String text) async {
     final raw = await _ch.call('phone.island.update', <String, Object?>{
       'text': text,
@@ -323,6 +336,7 @@ class DevicePhoneAutomationCapability implements PhoneAutomationCapability {
     return raw['ok'] == true;
   }
 
+  /// 隐藏灵动岛悬浮窗。
   Future<void> hideIsland() async {
     await _ch.call('phone.island.hide');
   }
@@ -578,6 +592,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     return '$_root/${parts.join('/')}';
   }
 
+  /// 构造包含最近一次路径解析错误信息的失败结果。
   CapabilityFailure _fail() => CapabilityFailure(_lastError ?? '路径无法解析（未知原因）。');
 
   /// 绝对路径 → 相对工作区的展示形式（`''` → `.`）。
@@ -595,6 +610,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
 
   // ------------------------------------------------------------------ list
 
+  /// 列出工作区指定目录下的文件和子目录。
   @override
   Future<CapabilityResult> list(
     String path, {
@@ -667,6 +683,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     return out;
   }
 
+  /// 将文件或目录条目格式化为可读的单行描述。
   String _describeEntry(_FsEntry e) {
     final rel = relativeOf(e.path);
     if (e.isDir) return '[目录] $rel/';
@@ -675,6 +692,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
 
   // ------------------------------------------------------------------ read
 
+  /// 按行号区间读取工作区文本文件并附加行号前缀。
   @override
   Future<CapabilityResult> read(
     String path, {
@@ -874,6 +892,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     }
   }
 
+  /// 将工作区内的 HTML 文件渲染为指定尺寸的图片文件。
   @override
   Future<CapabilityResult> renderHtmlToImage({
     required String htmlPath,
@@ -919,6 +938,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
   }
   // ------------------------------------------------------------------ write
 
+  /// 将文本内容写入工作区指定文件（新建或覆盖）。
   @override
   Future<CapabilityResult> write(String path, String content) async {
     final abs = resolve(path);
@@ -943,6 +963,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
 
   // ------------------------------------------------------------------ edit
 
+  /// 在未截断的工作区文本文件中执行唯一匹配的文本替换。
   @override
   Future<CapabilityResult> edit(
     String path,
@@ -1041,6 +1062,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     return b.length > 120 ? '${b.substring(0, 120)}…' : b;
   }
 
+  /// 计算两个字符串的最长公共前缀长度。
   int _commonPrefixLen(String a, String b) {
     final n = a.length < b.length ? a.length : b.length;
     var i = 0;
@@ -1050,6 +1072,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     return i;
   }
 
+  /// 生成文本修改前后的行数变化说明。
   String _lineDelta(String before, String after) {
     final b = const LineSplitter().convert(before).length;
     final a = const LineSplitter().convert(after).length;
@@ -1123,6 +1146,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     );
   }
 
+  /// 解析 unified diff 补丁中的全部 hunk 块。
   List<_Hunk> _parseHunks(String patch) {
     final hunks = <_Hunk>[];
     _Hunk? current;
@@ -1169,6 +1193,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     r'^@@\s+-(\d+)(?:,(\d+))?\s+\+(\d+)(?:,(\d+))?\s+@@',
   );
 
+  /// 将单个 hunk 应用到文件行列表，先按声明行号匹配再回退全文件搜索。
   _HunkOutcome _applyHunk(
     List<String> lines,
     _Hunk hunk,
@@ -1215,6 +1240,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     return _HunkOutcome.ok(result);
   }
 
+  /// 检查从指定行号起是否精确匹配期望的行序列，返回起始索引或 -1。
   int _matchAt(List<String> lines, List<String> expected, int from) {
     if (expected.isEmpty) return from.clamp(0, lines.length);
     if (from < 0 || from + expected.length > lines.length) return -1;
@@ -1224,6 +1250,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     return from;
   }
 
+  /// 生成用于错误提示的最多 8 行代码片段预览。
   String _preview(List<String> lines) {
     if (lines.isEmpty) return '  （空）';
     final shown = lines.take(8).map((l) => '  | $l').join('\n');
@@ -1232,6 +1259,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
 
   // -------------------------------------------------------- mkdir / exists
 
+  /// 在工作区内创建目录。
   @override
   Future<CapabilityResult> mkdir(String path) async {
     final abs = resolve(path);
@@ -1246,6 +1274,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     );
   }
 
+  /// 检查工作区指定路径是否存在。
   @override
   Future<bool> exists(String path) async {
     final abs = resolve(path);
@@ -1257,6 +1286,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
 
   // ------------------------------------------------------------- delete
 
+  /// 删除工作区内的文件或目录（拒绝删除工作区根目录）。
   @override
   Future<CapabilityResult> delete(String path, {bool recursive = false}) async {
     final abs = resolve(path);
@@ -1283,6 +1313,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
 
   // --------------------------------------------------------- move / copy
 
+  /// 在工作区内移动或重命名文件或目录。
   @override
   Future<CapabilityResult> move(String from, String to) async {
     final fromAbs = resolve(from);
@@ -1306,6 +1337,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
     return CapabilitySuccess('已移动 `${from.trim()}` → `${to.trim()}`。$extra');
   }
 
+  /// 在工作区内复制文件或目录。
   @override
   Future<CapabilityResult> copy(String from, String to) async {
     final fromAbs = resolve(from);
@@ -1324,6 +1356,7 @@ class DeviceWorkspaceCapability implements WorkspaceCapability {
 
   // ------------------------------------------------------------ findFiles
 
+  /// 按 glob 模式在工作区中查找匹配的文件路径。
   @override
   Future<CapabilityResult> findFiles(
     String pattern, {
@@ -1613,6 +1646,7 @@ class _Hunk {
 class _Glob {
   const _Glob._();
 
+  /// 将 glob 模式字符串编译为匹配的正则表达式。
   static RegExp toRegExp(String pattern) {
     final buf = StringBuffer('^');
     var i = 0;
@@ -1716,6 +1750,7 @@ class DeviceShellCapability implements ShellCapability {
   final DeviceChannelClient _ch;
   final DeviceRunCommandCanceller? _commandCanceller;
 
+  /// 通过设备通道执行手机 Shell 命令并区分超时、无通道与非零退出。
   @override
   Future<CapabilityResult> run(
     String command, {
@@ -1956,6 +1991,7 @@ class DeviceSkillsCapability implements SkillsCapability {
 
   final SkillInstaller _installer;
 
+  /// 将技能内容组装为 SKILL.md 并安装到全局技能目录。
   @override
   Future<CapabilityResult> installSkill({
     required String name,
@@ -2023,9 +2059,11 @@ class ChannelHealthCapability implements DeviceHealthCapability {
     );
   }
 
+  /// 读取当前设备电量百分比（0–100）。
   @override
   Future<int?> batteryPercent() async => (await snapshot()).batteryPercent;
 
+  /// 读取当前设备电池温度（摄氏度）。
   @override
   Future<double?> temperatureCelsius() async =>
       (await snapshot()).temperatureCelsius;
@@ -2231,9 +2269,11 @@ class ChannelSandboxCapability implements SandboxCapability {
     return _ready!;
   }
 
+  /// 检查沙箱基础环境是否已就绪（必要时自动解包内置 rootfs）。
   @override
   Future<bool> isReady() => ensureReady();
 
+  /// 在内联 PRoot 沙箱中执行命令并按执行 ID 隔离流式输出。
   @override
   Future<CapabilityResult> run(
     String command, {
@@ -2385,6 +2425,7 @@ class ChannelSandboxCapability implements SandboxCapability {
     }
   }
 
+  /// 重置沙箱环境或回滚到指定快照，并使挂载缓存失效。
   @override
   Future<CapabilityResult> reset({String snapshot = ''}) async {
     final st = await _sandbox.reset(snapshot: snapshot);
@@ -2445,9 +2486,11 @@ class _UserWorkspaceMount {
   final String? failedReason;
   final bool skippedRegister;
 
+  /// 用户工作区是否已挂载到沙箱。
   bool get isMounted =>
       wireState == 'mounted' || wireState == 'mounted(already)';
 
+  /// 当前工作区是否为无物理路径的 SAF 目录。
   bool get isSaf => wireState == 'saf-no-physical-path';
 }
 
@@ -2532,10 +2575,12 @@ class DeviceApkCapability implements ApkCapability {
     return _notImplemented;
   }
 
+  /// 反编译 APK（当前 Dart 后端尚未接线，返回未实现）。
   @override
   Future<CapabilityResult> decompile(String apkPath, String outDir) async =>
       _notImplemented;
 
+  /// 从 smali 目录重打包 APK（当前 Dart 后端尚未接线，返回未实现）。
   @override
   Future<CapabilityResult> recompile({
     required String smaliDir,
@@ -2546,9 +2591,11 @@ class DeviceApkCapability implements ApkCapability {
     return _notImplemented;
   }
 
+  /// 对 APK 签名（先检查 T2 编译环境，未就绪则引导激活）。
   @override
   Future<CapabilityResult> sign(String apkPath) async => _gate();
 
+  /// 安装 APK（先检查 T2 编译环境，未就绪则引导激活）。
   @override
   Future<CapabilityResult> install(String apkPath) async => _gate();
 }
@@ -2878,6 +2925,7 @@ class DeviceWebCapability implements WebCapability {
     return '无法识别的地址长度（${bytes.length}B）';
   }
 
+  /// 构造 SSRF 拦截后返回给模型的安全拒绝说明。
   static String _blockedMessage(String what, String why) =>
       '拒绝访问 `$what`：$why。\n'
       'web_fetch 不允许访问本机 / 内网 / 云元数据地址 —— '
@@ -3064,6 +3112,7 @@ class DeviceNotificationCapability implements NotificationCapability {
 
   final MethodChannel channel;
 
+  /// 通过系统通道发送本地通知，并在无权限或无响应时如实返回失败。
   @override
   Future<CapabilityResult> notify(
     String title,
@@ -3216,6 +3265,7 @@ class ScopedMemoryCapability extends MemoryCapability {
   Future<CapabilityResult> append(String note) =>
       appendScoped(defaultWriteScope, note);
 
+  /// 向指定作用域（仅限 session 或 workspace）追加一条长期记忆。
   @override
   Future<CapabilityResult> appendScoped(
     MemoryScope scope,
