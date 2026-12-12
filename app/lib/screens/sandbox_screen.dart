@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../services/sandbox_service.dart';
 import '../widgets/sandbox_env_section.dart';
+import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../widgets/bw_approval.dart';
@@ -161,7 +162,7 @@ class _SandboxScreenState extends State<SandboxScreen> {
         title: Text(tr('沙箱')),
         leading: IconButton(
           icon: const Icon(AppIcons.back, size: 21),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => AdaptiveLayout.adaptivePop(context),
         ),
       ),
       body: ListView(

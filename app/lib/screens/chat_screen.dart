@@ -2776,11 +2776,13 @@ class _ChatScreenState extends State<ChatScreen> {
             .where((s) => s.starred && !s.archived)
             .length,
         onOpenStarred: _openStarredPage,
+        starredBuilder: _buildStarredPage,
         archivedCountLoader: () => _workspaces
             .expand((w) => w.sessions)
             .where((s) => s.archived)
             .length,
         onOpenArchived: _openArchivedPage,
+        archivedBuilder: _buildArchivedPage,
         onCustomizePet: _startCustomizePetFlow,
       ),
     ));
@@ -2821,25 +2823,46 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// **收藏对话页**（从设置「工作区」组打开）。
-  Future<void> _openStarredPage() async {
+  Widget _buildStarredPage() {
     final items = <(HWorkspace, HSession)>[
       for (final w in _workspaces)
         for (final s in w.sessions)
           if (s.starred && !s.archived) (w, s),
     ];
+    return ArchivedSessionsScreen(
+      starredMode: true,
+      items: items,
+      onOpen: (wid, sid) {
+        Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+        _selectSession(wid, sid, popFirst: false);
+      },
+      onUnarchive: _toggleStar,
+      onDelete: _deleteSession,
+    );
+  }
+
+  Future<void> _openStarredPage() async {
     await Navigator.of(context).push(
       CupertinoPageRoute(
-        builder: (_) => ArchivedSessionsScreen(
-          starredMode: true,
-          items: items,
-          onOpen: (wid, sid) {
-            Navigator.of(context).popUntil((r) => r.isFirst);
-            _selectSession(wid, sid, popFirst: false);
-          },
-          onUnarchive: _toggleStar,
-          onDelete: _deleteSession,
-        ),
+        builder: (_) => _buildStarredPage(),
       ),
+    );
+  }
+
+  Widget _buildArchivedPage() {
+    final items = <(HWorkspace, HSession)>[
+      for (final w in _workspaces)
+        for (final s in w.sessions)
+          if (s.archived) (w, s),
+    ];
+    return ArchivedSessionsScreen(
+      items: items,
+      onOpen: (wid, sid) {
+        Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+        _selectSession(wid, sid, popFirst: false);
+      },
+      onUnarchive: _toggleArchive,
+      onDelete: _deleteSession,
     );
   }
 
@@ -2847,22 +2870,9 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 已归档会话；打开某条 = 退回聊天页并切换过去（仍保持已归档，
   /// 与抽屉里点开已归档会话同口径）。
   Future<void> _openArchivedPage() async {
-    final items = <(HWorkspace, HSession)>[
-      for (final w in _workspaces)
-        for (final s in w.sessions)
-          if (s.archived) (w, s),
-    ];
     await Navigator.of(context).push(
       CupertinoPageRoute(
-        builder: (_) => ArchivedSessionsScreen(
-          items: items,
-          onOpen: (wid, sid) {
-            Navigator.of(context).popUntil((r) => r.isFirst);
-            _selectSession(wid, sid, popFirst: false);
-          },
-          onUnarchive: _toggleArchive,
-          onDelete: _deleteSession,
-        ),
+        builder: (_) => _buildArchivedPage(),
       ),
     );
   }
@@ -6805,25 +6815,34 @@ class _ChatScreenState extends State<ChatScreen> {
             return Row(
           children: [
             if (isTablet)
-              AnimatedContainer(
-                key: const Key('tablet-left-sidebar-shell'),
-                duration: layoutTier == LayoutTier.medium && _tabletWorkbenchOpen
-                    ? Duration.zero
-                    : const Duration(milliseconds: 240),
-                curve: Curves.easeOutCubic,
-                width: tabletLeftVisible ? AdaptiveLayout.leftSidebarWidth : 0,
-                child: ClipRect(
-                  child: OverflowBox(
-                    alignment: Alignment.centerLeft,
-                    minWidth: AdaptiveLayout.leftSidebarWidth,
-                    maxWidth: AdaptiveLayout.leftSidebarWidth,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border(
-                          right: BorderSide(color: h.border, width: 1),
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onHorizontalDragEnd: (details) {
+                  final vx = details.primaryVelocity ?? 0;
+                  if (tabletLeftVisible && vx < -240) {
+                    _toggleTabletLeft(layoutTier);
+                  }
+                },
+                child: AnimatedContainer(
+                  key: const Key('tablet-left-sidebar-shell'),
+                  duration: layoutTier == LayoutTier.medium && _tabletWorkbenchOpen
+                      ? Duration.zero
+                      : const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
+                  width: tabletLeftVisible ? AdaptiveLayout.leftSidebarWidth : 0,
+                  child: ClipRect(
+                    child: OverflowBox(
+                      alignment: Alignment.centerLeft,
+                      minWidth: AdaptiveLayout.leftSidebarWidth,
+                      maxWidth: AdaptiveLayout.leftSidebarWidth,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            right: BorderSide(color: h.border, width: 1),
+                          ),
                         ),
+                        child: buildWorkspaceDrawerWidget(embedded: true),
                       ),
-                      child: buildWorkspaceDrawerWidget(embedded: true),
                     ),
                   ),
                 ),
@@ -7497,39 +7516,93 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
           );
 
+          Widget mainBody;
           if (!isTablet || !_tabletWorkbenchOpen) {
-            return chatBody;
+            mainBody = chatBody;
+          } else {
+            final workbenchPane = WorkbenchPane(
+              activeTool: _tabletWorkbenchTool,
+              onSelectTool: (tool) =>
+                  setState(() => _tabletWorkbenchTool = tool),
+              swapped: _tabletWorkbenchSwapped,
+              onToggleSwap: _toggleTabletSwap,
+              onClose: () =>
+                  _toggleTabletWorkbench(layoutTier, forceOpen: false),
+              liveSubAgents: _liveSubAgentsNotifier,
+              leadTitle: _activeSession?.title ?? _workspaceName,
+              leadModel: widget.settings.value.effectiveProvider?.model ?? '',
+              leadRunning: _busy,
+              viewingSubAgentId: _viewingSubAgentId,
+              sharedTasks: _planSteps ?? const <String>[],
+              sharedDone: _planDone,
+              sharedActive: _planActive,
+              sharedCancelled: _planCancelled,
+              onSelectLead: () {
+                if (_viewingSubAgentId != null) {
+                  setState(() => _viewingSubAgentId = null);
+                  _scrollToBottom(force: true, settle: true);
+                }
+              },
+              onOpenSubAgent: _openSubAgentScreen,
+              workspaceName: _activeWorkspace?.name,
+              workspacePath: _activeWorkspace?.path,
+            );
+
+            mainBody = _buildTabletSplitBody(
+              chatBody: chatBody,
+              workbenchPane: workbenchPane,
+            );
           }
 
-          final workbenchPane = WorkbenchPane(
-            activeTool: _tabletWorkbenchTool,
-            onSelectTool: (tool) => setState(() => _tabletWorkbenchTool = tool),
-            swapped: _tabletWorkbenchSwapped,
-            onToggleSwap: _toggleTabletSwap,
-            onClose: () => _toggleTabletWorkbench(layoutTier, forceOpen: false),
-            liveSubAgents: _liveSubAgentsNotifier,
-            leadTitle: _activeSession?.title ?? _workspaceName,
-            leadModel: widget.settings.value.effectiveProvider?.model ?? '',
-            leadRunning: _busy,
-            viewingSubAgentId: _viewingSubAgentId,
-            sharedTasks: _planSteps ?? const <String>[],
-            sharedDone: _planDone,
-            sharedActive: _planActive,
-            sharedCancelled: _planCancelled,
-            onSelectLead: () {
-              if (_viewingSubAgentId != null) {
-                setState(() => _viewingSubAgentId = null);
-                _scrollToBottom(force: true, settle: true);
-              }
-            },
-            onOpenSubAgent: _openSubAgentScreen,
-            workspaceName: _activeWorkspace?.name,
-            workspacePath: _activeWorkspace?.path,
-          );
+          if (!isTablet) return mainBody;
 
-          return _buildTabletSplitBody(
-            chatBody: chatBody,
-            workbenchPane: workbenchPane,
+          // 平板保留左右边缘滑动呼出侧边栏与右侧工作台的手势
+          return Stack(
+            children: [
+              mainBody,
+              if (!tabletLeftVisible)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 36,
+                  child: GestureDetector(
+                    key: const Key('tablet-left-edge-swipe'),
+                    behavior: HitTestBehavior.translucent,
+                    onHorizontalDragUpdate: (details) {
+                      if (details.delta.dx > 12) {
+                        _toggleTabletLeft(layoutTier, forceOpen: true);
+                      }
+                    },
+                    onHorizontalDragEnd: (details) {
+                      if ((details.primaryVelocity ?? 0) > 220) {
+                        _toggleTabletLeft(layoutTier, forceOpen: true);
+                      }
+                    },
+                  ),
+                ),
+              if (!_tabletWorkbenchOpen)
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 36,
+                  child: GestureDetector(
+                    key: const Key('tablet-right-edge-swipe'),
+                    behavior: HitTestBehavior.translucent,
+                    onHorizontalDragUpdate: (details) {
+                      if (details.delta.dx < -12) {
+                        _toggleTabletWorkbench(layoutTier, forceOpen: true);
+                      }
+                    },
+                    onHorizontalDragEnd: (details) {
+                      if ((details.primaryVelocity ?? 0) < -220) {
+                        _toggleTabletWorkbench(layoutTier, forceOpen: true);
+                      }
+                    },
+                  ),
+                ),
+            ],
           );
         },
       ),

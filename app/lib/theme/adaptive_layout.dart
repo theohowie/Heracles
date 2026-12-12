@@ -59,6 +59,20 @@ class AdaptiveLayout {
 
   static bool useSettingsSplit(BuildContext context) =>
       useSettingsSplitWidth(MediaQuery.sizeOf(context).width);
+
+  /// 统一安全返回：优先弹出当前（含右侧分栏子 Navigator）路由；
+  /// 若当前已在子 Navigator 根路由，则回退到根 Navigator 返回上一页，避免把分栏弹空。
+  static void adaptivePop(BuildContext context) {
+    final nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.pop();
+      return;
+    }
+    final rootNav = Navigator.of(context, rootNavigator: true);
+    if (rootNav.canPop()) {
+      rootNav.pop();
+    }
+  }
 }
 
 /// 主槽与副槽之间的极简可拖拽竖向分割条。

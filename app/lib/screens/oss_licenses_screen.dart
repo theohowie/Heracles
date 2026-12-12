@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../data/open_source_licenses.dart';
+import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 
@@ -30,7 +31,7 @@ class OssLicensesScreen extends StatelessWidget {
         title: Text(tr('开源许可')),
         leading: IconButton(
           icon: const Icon(AppIcons.back, size: 21),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => AdaptiveLayout.adaptivePop(context),
         ),
       ),
       body: ListView(
@@ -162,7 +163,7 @@ class OssLicenseDetailScreen extends StatelessWidget {
         title: Text(entry.name),
         leading: IconButton(
           icon: const Icon(AppIcons.back, size: 21),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => AdaptiveLayout.adaptivePop(context),
         ),
       ),
       body: ListView(

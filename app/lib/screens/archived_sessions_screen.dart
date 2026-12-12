@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../models/workspace.dart';
+import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../widgets/bw_approval.dart';
@@ -102,7 +103,7 @@ class _ArchivedSessionsScreenState extends State<ArchivedSessionsScreen> {
         title: Text(tr(widget.starredMode ? '收藏对话' : '已归档对话')),
         leading: IconButton(
           icon: const Icon(AppIcons.back, size: 21),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => AdaptiveLayout.adaptivePop(context),
         ),
       ),
       body: _items.isEmpty

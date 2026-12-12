@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../services/voice_cloud_asr.dart';
 import '../services/voice_service.dart';
+import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../theme/pressable.dart';
@@ -161,7 +162,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
         title: Text(tr('语音识别')),
         leading: IconButton(
           icon: const Icon(AppIcons.back, size: 21),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => AdaptiveLayout.adaptivePop(context),
         ),
         // T1-2：说明收进「?」上拉抽屉（页面不再堆三段长文）。
         actions: [

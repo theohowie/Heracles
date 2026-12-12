@@ -21,6 +21,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:heracles/i18n/l10n.dart';
 
 import '../services/bot_service.dart';
+import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../widgets/brand_icons.dart';
@@ -61,7 +62,7 @@ class _RobotAccessScreenState extends State<RobotAccessScreen> {
         title: Text(tr('机器人接入')),
         leading: IconButton(
           icon: const Icon(AppIcons.back, size: 21),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => AdaptiveLayout.adaptivePop(context),
         ),
       ),
       body: AnimatedBuilder(

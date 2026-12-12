@@ -8,6 +8,7 @@ import 'package:heracles/screens/settings_screen.dart';
 import 'package:heracles/services/settings_controller.dart';
 import 'package:heracles/theme/adaptive_layout.dart';
 import 'package:heracles/theme/app_theme.dart';
+import 'package:heracles/theme/cupertino_kit.dart';
 
 import 'support/secure_storage_mock.dart';
 
@@ -122,8 +123,28 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     expect(tester.getSize(leftShell).width, 0.0);
 
-    // 2. 点击右侧工作台按钮 -> 挤压中间区域展开工作台 + 分割条
-    await tester.tap(find.byKey(const Key('tablet-toggle-workbench')));
+    // 保留平板左边缘右滑呼出侧边栏
+    expect(find.byKey(const Key('tablet-left-edge-swipe')), findsOneWidget);
+    await tester.drag(
+      find.byKey(const Key('tablet-left-edge-swipe')),
+      const Offset(80, 0),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(tester.getSize(leftShell).width, AdaptiveLayout.leftSidebarWidth);
+
+    // 再次收起左栏，测试右边缘左滑呼出工作台
+    await tester.tap(find.byKey(const Key('tablet-toggle-left')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(tester.getSize(leftShell).width, 0.0);
+
+    // 2. 右边缘左滑 -> 挤压中间区域展开工作台 + 分割条
+    expect(find.byKey(const Key('tablet-right-edge-swipe')), findsOneWidget);
+    await tester.drag(
+      find.byKey(const Key('tablet-right-edge-swipe')),
+      const Offset(-80, 0),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.byKey(const Key('workbench-embedded-pane')), findsOneWidget);
@@ -213,9 +234,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('settings-split-layout')), findsOneWidget);
-    // 点左侧「外观」，右侧切到外观页
+    // 右侧设置二级页必须带返回按钮（左栏页顶栏 1 个 + 右侧二级页 1 个 = 至少 2 个）
+    expect(find.byIcon(AppIcons.back), findsNWidgets(2));
+    // 点左侧「外观」，右侧切到外观页且仍有返回按钮
     await tester.tap(find.text('外观').first);
     await tester.pumpAndSettle();
+    expect(find.byIcon(AppIcons.back), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
 }

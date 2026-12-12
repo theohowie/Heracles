@@ -20,6 +20,7 @@ import 'package:flutter/material.dart';
 import '../services/agent_bridge.dart';
 import '../services/agent_docs_service.dart';
 import '../services/device_capabilities.dart';
+import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../widgets/bw_approval.dart';
@@ -338,7 +339,7 @@ class _AgentFilesScreenState extends State<AgentFilesScreen> {
         title: Text(tr('Agent 档案')),
         leading: IconButton(
           icon: const Icon(AppIcons.back, size: 21),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => AdaptiveLayout.adaptivePop(context),
         ),
       ),
       body: _loading
@@ -681,7 +682,7 @@ class _AgentFileEditPageState extends State<AgentFileEditPage> {
         title: Text(_creating ? tr('新建 ${widget.doc.name}') : widget.doc.title),
         leading: IconButton(
           icon: const Icon(AppIcons.back, size: 21),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => AdaptiveLayout.adaptivePop(context),
         ),
         actions: [
           if (_presets.isNotEmpty)

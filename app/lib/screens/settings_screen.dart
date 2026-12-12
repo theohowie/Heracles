@@ -55,8 +55,10 @@ class SettingsScreen extends StatefulWidget {
     required this.controller,
     this.starredCountLoader,
     this.onOpenStarred,
+    this.starredBuilder,
     this.archivedCountLoader,
     this.onOpenArchived,
+    this.archivedBuilder,
     this.memorySource,
     this.onCustomizePet,
   });
@@ -69,12 +71,14 @@ class SettingsScreen extends StatefulWidget {
   /// 收藏对话入口：数量借读 + 打开二级页，都由聊天页提供。
   final int Function()? starredCountLoader;
   final Future<void> Function()? onOpenStarred;
+  final Widget Function()? starredBuilder;
 
   /// 已归档对话入口：数量借读 + 打开二级页，都由聊天页提供
   /// （会话数据在它手里）。两者缺一就不画这一行 —— 防"入口在、
   /// 点了没反应"。
   final int Function()? archivedCountLoader;
   final Future<void> Function()? onOpenArchived;
+  final Widget Function()? archivedBuilder;
 
   /// 记忆页数据源（测试注入 mock / 将来由 B1 实现替换）；null = 默认。
   final MemoryDataSource? memorySource;
@@ -99,6 +103,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           controller: widget.controller,
           onCustomizePet: widget.onCustomizePet,
         );
+      case 'starred':
+        return widget.starredBuilder?.call() ??
+            GeneralSettingsPage(controller: widget.controller);
+      case 'archived':
+        return widget.archivedBuilder?.call() ??
+            GeneralSettingsPage(controller: widget.controller);
       case 'memory':
         return GlobalMemoryPage(source: widget.memorySource);
       case 'agent_files':
@@ -201,17 +211,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _SessionCountEntry(
                   title: tr('收藏对话'),
                   countOf: widget.starredCountLoader!,
-                  onOpen: widget.onOpenStarred!,
+                  selected: split && _selectedId == 'starred',
+                  showChevron: !split,
+                  onOpen: () async {
+                    if (split && widget.starredBuilder != null) {
+                      setState(() => _selectedId = 'starred');
+                      return;
+                    }
+                    await widget.onOpenStarred!();
+                  },
                 ),
               if (widget.archivedCountLoader != null &&
                   widget.onOpenArchived != null)
                 _SessionCountEntry(
                   title: tr('已归档对话'),
                   countOf: widget.archivedCountLoader!,
-                  onOpen: widget.onOpenArchived!,
+                  selected: split && _selectedId == 'archived',
+                  showChevron: !split,
+                  onOpen: () async {
+                    if (split && widget.archivedBuilder != null) {
+                      setState(() => _selectedId = 'archived');
+                      return;
+                    }
+                    await widget.onOpenArchived!();
+                  },
                 ),
               _GlobalMemoryEntry(
                 source: widget.memorySource,
+                selected: split && _selectedId == 'memory',
+                showChevron: !split,
                 onOpen: () => _open(
                   context,
                   split: split,
@@ -237,6 +265,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _GroupCard(
             children: [
               _DevicePermissionEntry(
+                selected: split && _selectedId == 'permission',
+                showChevron: !split,
                 onOpen: () => _open(
                   context,
                   split: split,
@@ -261,6 +291,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               _VoiceEntry(
+                selected: split && _selectedId == 'voice',
+                showChevron: !split,
                 onOpen: () => _open(
                   context,
                   split: split,
@@ -269,6 +301,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               _SandboxEntry(
+                selected: split && _selectedId == 'sandbox',
+                showChevron: !split,
                 onOpen: () => _open(
                   context,
                   split: split,
@@ -425,9 +459,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 ///           不要放到设置界面」—— 主页只放一行入口 + 状态徽章，
 ///           详情（引导文案、刷新按钮）在二级页。
 class _DevicePermissionEntry extends StatefulWidget {
-  const _DevicePermissionEntry({required this.onOpen});
+  const _DevicePermissionEntry({
+    required this.onOpen,
+    this.selected = false,
+    this.showChevron = true,
+  });
 
   final VoidCallback onOpen;
+  final bool selected;
+  final bool showChevron;
 
   /// 创建设备权限入口行状态。
   @override
@@ -483,6 +523,8 @@ class _DevicePermissionEntryState extends State<_DevicePermissionEntry> {
       title: tr('设备权限'),
       // 状态作卡片副行 —— 不进二级页也知道几项没开
       subtitle: _badge,
+      selected: widget.selected,
+      showChevron: widget.showChevron,
       onTap: () async {
         widget.onOpen();
         // 从二级页返回后刷新状态（用户可能刚执行了授权命令）
@@ -661,9 +703,15 @@ class _ShellRouteEntryState extends State<_ShellRouteEntry> {
 /// 下载中 / 已就绪），与设备权限入口同一形态：不进二级页也
 /// 知道配没配好；从二级页返回后刷新。
 class _VoiceEntry extends StatefulWidget {
-  const _VoiceEntry({required this.onOpen});
+  const _VoiceEntry({
+    required this.onOpen,
+    this.selected = false,
+    this.showChevron = true,
+  });
 
   final VoidCallback onOpen;
+  final bool selected;
+  final bool showChevron;
 
   /// 创建语音识别入口行状态。
   @override
@@ -708,6 +756,8 @@ class _VoiceEntryState extends State<_VoiceEntry> {
     return _HomeRow(
       title: tr('语音识别'),
       subtitle: _badge,
+      selected: widget.selected,
+      showChevron: widget.showChevron,
       onTap: () async {
         widget.onOpen();
         _voice.refreshInstalled();
@@ -1508,13 +1558,10 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
 
 /// iOS 返回键（AppBar 的 leading）—— 用 Cupertino 的 ‹ 而不是 Material 的 ←。
 /// 布局槽位不变，只换视觉语言。
-Widget? _iosBackLeading(BuildContext context) {
-  if (!Navigator.of(context).canPop()) return null;
-  return IconButton(
-    icon: const Icon(AppIcons.back, size: 21),
-    onPressed: () => Navigator.of(context).pop(),
-  );
-}
+Widget _iosBackLeading(BuildContext context) => IconButton(
+  icon: const Icon(AppIcons.back, size: 21),
+  onPressed: () => AdaptiveLayout.adaptivePop(context),
+);
 
 // ============================================================ 已归档对话
 
@@ -1529,10 +1576,16 @@ Widget? _iosBackLeading(BuildContext context) {
 /// ⚠️ 为什么副行必须显示状态：沙箱没激活时，模型跑命令会被**拒绝**
 /// （不回落手机）。用户看到「未激活」才知道该点进去。
 class _SandboxEntry extends StatefulWidget {
-  const _SandboxEntry({required this.onOpen});
+  const _SandboxEntry({
+    required this.onOpen,
+    this.selected = false,
+    this.showChevron = true,
+  });
 
   /// 打开二级页；**返回后**才完成（副行状态据此刷新）。
   final Future<void> Function() onOpen;
+  final bool selected;
+  final bool showChevron;
 
   /// 创建沙箱入口行状态。
   @override
@@ -1564,6 +1617,8 @@ class _SandboxEntryState extends State<_SandboxEntry> {
       subtitle: _installed == null
           ? tr('内置 Linux 环境')
           : (_installed! ? tr('内置 Linux 环境 · 已激活') : '内置 Linux 环境 · 未激活'),
+      selected: widget.selected,
+      showChevron: widget.showChevron,
       onTap: () async {
         await widget.onOpen();
         if (mounted) _refresh();
@@ -1577,6 +1632,8 @@ class _SessionCountEntry extends StatefulWidget {
     required this.title,
     required this.countOf,
     required this.onOpen,
+    this.selected = false,
+    this.showChevron = true,
   });
 
   final String title;
@@ -1584,6 +1641,8 @@ class _SessionCountEntry extends StatefulWidget {
 
   /// 打开二级页；**返回后**才完成（徽章据此刷新）。
   final Future<void> Function() onOpen;
+  final bool selected;
+  final bool showChevron;
 
   /// 创建会话计数入口行状态。
   @override
@@ -1612,6 +1671,8 @@ class _SessionCountEntryState extends State<_SessionCountEntry> {
     return _HomeRow(
       title: widget.title,
       subtitle: _badge ?? '…',
+      selected: widget.selected,
+      showChevron: widget.showChevron,
       onTap: () async {
         await widget.onOpen();
         if (mounted) _reload();
@@ -1947,13 +2008,20 @@ class BridgeMemoryDataSource implements MemoryDataSource {
 /// 与「设备权限」同一形态：主页只给"看一眼"的规模，全文在二级页。
 /// 从二级页返回后**重新读一次**（用户可能刚清空/晋升 —— 徽章得跟着变）。
 class _GlobalMemoryEntry extends StatefulWidget {
-  const _GlobalMemoryEntry({required this.onOpen, this.source});
+  const _GlobalMemoryEntry({
+    required this.onOpen,
+    this.source,
+    this.selected = false,
+    this.showChevron = true,
+  });
 
   /// 打开二级页；**返回后**才完成（徽章据此刷新）。
   final Future<void> Function() onOpen;
 
   /// 可注入数据源（测试用）；null = 默认 [BridgeMemoryDataSource]。
   final MemoryDataSource? source;
+  final bool selected;
+  final bool showChevron;
 
   /// 创建全局记忆入口行状态。
   @override
@@ -2004,6 +2072,8 @@ class _GlobalMemoryEntryState extends State<_GlobalMemoryEntry> {
       title: tr('全局记忆'),
       // 规模作卡片副行 —— 不进二级页也知道记了多少
       subtitle: _badge ?? '…',
+      selected: widget.selected,
+      showChevron: widget.showChevron,
       onTap: () async {
         await widget.onOpen();
         // 从二级页返回后再读一次（用户可能刚点了清空）—— 这次是真等 pop

@@ -15,6 +15,7 @@ import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
 
 import '../services/search_config_service.dart';
+import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../widgets/background_keepalive_card.dart';
@@ -127,7 +128,7 @@ class _SearchSettingsScreenState extends State<SearchSettingsScreen> {
         title: Text(tr('搜索服务')),
         leading: IconButton(
           icon: const Icon(AppIcons.back, size: 21),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => AdaptiveLayout.adaptivePop(context),
         ),
       ),
       body: _loaded == null
