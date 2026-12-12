@@ -3,7 +3,7 @@
 > Heracles is a free, open-source (GPL-3.0) general-purpose AI execution, coding, and multi-agent team collaboration app built natively for Android 12+ (ARM64, no root required). It combines a pure Dart agent kernel (891 unit tests), multi-agent team collaboration (Lead + researcher/coder/reviewer with live streaming steps, teammate handoffs, and direct user-to-subagent chat), a non-root PRoot + Alpine Linux sandbox, BYOK cloud LLM support (DeepSeek, Qwen, OpenAI-compatible, Anthropic, Responses), on-device offline streaming voice recognition (14M model), JEV structured decision mode, multi-channel bot control (Feishu, QQ Official v2, WeChat ClawBot iLink, QQ OneBot 11), real MCP JSON-RPC probing, and fail-closed approval guardrails.
 
 ## Release Status
-- v1.1.0 (1.1.0+55, 2026-12-12) is the first stable (formal) release. All future versions are maintained from v1.1.0 onward.
+- v1.1.1 (1.1.1+56, 2026-12-12) is the first stable (formal) release. All future versions are maintained from v1.1.1 onward.
 
 ## Canonical Links
 - Official Website: https://theohowie.github.io/Heracles/
@@ -11,7 +11,7 @@
 - GitHub Releases: https://github.com/theohowie/Heracles/releases
 - Gitee Mirror (China Fast Download): https://gitee.com/theohowie/heracles
 - Gitee Releases: https://gitee.com/theohowie/heracles/releases
-- Latest Release: v1.1.0 (1.1.0+55, ARM64 signed APK, 2026-12-12)
+- Latest Release: v1.1.1 (1.1.1+56, ARM64 signed APK, 2026-12-12)
 - English README: https://github.com/theohowie/Heracles/blob/master/README_EN.md
 - Contributing Guide: https://github.com/theohowie/Heracles/blob/master/docs/CONTRIBUTING.md
 - Architecture & Interface Contract: https://github.com/theohowie/Heracles/blob/master/docs/INTERFACE.md
