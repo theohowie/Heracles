@@ -82,6 +82,33 @@ Future<String?> showGitPanel(
   );
 }
 
+/// 平板工作台内嵌 Git 管理面板。
+class GitPanelPane extends StatelessWidget {
+  const GitPanelPane({
+    super.key,
+    required this.workspacePath,
+    this.repoFullName,
+    this.initialNotice,
+  });
+
+  final String workspacePath;
+  final String? repoFullName;
+  final String? initialNotice;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+      child: _GitPanel(
+        h: Hue.of(context),
+        workspacePath: workspacePath,
+        repoFullName: repoFullName,
+        initialNotice: initialNotice,
+      ),
+    );
+  }
+}
+
 class _GitPanel extends StatefulWidget {
   const _GitPanel({
     required this.h,

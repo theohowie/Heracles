@@ -91,6 +91,7 @@ class InAppBrowserSheet extends StatefulWidget {
     this.initialFullscreen = false,
     required this.onClose,
     this.onBack,
+    this.embedded = false,
   });
 
   final String? initialUrl;
@@ -100,6 +101,7 @@ class InAppBrowserSheet extends StatefulWidget {
   final bool initialFullscreen;
   final VoidCallback onClose;
   final VoidCallback? onBack;
+  final bool embedded;
 
   /// 创建内置浏览器抽屉的状态对象。
   @override
@@ -252,6 +254,120 @@ class _InAppBrowserSheetState extends State<InAppBrowserSheet> {
         ? (screenH - 170).clamp(320.0, screenH)
         : (screenH * 0.68).clamp(320.0, 620.0);
 
+    final browserToolbar = Padding(
+      padding: EdgeInsets.fromLTRB(
+        widget.embedded ? 12 : 18,
+        widget.embedded ? 8 : 0,
+        widget.embedded ? 12 : 18,
+        10,
+      ),
+      child: Row(
+        children: [
+          _navIconButton(
+            h,
+            key: const Key('browser-back'),
+            icon: CupertinoIcons.chevron_left,
+            enabled: _canGoBack,
+            onTap: _goBack,
+            label: '后退',
+          ),
+          _navIconButton(
+            h,
+            key: const Key('browser-forward'),
+            icon: CupertinoIcons.chevron_right,
+            enabled: _canGoForward,
+            onTap: _goForward,
+            label: '前进',
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: h.surface,
+                borderRadius: BorderRadius.circular(HRadius.pill),
+                border: Border.all(color: h.border, width: 0.75),
+              ),
+              alignment: Alignment.center,
+              child: TextField(
+                key: const Key('browser-address-input'),
+                controller: _urlCtrl,
+                focusNode: _urlFocus,
+                textInputAction: TextInputAction.go,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                enableSuggestions: false,
+                style: TextStyle(fontSize: kBodySize, color: h.text),
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  hintText: tr('输入网址或搜索'),
+                  hintStyle:
+                      TextStyle(fontSize: kBodySize, color: h.textFaint),
+                  contentPadding: EdgeInsets.zero,
+                ),
+                onSubmitted: _navigate,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          _navIconButton(
+            h,
+            key: const Key('browser-reload'),
+            icon: _loading ? AppIcons.close : AppIcons.refresh,
+            enabled: true,
+            onTap: _reloadOrStop,
+            label: _loading ? '停止加载' : '刷新',
+          ),
+        ],
+      ),
+    );
+
+    final progressBar = (_loading && _progress > 0 && _progress < 100)
+        ? LinearProgressIndicator(
+            value: _progress / 100.0,
+            minHeight: 2,
+            backgroundColor: Colors.transparent,
+            valueColor: AlwaysStoppedAnimation<Color>(h.text),
+          )
+        : Divider(height: 1, thickness: 0.5, color: h.border);
+
+    final webViewport = (!kIsWeb && Platform.isAndroid)
+        ? AndroidView(
+            key: const Key('in-app-browser-webview'),
+            viewType: 'heracles/in_app_browser',
+            onPlatformViewCreated: _onPlatformViewCreated,
+            creationParams: <String, Object?>{
+              'url': (widget.initialHtml ?? '').isEmpty ? _currentUrl : '',
+              'html': widget.initialHtml ?? '',
+              'baseUrl': widget.baseUrl,
+              'dark': h.dark,
+            },
+            creationParamsCodec: const StandardMessageCodec(),
+          )
+        : Center(
+            key: const Key('in-app-browser-fallback'),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                _currentUrl.isNotEmpty ? _currentUrl : _title,
+                style: TextStyle(fontSize: kBodySize, color: h.textDim),
+              ),
+            ),
+          );
+
+    if (widget.embedded) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          browserToolbar,
+          progressBar,
+          Expanded(child: webViewport),
+        ],
+      );
+    }
+
     return BwSheetShell(
       title: _title,
       onBack: widget.onBack,
@@ -290,109 +406,11 @@ class _InAppBrowserSheetState extends State<InAppBrowserSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // ---- 浏览器工具栏：后退 / 前进 / 胶囊地址搜索栏 / 刷新 ----
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
-              child: Row(
-                children: [
-                  _navIconButton(
-                    h,
-                    key: const Key('browser-back'),
-                    icon: CupertinoIcons.chevron_left,
-                    enabled: _canGoBack,
-                    onTap: _goBack,
-                    label: '后退',
-                  ),
-                  _navIconButton(
-                    h,
-                    key: const Key('browser-forward'),
-                    icon: CupertinoIcons.chevron_right,
-                    enabled: _canGoForward,
-                    onTap: _goForward,
-                    label: '前进',
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Container(
-                      height: 36,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: h.surface,
-                        borderRadius: BorderRadius.circular(HRadius.pill),
-                        border: Border.all(color: h.border, width: 0.75),
-                      ),
-                      alignment: Alignment.center,
-                      child: TextField(
-                        key: const Key('browser-address-input'),
-                        controller: _urlCtrl,
-                        focusNode: _urlFocus,
-                        textInputAction: TextInputAction.go,
-                        keyboardType: TextInputType.url,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        style: TextStyle(fontSize: kBodySize, color: h.text),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          border: InputBorder.none,
-                          hintText: tr('输入网址或搜索'),
-                          hintStyle:
-                              TextStyle(fontSize: kBodySize, color: h.textFaint),
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                        onSubmitted: _navigate,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  _navIconButton(
-                    h,
-                    key: const Key('browser-reload'),
-                    icon: _loading ? AppIcons.close : AppIcons.refresh,
-                    enabled: true,
-                    onTap: _reloadOrStop,
-                    label: _loading ? '停止加载' : '刷新',
-                  ),
-                ],
-              ),
-            ),
-            if (_loading && _progress > 0 && _progress < 100)
-              LinearProgressIndicator(
-                value: _progress / 100.0,
-                minHeight: 2,
-                backgroundColor: Colors.transparent,
-                valueColor: AlwaysStoppedAnimation<Color>(h.text),
-              )
-            else
-              Divider(height: 1, thickness: 0.5, color: h.border),
-            // ---- 网页视口 ----
+            browserToolbar,
+            progressBar,
             SizedBox(
               height: viewH,
-              child: (!kIsWeb && Platform.isAndroid)
-                  ? AndroidView(
-                      key: const Key('in-app-browser-webview'),
-                      viewType: 'heracles/in_app_browser',
-                      onPlatformViewCreated: _onPlatformViewCreated,
-                      creationParams: <String, Object?>{
-                        'url': (widget.initialHtml ?? '').isEmpty
-                            ? _currentUrl
-                            : '',
-                        'html': widget.initialHtml ?? '',
-                        'baseUrl': widget.baseUrl,
-                        'dark': h.dark,
-                      },
-                      creationParamsCodec: const StandardMessageCodec(),
-                    )
-                  : Center(
-                      key: const Key('in-app-browser-fallback'),
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          _currentUrl.isNotEmpty ? _currentUrl : _title,
-                          style:
-                              TextStyle(fontSize: kBodySize, color: h.textDim),
-                        ),
-                      ),
-                    ),
+              child: webViewport,
             ),
           ],
         ),

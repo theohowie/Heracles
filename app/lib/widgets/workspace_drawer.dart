@@ -170,6 +170,7 @@ class WorkspaceDrawer extends StatefulWidget {
     this.onBatchArchiveSessions,
     this.onBatchDeleteSessions,
     this.loading = false,
+    this.embedded = false,
   });
 
   final List<HWorkspace> workspaces;
@@ -208,6 +209,9 @@ class WorkspaceDrawer extends StatefulWidget {
   final VoidCallback? onOpenBackgroundTasks;
   final VoidCallback? onOpenSkills;
   final VoidCallback? onOpenMcp;
+
+  /// 平板常驻侧栏模式：去掉外层 Drawer 弹窗壳，直接作为内嵌面板渲染。
+  final bool embedded;
 
   /// 在系统文件管理里打开该工作区文件夹（工作区菜单里点路径）。
   final void Function(String workspaceId)? onOpenWorkspaceFolder;
@@ -286,6 +290,7 @@ class _WorkspaceDrawerState extends State<WorkspaceDrawer> {
       onOpenInFiles: widget.onOpenWorkspaceInFiles,
       onOpenWithFileManager: widget.onOpenWithFileManager,
       loading: widget.loading,
+      embedded: widget.embedded,
       selecting: _selecting,
       selectedKeys: _selected,
       onEnterSelect: batchWired ? _enterSelect : null,
@@ -332,6 +337,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
     this.onOpenSkills,
     this.onOpenMcp,
     this.loading = false,
+    this.embedded = false,
     this.onOpenFolder,
     this.onOpenInFiles,
     this.onOpenWithFileManager,
@@ -361,6 +367,9 @@ class _WorkspaceDrawerBody extends StatelessWidget {
   final VoidCallback? onOpenBackgroundTasks;
   final VoidCallback? onOpenSkills;
   final VoidCallback? onOpenMcp;
+
+  /// 平板常驻侧栏模式：去掉外层 Drawer 弹窗壳，直接作为内嵌面板渲染。
+  final bool embedded;
 
   final ViewOptions viewOptions;
   final void Function(ViewOptions) onViewOptionsChanged;
@@ -410,17 +419,9 @@ class _WorkspaceDrawerBody extends StatelessWidget {
     final width = MediaQuery.of(context).size.width;
     final drawerWidth = width < 400 ? width * 0.88 : 340.0;
 
-    return Drawer(
-      width: drawerWidth,
-      backgroundColor: h.bg,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.only(
-          topRight: Radius.circular(HRadius.lg),
-          bottomRight: Radius.circular(HRadius.lg),
-        ),
-      ),
-      child: SafeArea(
-        child: Column(
+    final innerContent = SafeArea(
+      right: !embedded,
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _header(context, h),
@@ -521,7 +522,26 @@ class _WorkspaceDrawerBody extends StatelessWidget {
             ),
           ],
         ),
+      );
+
+    if (embedded) {
+      return Material(
+        key: const Key('workspace-embedded-sidebar'),
+        color: h.bg,
+        child: innerContent,
+      );
+    }
+
+    return Drawer(
+      width: drawerWidth,
+      backgroundColor: h.bg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.only(
+          topRight: Radius.circular(HRadius.lg),
+          bottomRight: Radius.circular(HRadius.lg),
+        ),
       ),
+      child: innerContent,
     );
   }
 

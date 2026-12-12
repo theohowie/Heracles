@@ -21,6 +21,7 @@ import '../services/jev_service.dart';
 import '../services/settings_controller.dart';
 import '../services/voice_service.dart';
 import '../services/wireless_adb_service.dart';
+import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
 import '../widgets/h_ui/h_ui.dart';
 import '../widgets/provider_test_button.dart';
@@ -47,8 +48,8 @@ import 'voice_settings_screen.dart';
 import '../services/sandbox_service.dart';
 import 'sandbox_screen.dart';
 
-/// 设置主页 —— 分类列表（对应参考图的侧栏结构）。
-class SettingsScreen extends StatelessWidget {
+/// 设置主页 —— 分类列表（窄屏全屏 push，宽屏左右 Master-Detail 分栏）。
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.controller,
@@ -78,182 +79,329 @@ class SettingsScreen extends StatelessWidget {
   /// 记忆页数据源（测试注入 mock / 将来由 B1 实现替换）；null = 默认。
   final MemoryDataSource? memorySource;
 
-  /// 构建设置主页的分组卡片列表。
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  String _selectedId = 'general';
+
+  Widget _buildDetailPage(String id) {
+    switch (id) {
+      case 'general':
+        return GeneralSettingsPage(controller: widget.controller);
+      case 'model':
+        return ModelSettingsPage(controller: widget.controller);
+      case 'appearance':
+        return AppearanceSettingsPage(controller: widget.controller);
+      case 'pet':
+        return PetSettingsPage(
+          controller: widget.controller,
+          onCustomizePet: widget.onCustomizePet,
+        );
+      case 'memory':
+        return GlobalMemoryPage(source: widget.memorySource);
+      case 'agent_files':
+        return const AgentFilesScreen();
+      case 'permission':
+        return const DevicePermissionPage();
+      case 'multi_agent':
+        return MultiAgentTeamSettingsPage(controller: widget.controller);
+      case 'voice':
+        return const VoiceSettingsScreen();
+      case 'sandbox':
+        return const SandboxScreen();
+      case 'search':
+        return const SearchSettingsScreen();
+      case 'robot':
+        return const RobotAccessScreen();
+      case 'about':
+        return const AboutPage();
+      case 'licenses':
+        return const OssLicensesScreen();
+      default:
+        return GeneralSettingsPage(controller: widget.controller);
+    }
+  }
+
+  /// 构建设置主页的分组卡片列表（宽屏自动左右分栏）。
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(tr('设置')), leading: _iosBackLeading(context)),
-      body: ValueListenableBuilder<AppSettings>(
-        valueListenable: controller,
-        builder: (context, s, _) {
-          return ListView(
-            padding: const EdgeInsets.only(bottom: HSpace.xl),
+    final h = Hue.of(context);
+
+    Widget buildMasterList(AppSettings s, {required bool split}) {
+      return ListView(
+        padding: const EdgeInsets.only(bottom: HSpace.xl),
+        children: [
+          _SectionLabel(tr('通用')),
+          _GroupCard(
             children: [
-              // ★ 设置主页分组卡片式（2026-10-29 用户参照系统设置
-              //   截图改定）：小字分组标签在上，**一个分组 = 一张
-              //   圆角卡片**，组内条目是行、行间细线分隔 —— 取代
-              //   2026-10-25 的「一项一卡」。行内仍是标题 + 副行
-              //   状态值 + 右箭头（状态值不放右侧：长模型名会把
-              //   标题挤成竖排，真机翻过车）。
-              _SectionLabel(tr('通用')),
-              _GroupCard(
-                children: [
-                  _HomeRow(
-                    title: tr('通用设置'),
-                    subtitle: tr('界面字号 · 工作步骤 · 繁忙发送 · 最大轮次'),
-                    onTap: () => _push(
-                      context,
-                      GeneralSettingsPage(controller: controller),
-                    ),
-                  ),
-                  // ★ 2026-11-27（用户要求）：模型 / 外观入口**上移到通用板块**。
-                  _HomeRow(
-                    title: tr('模型'),
-                    // 与聊天页同源同字段：effectiveProvider + 「服务商 · 模型名」。
-                    // 副行末尾带上当前生效的上下文窗口 —— 用户报过「填了 128K 却没
-                    // 生效」，真相是值填在另一个 provider 条目上；写出来就不用猜。
-                    subtitle: s.effectiveProvider == null
-                        ? tr('未选择')
-                        : '${s.effectiveProvider!.model.isEmpty ? s.effectiveProvider!.name : '${s.effectiveProvider!.name} · ${s.effectiveProvider!.model}'}'
-                              ' · 窗口 ${s.effectiveProvider!.effectiveContextWindow > 0 ? formatTokenCount(s.effectiveProvider!.effectiveContextWindow) : '未设置(默认128K)'}',
-                    onTap: () => _push(
-                      context,
-                      ModelSettingsPage(controller: controller),
-                    ),
-                  ),
-                  _HomeRow(
-                    title: tr('外观'),
-                    subtitle: s.appearance.label,
-                    onTap: () => _push(
-                      context,
-                      AppearanceSettingsPage(controller: controller),
-                    ),
-                  ),
-                  _HomeRow(
-                    key: const Key('settings-pet-entry'),
-                    title: tr('桌面宠物'),
-                    subtitle: s.petEnabled ? s.activePetSprite.name : tr('已关闭'),
-                    onTap: () => _push(
-                      context,
-                      PetSettingsPage(
-                        controller: controller,
-                        onCustomizePet: onCustomizePet,
-                      ),
-                    ),
-                  ),
-                ],
+              _HomeRow(
+                title: tr('通用设置'),
+                subtitle: tr('界面字号 · 工作步骤 · 繁忙发送 · 最大轮次'),
+                selected: split && _selectedId == 'general',
+                showChevron: !split,
+                onTap: () => _open(
+                  context,
+                  split: split,
+                  id: 'general',
+                  page: GeneralSettingsPage(controller: widget.controller),
+                ),
               ),
-              _SectionLabel(tr('工作区')),
-              _GroupCard(
-                children: [
-                  if (starredCountLoader != null && onOpenStarred != null)
-                    _SessionCountEntry(
-                      title: tr('收藏对话'),
-                      countOf: starredCountLoader!,
-                      onOpen: onOpenStarred!,
-                    ),
-                  if (archivedCountLoader != null && onOpenArchived != null)
-                    _SessionCountEntry(
-                      title: tr('已归档对话'),
-                      countOf: archivedCountLoader!,
-                      onOpen: onOpenArchived!,
-                    ),
-                  _GlobalMemoryEntry(
-                    source: memorySource,
-                    onOpen: () =>
-                        _push(context, GlobalMemoryPage(source: memorySource)),
-                  ),
-                  // ★ 2026-11-26（用户要求）：直观看到并能手动编辑 AGENTS.md /
-                  //   SOUL.md / MEMORY.md。
-                  _HomeRow(
-                    title: tr('Agent 档案'),
-                    subtitle: tr('AGENTS.md · SOUL.md · MEMORY.md'),
-                    onTap: () => _push(context, const AgentFilesScreen()),
-                  ),
-                ],
+              _HomeRow(
+                title: tr('模型'),
+                subtitle: s.effectiveProvider == null
+                    ? tr('未选择')
+                    : '${s.effectiveProvider!.model.isEmpty ? s.effectiveProvider!.name : '${s.effectiveProvider!.name} · ${s.effectiveProvider!.model}'}'
+                          ' · 窗口 ${s.effectiveProvider!.effectiveContextWindow > 0 ? formatTokenCount(s.effectiveProvider!.effectiveContextWindow) : '未设置(默认128K)'}',
+                selected: split && _selectedId == 'model',
+                showChevron: !split,
+                onTap: () => _open(
+                  context,
+                  split: split,
+                  id: 'model',
+                  page: ModelSettingsPage(controller: widget.controller),
+                ),
               ),
-              _SectionLabel(tr('智能体')),
-              _GroupCard(
-                children: [
-                  _DevicePermissionEntry(
-                    onOpen: () => _push(context, const DevicePermissionPage()),
-                  ),
-                  _HomeRow(
-                    key: const Key('settings-multi-agent-team-entry'),
-                    title: tr('多智能体团队协作'),
-                    badge: 'Beta',
-                    subtitle: s.multiAgentEnabled ? tr('已开启') : tr('已关闭'),
-                    onTap: () => _push(
-                      context,
-                      MultiAgentTeamSettingsPage(controller: controller),
-                    ),
-                  ),
-                  _VoiceEntry(
-                    onOpen: () => _push(context, const VoiceSettingsScreen()),
-                  ),
-                  // ★ 沙箱入口（2026-10-29 合并回补）。
-                  //   `sandbox-ui` 加过这一行，但 `jev-sheets` 重写设置页时
-                  //   是按更早的版本改的，把它覆盖掉了 —— 合并后沙箱页没了入口。
-                  _SandboxEntry(
-                    onOpen: () => _push(context, const SandboxScreen()),
-                  ),
-                  // ★ 2026-11-03：搜索服务 / 机器人接入（本轮新增能力）
-                  _HomeRow(
-                    title: tr('搜索服务'),
-                    subtitle: tr('endpoint 配置 · 仅免鉴权'),
-                    onTap: () => _push(context, const SearchSettingsScreen()),
-                  ),
-                  _HomeRow(
-                    title: tr('机器人接入'),
-                    subtitle: tr('飞书 · QQ · 微信 ClawBot'),
-                    onTap: () => _push(context, const RobotAccessScreen()),
-                  ),
-                  // ★ 2026-11-02：技能 / MCP / 自动化三行**移出设置页**
-                  //   （用户裁定：三个智能体入口放主页抽屉 —— 单一入口，
-                  //   避免两处维护；本组还有权限/语音/沙箱/搜索/机器人）。
-                ],
+              _HomeRow(
+                title: tr('外观'),
+                subtitle: s.appearance.label,
+                selected: split && _selectedId == 'appearance',
+                showChevron: !split,
+                onTap: () => _open(
+                  context,
+                  split: split,
+                  id: 'appearance',
+                  page: AppearanceSettingsPage(controller: widget.controller),
+                ),
               ),
-              // ★ JEV 入口已按用户要求（2026-10-28）搬进「模型」页，
-              // 与提供商卡并列、点「编辑」进入 —— 设置主页不再单列。
-              _SectionLabel(tr('应用')),
-              _GroupCard(
-                children: [
-                  _HomeRow(
-                    title: tr('引导页'),
-                    subtitle: tr('首次使用流程'),
-                    onTap: () => _push(
-                      context,
-                      OnboardingWizard(
-                        settings: controller,
-                        onDone: () => Navigator.of(context).pop(),
-                      ),
-                    ),
+              _HomeRow(
+                key: const Key('settings-pet-entry'),
+                title: tr('桌面宠物'),
+                subtitle: s.petEnabled ? s.activePetSprite.name : tr('已关闭'),
+                selected: split && _selectedId == 'pet',
+                showChevron: !split,
+                onTap: () => _open(
+                  context,
+                  split: split,
+                  id: 'pet',
+                  page: PetSettingsPage(
+                    controller: widget.controller,
+                    onCustomizePet: widget.onCustomizePet,
                   ),
-                  _HomeRow(
-                    title: tr('关于 Heracles'),
-                    subtitle: tr('Dart 内核'),
-                    onTap: () => _push(context, const AboutPage()),
-                  ),
-                  _HomeRow(
-                    title: tr('开源许可'),
-                    subtitle: '${kOssEntries.length} 个开源项目',
-                    onTap: () => _push(context, const OssLicensesScreen()),
-                  ),
-                ],
+                ),
               ),
             ],
+          ),
+          _SectionLabel(tr('工作区')),
+          _GroupCard(
+            children: [
+              if (widget.starredCountLoader != null &&
+                  widget.onOpenStarred != null)
+                _SessionCountEntry(
+                  title: tr('收藏对话'),
+                  countOf: widget.starredCountLoader!,
+                  onOpen: widget.onOpenStarred!,
+                ),
+              if (widget.archivedCountLoader != null &&
+                  widget.onOpenArchived != null)
+                _SessionCountEntry(
+                  title: tr('已归档对话'),
+                  countOf: widget.archivedCountLoader!,
+                  onOpen: widget.onOpenArchived!,
+                ),
+              _GlobalMemoryEntry(
+                source: widget.memorySource,
+                onOpen: () => _open(
+                  context,
+                  split: split,
+                  id: 'memory',
+                  page: GlobalMemoryPage(source: widget.memorySource),
+                ),
+              ),
+              _HomeRow(
+                title: tr('Agent 档案'),
+                subtitle: tr('AGENTS.md · SOUL.md · MEMORY.md'),
+                selected: split && _selectedId == 'agent_files',
+                showChevron: !split,
+                onTap: () => _open(
+                  context,
+                  split: split,
+                  id: 'agent_files',
+                  page: const AgentFilesScreen(),
+                ),
+              ),
+            ],
+          ),
+          _SectionLabel(tr('智能体')),
+          _GroupCard(
+            children: [
+              _DevicePermissionEntry(
+                onOpen: () => _open(
+                  context,
+                  split: split,
+                  id: 'permission',
+                  page: const DevicePermissionPage(),
+                ),
+              ),
+              _HomeRow(
+                key: const Key('settings-multi-agent-team-entry'),
+                title: tr('多智能体团队协作'),
+                badge: 'Beta',
+                subtitle: s.multiAgentEnabled ? tr('已开启') : tr('已关闭'),
+                selected: split && _selectedId == 'multi_agent',
+                showChevron: !split,
+                onTap: () => _open(
+                  context,
+                  split: split,
+                  id: 'multi_agent',
+                  page: MultiAgentTeamSettingsPage(
+                    controller: widget.controller,
+                  ),
+                ),
+              ),
+              _VoiceEntry(
+                onOpen: () => _open(
+                  context,
+                  split: split,
+                  id: 'voice',
+                  page: const VoiceSettingsScreen(),
+                ),
+              ),
+              _SandboxEntry(
+                onOpen: () => _open(
+                  context,
+                  split: split,
+                  id: 'sandbox',
+                  page: const SandboxScreen(),
+                ),
+              ),
+              _HomeRow(
+                title: tr('搜索服务'),
+                subtitle: tr('endpoint 配置 · 仅免鉴权'),
+                selected: split && _selectedId == 'search',
+                showChevron: !split,
+                onTap: () => _open(
+                  context,
+                  split: split,
+                  id: 'search',
+                  page: const SearchSettingsScreen(),
+                ),
+              ),
+              _HomeRow(
+                title: tr('机器人接入'),
+                subtitle: tr('飞书 · QQ · 微信 ClawBot'),
+                selected: split && _selectedId == 'robot',
+                showChevron: !split,
+                onTap: () => _open(
+                  context,
+                  split: split,
+                  id: 'robot',
+                  page: const RobotAccessScreen(),
+                ),
+              ),
+            ],
+          ),
+          _SectionLabel(tr('应用')),
+          _GroupCard(
+            children: [
+              _HomeRow(
+                title: tr('引导页'),
+                subtitle: tr('首次使用流程'),
+                onTap: () => _push(
+                  context,
+                  OnboardingWizard(
+                    settings: widget.controller,
+                    onDone: () => Navigator.of(context).pop(),
+                  ),
+                ),
+              ),
+              _HomeRow(
+                title: tr('关于 Heracles'),
+                subtitle: tr('Dart 内核'),
+                selected: split && _selectedId == 'about',
+                showChevron: !split,
+                onTap: () => _open(
+                  context,
+                  split: split,
+                  id: 'about',
+                  page: const AboutPage(),
+                ),
+              ),
+              _HomeRow(
+                title: tr('开源许可'),
+                subtitle: '${kOssEntries.length} 个开源项目',
+                selected: split && _selectedId == 'licenses',
+                showChevron: !split,
+                onTap: () => _open(
+                  context,
+                  split: split,
+                  id: 'licenses',
+                  page: const OssLicensesScreen(),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: Text(tr('设置')), leading: _iosBackLeading(context)),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final split =
+              AdaptiveLayout.useSettingsSplitWidth(constraints.maxWidth);
+          return ValueListenableBuilder<AppSettings>(
+            valueListenable: widget.controller,
+            builder: (context, s, _) {
+              if (!split) {
+                return buildMasterList(s, split: false);
+              }
+              return Row(
+                key: const Key('settings-split-layout'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: AdaptiveLayout.settingsMasterWidth,
+                    child: buildMasterList(s, split: true),
+                  ),
+                  VerticalDivider(width: 1, thickness: 1, color: h.border),
+                  Expanded(
+                    child: ClipRect(
+                      child: KeyedSubtree(
+                        key: ValueKey('settings-detail-$_selectedId'),
+                        child: Navigator(
+                          onGenerateRoute: (_) => CupertinoPageRoute<void>(
+                            builder: (_) => _buildDetailPage(_selectedId),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
           );
         },
       ),
     );
   }
 
+  Future<void> _open(
+    BuildContext context, {
+    required bool split,
+    required String id,
+    required Widget page,
+  }) async {
+    if (split) {
+      setState(() => _selectedId = id);
+      return;
+    }
+    await _push(context, page);
+  }
+
   /// 二级页统一入口（iOS 侧滑路由）。
-  ///
-  /// 返回的是**这条路由的 Future**（pop 时才完成）—— 调用方不 `await`
-  /// 就照旧是"点火即忘"，行为不变；`_GlobalMemoryEntry` 需要**从二级页
-  /// 返回后**再刷新徽章，所以要等它。（旧写法 `void _push` 让
-  /// 「返回后刷新」在 push 的那一刻就跑了 —— 那是假刷新。）
   Future<void> _push(BuildContext context, Widget page) async {
     await Navigator.of(context).push(CupertinoPageRoute(builder: (_) => page));
   }
@@ -1360,10 +1508,13 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
 
 /// iOS 返回键（AppBar 的 leading）—— 用 Cupertino 的 ‹ 而不是 Material 的 ←。
 /// 布局槽位不变，只换视觉语言。
-Widget _iosBackLeading(BuildContext context) => IconButton(
-  icon: const Icon(AppIcons.back, size: 21),
-  onPressed: () => Navigator.of(context).pop(),
-);
+Widget? _iosBackLeading(BuildContext context) {
+  if (!Navigator.of(context).canPop()) return null;
+  return IconButton(
+    icon: const Icon(AppIcons.back, size: 21),
+    onPressed: () => Navigator.of(context).pop(),
+  );
+}
 
 // ============================================================ 已归档对话
 
@@ -5238,12 +5389,16 @@ class _HomeRow extends StatelessWidget {
     this.badge,
     this.subtitle,
     this.onTap,
+    this.selected = false,
+    this.showChevron = true,
   });
 
   final String title;
   final String? badge;
   final String? subtitle;
   final VoidCallback? onTap;
+  final bool selected;
+  final bool showChevron;
 
   /// 构建设置主页的分组内导航行。
   @override
@@ -5252,7 +5407,10 @@ class _HomeRow extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
-      child: Padding(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOutCubic,
+        color: selected ? h.surfaceAlt : Colors.transparent,
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
         child: Row(
           children: [
@@ -5312,7 +5470,7 @@ class _HomeRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (onTap != null) ...[
+            if (onTap != null && showChevron) ...[
               const SizedBox(width: HSpace.sm),
               Icon(AppIcons.chevronRight, size: 16, color: h.textFaint),
             ],

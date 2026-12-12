@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
@@ -31,6 +32,7 @@ import '../services/session_store.dart';
 import '../services/settings_controller.dart';
 import '../services/pet_pixelizer.dart';
 import '../services/workspace_checkpoint.dart';
+import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../theme/pressable.dart';
@@ -57,6 +59,7 @@ import '../widgets/bw_model_sheet.dart' show showModelCatalogSheet;
 import '../widgets/subagent_card.dart';
 import '../widgets/terminal_sheet.dart';
 import '../widgets/workbench_drawer.dart';
+import '../widgets/workbench_pane.dart';
 import '../widgets/pixel_pet_overlay.dart';
 import '../widgets/chat_plus_sheet.dart';
 import '../widgets/in_app_browser_sheet.dart';
@@ -102,7 +105,56 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final _scroll = ScrollController();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+  final _chatBodyKey = GlobalKey();
   final _bridge = AgentBridge();
+
+  // ---- 平板多栏工作台状态（仅 Medium / Expanded 生效，手机 Compact 零侵入）----
+  /// null 表示跟随断点默认：Expanded 常驻展开、Medium 默认收起。
+  bool? _tabletLeftOpen;
+  bool _tabletWorkbenchOpen = false;
+  bool _tabletWorkbenchSwapped = false;
+  WorkbenchTool _tabletWorkbenchTool = WorkbenchTool.files;
+  double _tabletWorkbenchFraction = AdaptiveLayout.defaultWorkbenchFraction;
+
+  bool _isTabletLeftVisible(LayoutTier tier) {
+    if (tier == LayoutTier.compact) return false;
+    return _tabletLeftOpen ?? (tier == LayoutTier.expanded);
+  }
+
+  void _toggleTabletLeft(LayoutTier tier, {bool forceOpen = false}) {
+    final currentlyOpen = _isTabletLeftVisible(tier);
+    final next = forceOpen ? true : !currentlyOpen;
+    setState(() {
+      _tabletLeftOpen = next;
+      // Medium 档左右互斥：打开左栏时自动收起右栏
+      if (tier == LayoutTier.medium && next && _tabletWorkbenchOpen) {
+        _tabletWorkbenchOpen = false;
+        _tabletWorkbenchSwapped = false;
+      }
+    });
+    if (next && !_loading) {
+      _reload(silent: true);
+    }
+  }
+
+  void _toggleTabletWorkbench(LayoutTier tier, {bool? forceOpen}) {
+    final next = forceOpen ?? !_tabletWorkbenchOpen;
+    setState(() {
+      _tabletWorkbenchOpen = next;
+      if (!next) {
+        _tabletWorkbenchSwapped = false;
+      } else if (tier == LayoutTier.medium) {
+        // Medium 档左右互斥：打开右栏时自动收起左栏
+        _tabletLeftOpen = false;
+      }
+    });
+  }
+
+  void _toggleTabletSwap() {
+    setState(() {
+      _tabletWorkbenchSwapped = !_tabletWorkbenchSwapped;
+    });
+  }
 
   /// **已连接的 GitHub 账号**（`null` = 没连）。
   ///
@@ -6686,74 +6738,17 @@ class _ChatScreenState extends State<ChatScreen> {
     //    `InputBar.isLocalBackend` —— 两者都随本地后端删除（ADR-035 S4）。
     final provider = widget.settings.value.effectiveProvider;
 
-    // ★ 主题背景（2026-10-24）：光晕画在 Scaffold 底下，整屏透出
-    //   （黑白/柔雾无光晕时 ThemedBackground 就是一层纯色底，视觉不变）。
-    //
-    // ★ 2026-12-02（用户报「决策页按返回直接退出 App」）：决策模式是同一主界面
-    //   的另一种形态，不是新路由 —— 系统返回键/手势在这里**应该回到工作模式**。
-    return PopScope(
-      canPop: !_decisionMode,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        if (_decisionMode) setState(() => _decisionMode = false);
-      },
-      child: ThemedBackground(
-        child: Scaffold(
-      key: _scaffoldKey,
-      // 有光晕的主题：Scaffold 底透明，让光斑透出来
-      backgroundColor: h.glowColors.isEmpty ? null : Colors.transparent,
-      // ★ 横滑呼出侧边栏（2026-10-10 实测定稿）
-      //
-      // ## 走过的弯路
-      //
-      // 1. 最初 `drawerEdgeDragWidth: 40` —— 只覆盖左边缘 40dp。
-      //    用户从屏幕中间滑（x=400px ≈ 145dp）**在区域外**，所以没反应。
-      //    我误判成"与系统返回手势冲突"，其实只是区域太小。
-      //
-      // 2. 然后关掉内置手势、自己写 `GestureDetector` 做全屏横滑 ——
-      //    诊断日志证明判定逻辑全对（`should open; scaffoldState=true`），
-      //    但 `openDrawer()` 就是不生效。
-      //
-      // 3. **回到内置手势，把宽度开到 200dp** —— 这是最终方案。
-      //
-      // ## 为什么是 200dp
-      //
-      // 屏幕宽 411dp，200dp ≈ 48% —— 等效于"从左侧近一半区域起划"，
-      // 满足"从中间滑动"的诉求。
-      //
-      // ## 与系统返回手势的关系（实测结论）
-      //
-      // HyperOS 保留最左约 20dp 做系统返回：
-      //   · x=5px   (~2dp)  → 被系统接管，退回桌面
-      //   · x=80px  (~29dp) → 我们接住，抽屉打开 ✅
-      //   · x=400px (~145dp)→ 我们接住（200dp 覆盖到）✅
-      //
-      // 两者**部分重叠但不相斥** —— 20dp 归系统，20–200dp 归我们。
-      // 用户自然的手指位置落在这里。
-      //
-      // **☰ 按钮始终保留** —— 手势是补充，不是唯一入口。
-      drawerEnableOpenDragGesture: true,
-      // 2026-11-08 用户反馈：200dp 太宽 —— 在工具卡片上横滑会误开侧边栏。
-      // 收敛到窄边缘：想开抽屉必须从最左侧拉，卡片区域的横滑不再被抢走。
-      // 2026-11-08（用户澄清）：不是一刀切 —— 边缘宽度恢复原值，抽屉仍从左侧大片区域拉出；
-      // 误触改由「工具卡片自己认领横向拖动」解决（tool_call_card 的 _ClaimHorizontalDrag）。
-      drawerEdgeDragWidth: 200,
-
-      onDrawerChanged: (open) {
-        // 抽屉打开时静默刷新 —— 会话可能在别处变化
-        if (open && !_loading) _reload(silent: true);
-      },
-      drawer: WorkspaceDrawer(
+    Widget buildWorkspaceDrawerWidget({required bool embedded}) {
+      return WorkspaceDrawer(
+        embedded: embedded,
         workspaces: _workspaces,
         loading: _loading,
         onSelectSession: _selectSession,
         onNewSession: _newSession,
-        // ★ 头部 ⊕ 新建会话的归属：只认当前选中会话所在的工作区（不猜）
         activeWorkspaceId: _currentWorkspaceId,
         onOpenSettings: _openSettings,
-        // ★ 2026-12-09：群聊模式（多模型开放群聊室，与决策模式同级）
         onOpenGroupChat: () {
-          _scaffoldKey.currentState?.closeDrawer();
+          if (!embedded) _scaffoldKey.currentState?.closeDrawer();
           Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => GroupChatScreen(
@@ -6762,18 +6757,14 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           );
         },
-        // ★ 技能 / MCP / 自动化入口（2026-11-02 用户裁定：放抽屉，不放设置页）
         onOpenAutomation: _openAutomation,
-        // ★ 2026-12-03：后台任务中心（任务在后台 Engine 里跑，用户在抽屉里能看/能停）
         onOpenBackgroundTasks: () {
-          _scaffoldKey.currentState?.closeDrawer();
+          if (!embedded) _scaffoldKey.currentState?.closeDrawer();
           showBackgroundTasksSheet(context);
         },
         onOpenSkills: _openSkills,
         onOpenMcp: _openMcp,
         onAddWorkspace: _pickWorkspace,
-        // ★ 内置「应用工作区」—— 与"选文件夹"并列的第二入口（2026-10-17）。
-        //   两个入口互不兜底：一个选用户自己的项目，一个进能构建的内置目录。
         onAddAppWorkspace: _addAppWorkspace,
         onRemoveWorkspace: _removeWorkspace,
         onOpenWorkspaceFolder: _browseWorkspaceFiles,
@@ -6790,8 +6781,68 @@ class _ChatScreenState extends State<ChatScreen> {
         onViewOptionsChanged: _saveView,
         searchQuery: _search,
         onSearchChanged: (q) => setState(() => _search = q),
-      ),
-      endDrawer: WorkbenchDrawer(
+      );
+    }
+
+    // ★ 主题背景（2026-10-24）：光晕画在 Scaffold 底下，整屏透出
+    //   （黑白/柔雾无光晕时 ThemedBackground 就是一层纯色底，视觉不变）。
+    //
+    // ★ 2026-12-02（用户报「决策页按返回直接退出 App」）：决策模式是同一主界面
+    //   的另一种形态，不是新路由 —— 系统返回键/手势在这里**应该回到工作模式**。
+    return PopScope(
+      canPop: !_decisionMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_decisionMode) setState(() => _decisionMode = false);
+      },
+      child: ThemedBackground(
+        child: LayoutBuilder(
+          builder: (context, rootConstraints) {
+            final layoutTier =
+                AdaptiveLayout.tierOfWidth(rootConstraints.maxWidth);
+            final isTablet = layoutTier != LayoutTier.compact;
+            final tabletLeftVisible = _isTabletLeftVisible(layoutTier);
+            return Row(
+          children: [
+            if (isTablet)
+              AnimatedContainer(
+                key: const Key('tablet-left-sidebar-shell'),
+                duration: layoutTier == LayoutTier.medium && _tabletWorkbenchOpen
+                    ? Duration.zero
+                    : const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+                width: tabletLeftVisible ? AdaptiveLayout.leftSidebarWidth : 0,
+                child: ClipRect(
+                  child: OverflowBox(
+                    alignment: Alignment.centerLeft,
+                    minWidth: AdaptiveLayout.leftSidebarWidth,
+                    maxWidth: AdaptiveLayout.leftSidebarWidth,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          right: BorderSide(color: h.border, width: 1),
+                        ),
+                      ),
+                      child: buildWorkspaceDrawerWidget(embedded: true),
+                    ),
+                  ),
+                ),
+              ),
+            Expanded(
+              child: Scaffold(
+      key: _scaffoldKey,
+      // 有光晕的主题：Scaffold 底透明，让光斑透出来
+      backgroundColor: h.glowColors.isEmpty ? null : Colors.transparent,
+      drawerEnableOpenDragGesture: !isTablet,
+      drawerEdgeDragWidth: 200,
+      onDrawerChanged: (open) {
+        // 抽屉打开时静默刷新 —— 会话可能在别处变化
+        if (open && !_loading) _reload(silent: true);
+      },
+      drawer: isTablet ? null : buildWorkspaceDrawerWidget(embedded: false),
+      endDrawer: isTablet
+          ? null
+          : WorkbenchDrawer(
         liveSubAgents: _liveSubAgentsNotifier,
         workspaceName: _activeWorkspace?.name,
         gitBranch: _gitBranch,
@@ -6875,58 +6926,87 @@ class _ChatScreenState extends State<ChatScreen> {
         //   横向补偿实现，见 title 处）；右列上层上下文占用率、
         //   下层缓存命中率（状态色档位见 bw_topbar）。
         toolbarHeight: 76,
-        leadingWidth: 63,
+        leadingWidth: isTablet ? 108 : 63,
         leading: Align(
           alignment: Alignment.centerLeft,
           child: Padding(
             padding: const EdgeInsets.only(left: 14),
-            child: GestureDetector(
-              // ★ 点图标 = 切换工作/决策模式（2026-10-27 用户定，
-              //   取代原「点图标开抽屉」）。抽屉仍可达：200dp
-              //   边缘拖动 + 输入区信息条点工作区名（既有入口）。
-              onTap: _toggleDecisionMode,
-              behavior: HitTestBehavior.opaque,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  // ★ 2026-10-29 用户要求：**两种模式都用 App 图标**
-                  //   （Heracles 的手写体 H）。
-                  //
-                  //   之前决策模式会把图标换成 Material 的 `Icons.balance`
-                  //   天平 —— 那是通用图标、不是我们的品牌，用户明确否掉。
-                  //   模式差别交给右下角标（工作态显示天平=点了去决策，
-                  //   决策态显示对话=点了回工作），一眼能看出可切换。
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Image.asset(
-                      'assets/branding/app_icon_source.png',
-                      width: 37,
-                      height: 37,
-                      fit: BoxFit.cover,
-                      ),
-                    ),
-                  // 角标 = 点了会去的模式（工作态显示天平、决策态
-                  // 显示对话），让「这个图标能切换」一眼可发现。
-                  Positioned(
-                    right: -5,
-                    bottom: -5,
-                    child: Container(
-                      width: 17,
-                      height: 17,
-                      decoration: BoxDecoration(
-                        color: h.text,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: h.bg, width: 1.5),
-                      ),
-                      child: Icon(
-                        _decisionMode ? Icons.forum : Icons.balance,
-                        size: 10,
-                        color: h.bg,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isTablet) ...[
+                  Tooltip(
+                    message: tabletLeftVisible ? tr('收起侧边栏') : tr('展开侧边栏'),
+                    child: Pressable(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          key: const Key('tablet-toggle-left'),
+                          onTap: () => _toggleTabletLeft(layoutTier),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: h.surfaceAlt,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              tabletLeftVisible
+                                  ? Icons.menu_open_rounded
+                                  : Icons.menu_rounded,
+                              size: 20,
+                              color: h.text,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                 ],
-              ),
+                GestureDetector(
+                  // ★ 点图标 = 切换工作/决策模式（2026-10-27 用户定，
+                  //   取代原「点图标开抽屉」）。抽屉仍可达：200dp
+                  //   边缘拖动 + 输入区信息条点工作区名（既有入口）。
+                  onTap: _toggleDecisionMode,
+                  behavior: HitTestBehavior.opaque,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset(
+                          'assets/branding/app_icon_source.png',
+                          width: 37,
+                          height: 37,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      Positioned(
+                        right: -5,
+                        bottom: -5,
+                        child: Container(
+                          width: 17,
+                          height: 17,
+                          decoration: BoxDecoration(
+                            color: h.text,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: h.bg, width: 1.5),
+                          ),
+                          child: Icon(
+                            _decisionMode ? Icons.forum : Icons.balance,
+                            size: 10,
+                            color: h.bg,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -7004,9 +7084,53 @@ class _ChatScreenState extends State<ChatScreen> {
                   color: h.text,
                 ),
               ),
-        actions: [_decisionMode ? _jevTopStatus(h) : _topMetrics(h)],
+        actions: [
+          _decisionMode ? _jevTopStatus(h) : _topMetrics(h),
+          if (isTablet)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Center(
+                child: Tooltip(
+                  message: _tabletWorkbenchOpen
+                      ? tr('收起工作台')
+                      : tr('展开工作台'),
+                  child: Pressable(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        key: const Key('tablet-toggle-workbench'),
+                        onTap: () => _toggleTabletWorkbench(layoutTier),
+                        borderRadius: BorderRadius.circular(10),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOutCubic,
+                          width: 36,
+                          height: 36,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: _tabletWorkbenchOpen ? h.text : h.surfaceAlt,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            Icons.view_sidebar_rounded,
+                            size: 19,
+                            color: _tabletWorkbenchOpen ? h.bg : h.text,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
-      body: Stack(
+      body: Builder(
+        builder: (bodyCtx) {
+          final chatBody = KeyedSubtree(
+            key: _chatBodyKey,
+            child: Stack(
         children: [
           Column(
         children: [
@@ -7288,7 +7412,13 @@ class _ChatScreenState extends State<ChatScreen> {
             // 第二格（GitHub）：连上后显示 @账号，**选了仓库后显示仓库名**
             githubRepoName: _githubRepoName,
             gitBranch: _gitBranch,
-            onWorkspaceTap: () => _scaffoldKey.currentState?.openDrawer(),
+            onWorkspaceTap: () {
+              if (isTablet) {
+                _toggleTabletLeft(layoutTier, forceOpen: true);
+              } else {
+                _scaffoldKey.currentState?.openDrawer();
+              }
+            },
             // ★ 2026-10-27（Step 3）：换成真实的 Device Flow 连接流程。
             //   之前是占位提示（"这个功能还没接入"）—— 用户点了只看到一句道歉。
             //   现在点开是：拿 8 位码 → 自动复制 + 自动开浏览器 → 轮询授权。
@@ -7365,8 +7495,134 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
         ],
       ),
+          );
+
+          if (!isTablet || !_tabletWorkbenchOpen) {
+            return chatBody;
+          }
+
+          final workbenchPane = WorkbenchPane(
+            activeTool: _tabletWorkbenchTool,
+            onSelectTool: (tool) => setState(() => _tabletWorkbenchTool = tool),
+            swapped: _tabletWorkbenchSwapped,
+            onToggleSwap: _toggleTabletSwap,
+            onClose: () => _toggleTabletWorkbench(layoutTier, forceOpen: false),
+            liveSubAgents: _liveSubAgentsNotifier,
+            leadTitle: _activeSession?.title ?? _workspaceName,
+            leadModel: widget.settings.value.effectiveProvider?.model ?? '',
+            leadRunning: _busy,
+            viewingSubAgentId: _viewingSubAgentId,
+            sharedTasks: _planSteps ?? const <String>[],
+            sharedDone: _planDone,
+            sharedActive: _planActive,
+            sharedCancelled: _planCancelled,
+            onSelectLead: () {
+              if (_viewingSubAgentId != null) {
+                setState(() => _viewingSubAgentId = null);
+                _scrollToBottom(force: true, settle: true);
+              }
+            },
+            onOpenSubAgent: _openSubAgentScreen,
+            workspaceName: _activeWorkspace?.name,
+            workspacePath: _activeWorkspace?.path,
+          );
+
+          return _buildTabletSplitBody(
+            chatBody: chatBody,
+            workbenchPane: workbenchPane,
+          );
+        },
+      ),
     ),
+            ),
+          ],
+        );
+          },
+        ),
     ),
+    );
+  }
+
+  /// 构建平板态「主槽 + 可拖拽分割条 + 副槽」双区挤压布局，支持中右互换。
+  Widget _buildTabletSplitBody({
+    required Widget chatBody,
+    required Widget workbenchPane,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const dividerW = 16.0;
+        final totalW = constraints.maxWidth;
+        final usable = math.max(0.0, totalW - dividerW);
+        if (usable < 480) {
+          final half = usable / 2;
+          return Row(
+            key: const Key('tablet-split-row'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: half,
+                child: _tabletWorkbenchSwapped ? workbenchPane : chatBody,
+              ),
+              AdaptiveSplitDivider(
+                onDragDelta: (_) {},
+                onDoubleTap: () => setState(
+                  () => _tabletWorkbenchFraction =
+                      AdaptiveLayout.defaultWorkbenchFraction,
+                ),
+              ),
+              SizedBox(
+                width: half,
+                child: _tabletWorkbenchSwapped ? chatBody : workbenchPane,
+              ),
+            ],
+          );
+        }
+
+        final minSecondary = math.min(
+          AdaptiveLayout.minSecondaryPaneWidth,
+          usable * 0.35,
+        );
+        final minPrimary = math.min(
+          AdaptiveLayout.minPrimaryPaneWidth,
+          usable * 0.35,
+        );
+        final maxSecondary = math.max(minSecondary, usable - minPrimary);
+        final secondaryW = (usable * _tabletWorkbenchFraction)
+            .clamp(minSecondary, maxSecondary);
+        final primaryW = usable - secondaryW;
+
+        return Row(
+          key: const Key('tablet-split-row'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              key: const Key('tablet-primary-slot'),
+              width: primaryW,
+              child: _tabletWorkbenchSwapped ? workbenchPane : chatBody,
+            ),
+            AdaptiveSplitDivider(
+              onDragDelta: (dx) {
+                if (usable <= 0) return;
+                final nextSecondary =
+                    (secondaryW - dx).clamp(minSecondary, maxSecondary);
+                setState(() {
+                  _tabletWorkbenchFraction =
+                      (nextSecondary / usable).clamp(0.22, 0.68);
+                });
+              },
+              onDoubleTap: () => setState(
+                () => _tabletWorkbenchFraction =
+                    AdaptiveLayout.defaultWorkbenchFraction,
+              ),
+            ),
+            SizedBox(
+              key: const Key('tablet-secondary-slot'),
+              width: secondaryW,
+              child: _tabletWorkbenchSwapped ? chatBody : workbenchPane,
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -9194,14 +9450,19 @@ class _WelcomeState extends StatelessWidget {
     // 「至少撑满视口、超高可滚」：LayoutBuilder 拿真实高度做
     // minHeight，空间够时顶格排布，不够时滚动，不再溢出。
     return LayoutBuilder(
-      builder: (context, c) => SingleChildScrollView(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: c.maxHeight),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 52, 22, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+      builder: (context, c) => Align(
+        alignment: Alignment.topLeft,
+        child: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: c.maxHeight,
+              minWidth: c.maxWidth,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 52, 22, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                 Text(
                   kWelcomeGreeting,
             style: TextStyle(
@@ -9225,6 +9486,7 @@ class _WelcomeState extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -9265,7 +9527,14 @@ class _SuggestChip extends StatelessWidget {
             children: [
               Icon(icon, size: 17, color: h.textDim),
               const SizedBox(width: 8),
-              Text(label, style: TextStyle(fontSize: 15, color: h.text)),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 15, color: h.text),
+                ),
+              ),
             ],
           ),
         ),

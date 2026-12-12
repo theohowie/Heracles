@@ -83,12 +83,14 @@ class WorkspaceFilesSheet extends StatefulWidget {
     required this.workspaceName,
     required this.onClose,
     this.onRootBack,
+    this.embedded = false,
   });
 
   final String rootPath;
   final String workspaceName;
   final VoidCallback onClose;
   final VoidCallback? onRootBack;
+  final bool embedded;
 
   /// 创建工作区文件浏览抽屉的状态对象。
   @override
@@ -252,6 +254,140 @@ class _WorkspaceFilesSheetState extends State<WorkspaceFilesSheet> {
         : _entries
             .where((e) => e.name.toLowerCase().contains(_query))
             .toList(growable: false);
+
+    if (widget.embedded) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+            child: Row(
+              children: [
+                if (onBack != null) ...[
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onBack,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        size: 16,
+                        color: h.text,
+                      ),
+                    ),
+                  ),
+                ],
+                Expanded(
+                  child: Text(
+                    headerTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: kBodySize,
+                      fontWeight: FontWeight.w600,
+                      color: h.text,
+                    ),
+                  ),
+                ),
+                ?headerTrailing,
+              ],
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, HSpace.lg),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (preview == null) ...[
+                    HSheetSearchField(
+                      controller: _searchCtrl,
+                      hint: '搜索文件',
+                      onChanged: (v) =>
+                          setState(() => _query = v.trim().toLowerCase()),
+                    ),
+                    const SizedBox(height: HSpace.md),
+                  ],
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: HSpace.md),
+                      child: Text(_error!,
+                          style: TextStyle(
+                              fontSize: kBodySize, color: h.accent)),
+                    ),
+                  if (_loading)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: HSpace.lg),
+                      child: Text('读取中…',
+                          style: TextStyle(
+                              fontSize: kBodySize, color: h.textDim)),
+                    )
+                  else if (preview != null)
+                    FilePreviewBody(
+                      data: preview,
+                      showCode: _showCode,
+                      fullscreen: true,
+                    )
+                  else if (filtered.isEmpty && _error == null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: HSpace.lg),
+                      child: Text(_query.isEmpty ? '这个目录是空的' : '未找到匹配文件',
+                          style: TextStyle(
+                              fontSize: kBodySize, color: h.textDim)),
+                    )
+                  else
+                    ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, _) =>
+                          Divider(height: 1, color: h.border),
+                      itemBuilder: (context, i) {
+                        final e = filtered[i];
+                        return InkWell(
+                          key: Key('ws-file-row-${e.name}'),
+                          onTap: () => e.isDir ? _enter(e) : _openFile(e),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  e.isDir ? AppIcons.folder : AppIcons.file,
+                                  size: 20,
+                                  color: e.isDir ? h.text : h.textDim,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    e.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: kBodySize,
+                                      color: h.text,
+                                    ),
+                                  ),
+                                ),
+                                if (e.isDir)
+                                  Icon(
+                                    AppIcons.chevronRight,
+                                    size: 16,
+                                    color: h.textFaint,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    }
 
     return BwSheetShell(
       title: headerTitle,

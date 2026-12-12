@@ -18,6 +18,7 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
+import '../../theme/adaptive_layout.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/cupertino_kit.dart';
 import '../h_text_field.dart';
@@ -510,14 +511,23 @@ class _HSheetState extends State<HSheet> with TickerProviderStateMixin {
                 child: child,
               );
             },
-            child: ConstrainedBox(
-              constraints: isFull
-                  ? BoxConstraints.tightFor(
-                      width: constraints.maxWidth,
-                      height: maxH,
-                    )
-                  : BoxConstraints(maxHeight: maxH),
-              child: AnimatedContainer(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              heightFactor: 1.0,
+              child: ConstrainedBox(
+                constraints: isFull
+                    ? BoxConstraints.tightFor(
+                        width: constraints.maxWidth,
+                        height: maxH,
+                      )
+                    : BoxConstraints(
+                        maxWidth:
+                            constraints.maxWidth > AdaptiveLayout.sheetMaxWidth
+                                ? AdaptiveLayout.sheetMaxWidth
+                                : constraints.maxWidth,
+                        maxHeight: maxH,
+                      ),
+                child: AnimatedContainer(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
                 decoration: BoxDecoration(
@@ -533,6 +543,7 @@ class _HSheetState extends State<HSheet> with TickerProviderStateMixin {
                 child: sheetContent,
               ),
             ),
+          ),
           );
         },
       ),

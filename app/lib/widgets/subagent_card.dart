@@ -182,6 +182,56 @@ class _AgentRoleBadge extends StatelessWidget {
   }
 }
 
+/// 平板工作台内嵌多智能体团队面板。
+class SubAgentTeamPane extends StatelessWidget {
+  const SubAgentTeamPane({
+    super.key,
+    required this.liveItems,
+    required this.leadTitle,
+    required this.leadModel,
+    required this.leadRunning,
+    required this.viewingSubAgentId,
+    required this.sharedTasks,
+    required this.sharedDone,
+    required this.sharedActive,
+    required this.sharedCancelled,
+    required this.onSelectLead,
+    required this.onSelect,
+  });
+
+  final ValueListenable<List<SubAgentRunItem>> liveItems;
+  final String leadTitle;
+  final String leadModel;
+  final bool leadRunning;
+  final String? viewingSubAgentId;
+  final List<String> sharedTasks;
+  final int sharedDone;
+  final int sharedActive;
+  final Set<int> sharedCancelled;
+  final VoidCallback onSelectLead;
+  final void Function(SubAgentRunItem item) onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+      child: _SubAgentTeamSheetBody(
+        liveItems: liveItems,
+        leadTitle: leadTitle,
+        leadModel: leadModel,
+        leadRunning: leadRunning,
+        viewingSubAgentId: viewingSubAgentId,
+        sharedTasks: sharedTasks,
+        sharedDone: sharedDone,
+        sharedActive: sharedActive,
+        sharedCancelled: sharedCancelled,
+        onSelectLead: onSelectLead,
+        onSelect: onSelect,
+      ),
+    );
+  }
+}
+
 class _SubAgentTeamSheetBody extends StatelessWidget {
   const _SubAgentTeamSheetBody({
     required this.liveItems,

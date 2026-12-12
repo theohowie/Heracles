@@ -44,6 +44,21 @@ class _TerminalEntry {
   int? exitCode;
 }
 
+/// 平板工作台内嵌终端面板。
+class TerminalPane extends StatelessWidget {
+  const TerminalPane({super.key, this.workdir});
+
+  final String? workdir;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+      child: _TerminalSheetBody(workdir: workdir),
+    );
+  }
+}
+
 class _TerminalSheetBody extends StatefulWidget {
   const _TerminalSheetBody({this.workdir});
 
