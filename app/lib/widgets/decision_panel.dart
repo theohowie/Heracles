@@ -98,8 +98,8 @@ class _DecisionPanelState extends State<DecisionPanel> {
     final picked = await showBwRadioSheet<JevSource>(
       context,
       title: '引擎来源',
-      options: JevSource.values,
-      current: jev.config.source,
+      options: const [JevSource.cloud],
+      current: JevSource.cloud,
       labelOf: (s) => s.label,
     );
     if (picked != null && picked != jev.config.source) {

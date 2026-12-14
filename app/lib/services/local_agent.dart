@@ -1668,6 +1668,7 @@ class LocalAgentExecutor {
         HeraclesAgent(
           config: config,
           capabilities: caps,
+          enableApkTools: false, // #01：APK 构建/逆向工具链未接线前不暴露给模型
           options: RunOptions(
             maxTurns: maxTurns,
             maxToolCalls: ContractAgent.maxToolCalls,

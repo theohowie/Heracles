@@ -129,6 +129,8 @@ class SettingsController extends ValueNotifier<AppSettings> {
   static const _kCustomPetSprites = 'customPetSprites';
   static const _kDeveloperMode = 'developerMode';
   static const _kDecisionEntryEnabled = 'decisionEntryEnabled';
+  static const _kSessionBudgetAlertCny = 'sessionBudgetAlertCny';
+  static const _kAllowSelfSignedCerts = 'allowSelfSignedCerts';
 
   static late SharedPreferences _prefs;
 
@@ -309,6 +311,8 @@ class SettingsController extends ValueNotifier<AppSettings> {
       customPetSprites: _decodePetSprites(_prefs.getString(_kCustomPetSprites)),
       developerMode: _prefs.getBool(_kDeveloperMode) ?? false,
       decisionEntryEnabled: _prefs.getBool(_kDecisionEntryEnabled) ?? false,
+      sessionBudgetAlertCny: _prefs.getDouble(_kSessionBudgetAlertCny) ?? 0.0,
+      allowSelfSignedCerts: _prefs.getBool(_kAllowSelfSignedCerts) ?? false,
       providers: providers,
       // 用户选定的后端 id（null = 没选过 → effectiveProvider 走自动顺序）。
       // 空串 = 曾选后清除 → 同样当 null 处理。
@@ -529,6 +533,20 @@ class SettingsController extends ValueNotifier<AppSettings> {
   Future<void> setDecisionEntryEnabled(bool v) => _apply(
         value.copyWith(decisionEntryEnabled: v),
         _kDecisionEntryEnabled,
+        v,
+      );
+
+  /// **单会话费用提醒阈值（人民币元，0 = 关闭）**（#04）。
+  Future<void> setSessionBudgetAlertCny(double v) => _apply(
+        value.copyWith(sessionBudgetAlertCny: v),
+        _kSessionBudgetAlertCny,
+        v,
+      );
+
+  /// **允许内网/Tailscale 自签 HTTPS 证书**（#08，默认 `false`）。
+  Future<void> setAllowSelfSignedCerts(bool v) => _apply(
+        value.copyWith(allowSelfSignedCerts: v),
+        _kAllowSelfSignedCerts,
         v,
       );
 

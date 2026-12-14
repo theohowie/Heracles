@@ -117,6 +117,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _chatBodyKey = GlobalKey();
   final _bridge = AgentBridge();
+  String? _budgetAlertedSessionId;
 
   // ---- 平板多栏工作台状态（仅 Medium / Expanded 生效，手机 Compact 零侵入）----
   /// null 表示跟随断点默认：Expanded 常驻展开、Medium 默认收起。
@@ -1025,7 +1026,12 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 打开时先静默刷新上下文占用（原来挂在 onEndDrawerChanged 上）。
   void _openUsageSidebar() {
     unawaited(_refreshContextUsage());
-    showUsageSheet(context, _usage, _contextUsage);
+    showUsageSheet(
+      context,
+      _usage,
+      _contextUsage,
+      modelName: widget.settings.value.effectiveProvider?.model,
+    );
   }
 
   /// 当前会话的累计用量（没有则零元）。
@@ -6779,6 +6785,29 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 全页有十几处 setState 写 `_error`（读工作区失败 / 拍照 / 建分支 / 压缩…），
   /// 逐处加调用迟早漏一个 —— 漏的那个就退回"红条消失但也没有任何提示"。
   /// 这里统一在 build 里比对「上一次已经弹过的错误」，保证**任何**新错误都会弹一次。
+  void _checkSessionBudgetAlert() {
+    final threshold = widget.settings.value.sessionBudgetAlertCny;
+    if (threshold <= 0) return;
+    final sid = _activeSessionId ?? 'default';
+    if (_budgetAlertedSessionId == sid) return;
+    final cost = estimateSessionCostCny(
+      modelName: widget.settings.value.effectiveProvider?.model,
+      usage: _usage,
+    );
+    if (cost == null || cost < threshold) return;
+    _budgetAlertedSessionId = sid;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showHBubbleNotice(
+        context,
+        '当前会话估算费用已达 ${formatEstimatedCostCny(cost)}（阈值 ¥${threshold.toInt()}）',
+        kind: HBubbleNoticeKind.info,
+        placement: HBubblePlacement.bottom,
+        duration: const Duration(milliseconds: 4200),
+      );
+    });
+  }
+
   void _bubbleErrorIfNeeded() {
     final err = _error;
     if (err == null) {
@@ -6835,6 +6864,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     // ★ 2026-11-27：任何新错误都用**红色气泡通知**提示（顶部红条已移除）。
     _bubbleErrorIfNeeded();
+    _checkSessionBudgetAlert();
     // 同步当前可见会话的工作区路径到 AgentBridge，保证输入框附件/文件预览始终对齐当前工作区
     AgentBridge.setActiveWorkspacePath(_activeWorkspace?.path);
     final h = Hue.of(context);

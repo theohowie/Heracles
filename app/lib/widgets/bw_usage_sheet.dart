@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../models/session_usage.dart';
+import '../services/usage_math.dart';
 import '../theme/app_theme.dart';
 import 'bw_approval.dart';
 
@@ -17,8 +18,9 @@ import 'bw_approval.dart';
 Future<void> showUsageSheet(
   BuildContext context,
   SessionUsage usage,
-  ContextUsage contextUsage,
-) {
+  ContextUsage contextUsage, {
+  String? modelName,
+}) {
   return showModalBottomSheet<void>(
     enableDrag: false,
     context: context,
@@ -30,6 +32,7 @@ Future<void> showUsageSheet(
     builder: (sheetCtx) => _UsageSheet(
       usage: usage,
       contextUsage: contextUsage,
+      modelName: modelName,
       onClose: () => Navigator.of(sheetCtx).pop(),
     ),
   );
@@ -40,10 +43,12 @@ class _UsageSheet extends StatefulWidget {
     required this.usage,
     required this.contextUsage,
     required this.onClose,
+    this.modelName,
   });
 
   final SessionUsage usage;
   final ContextUsage contextUsage;
+  final String? modelName;
   final VoidCallback onClose;
 
   /// 创建用量抽屉的状态对象。
@@ -109,7 +114,10 @@ class _UsageSheetState extends State<_UsageSheet> {
               onPageChanged: (i) => setState(() => _index = i),
               children: [
                 _ContextPage(contextUsage: widget.contextUsage),
-                _CachePage(usage: widget.usage),
+                _CachePage(
+                  usage: widget.usage,
+                  modelName: widget.modelName,
+                ),
               ],
             ),
           );
@@ -312,9 +320,10 @@ class _ContextPage extends StatelessWidget {
 
 /// 第 2 页：缓存命中（口径与旧侧栏一致：累计加权为主，稳态单独一行）。
 class _CachePage extends StatelessWidget {
-  const _CachePage({required this.usage});
+  const _CachePage({required this.usage, this.modelName});
 
   final SessionUsage usage;
+  final String? modelName;
 
   /// 构建展示累计与稳态缓存命中率及 Token 明细的页面。
   @override
@@ -363,6 +372,16 @@ class _CachePage extends StatelessWidget {
           _kv(h, '输出', formatTokensFull(usage.outputTokens)),
           _kv(h, 'Token 用量',
               formatTokensFull(usage.totalInputTokens + usage.outputTokens)),
+          _kv(
+            h,
+            '估算费用',
+            formatEstimatedCostCny(
+              estimateSessionCostCny(
+                modelName: modelName,
+                usage: usage,
+              ),
+            ),
+          ),
           if (usage.hasUnreported)
             Padding(
               padding: const EdgeInsets.only(top: 12),

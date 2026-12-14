@@ -473,15 +473,18 @@ class HeraclesAgent {
     StateStorage? stateStorage,
     AskGate? askGate,
     LLMClient? client,
+    bool enableApkTools = true,
   })  : _config = config, // ignore: prefer_initializing_formals
         _caps = capabilities,
         _options = options, // ignore: prefer_initializing_formals
         _stateStorage = stateStorage, // ignore: prefer_initializing_formals
         _askGate = askGate, // ignore: prefer_initializing_formals
-        _injectedClient = client;
+        _injectedClient = client,
+        _enableApkTools = enableApkTools; // ignore: prefer_initializing_formals
 
   final BackendConfig _config;
   final Capabilities _caps;
+  final bool _enableApkTools;
 
   /// 本次 `run` 开始时探测到的沙箱就绪状态（2026-10-29）。
   ///
@@ -1009,7 +1012,7 @@ class HeraclesAgent {
       ),       // 1 个：run_shell_command
       ...buildFileManageTools(factory, _caps, tracker: tracker),  // 3 个：删除/移动/复制（有破坏性）
       ...buildInfoTools(factory, _caps),        // 2 个：web_fetch / check_device_state
-      ...buildApkTools(factory, _caps),         // 5 个：构建/反编译/重打包/签名/安装
+      if (_enableApkTools) ...buildApkTools(factory, _caps), // 5 个：构建/反编译/重打包/签名/安装（未接线时可关闭）
       ...buildInteractionTools(factory,         // 3 个：ask_user / save_memory / propose_global_memory
           askGate: _askGate, caps: _caps),
       ...buildGitTools(factory, _caps),         // 11 个：5 只读 + 4 改本地 + push + init

@@ -371,8 +371,8 @@ class _OnboardingWizardState extends State<OnboardingWizard>
   bool get _canGoNext {
     switch (_step) {
       case OnboardingStep.sandbox:
-        // 用户裁定：**此页不可以跳过** —— 没激活就不许下一步。
-        return _sandboxReady;
+        // #03 引导减负：沙箱改为可选步骤，普通用户无需强等解包即可继续。
+        return true;
       case OnboardingStep.appearance:
         return true; // 有默认值，直接下一步
       case OnboardingStep.apiKey:
@@ -392,7 +392,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
   bool get _canSkip {
     switch (_step) {
       case OnboardingStep.sandbox:
-        return false; // 明确不可跳过
+        return true; // #03 引导减负：沙箱改为可跳过
       case OnboardingStep.apiKey:
         return false; // 没 Key 用不了，跳过去只是把坑留到后面
       case OnboardingStep.appearance:

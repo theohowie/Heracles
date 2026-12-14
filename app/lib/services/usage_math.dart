@@ -107,3 +107,151 @@ TurnMetrics aggregateRunMetrics(List<AgentTurn> turns) {
     wallMs: wall,
   );
 }
+
+// ============================================================ #04 费用估算
+
+/// 单个模型每百万 Token 的参考单价（人民币 ¥）。
+class ModelPriceRate {
+  const ModelPriceRate({
+    required this.inputPerMillionCny,
+    required this.cachedInputPerMillionCny,
+    required this.outputPerMillionCny,
+  });
+
+  final double inputPerMillionCny;
+  final double cachedInputPerMillionCny;
+  final double outputPerMillionCny;
+}
+
+/// 按模型名匹配内置官方参考单价（每百万 Token 人民币 ¥）；未收录模型返回 null（诚实显示「—」）。
+ModelPriceRate? lookupModelPriceRate(String? modelName) {
+  final m = (modelName ?? '').trim().toLowerCase();
+  if (m.isEmpty) return null;
+  if (m.contains('deepseek-r1') || m.contains('deepseek-reasoner')) {
+    return const ModelPriceRate(
+      inputPerMillionCny: 4.0,
+      cachedInputPerMillionCny: 1.0,
+      outputPerMillionCny: 16.0,
+    );
+  }
+  if (m.contains('deepseek')) {
+    return const ModelPriceRate(
+      inputPerMillionCny: 2.0,
+      cachedInputPerMillionCny: 0.5,
+      outputPerMillionCny: 8.0,
+    );
+  }
+  if (m.contains('qwen-max')) {
+    return const ModelPriceRate(
+      inputPerMillionCny: 2.4,
+      cachedInputPerMillionCny: 0.6,
+      outputPerMillionCny: 9.6,
+    );
+  }
+  if (m.contains('qwen-turbo') || m.contains('qwen-flash')) {
+    return const ModelPriceRate(
+      inputPerMillionCny: 0.3,
+      cachedInputPerMillionCny: 0.075,
+      outputPerMillionCny: 0.6,
+    );
+  }
+  if (m.contains('qwen')) {
+    return const ModelPriceRate(
+      inputPerMillionCny: 0.8,
+      cachedInputPerMillionCny: 0.2,
+      outputPerMillionCny: 2.0,
+    );
+  }
+  if (m.contains('claude') && m.contains('opus')) {
+    return const ModelPriceRate(
+      inputPerMillionCny: 108.0,
+      cachedInputPerMillionCny: 10.8,
+      outputPerMillionCny: 540.0,
+    );
+  }
+  if (m.contains('claude') && m.contains('haiku')) {
+    return const ModelPriceRate(
+      inputPerMillionCny: 5.8,
+      cachedInputPerMillionCny: 0.6,
+      outputPerMillionCny: 29.0,
+    );
+  }
+  if (m.contains('claude')) {
+    return const ModelPriceRate(
+      inputPerMillionCny: 22.0,
+      cachedInputPerMillionCny: 2.2,
+      outputPerMillionCny: 110.0,
+    );
+  }
+  if (m.contains('gpt-4o-mini') ||
+      m.contains('gpt-4.1-mini') ||
+      m.contains('o4-mini') ||
+      m.contains('gpt-5-mini')) {
+    return const ModelPriceRate(
+      inputPerMillionCny: 1.1,
+      cachedInputPerMillionCny: 0.55,
+      outputPerMillionCny: 4.4,
+    );
+  }
+  if (m.contains('gpt-4') || m.contains('gpt-5') || m.contains('o3')) {
+    return const ModelPriceRate(
+      inputPerMillionCny: 18.0,
+      cachedInputPerMillionCny: 9.0,
+      outputPerMillionCny: 72.0,
+    );
+  }
+  if (m.contains('gemini') && m.contains('flash')) {
+    return const ModelPriceRate(
+      inputPerMillionCny: 1.1,
+      cachedInputPerMillionCny: 0.28,
+      outputPerMillionCny: 4.4,
+    );
+  }
+  if (m.contains('gemini')) {
+    return const ModelPriceRate(
+      inputPerMillionCny: 9.0,
+      cachedInputPerMillionCny: 2.25,
+      outputPerMillionCny: 72.0,
+    );
+  }
+  if (m.contains('kimi') || m.contains('moonshot')) {
+    return const ModelPriceRate(
+      inputPerMillionCny: 4.0,
+      cachedInputPerMillionCny: 1.0,
+      outputPerMillionCny: 16.0,
+    );
+  }
+  if (m.contains('glm')) {
+    return const ModelPriceRate(
+      inputPerMillionCny: 1.0,
+      cachedInputPerMillionCny: 0.25,
+      outputPerMillionCny: 4.0,
+    );
+  }
+  return null;
+}
+
+/// 根据会话 Token 用量估算人民币费用（未知模型或零用量返回 null）。
+double? estimateSessionCostCny({
+  required String? modelName,
+  required SessionUsage usage,
+}) {
+  final rate = lookupModelPriceRate(modelName);
+  if (rate == null) return null;
+  final total = usage.totalInputTokens + usage.outputTokens;
+  if (total <= 0) return null;
+  final uncached = usage.uncachedInputTokens.clamp(0, usage.totalInputTokens);
+  final cached = usage.cachedTokens.clamp(0, usage.totalInputTokens);
+  final out = usage.outputTokens.clamp(0, 1 << 30);
+  return (uncached * rate.inputPerMillionCny +
+          cached * rate.cachedInputPerMillionCny +
+          out * rate.outputPerMillionCny) /
+      1000000.0;
+}
+
+/// 格式化估算费用（null 诚实显示「—」）。
+String formatEstimatedCostCny(double? cny) {
+  if (cny == null) return '—';
+  if (cny < 0.01) return '约 ¥<0.01';
+  return '约 ¥${cny.toStringAsFixed(2)}';
+}

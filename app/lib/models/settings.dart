@@ -701,6 +701,8 @@ class AppSettings {
     this.customPetSprites = const <PetSprite>[],
     this.developerMode = false,
     this.decisionEntryEnabled = false,
+    this.sessionBudgetAlertCny = 0,
+    this.allowSelfSignedCerts = false,
     this.providers = defaultProviders,
     this.activeProviderId,
   });
@@ -796,6 +798,12 @@ class AppSettings {
 
   /// P10：顶栏「决策模式」切换入口开关（默认关闭；已配 JEV 密钥或手动开启时显示）。
   final bool decisionEntryEnabled;
+
+  /// #04：单会话估算费用提醒阈值（人民币元；0 表示关闭）。
+  final double sessionBudgetAlertCny;
+
+  /// #08：允许内网 / 局域网 / Tailscale 自建服务使用自签 HTTPS 证书（默认关闭）。
+  final bool allowSelfSignedCerts;
 
   /// 用户通过 `create_pet_sprite` 工具创建的自定义像素宠物列表。
   final List<PetSprite> customPetSprites;
@@ -984,6 +992,8 @@ class AppSettings {
     List<PetSprite>? customPetSprites,
     bool? developerMode,
     bool? decisionEntryEnabled,
+    double? sessionBudgetAlertCny,
+    bool? allowSelfSignedCerts,
     List<ModelProviderConfig>? providers,
     String? activeProviderId,
     ConfirmMode? confirmMode,
@@ -1022,6 +1032,10 @@ class AppSettings {
         developerMode: developerMode ?? this.developerMode,
         decisionEntryEnabled:
             decisionEntryEnabled ?? this.decisionEntryEnabled,
+        sessionBudgetAlertCny:
+            sessionBudgetAlertCny ?? this.sessionBudgetAlertCny,
+        allowSelfSignedCerts:
+            allowSelfSignedCerts ?? this.allowSelfSignedCerts,
         providers: providers ?? this.providers,
         // ★ 显式传 null = 清除选中（回自动选择）；不传 = 保持原值
         activeProviderId:

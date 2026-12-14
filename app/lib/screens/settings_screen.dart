@@ -47,6 +47,7 @@ import 'wireless_adb_screen.dart';
 import 'oss_licenses_screen.dart';
 import 'voice_settings_screen.dart';
 import '../services/sandbox_service.dart';
+import '../services/self_signed_http_overrides.dart';
 import 'sandbox_screen.dart';
 
 /// 设置主页 —— 分类列表（窄屏全屏 push，宽屏左右 Master-Detail 分栏）。
@@ -3468,6 +3469,16 @@ class GeneralSettingsPage extends StatelessWidget {
                 ),
               ),
               _SettingsCard(
+                title: tr('单会话费用提醒'),
+                child: _SegControl<double>(
+                  value: s.sessionBudgetAlertCny,
+                  options: const [0, 1, 5, 20],
+                  labelOf: (v) => v <= 0 ? tr('关闭') : '¥${v.toInt()}',
+                  onChanged: (v) =>
+                      unawaited(controller.setSessionBudgetAlertCny(v)),
+                ),
+              ),
+              _SettingsCard(
                 title: tr('决策模式入口'),
                 trailing: ElasticSwitch(
                   key: const Key('settings-decision-entry-switch'),
@@ -3484,6 +3495,18 @@ class GeneralSettingsPage extends StatelessWidget {
                   onChanged: (v) => unawaited(controller.setDeveloperMode(v)),
                 ),
               ),
+              if (s.developerMode)
+                _SettingsCard(
+                  title: tr('允许内网自签证书'),
+                  trailing: ElasticSwitch(
+                    key: const Key('settings-self-signed-switch'),
+                    value: s.allowSelfSignedCerts,
+                    onChanged: (v) {
+                      applySelfSignedCertPolicy(v);
+                      unawaited(controller.setAllowSelfSignedCerts(v));
+                    },
+                  ),
+                ),
               // ---- 流式输出：默认开启、不设关闭开关（用户拍板）----
               _SettingsCard(
                 title: tr('流式输出'),

@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-and-core:
+    name: Dart Core & Backend Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Analyze & test core
+        working-directory: core
+        run: |
+          dart pub get
+          dart analyze
+          dart test
+      - name: Analyze & test backend
+        working-directory: backend
+        run: |
+          dart pub get
+          dart analyze
+          dart test
+
+  app-verify:
+    name: Flutter Analyze, Widget Tests & Debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Flutter pub get & analyze
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+      - name: Run core widget & regression tests
+        working-directory: app
+        run: |
+          flutter test \
+            test/typography_no_small_text_test.dart \
+            test/tablet_adaptive_layout_test.dart \
+            test/p1_default_workspace_bootstrap_test.dart \
+            test/p2_developer_mode_test.dart \
+            test/p4_p12_ux_improvements_test.dart \
+            test/input_bar_overflow_test.dart \
+            test/chat_screen_app_workspace_test.dart \
+            test/session_usage_test.dart \
+            test/widget_test.dart
+      - name: Build Android arm64 debug APK
+        working-directory: app
+        run: flutter build apk --debug --target-platform android-arm64

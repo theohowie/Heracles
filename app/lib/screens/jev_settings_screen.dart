@@ -676,9 +676,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
                   ],
                 ],
               ),
-              const SizedBox(height: HSpace.lg),
-              _groupLabel(h, tr('本地')),
-              _localEntry(h),
+              // #01：本地后端已随 ADR-035 下线，隐藏「本地模型下载」入口避免下载后无法运行。
             ],
           );
         },
@@ -930,6 +928,7 @@ class _JevSettingsScreenState extends State<JevSettingsScreen> {
 
   /// 「本地配置」入口（2026-10-29 用户定）：本机检测与本地模型
   /// 管理都收进独立页，本页只留这一行入口。
+  // ignore: unused_element
   Widget _localEntry(Hue h) {
     final downloaded = kJevModelSpecs
         .where((s) => jev.isDownloaded(s.source))

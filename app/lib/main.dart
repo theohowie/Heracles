@@ -16,6 +16,7 @@ import 'services/app_update_service.dart';
 import 'services/automation_wiring.dart';
 import 'services/bot_service.dart';
 import 'services/sandbox_service.dart';
+import 'services/self_signed_http_overrides.dart';
 import 'services/agent_bridge.dart';
 import 'services/settings_controller.dart';
 import 'theme/app_theme.dart';
@@ -59,6 +60,8 @@ Future<void> main() async {
 
   // 设置必须在 runApp 之前加载 —— 否则首帧会用默认主题再闪一下
   final settings = await SettingsController.load();
+  // #08：同步私网自签证书策略（默认关闭）
+  applySelfSignedCertPolicy(settings.value.allowSelfSignedCerts);
 
   // ★ 2026-12-04（用户要求「AGENTS.md / SOUL.md 自动生成在根目录」）：
   //   首帧之后 best-effort 触发一次原生 `agent.root`（文件已存在则不动）。
