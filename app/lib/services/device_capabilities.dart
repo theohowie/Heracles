@@ -3484,7 +3484,12 @@ Capabilities buildDeviceCapabilities({
     //    ⚠️ 必须传 workspaceRoot：git 工具收到的是**工作区相对路径**，
     //    不传的话会按进程 CWD（Android 上是 /）解析 ⇒ 全部失败。
     //    （真机证据见 GitService.workspaceRoot 的注释）
-    git: includeGit ? GitService(workspaceRoot: workspaceRoot) : null,
+    git: includeGit
+        ? GitService(
+            workspaceRoot: workspaceRoot,
+            sandbox: includeSandbox ? (sandboxService ?? SandboxService()) : null,
+          )
+        : null,
     // ★ 沙箱执行面（2026-10-29）。默认不注入 —— 见 [includeSandbox] 的 KDoc：
     //   `null` = "没有沙箱"，`非 null 未就绪` = "接了但没激活（拒绝执行）"。
     //   这两个语义不能混，否则一条 IPC 失败会把所有 shell 命令挡死。

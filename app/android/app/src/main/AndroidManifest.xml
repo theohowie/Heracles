@@ -141,6 +141,11 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="*/*"/>
             </intent-filter>
+            <!-- #16：外部自动化触发 Intent（支持 Tasker / 快捷指令传 taskId 或 prompt） -->
+            <intent-filter>
+                <action android:name="com.theohowie.heracles.ACTION_TRIGGER_AUTOMATION"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
         </activity>
         <!--
           ★ ShizukuProvider（2026-10-16 用户需求「接入 shizuku」）——

@@ -2078,6 +2078,107 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// #14：在 App 私有目录克隆 Git 仓库（天然兼容沙箱命令与原生 git）。
+  Future<void> _cloneRepoToPrivateWorkspace() async {
+    final urlCtrl = TextEditingController();
+    final url = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: HSheet.defaultBarrierColor,
+      sheetAnimationStyle: HSheet.routeAnimationStyle,
+      builder: (ctx) {
+        final h = Hue.of(ctx);
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: BwSheetShell(
+            title: '克隆 Git 仓库',
+            onDismissRequest: () => Navigator.of(ctx).pop(),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: urlCtrl,
+                      autofocus: true,
+                      style: TextStyle(fontSize: kBodySize, color: h.text),
+                      decoration: InputDecoration(
+                        hintText: 'https://github.com/user/repo.git',
+                        hintStyle: TextStyle(
+                          fontSize: kBodySize,
+                          color: h.textFaint,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: HSpace.lg),
+                    BwActionCard(
+                      h: h,
+                      icon: CupertinoIcons.arrow_down_doc,
+                      label: '克隆到私有工作区',
+                      onTap: () => Navigator.of(ctx).pop(urlCtrl.text.trim()),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    urlCtrl.dispose();
+    if (url == null || url.isEmpty || !mounted) return;
+
+    final repoName = url
+        .split('/')
+        .where((s) => s.isNotEmpty)
+        .lastOrNull
+        ?.replaceAll(RegExp(r'\.git$'), '') ??
+        'git-repo';
+    final ws = await AgentBridge.createPrivateWorkspace(repoName);
+    if (!mounted) return;
+    final path = (ws?['path'] as String?) ?? '';
+    if (path.isEmpty) {
+      showIosToast(context, '无法创建私有工作区');
+      return;
+    }
+    _switchContext();
+    final sid = await _bridge.createSession(path, repoName);
+    if (!mounted) return;
+    setState(() {
+      _activeSessionId = sid;
+      _messages.clear();
+      unawaited(_loadSessionGoal());
+      _metrics.clear();
+      _usageBySession.remove(sid);
+      _error = null;
+    });
+    await _reload();
+    if (!mounted) return;
+    _scaffoldKey.currentState?.closeDrawer();
+    _onSend('请把仓库 $url 克隆到当前工作区目录，并检查目录结构。');
+  }
+
+  /// #14：SAF 外部目录 ↔ App 私有沙箱镜像目录增量同步。
+  Future<void> _syncSafWorkspace(HWorkspace workspace, String direction) async {
+    final res = await AgentBridge.syncSafMirror(
+      safPath: workspace.path,
+      direction: direction,
+    );
+    if (!mounted) return;
+    if (!res.ok) {
+      showIosToast(context, res.error ?? '同步失败');
+      return;
+    }
+    await _reload();
+    if (!mounted) return;
+    final label = direction == 'to_saf' ? '已回写外部目录' : '已同步到私有沙箱';
+    showIosToast(context, '$label（更新 ${res.copied}，跳过 ${res.skipped}）');
+  }
+
   /// 从列表移除一个工作区。
   ///
   /// ★ **这是第 5 条换上下文路径**（2026-10-10 修复 M-1）。
@@ -6927,6 +7028,8 @@ class _ChatScreenState extends State<ChatScreen> {
         onOpenMcp: widget.settings.value.developerMode ? _openMcp : null,
         onAddWorkspace: _pickWorkspace,
         onAddAppWorkspace: _addAppWorkspace,
+        onCloneRepo: _cloneRepoToPrivateWorkspace,
+        onSyncSafWorkspace: _syncSafWorkspace,
         onRemoveWorkspace: _removeWorkspace,
         onOpenWorkspaceFolder: _browseWorkspaceFiles,
         onOpenWorkspaceInFiles: _openWorkspaceInFiles,

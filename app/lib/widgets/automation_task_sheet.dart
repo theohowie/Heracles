@@ -16,6 +16,7 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator, CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:heracles_backend/heracles_backend.dart' show nextCronTime;
 
 import '../i18n/l10n.dart';
 import '../models/settings.dart';
@@ -27,8 +28,8 @@ import '../theme/pressable.dart';
 import '../widgets/bw_approval.dart';
 import '../widgets/h_ui/h_ui.dart';
 
-/// 执行时间的重复方式（4 档，与持久化字段 `schedule` 对齐）。
-enum AutomationRepeat { daily, weekly, monthly, interval }
+/// 执行时间的重复方式（5 档，与持久化字段 `schedule` 对齐，含 #16 Cron）。
+enum AutomationRepeat { daily, weekly, monthly, interval, cron }
 
 class AutomationTaskSheetResult {
   const AutomationTaskSheetResult(this.task);
@@ -90,6 +91,7 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
   late final TextEditingController _timeOfDay;
   late final TextEditingController _dayOfMonth;
   late final TextEditingController _interval;
+  late final TextEditingController _cron;
   late final TextEditingController _startDate;
   late final TextEditingController _endDate;
 
@@ -113,6 +115,10 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
         TextEditingController(text: '${(t['dayOfMonth'] as num?)?.toInt() ?? 1}');
     _interval = TextEditingController(
         text: '${(t['intervalMinutes'] as num?)?.toInt() ?? 60}');
+    _cron = TextEditingController(
+        text: (t['cron'] as String?)?.trim().isNotEmpty == true
+            ? (t['cron'] as String).trim()
+            : '0 9 * * 1-5');
     _startDate = TextEditingController(text: _fmtDate(t['startAtMs']));
     _endDate = TextEditingController(text: _fmtDate(t['endAtMs']));
 
@@ -120,6 +126,7 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
       'weekly' => AutomationRepeat.weekly,
       'monthly' => AutomationRepeat.monthly,
       'interval' => AutomationRepeat.interval,
+      'cron' => AutomationRepeat.cron,
       _ => AutomationRepeat.daily,
     };
     _weekday = (t['weekday'] as num?)?.toInt() ?? 1;
@@ -144,6 +151,7 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
       _timeOfDay,
       _dayOfMonth,
       _interval,
+      _cron,
       _startDate,
       _endDate,
     ]) {
@@ -179,6 +187,7 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
     String? timeOfDay;
     int? dayOfMonth;
     int? intervalMinutes;
+    String? cronExpr;
     if (_repeat == AutomationRepeat.interval) {
       final v = int.tryParse(_interval.text.trim()) ?? 0;
       if (v <= 0) {
@@ -186,6 +195,19 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
         return;
       }
       intervalMinutes = v;
+    } else if (_repeat == AutomationRepeat.cron) {
+      final expr = _cron.text.trim();
+      try {
+        final next = nextCronTime(expr, DateTime.now());
+        if (next == null) {
+          setState(() => _error = 'Cron 表达式不会触发，请检查格式');
+          return;
+        }
+      } on FormatException catch (e) {
+        setState(() => _error = e.message);
+        return;
+      }
+      cronExpr = expr;
     } else {
       final t = _timeOfDay.text.trim();
       if (!RegExp(r'^([01]?\d|2[0-3]):[0-5]\d$').hasMatch(t)) {
@@ -226,11 +248,13 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
         AutomationRepeat.weekly => 'weekly',
         AutomationRepeat.monthly => 'monthly',
         AutomationRepeat.interval => 'interval',
+        AutomationRepeat.cron => 'cron',
       },
       'timeOfDay': ?timeOfDay,
       if (_repeat == AutomationRepeat.weekly) 'weekday': _weekday,
       'dayOfMonth': ?dayOfMonth,
       'intervalMinutes': ?intervalMinutes,
+      'cron': ?cronExpr,
       if (startMs > 0) 'startAtMs': startMs,
       if (endMs > 0) 'endAtMs': endMs,
       'newSessionPerRun': _newSessionPerRun,
@@ -297,6 +321,7 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
         AutomationRepeat.weekly => tr('每周'),
         AutomationRepeat.monthly => tr('每月'),
         AutomationRepeat.interval => tr('按间隔'),
+        AutomationRepeat.cron => 'Cron',
       };
 
   /// 构建自动化任务新建或编辑弹窗的完整表单界面。
@@ -790,6 +815,14 @@ class _AutomationTaskFormState extends State<AutomationTaskForm> {
         keyboardType: TextInputType.number,
         label: tr('间隔（分钟）'),
         hint: tr('例如 60'),
+      );
+    }
+    if (_repeat == AutomationRepeat.cron) {
+      return HTextField(
+        key: const Key('automation-cron'),
+        controller: _cron,
+        label: 'Cron（分 时 日 月 周）',
+        hint: '0 9 * * 1-5',
       );
     }
 

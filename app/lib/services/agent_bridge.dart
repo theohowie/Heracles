@@ -1124,6 +1124,75 @@ class AgentBridge {
     }
   }
 
+  /// #11：将文本/文档导出为可打印 A4 PDF 并拉起系统分享。
+  static Future<({bool ok, String? path, String? error})> exportTextToPdf({
+    required String title,
+    required String text,
+  }) async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'exportPdf',
+        <String, Object?>{'title': title, 'text': text},
+      );
+      return (
+        ok: raw?['ok'] == true,
+        path: raw?['path']?.toString(),
+        error: raw?['error']?.toString(),
+      );
+    } catch (e) {
+      return (ok: false, path: null, error: '$e');
+    }
+  }
+
+  /// #14：在 App 私有目录新建一个沙箱/Git 兼容的 POSIX 工作区。
+  static Future<Map<String, dynamic>?> createPrivateWorkspace(
+    String name,
+  ) async {
+    try {
+      return await _channel.invokeMapMethod<String, dynamic>(
+        'createPrivateWorkspace',
+        <String, Object?>{'name': name},
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// #14：SAF 外部目录 ↔ App 私有沙箱镜像目录增量同步。
+  static Future<
+      ({
+        bool ok,
+        int copied,
+        int skipped,
+        String? mirrorPath,
+        String? error,
+      })> syncSafMirror({
+    required String safPath,
+    String direction = 'to_mirror',
+  }) async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'syncSafMirror',
+        <String, Object?>{'safPath': safPath, 'direction': direction},
+      );
+      return (
+        ok: raw?['ok'] == true,
+        copied: (raw?['copied'] as num?)?.toInt() ?? 0,
+        skipped: (raw?['skipped'] as num?)?.toInt() ?? 0,
+        mirrorPath: raw?['mirrorPath']?.toString(),
+        error: raw?['error']?.toString(),
+      );
+    } catch (e) {
+      return (
+        ok: false,
+        copied: 0,
+        skipped: 0,
+        mirrorPath: null,
+        error: '$e',
+      );
+    }
+  }
+
   Future<Map<String, String>?> consumePendingOpenSession() async {
     try {
       final m = await _channel.invokeMapMethod<String, dynamic>(

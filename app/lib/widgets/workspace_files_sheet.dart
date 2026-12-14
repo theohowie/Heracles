@@ -247,6 +247,18 @@ class _WorkspaceFilesSheetState extends State<WorkspaceFilesSheet> {
             fullscreen: _fullscreen,
             onToggleFullscreen: () =>
                 setState(() => _fullscreen = !_fullscreen),
+            onExportPdf:
+                (preview.text != null && preview.text!.trim().isNotEmpty)
+                    ? () async {
+                        final res = await AgentBridge.exportTextToPdf(
+                          title: preview.name,
+                          text: preview.text!,
+                        );
+                        if (!res.ok && context.mounted) {
+                          showIosToast(context, res.error ?? '导出 PDF 失败');
+                        }
+                      }
+                    : null,
             onShare: () async {
               final res = await AgentBridge.shareFile(preview.path);
               if (!res.ok && context.mounted) {

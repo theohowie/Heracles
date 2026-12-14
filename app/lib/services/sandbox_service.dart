@@ -46,6 +46,7 @@
 // ============================================================================
 
 import 'dart:async';
+import 'dart:io' show Socket;
 
 import 'package:flutter/services.dart';
 
@@ -425,6 +426,145 @@ class SandboxService {
       return SandboxSubmit.failed((raw['error'] as String?) ?? '提交失败');
     }
     return SandboxSubmit.submitted((raw['id'] as String?) ?? '');
+  }
+
+  /// #15：在沙箱内执行命令并等待其完成，返回聚合结果。
+  Future<SandboxExecResult?> executeAndCollect(
+    String command, {
+    String workdir = '/workspace',
+    int timeoutMs = 60000,
+  }) async {
+    attachOutputChannel();
+    final submit = await execute(
+      command,
+      workdir: workdir,
+      timeoutMs: timeoutMs,
+    );
+    if (!submit.ok || submit.id.isEmpty) return null;
+    final completer = Completer<SandboxExecResult?>();
+    late final StreamSubscription<SandboxExecDone> doneSub;
+    late final StreamSubscription<SandboxExecError> errSub;
+    void finish(SandboxExecResult? res) {
+      if (!completer.isCompleted) completer.complete(res);
+      doneSub.cancel();
+      errSub.cancel();
+    }
+
+    doneSub = doneStream.listen((e) {
+      if (e.id == submit.id) finish(e.result);
+    });
+    errSub = errorStream.listen((e) {
+      if (e.id == submit.id) {
+        finish(SandboxExecResult(
+          exitCode: e.code != 0 ? e.code : -1,
+          stdout: '',
+          stderr: e.message,
+          durationMs: 0,
+          timedOut: false,
+          cancelled: false,
+          truncated: false,
+        ));
+      }
+    });
+    return completer.future.timeout(
+      Duration(milliseconds: timeoutMs + 3000),
+      onTimeout: () {
+        doneSub.cancel();
+        errSub.cancel();
+        return null;
+      },
+    );
+  }
+
+  /// #15：探测沙箱内是否已安装原生 git。
+  Future<bool> hasNativeGit() async {
+    try {
+      final st = await status();
+      if (!st.ready) return false;
+      final res = await executeAndCollect('command -v git', timeoutMs: 8000);
+      return res != null && res.success && res.stdout.trim().isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// #15：在沙箱内一键安装 git 与 openssh-client。
+  Future<({bool ok, String message})> installGitAndSsh() async {
+    try {
+      final res = await executeAndCollect(
+        'apk update && apk add --no-cache git openssh-client && git --version',
+        timeoutMs: 120000,
+      );
+      if (res == null) {
+        return (ok: false, message: '沙箱未就绪或执行超时');
+      }
+      if (!res.success) {
+        final err = res.stderr.trim().isNotEmpty
+            ? res.stderr.trim()
+            : res.stdout.trim();
+        return (ok: false, message: err.isEmpty ? '安装失败' : err);
+      }
+      final ver = res.stdout
+          .trim()
+          .split('\n')
+          .lastWhere((l) => l.trim().isNotEmpty, orElse: () => 'git 已就绪');
+      return (ok: true, message: ver.trim());
+    } catch (e) {
+      return (ok: false, message: '$e');
+    }
+  }
+
+  /// #15：确保沙箱内存在 ed25519 SSH 密钥并返回公钥文本。
+  Future<({bool ok, String? publicKey, String? error})> ensureSshKey() async {
+    try {
+      final res = await executeAndCollect(
+        'mkdir -p ~/.ssh && chmod 700 ~/.ssh && '
+        'if [ ! -f ~/.ssh/id_ed25519 ]; then '
+        'ssh-keygen -t ed25519 -N "" -C "heracles@mobile" -f ~/.ssh/id_ed25519 >/dev/null 2>&1; '
+        'fi && cat ~/.ssh/id_ed25519.pub',
+        timeoutMs: 20000,
+      );
+      if (res == null || !res.success) {
+        return (
+          ok: false,
+          publicKey: null,
+          error: res?.stderr.trim().isNotEmpty == true
+              ? res!.stderr.trim()
+              : '请先安装 git + OpenSSH',
+        );
+      }
+      final pub = res.stdout.trim();
+      if (pub.isEmpty) {
+        return (ok: false, publicKey: null, error: '未生成公钥');
+      }
+      return (ok: true, publicKey: pub, error: null);
+    } catch (e) {
+      return (ok: false, publicKey: null, error: '$e');
+    }
+  }
+
+  /// #21：快速探测本机回环（127.0.0.1）正在监听的常见开发服务器端口。
+  static Future<List<int>> probeLocalPorts({
+    List<int> candidates = const [3000, 5173, 8000, 8080, 8888, 4000, 5000],
+  }) async {
+    final open = <int>[];
+    await Future.wait(
+      candidates.map((port) async {
+        try {
+          final sock = await Socket.connect(
+            '127.0.0.1',
+            port,
+            timeout: const Duration(milliseconds: 220),
+          );
+          sock.destroy();
+          open.add(port);
+        } catch (_) {
+          // 未监听
+        }
+      }),
+    );
+    open.sort();
+    return open;
   }
 
   // -------------------------------------------------------------- T2 编译环境

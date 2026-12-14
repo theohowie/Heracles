@@ -139,6 +139,26 @@ void main() {
       expect(doc.text, contains('只有标题'));
       expect(doc.text, contains('本页无要点'));
     });
+
+    test('⑤b #11 16:9 画布 + 主题色 + 演讲者备注 notesSlide', () {
+      final bytes = buildPptx(
+        const [
+          SlideSpec(
+            title: '课题答辩',
+            bullets: [SlideBullet('实验结论')],
+            notes: '这里放慢语速解释对照实验。',
+          ),
+        ],
+        theme: PptxTheme.midnightDark,
+      );
+      final entries = unzipEntries(bytes)!;
+      expect(entries['ppt/presentation.xml'], contains('cx="12192000"'));
+      expect(entries['ppt/presentation.xml'], contains('cy="6858000"'));
+      expect(entries['ppt/slides/slide1.xml'], contains('0F172A'));
+      expect(entries['ppt/notesSlides/notesSlide1.xml'], contains('这里放慢语速'));
+      expect(entries['ppt/slides/_rels/slide1.xml.rels'], contains('notesSlide1.xml'));
+      expect(entries['[Content_Types].xml'], contains('/ppt/notesSlides/notesSlide1.xml'));
+    });
   });
 
   group('write_pptx 工具', () {

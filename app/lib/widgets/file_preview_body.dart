@@ -595,6 +595,7 @@ class FilePreviewHeaderActions extends StatelessWidget {
     required this.onToggleMode,
     required this.fullscreen,
     required this.onToggleFullscreen,
+    this.onExportPdf,
     this.onShare,
   });
 
@@ -603,6 +604,7 @@ class FilePreviewHeaderActions extends StatelessWidget {
   final ValueChanged<bool> onToggleMode;
   final bool fullscreen;
   final VoidCallback onToggleFullscreen;
+  final VoidCallback? onExportPdf;
   final VoidCallback? onShare;
 
   /// 构建包含模式切换与全屏展开按钮的标题栏操作区。
@@ -618,6 +620,36 @@ class FilePreviewHeaderActions extends StatelessWidget {
             h: h,
             showCode: showCode,
             onChanged: onToggleMode,
+          ),
+          const SizedBox(width: 8),
+        ],
+        if (onExportPdf != null) ...[
+          Semantics(
+            label: tr('导出 PDF'),
+            button: true,
+            child: GestureDetector(
+              key: const Key('file-preview-export-pdf'),
+              behavior: HitTestBehavior.opaque,
+              onTap: onExportPdf,
+              child: Container(
+                width: HSheet.closeButtonSize,
+                height: HSheet.closeButtonSize,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: h.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: h.border,
+                    width: 0.75,
+                  ),
+                ),
+                child: Icon(
+                  Icons.picture_as_pdf_rounded,
+                  size: 16,
+                  color: h.textDim,
+                ),
+              ),
+            ),
           ),
           const SizedBox(width: 8),
         ],

@@ -178,11 +178,24 @@ void main() {
       final r = await tool.executable!(<String, dynamic>{
         'path': 'a.docx',
         'blocks': [
-          {'type': 'image', 'url': 'x'},
+          {'type': 'video', 'url': 'x'},
         ],
       });
       expect(textOf(r), contains('不支持'));
       expect(ws.lastPath, isNull);
+    });
+
+    test('⑦b #11 ImageBlock 内嵌图片进 word/media/ 并建立关系', () {
+      final pngStub = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+      final bytes = buildDocx([
+        const HeadingBlock(1, '实验报告'),
+        ImageBlock(pngStub, caption: '图1 实验结果'),
+      ]);
+      expect(String.fromCharCodes(bytes), contains('word/media/image1.png'));
+      final entries = unzipEntries(bytes)!;
+      expect(entries['[Content_Types].xml'], contains('Extension="png"'));
+      expect(entries['word/_rels/document.xml.rels'], contains('media/image1.png'));
+      expect(entries['word/document.xml'], contains('r:embed="rId2"'));
     });
   });
 

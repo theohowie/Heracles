@@ -63,12 +63,33 @@ class TableBlock extends DocBlock {
   final List<List<String>> rows;
 }
 
+/// 内嵌图片块（#11，支持 PNG / JPEG 字节嵌入 `word/media/`）。
+class ImageBlock extends DocBlock {
+  const ImageBlock(
+    this.bytes, {
+    this.extension = 'png',
+    this.caption,
+    this.widthCm = 14.0,
+    this.heightCm = 8.5,
+  });
+
+  final Uint8List bytes;
+  final String extension;
+  final String? caption;
+  final double widthCm;
+  final double heightCm;
+}
+
 /// 生成 DOCX 字节。空内容抛 [DocWriteError]（不生成打不开的空壳）。
 Uint8List buildDocx(List<DocBlock> blocks) {
   if (blocks.isEmpty) {
     throw const DocWriteError('没有任何内容块，拒绝生成空文档。');
   }
   final body = StringBuffer();
+  final imageMedia = <String, Uint8List>{};
+  final imageRels = StringBuffer();
+  final imageExts = <String>{};
+  var nextImageIdx = 1;
   var hasContent = false;
   for (final b in blocks) {
     switch (b) {
@@ -97,6 +118,34 @@ Uint8List buildDocx(List<DocBlock> blocks) {
         if (header.isEmpty && rows.isEmpty) continue;
         hasContent = true;
         body.write(_table(header, rows));
+      case ImageBlock(
+          :final bytes,
+          :final extension,
+          :final caption,
+          :final widthCm,
+          :final heightCm,
+        ):
+        if (bytes.isEmpty) continue;
+        hasContent = true;
+        final cleanExt = extension.trim().toLowerCase().replaceAll('.', '');
+        final ext = (cleanExt == 'jpg' || cleanExt == 'jpeg') ? 'jpeg' : 'png';
+        final idx = nextImageIdx++;
+        final rId = 'rId${idx + 1}'; // rId1 被 styles.xml 占用
+        final mediaName = 'image$idx.$ext';
+        imageMedia['word/media/$mediaName'] = bytes;
+        imageExts.add(ext);
+        imageRels.write(
+          '<Relationship Id="$rId" '
+          'Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+          'relationships/image" Target="media/$mediaName"/>',
+        );
+        final cx = (widthCm.clamp(2.0, 17.0) * 360000).round();
+        final cy = (heightCm.clamp(1.5, 22.0) * 360000).round();
+        body.write(_imageParagraph(rId: rId, docPrId: idx, name: mediaName, cx: cx, cy: cy));
+        final cap = caption?.trim();
+        if (cap != null && cap.isNotEmpty) {
+          body.write(_para(cap));
+        }
     }
   }
   if (!hasContent) {
@@ -104,17 +153,31 @@ Uint8List buildDocx(List<DocBlock> blocks) {
   }
 
   final documentXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+      '<w:document '
+      'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+      'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+      'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
       '<w:body>$body'
       '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
       '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>'
       '</w:body></w:document>';
 
-  final files = <String, String>{
+  final imgContentTypes = StringBuffer();
+  if (imageExts.contains('png')) {
+    imgContentTypes.write('<Default Extension="png" ContentType="image/png"/>');
+  }
+  if (imageExts.contains('jpeg')) {
+    imgContentTypes.write('<Default Extension="jpeg" ContentType="image/jpeg"/>');
+  }
+
+  final textFiles = <String, String>{
     '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         '<Default Extension="xml" ContentType="application/xml"/>'
+        '$imgContentTypes'
         '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
         '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
         '</Types>',
@@ -127,11 +190,38 @@ Uint8List buildDocx(List<DocBlock> blocks) {
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+            '$imageRels'
             '</Relationships>',
     'word/styles.xml': _stylesXml(),
   };
-  return zipStore(files);
+
+  final allFiles = <String, Uint8List>{
+    for (final e in textFiles.entries) e.key: Uint8List.fromList(utf8.encode(e.value)),
+    ...imageMedia,
+  };
+  return zipStoreBytes(allFiles);
 }
+
+/// 生成内嵌图片段落的 OOXML DrawingML 片段。
+String _imageParagraph({
+  required String rId,
+  required int docPrId,
+  required String name,
+  required int cx,
+  required int cy,
+}) =>
+    '<w:p><w:r><w:drawing>'
+    '<wp:inline distT="0" distB="0" distL="0" distR="0">'
+    '<wp:extent cx="$cx" cy="$cy"/>'
+    '<wp:docPr id="$docPrId" name="${_esc(name)}"/>'
+    '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+    '<pic:pic>'
+    '<pic:nvPicPr><pic:cNvPr id="$docPrId" name="${_esc(name)}"/><pic:cNvPicPr/></pic:nvPicPr>'
+    '<pic:blipFill><a:blip r:embed="$rId"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+    '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
+    '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
+    '</pic:pic></a:graphicData></a:graphic>'
+    '</wp:inline></w:drawing></w:r></w:p>';
 
 /// 生成单个 Word 正文段落的 XML 片段。
 String _para(String text) =>
@@ -197,14 +287,20 @@ String _esc(String s) => s
 // ZIP（store，不压缩）+ CRC32
 // ============================================================================
 
-/// 打一个 store 模式的 zip。store 不需要 deflate，任何解压器都认。
-Uint8List zipStore(Map<String, String> files) {
+/// 打一个 store 模式的 zip（文本版）。store 不需要 deflate，任何解压器都认。
+Uint8List zipStore(Map<String, String> files) => zipStoreBytes({
+      for (final e in files.entries)
+        e.key: Uint8List.fromList(utf8.encode(e.value)),
+    });
+
+/// 打一个 store 模式的 zip（支持二进制字节，如内嵌图片）。
+Uint8List zipStoreBytes(Map<String, Uint8List> files) {
   final locals = BytesBuilder();
   final centrals = BytesBuilder();
   final utf8Mode = 0x0800; // bit 11: 文件名 UTF-8
   for (final e in files.entries) {
     final name = utf8.encode(e.key);
-    final data = utf8.encode(e.value);
+    final data = e.value;
     final crc = _crc32(data);
     final offset = locals.length;
 

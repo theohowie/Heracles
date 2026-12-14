@@ -23,6 +23,58 @@ import 'dart:typed_data';
 
 import 'document_write.dart' show zipStore;
 
+/// 内置幻灯片配色主题（#11）。
+enum PptxTheme {
+  /// 极简白底黑字。
+  minimalLight,
+
+  /// 深蓝夜色科技风。
+  midnightDark,
+
+  /// 学术蓝白报告风。
+  academicBlue,
+}
+
+class _PptxPalette {
+  const _PptxPalette({
+    required this.bgHex,
+    required this.accentHex,
+    required this.titleHex,
+    required this.bodyHex,
+    required this.mutedHex,
+  });
+
+  final String bgHex;
+  final String accentHex;
+  final String titleHex;
+  final String bodyHex;
+  final String mutedHex;
+}
+
+_PptxPalette _paletteOf(PptxTheme theme) => switch (theme) {
+      PptxTheme.minimalLight => const _PptxPalette(
+          bgHex: 'FFFFFF',
+          accentHex: '111827',
+          titleHex: '111827',
+          bodyHex: '334155',
+          mutedHex: '64748B',
+        ),
+      PptxTheme.midnightDark => const _PptxPalette(
+          bgHex: '0F172A',
+          accentHex: '38BDF8',
+          titleHex: 'F8FAFC',
+          bodyHex: 'E2E8F0',
+          mutedHex: '94A3B8',
+        ),
+      PptxTheme.academicBlue => const _PptxPalette(
+          bgHex: 'F8FAFC',
+          accentHex: '1D4ED8',
+          titleHex: '1E3A8A',
+          bodyHex: '1E293B',
+          mutedHex: '64748B',
+        ),
+    };
+
 /// 一个要点列表项。
 class SlideBullet {
   const SlideBullet(this.text, {this.level = 0});
@@ -38,14 +90,17 @@ class SlideSpec {
   final String title;
   final List<SlideBullet> bullets;
 
-  /// 演讲者备注（写入 `ppt/notesSlides`？**不做** —— 未实现就明确留空）。
+  /// 演讲者备注（非空时写入 `ppt/notesSlides/notesSlideN.xml`）。
   final String? notes;
 }
 
-/// 生成 .pptx 字节。
+/// 生成 16:9 宽屏 .pptx 字节，支持主题配色与演讲者备注。
 ///
 /// [slides] 为空或第一页没有标题 ⇒ 抛 [PptxWriteError]（不生成空壳文件）。
-Uint8List buildPptx(List<SlideSpec> slides) {
+Uint8List buildPptx(
+  List<SlideSpec> slides, {
+  PptxTheme theme = PptxTheme.minimalLight,
+}) {
   if (slides.isEmpty) {
     throw const PptxWriteError('至少需要一页幻灯片。');
   }
@@ -55,8 +110,14 @@ Uint8List buildPptx(List<SlideSpec> slides) {
     }
   }
 
+  final palette = _paletteOf(theme);
+  final notesIndices = <int>[
+    for (var i = 0; i < slides.length; i++)
+      if (slides[i].notes != null && slides[i].notes!.trim().isNotEmpty) i + 1,
+  ];
+
   final files = <String, String>{
-    '[Content_Types].xml': _contentTypes(slides.length),
+    '[Content_Types].xml': _contentTypes(slides.length, notesIndices),
     '_rels/.rels': _rootRels(),
     'ppt/presentation.xml': _presentation(slides.length),
     'ppt/_rels/presentation.xml.rels': _presentationRels(slides.length),
@@ -67,8 +128,15 @@ Uint8List buildPptx(List<SlideSpec> slides) {
   };
   for (var i = 0; i < slides.length; i++) {
     final n = i + 1;
-    files['ppt/slides/slide$n.xml'] = _slide(slides[i]);
-    files['ppt/slides/_rels/slide$n.xml.rels'] = _slideRels();
+    final notesText = slides[i].notes?.trim();
+    final hasNotes = notesText != null && notesText.isNotEmpty;
+    files['ppt/slides/slide$n.xml'] = _slide(slides[i], palette);
+    files['ppt/slides/_rels/slide$n.xml.rels'] =
+        _slideRels(notesSlideIndex: hasNotes ? n : null);
+    if (hasNotes) {
+      files['ppt/notesSlides/notesSlide$n.xml'] = _notesSlide(notesText);
+      files['ppt/notesSlides/_rels/notesSlide$n.xml.rels'] = _notesSlideRels(n);
+    }
   }
   return zipStore(files);
 }
@@ -81,21 +149,28 @@ class PptxWriteError implements Exception {
   String toString() => message;
 }
 
-// 画布（EMU）：9144000 × 6858000 = 10in × 7.5in
-const _cx = 9144000;
+// 16:9 宽屏画布（EMU）：12192000 × 6858000 = 13.333in × 7.5in
+const _cx = 12192000;
 const _cy = 6858000;
-const _margin = 838200; // 0.92in
-const _titleH = 1200150;
+const _margin = 914400; // 1.0in
+const _accentBarH = 114300; // 0.125in
+const _titleTop = 457200;
+const _titleH = 1143000;
 const _bodyTop = 1752600;
-const _bodyH = 4200000;
+const _bodyH = 4450000;
 
-/// 生成 `[Content_Types].xml`，声明公共部件与各页幻灯片的 MIME 类型。
-String _contentTypes(int slideCount) {
+/// 生成 `[Content_Types].xml`，声明公共部件、各页幻灯片及演讲者备注的 MIME 类型。
+String _contentTypes(int slideCount, List<int> notesIndices) {
   final overrides = StringBuffer();
   for (var i = 1; i <= slideCount; i++) {
     overrides.write('<Override PartName="/ppt/slides/slide$i.xml" '
         'ContentType="application/vnd.openxmlformats-officedocument.'
         'presentationml.slide+xml"/>');
+  }
+  for (final n in notesIndices) {
+    overrides.write('<Override PartName="/ppt/notesSlides/notesSlide$n.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.'
+        'presentationml.notesSlide+xml"/>');
   }
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/'
@@ -216,24 +291,76 @@ String _slideLayoutRels() =>
     'Target="../slideMasters/slideMaster1.xml"/>'
     '</Relationships>';
 
-/// 生成单页幻灯片的关系文件，关联空白版式 `slideLayout1.xml`。
-String _slideRels() => '<?xml version="1.0" encoding="UTF-8" '
-    'standalone="yes"?>'
+/// 生成单页幻灯片的关系文件，关联空白版式与可选演讲者备注。
+String _slideRels({int? notesSlideIndex}) {
+  final notesRel = notesSlideIndex == null
+      ? ''
+      : '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/'
+          'officeDocument/2006/relationships/notesSlide" '
+          'Target="../notesSlides/notesSlide$notesSlideIndex.xml"/>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
+      'relationships">'
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/'
+      'officeDocument/2006/relationships/slideLayout" '
+      'Target="../slideLayouts/slideLayout1.xml"/>'
+      '$notesRel'
+      '</Relationships>';
+}
+
+/// 生成单页演讲者备注 `ppt/notesSlides/notesSlideN.xml`。
+String _notesSlide(String notesText) {
+  final lines = notesText.split(RegExp(r'\r?\n'));
+  final paras = StringBuffer();
+  for (final line in lines) {
+    paras.write('<a:p><a:r><a:rPr lang="zh-CN" altLang="en-US" sz="1200"/>'
+        '<a:t>${_esc(line)}</a:t></a:r></a:p>');
+  }
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      '<p:notes '
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/'
+      'relationships" '
+      'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+      '<p:cSld><p:spTree>'
+      '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/>'
+      '</p:nvGrpSpPr><p:grpSpPr/>'
+      '<p:sp><p:nvSpPr><p:cNvPr id="2" name="Notes Placeholder 1"/>'
+      '<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>'
+      '<p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr>'
+      '<p:spPr/>'
+      '<p:txBody><a:bodyPr/><a:lstStyle/>$paras</p:txBody></p:sp>'
+      '</p:spTree></p:cSld>'
+      '<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>'
+      '</p:notes>';
+}
+
+/// 生成演讲者备注关系文件，回指对应幻灯片。
+String _notesSlideRels(int slideIndex) =>
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
     'relationships">'
     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/'
-    'officeDocument/2006/relationships/slideLayout" '
-    'Target="../slideLayouts/slideLayout1.xml"/>'
+    'officeDocument/2006/relationships/slide" '
+    'Target="../slides/slide$slideIndex.xml"/>'
     '</Relationships>';
 
-/// 根据 [spec] 生成包含标题框与项目符号正文框的单页幻灯片 XML。
-String _slide(SlideSpec spec) {
+/// 根据 [spec] 与 [palette] 生成包含主题背景、顶部强调条、标题框与项目符号正文框的单页幻灯片 XML。
+String _slide(SlideSpec spec, _PptxPalette palette) {
   final body = StringBuffer();
   if (spec.bullets.isEmpty) {
-    body.write(_bulletParagraph('（本页无要点）', 0, dim: true));
+    body.write(
+      _bulletParagraph('（本页无要点）', 0, colorHex: palette.mutedHex, dim: true),
+    );
   } else {
     for (final b in spec.bullets) {
-      body.write(_bulletParagraph(b.text, b.level.clamp(0, 4)));
+      body.write(
+        _bulletParagraph(
+          b.text,
+          b.level.clamp(0, 4),
+          colorHex: palette.bodyHex,
+        ),
+      );
     }
   }
 
@@ -243,20 +370,31 @@ String _slide(SlideSpec spec) {
       'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/'
       'relationships" '
       'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
-      '<p:cSld><p:spTree>'
+      '<p:cSld>'
+      '<p:bg><p:bgPr><a:solidFill><a:srgbClr val="${palette.bgHex}"/>'
+      '</a:solidFill><a:effectLst/></p:bgPr></p:bg>'
+      '<p:spTree>'
       '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/>'
       '</p:nvGrpSpPr><p:grpSpPr/>'
+      // ---- 顶部强调条 ----
+      '<p:sp><p:nvSpPr><p:cNvPr id="4" name="Accent Bar"/>'
+      '<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr/></p:nvSpPr>'
+      '<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$_cx" cy="$_accentBarH"/>'
+      '</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+      '<a:solidFill><a:srgbClr val="${palette.accentHex}"/></a:solidFill>'
+      '<a:ln><a:noFill/></a:ln></p:spPr></p:sp>'
       // ---- 标题 ----
       '<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title 1"/>'
       '<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr/></p:nvSpPr>'
       '<p:spPr><a:xfrm>'
-      '<a:off x="$_margin" y="365760"/>'
+      '<a:off x="$_margin" y="$_titleTop"/>'
       '<a:ext cx="${_cx - _margin * 2}" cy="$_titleH"/>'
       '</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
       '<p:txBody><a:bodyPr wrap="square" lIns="91440" tIns="45720" '
       'rIns="91440" bIns="45720"><a:normAutofit/></a:bodyPr><a:lstStyle/>'
       '<a:p><a:pPr algn="l"/><a:r><a:rPr lang="zh-CN" altLang="en-US" '
-      'sz="3200" b="1"/><a:t>${_esc(spec.title.trim())}</a:t></a:r></a:p>'
+      'sz="3400" b="1"><a:solidFill><a:srgbClr val="${palette.titleHex}"/>'
+      '</a:solidFill></a:rPr><a:t>${_esc(spec.title.trim())}</a:t></a:r></a:p>'
       '</p:txBody></p:sp>'
       // ---- 正文 ----
       '<p:sp><p:nvSpPr><p:cNvPr id="3" name="Content 1"/>'
@@ -274,13 +412,19 @@ String _slide(SlideSpec spec) {
 }
 
 /// 生成带缩进层级与项目符号的单段 `<a:p>` XML。
-String _bulletParagraph(String text, int level, {bool dim = false}) {
+String _bulletParagraph(
+  String text,
+  int level, {
+  required String colorHex,
+  bool dim = false,
+}) {
   final marL = 342900 * (level + 1);
   final indent = -342900;
   final sz = 2000 - level * 200;
   return '<a:p><a:pPr marL="$marL" indent="$indent">'
       '<a:buFont typeface="Arial"/><a:buChar char="•"/></a:pPr>'
-      '<a:r><a:rPr lang="zh-CN" altLang="en-US" sz="$sz"${dim ? ' i="1"' : ''}/>'
+      '<a:r><a:rPr lang="zh-CN" altLang="en-US" sz="$sz"${dim ? ' i="1"' : ''}>'
+      '<a:solidFill><a:srgbClr val="$colorHex"/></a:solidFill></a:rPr>'
       '<a:t>${_esc(text)}</a:t></a:r></a:p>';
 }
 

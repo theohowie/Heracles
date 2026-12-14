@@ -1071,4 +1071,139 @@ class DeviceFs(
         val cleaned = s.replace('\\', '/').replace(Regex("/{2,}"), "/")
         return if (cleaned.length > 1) cleaned.trimEnd('/') else cleaned
     }
+
+    // ================================================================ #14 SAF ↔ 私有沙箱增量镜像同步
+
+    private val syncIgnoredDirs = setOf(
+        ".git",
+        "node_modules",
+        ".dart_tool",
+        "build",
+        ".gradle",
+        ".heracles",
+        "__pycache__",
+        ".venv",
+    )
+
+    /**
+     * #14：在已登记的 SAF 工作区与 App 私有 POSIX 镜像目录之间执行增量文件同步。
+     *
+     * @param safPath 已登记的 SAF 工作区根路径
+     * @param direction `"to_mirror"`（SAF → 私有沙箱）或 `"to_saf"`（私有沙箱 → SAF）
+     */
+    suspend fun syncSafMirror(
+        safPath: String,
+        direction: String,
+    ): Map<String, Any?> = withContext(Dispatchers.IO) {
+        val norm = normalize(safPath) ?: return@withContext fail("路径无效：$safPath")
+        val matched = registry.matchSaf(norm)
+            ?: return@withContext fail("未找到已授权的外部 SAF 目录：$norm")
+        val entry = matched.first
+        val treeUri = runCatching { Uri.parse(entry.treeUri) }.getOrNull()
+            ?: return@withContext fail("SAF URI 无效")
+        val safRoot = DocumentFile.fromTreeUri(context, treeUri)
+            ?: return@withContext fail("无法打开外部目录权限，请重新选择目录")
+
+        val base = context.getExternalFilesDir(null)
+            ?: return@withContext fail("外部私有目录不可用")
+        val safeName = entry.name.trim()
+            .replace(Regex("""[\\/:*?"<>|\s]+"""), "-")
+            .trim('-', '.')
+            .ifEmpty { "saf-mirror" }
+        val mirrorRoot = File(File(base, "saf-mirrors"), safeName)
+        if (!mirrorRoot.isDirectory && !mirrorRoot.mkdirs()) {
+            return@withContext fail("无法创建私有镜像目录")
+        }
+
+        var copied = 0
+        var skipped = 0
+        val maxFiles = 2000
+
+        try {
+            if (direction == "to_saf") {
+                fun pushDir(srcDir: File, dstDoc: DocumentFile, depth: Int) {
+                    if (depth > MAX_DEPTH || copied + skipped >= maxFiles) return
+                    val children = srcDir.listFiles() ?: return
+                    for (child in children) {
+                        if (copied + skipped >= maxFiles) break
+                        val name = child.name
+                        if (name.isEmpty()) continue
+                        if (child.isDirectory) {
+                            if (name in syncIgnoredDirs) continue
+                            val subDoc = findChild(dstDoc, name)?.takeIf { it.isDirectory }
+                                ?: dstDoc.createDirectory(name)
+                                ?: continue
+                            pushDir(child, subDoc, depth + 1)
+                        } else if (child.isFile) {
+                            if (child.length() > MAX_BINARY_BYTES) {
+                                skipped++
+                                continue
+                            }
+                            val existing = findChild(dstDoc, name)?.takeIf { it.isFile }
+                            if (existing != null &&
+                                existing.length() == child.length() &&
+                                existing.lastModified() >= child.lastModified()
+                            ) {
+                                skipped++
+                                continue
+                            }
+                            val target = existing ?: dstDoc.createFile(mimeOf(name), name) ?: continue
+                            context.contentResolver.openOutputStream(target.uri, "wt")?.use { out ->
+                                child.inputStream().use { inp -> inp.copyTo(out) }
+                            }
+                            copied++
+                        }
+                    }
+                }
+                pushDir(mirrorRoot, safRoot, 0)
+            } else {
+                fun pullDir(srcDoc: DocumentFile, dstDir: File, depth: Int) {
+                    if (depth > MAX_DEPTH || copied + skipped >= maxFiles) return
+                    if (!dstDir.isDirectory) dstDir.mkdirs()
+                    for (child in srcDoc.listFiles()) {
+                        if (copied + skipped >= maxFiles) break
+                        val name = child.name ?: continue
+                        if (child.isDirectory) {
+                            if (name in syncIgnoredDirs) continue
+                            pullDir(child, File(dstDir, name), depth + 1)
+                        } else if (child.isFile) {
+                            val len = child.length()
+                            if (len > MAX_BINARY_BYTES) {
+                                skipped++
+                                continue
+                            }
+                            val dstFile = File(dstDir, name)
+                            if (dstFile.isFile &&
+                                dstFile.length() == len &&
+                                dstFile.lastModified() >= child.lastModified()
+                            ) {
+                                skipped++
+                                continue
+                            }
+                            context.contentResolver.openInputStream(child.uri)?.use { inp ->
+                                dstFile.outputStream().use { out -> inp.copyTo(out) }
+                            }
+                            if (child.lastModified() > 0) {
+                                dstFile.setLastModified(child.lastModified())
+                            }
+                            copied++
+                        }
+                    }
+                }
+                pullDir(safRoot, mirrorRoot, 0)
+                registry.add(
+                    path = mirrorRoot.absolutePath,
+                    name = "${entry.name}（沙箱镜像）",
+                )
+            }
+            ok(
+                "copied" to copied,
+                "skipped" to skipped,
+                "mirrorPath" to mirrorRoot.absolutePath,
+                "direction" to direction,
+            )
+        } catch (e: Exception) {
+            fail("同步失败：${e.message ?: "未知错误"}")
+        }
+    }
 }

@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/sandbox_service.dart';
+import '../widgets/in_app_browser_sheet.dart';
 import '../widgets/sandbox_env_section.dart';
 import '../theme/adaptive_layout.dart';
 import '../theme/app_theme.dart';
@@ -197,9 +200,249 @@ class _SandboxScreenState extends State<SandboxScreen> {
             _sectionLabel(h, tr('环境')),
             const SandboxEnvSection(),
             const SizedBox(height: HSpace.lg),
+            _sectionLabel(h, tr('Git 与 SSH')),
+            _gitSshCard(h),
+            const SizedBox(height: HSpace.lg),
+            _sectionLabel(h, tr('快照备份')),
+            _snapshotCard(h),
+            const SizedBox(height: HSpace.lg),
+            _sectionLabel(h, tr('本地端口预览')),
+            _localPortCard(h),
+            const SizedBox(height: HSpace.lg),
             _sectionLabel(h, tr('管理')),
             _resetCard(h),
           ],
+        ],
+      ),
+    );
+  }
+
+  bool _installingGitSsh = false;
+  bool _snapshotBusy = false;
+  List<String> _snapshots = const <String>[];
+  List<int> _openPorts = const <int>[];
+  bool _probingPorts = false;
+  bool _snapshotsLoaded = false;
+
+  static const String _kSnapshotsPrefKey = 'heracles.sandbox.snapshots.v1';
+
+  Future<void> _ensureSnapshotsLoaded() async {
+    if (_snapshotsLoaded) return;
+    _snapshotsLoaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_kSnapshotsPrefKey) ?? const <String>[];
+      if (mounted) setState(() => _snapshots = List<String>.from(list));
+    } catch (_) {}
+  }
+
+  Future<void> _saveSnapshots(List<String> list) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_kSnapshotsPrefKey, list);
+    } catch (_) {}
+  }
+
+  /// #21：沙箱快照备份与一键回滚卡片。
+  Widget _snapshotCard(Hue h) {
+    unawaited(_ensureSnapshotsLoaded());
+    return _card(
+      h,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          HButton(
+            label: _snapshotBusy ? tr('处理中…') : tr('创建当前快照'),
+            variant: HButtonVariant.primary,
+            onPressed: _snapshotBusy
+                ? null
+                : () async {
+                    setState(() => _snapshotBusy = true);
+                    final now = DateTime.now();
+                    final name =
+                        'snap-${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}-${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
+                    final res = await _service.snapshot(name);
+                    if (!mounted) return;
+                    setState(() => _snapshotBusy = false);
+                    if (res == null || !res.ok) {
+                      showIosToast(context, res?.error ?? '创建快照失败');
+                      return;
+                    }
+                    final next = [res.name, ..._snapshots.where((s) => s != res.name)];
+                    setState(() => _snapshots = next);
+                    await _saveSnapshots(next);
+                    if (!mounted) return;
+                    showIosToast(context, '已保存快照：${res.name}');
+                  },
+          ),
+          if (_snapshots.isNotEmpty) ...[
+            const SizedBox(height: HSpace.md),
+            for (final snap in _snapshots.take(5))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        snap,
+                        style: TextStyle(
+                          fontSize: kBodySize,
+                          fontFamily: 'monospace',
+                          color: h.text,
+                        ),
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: _snapshotBusy
+                          ? null
+                          : () async {
+                              setState(() => _snapshotBusy = true);
+                              await _service.reset(snapshot: snap);
+                              if (!mounted) return;
+                              setState(() => _snapshotBusy = false);
+                              showIosToast(context, '已回滚到 $snap');
+                            },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: h.surface,
+                          borderRadius: BorderRadius.circular(HRadius.pill),
+                          border: Border.all(color: h.border),
+                        ),
+                        child: Text(
+                          tr('回滚'),
+                          style: TextStyle(
+                            fontSize: kBodySize,
+                            color: h.text,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// #21：本机开发服务器端口探测与内置浏览器一键预览卡片。
+  Widget _localPortCard(Hue h) {
+    final ports = <int>{..._openPorts, 3000, 5173, 8000, 8080}.toList()..sort();
+    return _card(
+      h,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          HButton(
+            label: _probingPorts ? tr('扫描中…') : tr('扫描监听端口'),
+            variant: HButtonVariant.outlined,
+            onPressed: _probingPorts
+                ? null
+                : () async {
+                    setState(() => _probingPorts = true);
+                    final found = await SandboxService.probeLocalPorts();
+                    if (!mounted) return;
+                    setState(() {
+                      _openPorts = found;
+                      _probingPorts = false;
+                    });
+                    showIosToast(
+                      context,
+                      found.isEmpty
+                          ? '未发现监听端口'
+                          : '发现端口：${found.join(', ')}',
+                    );
+                  },
+          ),
+          const SizedBox(height: HSpace.md),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final p in ports)
+                GestureDetector(
+                  onTap: () => unawaited(
+                    showInAppBrowserSheet(
+                      context,
+                      initialUrl: 'http://127.0.0.1:$p',
+                      title: 'localhost:$p',
+                    ),
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _openPorts.contains(p) ? h.text : h.surface,
+                      borderRadius: BorderRadius.circular(HRadius.pill),
+                      border: Border.all(color: h.border),
+                    ),
+                    child: Text(
+                      ':$p',
+                      style: TextStyle(
+                        fontSize: kBodySize,
+                        fontFamily: 'monospace',
+                        color: _openPorts.contains(p) ? h.bg : h.text,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// #15：沙箱原生 git + OpenSSH 一键安装与 SSH 公钥生成/复制卡片。
+  Widget _gitSshCard(Hue h) {
+    return _card(
+      h,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          HButton(
+            label: _installingGitSsh ? tr('安装中…') : tr('安装 git + OpenSSH'),
+            variant: HButtonVariant.primary,
+            onPressed: _installingGitSsh
+                ? null
+                : () async {
+                    setState(() => _installingGitSsh = true);
+                    final res = await _service.installGitAndSsh();
+                    if (!mounted) return;
+                    setState(() => _installingGitSsh = false);
+                    showIosToast(
+                      context,
+                      res.ok ? res.message : '安装失败：${res.message}',
+                    );
+                  },
+          ),
+          const SizedBox(height: HSpace.sm),
+          HButton(
+            label: tr('生成并复制 SSH 公钥'),
+            variant: HButtonVariant.outlined,
+            onPressed: _installingGitSsh
+                ? null
+                : () async {
+                    final res = await _service.ensureSshKey();
+                    if (!mounted) return;
+                    if (!res.ok || res.publicKey == null) {
+                      showIosToast(context, res.error ?? '生成公钥失败');
+                      return;
+                    }
+                    await Clipboard.setData(
+                      ClipboardData(text: res.publicKey!),
+                    );
+                    if (!mounted) return;
+                    showIosToast(context, tr('已复制 SSH 公钥'));
+                  },
+          ),
         ],
       ),
     );

@@ -152,6 +152,8 @@ class WorkspaceDrawer extends StatefulWidget {
     required this.onSearchChanged,
     this.onAddWorkspace,
     this.onAddAppWorkspace,
+    this.onCloneRepo,
+    this.onSyncSafWorkspace,
     this.onRemoveWorkspace,
     this.onRenameSession,
     this.onDeleteSession,
@@ -193,6 +195,9 @@ class WorkspaceDrawer extends StatefulWidget {
   final void Function(String) onSearchChanged;
   final VoidCallback? onAddWorkspace;
   final VoidCallback? onAddAppWorkspace;
+  final VoidCallback? onCloneRepo;
+  final void Function(HWorkspace workspace, String direction)?
+      onSyncSafWorkspace;
   final void Function(String workspaceId)? onRemoveWorkspace;
   final void Function(String workspaceId, String sessionId)? onRenameSession;
   final void Function(String workspaceId, String sessionId)? onDeleteSession;
@@ -274,6 +279,8 @@ class _WorkspaceDrawerState extends State<WorkspaceDrawer> {
       onSearchChanged: widget.onSearchChanged,
       onAddWorkspace: widget.onAddWorkspace,
       onAddAppWorkspace: widget.onAddAppWorkspace,
+      onCloneRepo: widget.onCloneRepo,
+      onSyncSafWorkspace: widget.onSyncSafWorkspace,
       onRemoveWorkspace: widget.onRemoveWorkspace,
       onRenameSession: widget.onRenameSession,
       onDeleteSession: widget.onDeleteSession,
@@ -324,6 +331,8 @@ class _WorkspaceDrawerBody extends StatelessWidget {
     required this.onSearchChanged,
     this.onAddWorkspace,
     this.onAddAppWorkspace,
+    this.onCloneRepo,
+    this.onSyncSafWorkspace,
     this.onRemoveWorkspace,
     this.onRenameSession,
     this.onDeleteSession,
@@ -387,6 +396,9 @@ class _WorkspaceDrawerBody extends StatelessWidget {
   /// 用户明确知道自己在选"我自己的项目"还是"能构建的内置目录"。
   final VoidCallback? onAddAppWorkspace;
 
+  final VoidCallback? onCloneRepo;
+  final void Function(HWorkspace workspace, String direction)?
+      onSyncSafWorkspace;
   final void Function(String workspaceId)? onRemoveWorkspace;
   final void Function(String workspaceId, String sessionId)? onRenameSession;
   final void Function(String workspaceId, String sessionId)? onDeleteSession;
@@ -488,6 +500,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
                 onSearchChanged: onSearchChanged,
                 onAdd: onAddWorkspace,
                 onAddApp: onAddAppWorkspace,
+                onCloneRepo: onCloneRepo,
                 onViewOptions: () => _openViewOptions(context, h),
                 onSelectMode: onEnterSelect,
               ),
@@ -682,6 +695,9 @@ class _WorkspaceDrawerBody extends StatelessWidget {
           onToggle: () => onToggleWorkspace?.call(w.id),
           onNewSession: () => onNewSession(w.id),
           onRemove: () => onRemoveWorkspace?.call(w.id),
+          onSyncSaf: onSyncSafWorkspace == null
+              ? null
+              : (dir) => onSyncSafWorkspace!.call(w, dir),
           onOpenFolder: onOpenFolder == null
               ? null
               : () => onOpenFolder!.call(w.id),
@@ -1385,6 +1401,7 @@ class _SectionHeader extends StatefulWidget {
     required this.onSearchChanged,
     this.onAdd,
     this.onAddApp,
+    this.onCloneRepo,
     this.onViewOptions,
     this.onSelectMode,
   });
@@ -1399,6 +1416,7 @@ class _SectionHeader extends StatefulWidget {
 
   /// 登记内置「应用工作区」（可构建）—— 与 [onAdd] 并列的第二项
   final VoidCallback? onAddApp;
+  final VoidCallback? onCloneRepo;
 
   final VoidCallback? onViewOptions;
 
@@ -1560,6 +1578,7 @@ class _SectionHeaderState extends State<_SectionHeader>
                           h: h,
                           onPickFolder: widget.onAdd,
                           onAddApp: widget.onAddApp,
+                          onCloneRepo: widget.onCloneRepo,
                         ),
                       ],
                     ),
@@ -1712,11 +1731,13 @@ class _AddWorkspaceMenu extends StatelessWidget {
     required this.h,
     this.onPickFolder,
     this.onAddApp,
+    this.onCloneRepo,
   });
 
   final Hue h;
   final VoidCallback? onPickFolder;
   final VoidCallback? onAddApp;
+  final VoidCallback? onCloneRepo;
 
   /// 构建添加工作区的图标按钮。
   @override
@@ -1773,6 +1794,16 @@ class _AddWorkspaceMenu extends StatelessWidget {
                     onAddApp?.call();
                   },
                 ),
+                if (onCloneRepo != null)
+                  _bwMenuRow(
+                    h,
+                    icon: CupertinoIcons.arrow_down_doc,
+                    label: '克隆 Git 仓库',
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      onCloneRepo!.call();
+                    },
+                  ),
               ],
             ),
           ),
@@ -1833,6 +1864,7 @@ class _WorkspaceGroup extends StatelessWidget {
     this.onOpenFolder,
     this.onOpenInFiles,
     this.onOpenWithFileManager,
+    this.onSyncSaf,
     this.manualSort = false,
     this.onReorderSession,
   });
@@ -1856,6 +1888,7 @@ class _WorkspaceGroup extends StatelessWidget {
   final VoidCallback? onOpenFolder;
   final VoidCallback? onOpenInFiles;
   final VoidCallback? onOpenWithFileManager;
+  final ValueChanged<String>? onSyncSaf;
 
   // 手动排序穿线（分组列表）：行尾手柄 + 落点回调（参数为被拖
   // 会话 id、目标会话 id、插到目标之前还是之后）。
@@ -2117,6 +2150,26 @@ class _WorkspaceGroup extends StatelessWidget {
                     onOpenWithFileManager!.call();
                   },
                 ),
+              if (workspace.isSaf && onSyncSaf != null) ...[
+                _bwMenuRow(
+                  h,
+                  icon: CupertinoIcons.arrow_2_circlepath,
+                  label: '同步到私有沙箱',
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    onSyncSaf!('to_mirror');
+                  },
+                ),
+                _bwMenuRow(
+                  h,
+                  icon: CupertinoIcons.arrow_up_circle,
+                  label: '同步回外部目录',
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    onSyncSaf!('to_saf');
+                  },
+                ),
+              ],
               _bwMenuRow(
                 h,
                 icon: CupertinoIcons.minus_circle,

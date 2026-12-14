@@ -71,6 +71,8 @@ import 'dart:io';
 import 'package:git_dart/git_dart.dart' as git;
 import 'package:heracles_backend/heracles_backend.dart';
 
+import 'sandbox_service.dart';
+
 /// 基于 `git_dart` 的 [GitCapability] 实现。
 ///
 /// 无状态：每次操作现开现关 `Repository`。
@@ -81,7 +83,9 @@ import 'package:heracles_backend/heracles_backend.dart';
 /// 改了文件、或（将来）有其他进程动了仓库 —— 长生命周期对象会读到陈旧
 /// index。现开现关最稳，代价只有几十毫秒（Step 0 实测）。
 class GitService implements GitCapability {
-  const GitService({this.workspaceRoot = ''});
+  const GitService({this.workspaceRoot = '', this.sandbox});
+
+  final SandboxService? sandbox;
 
   /// **工作区根目录**（绝对路径，2026-10-28 补）。
   ///
@@ -121,6 +125,42 @@ class GitService implements GitCapability {
     // 去掉可能的前导 './'
     final rel = path.startsWith('./') ? path.substring(2) : path;
     return '$workspaceRoot/$rel';
+  }
+
+  /// #15：将单个 shell 参数安全加单引号。
+  String _shQuote(String s) => "'${s.replaceAll("'", "'\\''")}'";
+
+  /// #15：尝试使用沙箱内置原生 git 执行命令；沙箱未就绪或未装 git 时返回 null，由上层无缝回落纯 Dart。
+  Future<CapabilityResult?> _trySandboxGit(
+    List<String> gitArgs, {
+    required String workdir,
+    int timeoutMs = 90000,
+  }) async {
+    final sb = sandbox;
+    if (sb == null) return null;
+    if (!await sb.hasNativeGit()) return null;
+    final cmd = [
+      'GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=accept-new"',
+      'git',
+      ...gitArgs.map(_shQuote),
+    ].join(' ');
+    final res = await sb.executeAndCollect(
+      cmd,
+      workdir: workdir,
+      timeoutMs: timeoutMs,
+    );
+    if (res == null) return null;
+    final out = [
+      if (res.stdout.trim().isNotEmpty) res.stdout.trim(),
+      if (res.stderr.trim().isNotEmpty) res.stderr.trim(),
+    ].join('\n');
+    if (res.success) {
+      return CapabilitySuccess(out.isEmpty ? 'git 执行完成（沙箱原生）。' : out);
+    }
+    return CapabilityFailure(
+      out.isEmpty ? '沙箱原生 git 执行失败（exit ${res.exitCode}）。' : out,
+      isRetryable: true,
+    );
   }
 
   // ==========================================================================
@@ -575,14 +615,33 @@ class GitService implements GitCapability {
     void Function(String message)? onProgress,
   }) async {
     try {
-      if (!url.startsWith('https://')) {
+      final isSsh = url.startsWith('git@') || url.startsWith('ssh://');
+      final destPathAbs = _resolve(destPath);
+      if (isSsh) {
+        final nativeArgs = <String>[
+          'clone',
+          if (depth != null) ...['--depth', '$depth'],
+          url,
+          destPathAbs,
+        ];
+        final nativeRes = await _trySandboxGit(
+          nativeArgs,
+          workdir: workspaceRoot.isEmpty ? '/workspace' : workspaceRoot,
+          timeoutMs: 120000,
+        );
+        if (nativeRes != null) return nativeRes;
         return const CapabilityFailure(
-          '只支持 HTTPS 克隆。设备上没有 ssh，SSH 地址（git@github.com:...）用不了；'
-          '请改用 `https://github.com/用户/仓库.git`。',
+          '当前未在沙箱安装原生 git + OpenSSH，SSH 地址（git@...）暂不可用；'
+          '请先在「沙箱」页安装 git + OpenSSH，或改用 HTTPS 地址。',
           isRetryable: true,
         );
       }
-      final destPathAbs = _resolve(destPath);
+      if (!url.startsWith('https://') && !url.startsWith('http://')) {
+        return const CapabilityFailure(
+          '仅支持 HTTPS 或 SSH（需沙箱安装 git + OpenSSH）仓库地址。',
+          isRetryable: true,
+        );
+      }
       final dest = Directory(destPathAbs);
       if (dest.existsSync() && dest.listSync().isNotEmpty) {
         return CapabilityFailure('目标目录已存在且非空：$destPath（克隆要求空目录）');
@@ -644,6 +703,11 @@ class GitService implements GitCapability {
   /// 冲突态用户很难收拾，而这正是 git 最容易把人坑住的地方。
   @override
   Future<CapabilityResult> pull(String path, {String? token}) async {
+    final abs = _resolve(path);
+    if (token == null) {
+      final nativeRes = await _trySandboxGit(const ['pull'], workdir: abs);
+      if (nativeRes != null) return nativeRes;
+    }
     git.Repository? repo;
     try {
       repo = _open(path);
@@ -722,6 +786,15 @@ class GitService implements GitCapability {
       final branch = _branchOf(repo);
       if (branch.startsWith('(')) {
         return const CapabilityFailure('当前是分离 HEAD 状态，无法推送。');
+      }
+      if (remote.url.startsWith('git@') || remote.url.startsWith('ssh://')) {
+        final nativeRes = await _trySandboxGit(
+          setUpstream
+              ? ['push', '-u', 'origin', branch]
+              : ['push', 'origin', branch],
+          workdir: _resolve(path),
+        );
+        if (nativeRes != null) return nativeRes;
       }
       final r = await git.push(
         repo,

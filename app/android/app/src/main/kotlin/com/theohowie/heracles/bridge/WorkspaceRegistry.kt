@@ -170,6 +170,24 @@ class WorkspaceRegistry(private val context: Context) {
         return add(path = path, name = APP_WORKSPACE_NAME)
     }
 
+    /**
+     * #14：在 App 私有目录（`<externalFilesDir>/workspaces/<name>`）创建并登记一个
+     * 完全兼容沙箱/Git 的 POSIX 工作区。
+     */
+    fun createPrivateWorkspace(rawName: String): Map<String, Any?>? {
+        val base = context.getExternalFilesDir(null) ?: return null
+        val safe = rawName.trim()
+            .replace(Regex("""[\\/:*?"<>|\s]+"""), "-")
+            .trim('-', '.')
+            .ifEmpty { "repo-${System.currentTimeMillis() % 10000}" }
+        val root = File(base, "workspaces")
+        val dir = File(root, safe)
+        if (!dir.isDirectory && !dir.mkdirs()) return null
+        val path = dir.absolutePath
+        list().firstOrNull { it.path == path }?.let { return it.toMap() }
+        return add(path = path, name = rawName.trim().ifEmpty { safe })
+    }
+
     // ------------------------------------------------------------ 会话数（只读、只数）
 
     /**

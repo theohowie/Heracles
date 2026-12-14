@@ -19,6 +19,7 @@ import 'package:test/test.dart';
 /// ★ 2026-12-05：新增 write_global_doc（读写全局 AGENTS.md / SOUL.md）。
 /// ★ 2026-12-08：新增 view_image / render_html_to_image（多模态视觉验收与离屏 HTML 渲染）。
 /// ★ 2026-12-12：新增 create_pet_sprite（桌面像素宠物生成，共 83 个）。
+/// ★ 2026-12-14：新增 batch_review_folder（#17 批量作业审阅汇总）与 repo_map（#23 大项目代码索引，共 85 个）。
 const _expected = <String>[
   'ApplyPatch', 'Ask', 'Bash', 'Edit',
   'Exec', 'Find', 'Glob', 'Grep',
@@ -26,7 +27,7 @@ const _expected = <String>[
   'Search', 'Shell', 'WebFetch', 'WebSearch',
   'Write', 'analyze_table', 'apk_decompile', 'apk_recompile',
   'apk_sign', 'applyPatch', 'apply_file_ops', 'apply_patch', 'ask',
-  'ask_user', 'bash', 'build_apk', 'check_device_state', 'connect_mcp',
+  'ask_user', 'bash', 'batch_review_folder', 'build_apk', 'check_device_state', 'connect_mcp',
   'copy_path', 'create_pet_sprite', 'delete_path', 'edit', 'exec',
   'export_session_markdown', 'fetch', 'find', 'find_files',
   'git_branches', 'git_checkout', 'git_commit', 'git_diff',
@@ -35,14 +36,14 @@ const _expected = <String>[
   'grep', 'grep_files', 'install_apk', 'install_skill', 'join_tables', 'list_files',
   'ls', 'memory_write', 'mkdir', 'move_path',
   'notify', 'notify_user', 'phone_ui', 'preview_file_ops', 'propose_global_memory',
-  'read', 'read_document', 'read_file', 'render_html_to_image', 'run_shell_command',
+  'read', 'read_document', 'read_file', 'render_html_to_image', 'repo_map', 'run_shell_command',
   'save_memory', 'view_image', 'web_fetch', 'web_search', 'write',
   'write_data_report', 'write_document', 'write_file', 'write_global_doc',
   'write_pptx', 'write_research_report', 'write_table',
 ];
 
 void main() {
-  test('★★★ 工具名集合与登记快照一致（83 个，含别名）', () {
+  test('★★★ 工具名集合与登记快照一致（85 个，含别名）', () {
     final agent = HeraclesAgent(
       config: const BackendConfig(
         apiKey: 'test-not-used',

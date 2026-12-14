@@ -483,6 +483,23 @@ class MainActivity : FlutterActivity() {
             "listWorkspaces" -> handleListWorkspaces(result)
             "removeWorkspace" -> handleRemoveWorkspace(call, result)
             "ensureAppWorkspace" -> handleEnsureAppWorkspace(result)
+            "createPrivateWorkspace" -> {
+                val name = (call.argument<String>("name") ?: "").trim()
+                scope.launch {
+                    val ws = withContext(Dispatchers.IO) {
+                        registry.createPrivateWorkspace(name)
+                    }
+                    reply(result, ws)
+                }
+            }
+            "syncSafMirror" -> {
+                val safPath = (call.argument<String>("safPath") ?: "").trim()
+                val direction = (call.argument<String>("direction") ?: "to_mirror").trim()
+                scope.launch {
+                    val res = deviceFs.syncSafMirror(safPath, direction)
+                    reply(result, res)
+                }
+            }
 
             // ---- 文件 ----
             "pickFiles" -> handlePickFiles(call, result)
@@ -575,6 +592,104 @@ class MainActivity : FlutterActivity() {
                         reply(result, mapOf("ok" to true))
                     } catch (e: Exception) {
                         reply(result, mapOf("ok" to false, "error" to (e.message ?: "分享失败")))
+                    }
+                }
+            }
+            // #11：原生 A4 PDF 导出并走系统分享（支持中文自动换行与多页分页）
+            "exportPdf" -> {
+                val rawTitle = (call.argument<String>("title") ?: "document").trim()
+                val rawText = (call.argument<String>("text") ?: "").trim()
+                if (rawText.isEmpty()) {
+                    reply(result, mapOf("ok" to false, "error" to "文档内容为空"))
+                } else {
+                    try {
+                        val safeName = rawTitle
+                            .replace(Regex("""[\\/:*?"<>|]+"""), "_")
+                            .removeSuffix(".pdf")
+                            .ifEmpty { "document" }
+                        val outDir = java.io.File(cacheDir, "shared_out").apply { mkdirs() }
+                        val dst = java.io.File(outDir, "$safeName.pdf")
+                        val pdfDoc = android.graphics.pdf.PdfDocument()
+                        val pageWidth = 595
+                        val pageHeight = 842
+                        val marginX = 44f
+                        val marginTop = 50f
+                        val marginBottom = 48f
+                        val usableWidth = (pageWidth - marginX * 2).toInt()
+                        val titlePaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = android.graphics.Color.BLACK
+                            textSize = 16f
+                            isFakeBoldText = true
+                        }
+                        val bodyPaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = android.graphics.Color.DKGRAY
+                            textSize = 11f
+                        }
+                        val footerPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = android.graphics.Color.GRAY
+                            textSize = 9f
+                        }
+                        val fullLayout = android.text.StaticLayout.Builder
+                            .obtain(rawText, 0, rawText.length, bodyPaint, usableWidth)
+                            .setLineSpacing(4f, 1.0f)
+                            .build()
+                        val totalLines = fullLayout.lineCount
+                        var lineIndex = 0
+                        var pageNum = 1
+                        while (lineIndex < totalLines || pageNum == 1) {
+                            val pageInfo = android.graphics.pdf.PdfDocument.PageInfo
+                                .Builder(pageWidth, pageHeight, pageNum)
+                                .create()
+                            val page = pdfDoc.startPage(pageInfo)
+                            val canvas = page.canvas
+                            var y = marginTop
+                            if (pageNum == 1 && rawTitle.isNotEmpty()) {
+                                canvas.drawText(rawTitle.take(60), marginX, y, titlePaint)
+                                y += 26f
+                            }
+                            while (lineIndex < totalLines) {
+                                val lineStart = fullLayout.getLineStart(lineIndex)
+                                val lineEnd = fullLayout.getLineEnd(lineIndex)
+                                val lineStr = rawText.substring(lineStart, lineEnd).trimEnd('\n', '\r')
+                                val lineHeight = (fullLayout.getLineBottom(lineIndex) - fullLayout.getLineTop(lineIndex)).toFloat().coerceAtLeast(14f)
+                                if (y + lineHeight > pageHeight - marginBottom) {
+                                    break
+                                }
+                                canvas.drawText(lineStr, marginX, y + 11f, bodyPaint)
+                                y += lineHeight
+                                lineIndex++
+                            }
+                            canvas.drawText(
+                                "- $pageNum -",
+                                pageWidth / 2f - 12f,
+                                pageHeight - 22f,
+                                footerPaint,
+                            )
+                            pdfDoc.finishPage(page)
+                            if (lineIndex >= totalLines) break
+                            pageNum++
+                            if (pageNum > 80) break
+                        }
+                        dst.outputStream().use { out -> pdfDoc.writeTo(out) }
+                        pdfDoc.close()
+
+                        val uri = androidx.core.content.FileProvider.getUriForFile(
+                            this,
+                            "$packageName.fileprovider",
+                            dst,
+                        )
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/pdf"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val chooser = Intent.createChooser(shareIntent, "$safeName.pdf").apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(chooser)
+                        reply(result, mapOf("ok" to true, "path" to dst.absolutePath))
+                    } catch (e: Exception) {
+                        reply(result, mapOf("ok" to false, "error" to (e.message ?: "导出 PDF 失败")))
                     }
                 }
             }
@@ -1735,6 +1850,38 @@ otify_user 工具的宿主实现，2026-11-02）。
     private fun handleShareIntent(intent: Intent?) {
         val source = intent ?: return
         val action = source.action ?: return
+        // #16：外部自动化触发（Tasker / 快捷指令 / adb am start -a com.theohowie.heracles.ACTION_TRIGGER_AUTOMATION）
+        if (action == "com.theohowie.heracles.ACTION_TRIGGER_AUTOMATION") {
+            val taskId = source.getStringExtra("taskId")?.trim().orEmpty()
+            val prompt = source.getStringExtra("prompt")?.trim().orEmpty()
+            source.action = null
+            if (taskId.isNotEmpty()) {
+                runCatching {
+                    val prefs = getSharedPreferences("heracles_automation", Context.MODE_PRIVATE)
+                    val old = prefs.getString("pending", "[]") ?: "[]"
+                    val arr = runCatching { org.json.JSONArray(old) }.getOrElse { org.json.JSONArray() }
+                    arr.put(taskId)
+                    prefs.edit().putString("pending", arr.toString()).apply()
+                }
+            }
+            if (prompt.isNotEmpty()) {
+                val payload = mapOf<String, Any?>(
+                    "text" to prompt,
+                    "files" to emptyList<Map<String, Any>>(),
+                )
+                pendingSharedPayload = payload
+                val ch = commandChannel
+                if (ch != null) {
+                    try {
+                        ch.invokeMethod("sharedPayload", payload)
+                        pendingSharedPayload = null
+                    } catch (_: Exception) {
+                        // Dart 尚未就绪，留给 consumePendingShare
+                    }
+                }
+            }
+            return
+        }
         if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
 
         val sharedText = source.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()

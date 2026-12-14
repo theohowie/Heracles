@@ -255,6 +255,10 @@ String renderBlocksAsMarkdown(List<DocBlock> blocks) {
           out.writeln('| ${r.join(' | ')} |');
         }
         out.writeln();
+      case ImageBlock(:final caption):
+        final cap = caption?.trim();
+        out.writeln(cap != null && cap.isNotEmpty ? '![$cap](image)' : '![image](image)');
+        out.writeln();
     }
   }
   return out.toString().trimRight();
