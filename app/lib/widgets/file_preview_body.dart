@@ -22,6 +22,7 @@ import 'package:heracles_backend/heracles_backend.dart' show readDocument;
 import '../i18n/l10n.dart';
 import '../services/device_capabilities.dart';
 import '../theme/app_theme.dart';
+import 'code_editor_view.dart';
 import 'h_ui/h_sheet.dart';
 import 'html_preview_view.dart';
 import 'pptx_slide_parser.dart';
@@ -1024,23 +1025,11 @@ class FilePreviewBody extends StatelessWidget {
       );
     }
 
-    // 代码 / 源码态 / 纯文本
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: h.surface,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: SelectableText(
-        text.isEmpty ? tr('（空文件）') : text,
-        style: TextStyle(
-          fontSize: kBodySize,
-          height: 1.5,
-          color: h.text,
-          fontFamily: 'monospace',
-        ),
-      ),
+    // #10：代码 / 源码态 / 纯文本（带行号、轻量多语言语法高亮与一键编辑保存）
+    return CodePreviewEditorView(
+      path: data.path,
+      fileName: data.name,
+      initialText: text,
     );
   }
 }

@@ -131,6 +131,7 @@ class SettingsController extends ValueNotifier<AppSettings> {
   static const _kDecisionEntryEnabled = 'decisionEntryEnabled';
   static const _kSessionBudgetAlertCny = 'sessionBudgetAlertCny';
   static const _kAllowSelfSignedCerts = 'allowSelfSignedCerts';
+  static const _kPrivacyRedactEnabled = 'privacyRedactEnabled';
 
   static late SharedPreferences _prefs;
 
@@ -313,6 +314,7 @@ class SettingsController extends ValueNotifier<AppSettings> {
       decisionEntryEnabled: _prefs.getBool(_kDecisionEntryEnabled) ?? false,
       sessionBudgetAlertCny: _prefs.getDouble(_kSessionBudgetAlertCny) ?? 0.0,
       allowSelfSignedCerts: _prefs.getBool(_kAllowSelfSignedCerts) ?? false,
+      privacyRedactEnabled: _prefs.getBool(_kPrivacyRedactEnabled) ?? false,
       providers: providers,
       // 用户选定的后端 id（null = 没选过 → effectiveProvider 走自动顺序）。
       // 空串 = 曾选后清除 → 同样当 null 处理。
@@ -550,6 +552,13 @@ class SettingsController extends ValueNotifier<AppSettings> {
         v,
       );
 
+  /// **本地隐私脱敏开关**（#13，默认 `false`）。
+  Future<void> setPrivacyRedactEnabled(bool v) => _apply(
+        value.copyWith(privacyRedactEnabled: v),
+        _kPrivacyRedactEnabled,
+        v,
+      );
+
   /// **切换当前桌面像素宠物样式**。
   Future<void> setPetStyleId(String id) async {
     final trimmed = id.trim();
@@ -720,6 +729,20 @@ class SettingsController extends ValueNotifier<AppSettings> {
     // ★ Key 的安全存储条目一并删除（不留孤儿密文）
     await _secureKeys.delete(id);
     final list = value.providers.where((e) => e.id != id).toList();
+    await _apply(
+      value.copyWith(providers: list),
+      _kProviders,
+      jsonEncode(list.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  /// #18：整表替换提供商配置（逐个把非空 Key 写入安全存储，落盘 JSON 由 toJson 统一脱敏）。
+  Future<void> replaceProviders(List<ModelProviderConfig> list) async {
+    for (final p in list) {
+      if (p.apiKey.isNotEmpty) {
+        await _secureKeys.write(p.id, p.apiKey);
+      }
+    }
     await _apply(
       value.copyWith(providers: list),
       _kProviders,

@@ -13,6 +13,7 @@ import '../models/jev.dart';
 import '../models/pet_sprite.dart';
 import '../models/settings.dart';
 import '../services/app_update_service.dart';
+import '../services/config_backup_service.dart';
 import '../services/agent_bridge.dart';
 import '../services/agent_docs_service.dart';
 import '../services/device_capabilities.dart' show DeviceChannelClient;
@@ -3469,6 +3470,15 @@ class GeneralSettingsPage extends StatelessWidget {
                 ),
               ),
               _SettingsCard(
+                title: tr('本地隐私脱敏'),
+                trailing: ElasticSwitch(
+                  key: const Key('settings-privacy-redact-switch'),
+                  value: s.privacyRedactEnabled,
+                  onChanged: (v) =>
+                      unawaited(controller.setPrivacyRedactEnabled(v)),
+                ),
+              ),
+              _SettingsCard(
                 title: tr('单会话费用提醒'),
                 child: _SegControl<double>(
                   value: s.sessionBudgetAlertCny,
@@ -3507,6 +3517,30 @@ class GeneralSettingsPage extends StatelessWidget {
                     },
                   ),
                 ),
+              _SettingsCard(
+                title: tr('配置备份与迁移'),
+                child: HButtonRow(
+                  children: [
+                    HButton(
+                      key: const Key('settings-backup-export'),
+                      label: tr('导出备份'),
+                      variant: HButtonVariant.secondary,
+                      compact: true,
+                      onPressed: () =>
+                          unawaited(_openBackupExportSheet(context, s)),
+                    ),
+                    HButton(
+                      key: const Key('settings-backup-import'),
+                      label: tr('恢复备份'),
+                      variant: HButtonVariant.secondary,
+                      compact: true,
+                      onPressed: () => unawaited(
+                        _openBackupImportSheet(context, controller),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               // ---- 流式输出：默认开启、不设关闭开关（用户拍板）----
               _SettingsCard(
                 title: tr('流式输出'),
@@ -3551,6 +3585,172 @@ class GeneralSettingsPage extends StatelessWidget {
         },
       ),
     );
+  }
+
+  Future<void> _openBackupExportSheet(
+    BuildContext context,
+    AppSettings settings,
+  ) async {
+    var includeKeys = false;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      enableDrag: false,
+      shape: const RoundedRectangleBorder(),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final h = Hue.of(ctx);
+          return BwSheetShell(
+            title: tr('导出配置备份'),
+            onDismissRequest: () => Navigator.of(sheetCtx).pop(),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, HSpace.lg),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            tr('包含 API Key（换机专用）'),
+                            style: TextStyle(fontSize: kBodySize, color: h.text),
+                          ),
+                        ),
+                        ElasticSwitch(
+                          value: includeKeys,
+                          onChanged: (v) =>
+                              setSheetState(() => includeKeys = v),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: HSpace.md),
+                    HButtonRow(
+                      children: [
+                        HButton(
+                          label: tr('复制 JSON'),
+                          variant: HButtonVariant.secondary,
+                          compact: true,
+                          onPressed: () {
+                            final json = ConfigBackupService.exportJson(
+                              settings,
+                              includeApiKeys: includeKeys,
+                            );
+                            unawaited(Clipboard.setData(ClipboardData(text: json)));
+                            Navigator.of(sheetCtx).pop();
+                            showIosToast(context, tr('已复制备份 JSON'));
+                          },
+                        ),
+                        HButton(
+                          label: tr('分享备份文件'),
+                          variant: HButtonVariant.primary,
+                          compact: true,
+                          onPressed: () async {
+                            Navigator.of(sheetCtx).pop();
+                            final res = await ConfigBackupService.exportAndShareFile(
+                              settings,
+                              includeApiKeys: includeKeys,
+                            );
+                            if (!res.ok && context.mounted) {
+                              showIosToast(context, res.error ?? tr('分享失败'));
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _openBackupImportSheet(
+    BuildContext context,
+    SettingsController controller,
+  ) async {
+    final ctrl = TextEditingController();
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      enableDrag: false,
+      shape: const RoundedRectangleBorder(),
+      builder: (sheetCtx) {
+        final h = Hue.of(sheetCtx);
+        return BwSheetShell(
+          title: tr('恢复配置备份'),
+          onDismissRequest: () => Navigator.of(sheetCtx).pop(),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                24,
+                0,
+                24,
+                HSpace.lg + MediaQuery.viewInsetsOf(sheetCtx).bottom,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: h.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: h.border),
+                    ),
+                    child: TextField(
+                      controller: ctrl,
+                      maxLines: 6,
+                      minLines: 4,
+                      style: TextStyle(
+                        fontSize: kBodySize,
+                        color: h.text,
+                        fontFamily: 'monospace',
+                      ),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        border: InputBorder.none,
+                        hintText: tr('粘贴备份 JSON 内容'),
+                        hintStyle: TextStyle(
+                          fontSize: kBodySize,
+                          color: h.textFaint,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: HSpace.md),
+                  HButton(
+                    label: tr('立即恢复'),
+                    variant: HButtonVariant.primary,
+                    compact: true,
+                    onPressed: () async {
+                      final res = await ConfigBackupService.importJson(
+                        ctrl.text,
+                        controller,
+                      );
+                      if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
+                      if (context.mounted) {
+                        showIosToast(context, res.message);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    ctrl.dispose();
   }
 }
 

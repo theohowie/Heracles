@@ -20,6 +20,7 @@ Future<void> showUsageSheet(
   SessionUsage usage,
   ContextUsage contextUsage, {
   String? modelName,
+  bool developerMode = false,
 }) {
   return showModalBottomSheet<void>(
     enableDrag: false,
@@ -33,6 +34,7 @@ Future<void> showUsageSheet(
       usage: usage,
       contextUsage: contextUsage,
       modelName: modelName,
+      developerMode: developerMode,
       onClose: () => Navigator.of(sheetCtx).pop(),
     ),
   );
@@ -44,11 +46,13 @@ class _UsageSheet extends StatefulWidget {
     required this.contextUsage,
     required this.onClose,
     this.modelName,
+    this.developerMode = false,
   });
 
   final SessionUsage usage;
   final ContextUsage contextUsage;
   final String? modelName;
+  final bool developerMode;
   final VoidCallback onClose;
 
   /// 创建用量抽屉的状态对象。
@@ -117,6 +121,7 @@ class _UsageSheetState extends State<_UsageSheet> {
                 _CachePage(
                   usage: widget.usage,
                   modelName: widget.modelName,
+                  developerMode: widget.developerMode,
                 ),
               ],
             ),
@@ -320,10 +325,15 @@ class _ContextPage extends StatelessWidget {
 
 /// 第 2 页：缓存命中（口径与旧侧栏一致：累计加权为主，稳态单独一行）。
 class _CachePage extends StatelessWidget {
-  const _CachePage({required this.usage, this.modelName});
+  const _CachePage({
+    required this.usage,
+    this.modelName,
+    this.developerMode = false,
+  });
 
   final SessionUsage usage;
   final String? modelName;
+  final bool developerMode;
 
   /// 构建展示累计与稳态缓存命中率及 Token 明细的页面。
   @override
@@ -382,6 +392,30 @@ class _CachePage extends StatelessWidget {
               ),
             ),
           ),
+          _kv(
+            h,
+            '平均速度',
+            formatThroughputTokPerSec(usage.outputTokens, usage.wallMs),
+          ),
+          if (developerMode && LastRequestTraceStore.latest != null) ...[
+            const SizedBox(height: 12),
+            Divider(height: 1, color: h.border),
+            const SizedBox(height: 10),
+            Text(
+              '最近请求观测（已脱敏）',
+              style: TextStyle(
+                fontSize: kBodySize,
+                fontWeight: FontWeight.w600,
+                color: h.text,
+              ),
+            ),
+            const SizedBox(height: 6),
+            _kv(h, '模型', LastRequestTraceStore.latest!.model),
+            _kv(h, '协议', LastRequestTraceStore.latest!.protocol),
+            _kv(h, '接口', LastRequestTraceStore.latest!.endpoint),
+            _kv(h, '首字延迟 (TTFT)', LastRequestTraceStore.latest!.ttftLabel),
+            _kv(h, '本次速度', LastRequestTraceStore.latest!.throughputLabel),
+          ],
           if (usage.hasUnreported)
             Padding(
               padding: const EdgeInsets.only(top: 12),

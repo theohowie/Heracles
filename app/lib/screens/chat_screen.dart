@@ -117,6 +117,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _chatBodyKey = GlobalKey();
   final _bridge = AgentBridge();
+  final _privacyRedactor = PrivacyRedactor();
   String? _budgetAlertedSessionId;
 
   // ---- 平板多栏工作台状态（仅 Medium / Expanded 生效，手机 Compact 零侵入）----
@@ -1031,6 +1032,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _usage,
       _contextUsage,
       modelName: widget.settings.value.effectiveProvider?.model,
+      developerMode: widget.settings.value.developerMode,
     );
   }
 
@@ -6243,15 +6245,36 @@ class _ChatScreenState extends State<ChatScreen> {
 
     try {
     // ignore: avoid_print
+      final runStartAt = DateTime.now();
+      final wireRequest = widget.settings.value.privacyRedactEnabled
+          ? _privacyRedactor.redact(modelRequest)
+          : modelRequest;
       final result = await _bridge.run(
         workspacePath: ws.path,
-        // ★ wire 文本 = 用户原话 + `/goal` 目标前缀（气泡里不含这段）
-        request: modelRequest,
+        // ★ wire 文本 = 用户原话 + `/goal` 目标前缀（气泡里不含这段）；#13 开启时自动脱敏
+        request: wireRequest,
         settings: widget.settings.value,
         sessionId: _activeSessionId,
         treeUri: ws.treeUri,
         attachments: snapshot,
       );
+      final runWallMs = DateTime.now().difference(runStartAt).inMilliseconds;
+      final activeP = widget.settings.value.effectiveProvider;
+      if (activeP != null) {
+        final modelWall = result.turns.fold<int>(0, (a, t) => a + t.wallMs);
+        LastRequestTraceStore.record(
+          SanitizedRequestTrace(
+            model: activeP.model.isEmpty ? activeP.name : activeP.model,
+            protocol: activeP.protocol.label,
+            endpoint: sanitizeEndpointUrl(activeP.baseUrl),
+            ttftMs: result.turns.isNotEmpty ? result.turns.first.wallMs : null,
+            wallMs: modelWall > 0 ? modelWall : runWallMs,
+            promptTokens: result.totalPromptTokens,
+            outputTokens: result.totalOutputTokens,
+            timestamp: DateTime.now(),
+          ),
+        );
+      }
       if (!mounted) return;
 
       // ignore: avoid_print
@@ -6413,10 +6436,13 @@ class _ChatScreenState extends State<ChatScreen> {
                 .map(HChangeFile.fromMap)
                 .whereType<HChangeFile>()
                 .toList();
+            final restoredFinal = widget.settings.value.privacyRedactEnabled
+                ? _privacyRedactor.restore(result.finalText)
+                : result.finalText;
             _messages.add(HAssistantMessage(
               id: id,
               // 目标模式的 GOAL_* 行是给状态机读的，不进气泡
-              text: stripGoalDirective(result.finalText),
+              text: stripGoalDirective(restoredFinal),
               changes: changes.isEmpty ? null : changes,
             ));
             // ★ 2026-12-01：run 结束 ⇒ 用 GOAL_STATUS 推进目标状态机

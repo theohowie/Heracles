@@ -14,6 +14,7 @@ import '../services/link_target.dart';
 import '../theme/app_theme.dart';
 import 'bw_approval.dart';
 import 'file_preview.dart';
+import 'math_tex_view.dart';
 import 'image_viewer.dart';
 import 'v04_tool_card.dart';
 import '../theme/cupertino_kit.dart';
@@ -1898,6 +1899,43 @@ class MarkdownLite extends StatelessWidget {
       final line = lines[i];
       final t = line.trimLeft();
 
+      // ---- #07 块级 LaTeX 公式（$$...$$ 或 \[...\]）----
+      if (t.startsWith(r'$$') || t.startsWith(r'\[')) {
+        final isDollar = t.startsWith(r'$$');
+        final open = isDollar ? r'$$' : r'\[';
+        final close = isDollar ? r'$$' : r'\]';
+        final afterOpen = t.substring(open.length);
+        final sameLineEnd = afterOpen.indexOf(close);
+        if (sameLineEnd >= 0) {
+          final tex = afterOpen.substring(0, sameLineEnd).trim();
+          if (tex.isNotEmpty) {
+            spans.add(MathTexBlock(tex: tex, color: _ink(h), fontSize: fontSize + 1));
+          }
+          i++;
+          continue;
+        }
+        final buf = StringBuffer();
+        if (afterOpen.trim().isNotEmpty) buf.writeln(afterOpen.trim());
+        i++;
+        while (i < lines.length) {
+          final cur = lines[i];
+          final closeIdx = cur.indexOf(close);
+          if (closeIdx >= 0) {
+            final beforeClose = cur.substring(0, closeIdx).trim();
+            if (beforeClose.isNotEmpty) buf.writeln(beforeClose);
+            i++;
+            break;
+          }
+          buf.writeln(cur);
+          i++;
+        }
+        final tex = buf.toString().trim();
+        if (tex.isNotEmpty) {
+          spans.add(MathTexBlock(tex: tex, color: _ink(h), fontSize: fontSize + 1));
+        }
+        continue;
+      }
+
       // ---- 围栏代码块 ----
       if (t.startsWith('```')) {
         final buf = StringBuffer();
@@ -2225,6 +2263,9 @@ class MarkdownLite extends StatelessWidget {
         line.contains('](') ||
         line.contains('http://') ||
         line.contains('https://');
+    if (!hasMarkup && containsInlineMath(line)) {
+      return MathMixedParagraph(line: line, baseStyle: base);
+    }
     // ★ 无标记 ⇒ 普通 Text（渲染捷径 + 保住 find.text 类测试查找器）
     if (!hasMarkup) {
       return Text(line, style: base);

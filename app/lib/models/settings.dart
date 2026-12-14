@@ -703,6 +703,7 @@ class AppSettings {
     this.decisionEntryEnabled = false,
     this.sessionBudgetAlertCny = 0,
     this.allowSelfSignedCerts = false,
+    this.privacyRedactEnabled = false,
     this.providers = defaultProviders,
     this.activeProviderId,
   });
@@ -804,6 +805,9 @@ class AppSettings {
 
   /// #08：允许内网 / 局域网 / Tailscale 自建服务使用自签 HTTPS 证书（默认关闭）。
   final bool allowSelfSignedCerts;
+
+  /// #13：本地隐私脱敏开关（默认关闭；开启后发云前脱敏敏感信息，回复后本地还原）。
+  final bool privacyRedactEnabled;
 
   /// 用户通过 `create_pet_sprite` 工具创建的自定义像素宠物列表。
   final List<PetSprite> customPetSprites;
@@ -994,6 +998,7 @@ class AppSettings {
     bool? decisionEntryEnabled,
     double? sessionBudgetAlertCny,
     bool? allowSelfSignedCerts,
+    bool? privacyRedactEnabled,
     List<ModelProviderConfig>? providers,
     String? activeProviderId,
     ConfirmMode? confirmMode,
@@ -1036,6 +1041,8 @@ class AppSettings {
             sessionBudgetAlertCny ?? this.sessionBudgetAlertCny,
         allowSelfSignedCerts:
             allowSelfSignedCerts ?? this.allowSelfSignedCerts,
+        privacyRedactEnabled:
+            privacyRedactEnabled ?? this.privacyRedactEnabled,
         providers: providers ?? this.providers,
         // ★ 显式传 null = 清除选中（回自动选择）；不传 = 保持原值
         activeProviderId:

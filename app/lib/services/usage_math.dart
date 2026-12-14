@@ -255,3 +255,71 @@ String formatEstimatedCostCny(double? cny) {
   if (cny < 0.01) return '约 ¥<0.01';
   return '约 ¥${cny.toStringAsFixed(2)}';
 }
+
+// ============================================================ #20 可观测性与测速
+
+/// 将输出 Token 与耗时格式化为生成速度（tok/s），无效时返回「—」。
+String formatThroughputTokPerSec(int outputTokens, int wallMs) {
+  if (outputTokens <= 0 || wallMs <= 0) return '—';
+  final tps = outputTokens / (wallMs / 1000.0);
+  if (tps < 0.1) return '<0.1 tok/s';
+  return '${tps.toStringAsFixed(1)} tok/s';
+}
+
+/// 脱敏 URL（剥离 query 参数与用户信息，绝不残留任何 key/token）。
+String sanitizeEndpointUrl(String rawUrl) {
+  final trimmed = rawUrl.trim();
+  if (trimmed.isEmpty) return '—';
+  final uri = Uri.tryParse(trimmed);
+  if (uri == null || uri.host.isEmpty) return '—';
+  final portPart = uri.hasPort ? ':${uri.port}' : '';
+  return '${uri.scheme}://${uri.host}$portPart${uri.path}';
+}
+
+/// 最近一次模型请求的脱敏观测快照（绝不含 API Key）。
+class SanitizedRequestTrace {
+  const SanitizedRequestTrace({
+    required this.model,
+    required this.protocol,
+    required this.endpoint,
+    required this.ttftMs,
+    required this.wallMs,
+    required this.promptTokens,
+    required this.outputTokens,
+    required this.timestamp,
+  });
+
+  final String model;
+  final String protocol;
+  final String endpoint;
+  final int? ttftMs;
+  final int wallMs;
+  final int promptTokens;
+  final int outputTokens;
+  final DateTime timestamp;
+
+  String get throughputLabel =>
+      formatThroughputTokPerSec(outputTokens, wallMs);
+
+  String get ttftLabel {
+    final t = ttftMs;
+    if (t == null || t <= 0) return '—';
+    if (t < 1000) return '${t}ms';
+    return '${(t / 1000.0).toStringAsFixed(2)}s';
+  }
+}
+
+/// 进程内最近一次脱敏请求观测缓存。
+class LastRequestTraceStore {
+  static SanitizedRequestTrace? _latest;
+
+  static SanitizedRequestTrace? get latest => _latest;
+
+  static void record(SanitizedRequestTrace trace) {
+    _latest = trace;
+  }
+
+  static void clear() {
+    _latest = null;
+  }
+}
