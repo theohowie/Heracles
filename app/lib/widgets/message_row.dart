@@ -10,6 +10,7 @@ import '../models/attachment.dart';
 import '../models/message.dart';
 import '../models/settings.dart';
 import '../theme/app_theme.dart';
+import '../services/agent_bridge.dart';
 import '../services/goal_service.dart';
 import '../theme/cupertino_kit.dart';
 import 'input_mention_menu.dart';
@@ -1046,6 +1047,100 @@ class _AnswerActionsState extends State<_AnswerActions> {
     showIosToast(context, '已复制');
   }
 
+  /// P12：去除常见 Markdown 标记，便于直接粘贴进 Word / 飞书 / 微信。
+  static String stripMarkdownToPlainText(String md) {
+    var s = md;
+    // 代码块围栏
+    s = s.replaceAll(RegExp(r'```[^\n]*\n?'), '');
+    // 图片与链接：[text](url) -> text
+    s = s.replaceAllMapped(RegExp(r'!\[([^\]]*)\]\([^)]+\)'), (m) => m[1] ?? '');
+    s = s.replaceAllMapped(RegExp(r'\[([^\]]+)\]\([^)]+\)'), (m) => m[1] ?? '');
+    // 标题符与引用符
+    s = s.replaceAll(RegExp(r'^\s{0,3}#{1,6}\s+', multiLine: true), '');
+    s = s.replaceAll(RegExp(r'^\s{0,3}>\s?', multiLine: true), '');
+    // 行内粗体 / 斜体 / 删除线 / 行内代码
+    s = s.replaceAll(RegExp(r'\*\*(.+?)\*\*'), r'$1');
+    s = s.replaceAll(RegExp(r'__(.+?)__'), r'$1');
+    s = s.replaceAll(RegExp(r'~~(.+?)~~'), r'$1');
+    s = s.replaceAll(RegExp(r'`([^`]+)`'), r'$1');
+    // 压缩连续空行
+    s = s.replaceAll(RegExp(r'\n{3,}'), '\n\n');
+    return s.trim();
+  }
+
+  /// P12：打开「导出与分享」统一底部抽屉。
+  Future<void> _openExportSheet() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      enableDrag: false,
+      shape: const RoundedRectangleBorder(),
+      builder: (sheetCtx) => BwSheetShell(
+        title: '导出与分享',
+        onDismissRequest: () => Navigator.of(sheetCtx).pop(),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, HSpace.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                BwActionCard(
+                  h: widget.h,
+                  icon: AppIcons.copy,
+                  label: '复制纯文本',
+                  onTap: () => Navigator.of(sheetCtx).pop('plain'),
+                ),
+                const SizedBox(height: 10),
+                BwActionCard(
+                  h: widget.h,
+                  icon: AppIcons.file,
+                  label: '导出为 Markdown 文件并分享',
+                  onTap: () => Navigator.of(sheetCtx).pop('md'),
+                ),
+                const SizedBox(height: 10),
+                BwActionCard(
+                  h: widget.h,
+                  icon: Icons.ios_share_rounded,
+                  label: '系统分享正文',
+                  onTap: () => Navigator.of(sheetCtx).pop('share'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'plain') {
+      final plain = stripMarkdownToPlainText(widget.text);
+      unawaited(Clipboard.setData(ClipboardData(text: plain)));
+      showIosToast(context, '已复制纯文本');
+    } else if (action == 'md') {
+      try {
+        final dir = Directory('${Directory.systemTemp.path}/heracles_exports');
+        if (!dir.existsSync()) dir.createSync(recursive: true);
+        final file = File(
+          '${dir.path}/Heracles_${DateTime.now().millisecondsSinceEpoch}.md',
+        );
+        await file.writeAsString(widget.text);
+        final res = await AgentBridge.shareFile(file.path);
+        if (!res.ok && mounted) {
+          showIosToast(context, res.error ?? '导出分享失败');
+        }
+      } catch (e) {
+        if (mounted) showIosToast(context, '导出失败：$e');
+      }
+    } else if (action == 'share') {
+      final res = await AgentBridge.shareText(widget.text);
+      if (!res.ok && mounted) {
+        showIosToast(context, res.error ?? '分享失败');
+      }
+    }
+  }
+
   /// 将回答时间戳格式化为 `HH:mm` 文本，无时间戳时返回空串。
   String _time() {
     final t = widget.timestamp;
@@ -1069,6 +1164,11 @@ class _AnswerActionsState extends State<_AnswerActions> {
                     color: _copied ? HColors.successOn(h.dark) : h.textFaint),
                 _copied ? '已复制' : '复制',
                 _copy,
+                h),
+            _act(
+                Icon(Icons.ios_share_rounded, size: 16, color: h.textFaint),
+                '导出与分享',
+                _openExportSheet,
                 h),
             _feedbackBtn(AppIcons.thumbUpOutline,
                 AppIcons.thumbUp, '有帮助', AnswerFeedback.up, h),

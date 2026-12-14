@@ -210,6 +210,13 @@ class _FilePreviewBottomSheetState extends State<_FilePreviewBottomSheet> {
         onToggleMode: (code) => setState(() => _showCode = code),
         fullscreen: _fullscreen,
         onToggleFullscreen: () => setState(() => _fullscreen = !_fullscreen),
+        onShare: () async {
+          final target = _data?.path ?? widget.path;
+          final res = await AgentBridge.shareFile(target);
+          if (!res.ok && context.mounted) {
+            showIosToast(context, res.error ?? '分享失败');
+          }
+        },
       ),
       onDismissRequest: widget.onClose,
       child: SafeArea(

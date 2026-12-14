@@ -974,6 +974,13 @@ class AgentBridge {
   static Stream<Map<String, dynamic>> get workspaceAdded =>
       _workspaceAddedCtl.stream;
 
+  /// P6：Kotlin → Dart 系统「分享到 Heracles」负载流。
+  static final StreamController<Map<String, dynamic>> _sharedPayloadCtl =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  static Stream<Map<String, dynamic>> get sharedPayloads =>
+      _sharedPayloadCtl.stream;
+
   /// 注册处理宿主推送回调的 MethodChannel 处理器。
   void _installOpenSessionHandler() {
     if (_openHandlerInstalled) return;
@@ -1007,6 +1014,11 @@ class AgentBridge {
         final cancel = _foregroundTimeoutCancel;
         final accepted = cancel == null ? false : await cancel(args);
         return accepted;
+      } else if (call.method == 'sharedPayload') {
+        final raw = call.arguments;
+        if (raw is Map) {
+          _sharedPayloadCtl.add(raw.cast<String, dynamic>());
+        }
       } else if (call.method == 'islandAction') {
         final raw = call.arguments;
         final args = raw is Map
@@ -1064,6 +1076,54 @@ class AgentBridge {
 
   /// **冷启动兜底**：Kotlin 在 Dart 还没就绪时先把"要打开的会话"存着。
   /// 返回 null = 没有待处理请求（最常见）。
+  /// P6：拉取冷启动时暂存的系统分享负载（文本 / 附件文件列表）。
+  Future<Map<String, dynamic>?> consumePendingShare() async {
+    try {
+      final m = await _channel.invokeMapMethod<String, dynamic>(
+        'consumePendingShare',
+      );
+      if (m == null) return null;
+      return m;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// P7：调起系统分享发送本地文件（发往微信 / 飞书 / 邮件等）。
+  static Future<({bool ok, String? error})> shareFile(String path) async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'shareFile',
+        <String, Object?>{'path': path},
+      );
+      return (
+        ok: raw?['ok'] == true,
+        error: raw?['error']?.toString(),
+      );
+    } catch (e) {
+      return (ok: false, error: '$e');
+    }
+  }
+
+  /// P7 / P12：调起系统分享发送纯文本或导出内容。
+  static Future<({bool ok, String? error})> shareText(
+    String text, {
+    String subject = '',
+  }) async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'shareText',
+        <String, Object?>{'text': text, 'subject': subject},
+      );
+      return (
+        ok: raw?['ok'] == true,
+        error: raw?['error']?.toString(),
+      );
+    } catch (e) {
+      return (ok: false, error: '$e');
+    }
+  }
+
   Future<Map<String, String>?> consumePendingOpenSession() async {
     try {
       final m = await _channel.invokeMapMethod<String, dynamic>(

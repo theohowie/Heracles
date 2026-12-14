@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 // 只为 `ScrollPosition.userScrollDirection` 的类型（[ScrollDirection]）——
 // 判断"用户手势是否在途"用（见 [_ChatScreenState._scrollToBottom]）。
 // material/cupertino 都不导出它，不 import 就是 undefined_identifier。
@@ -22,6 +23,7 @@ import '../models/settings.dart';
 import '../models/view_options.dart';
 import '../models/workspace.dart';
 import '../services/agent_bridge.dart';
+import '../services/friendly_error.dart';
 import '../services/goal_service.dart';
 import '../services/usage_math.dart';
 import '../services/skills_service.dart';
@@ -93,9 +95,17 @@ import 'package:heracles/i18n/l10n.dart';
 ///
 /// 核心逻辑全部在 Kotlin（`15-前端选型与通道协议.md` §2 的硬约束）。
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, required this.settings});
+  const ChatScreen({
+    super.key,
+    required this.settings,
+    this.autoBootstrapDefaultWorkspace = true,
+  });
 
   final SettingsController settings;
+
+  /// P1（开箱免选工作区）：首次启动且尚无工作区时自动静默创建内置默认工作区。
+  /// 用户主动删除后不再重建；特定单测可显式置 false 以测空工作区手动路径。
+  final bool autoBootstrapDefaultWorkspace;
 
   /// 创建聊天主屏对应的状态实例。
   @override
@@ -918,6 +928,7 @@ class _ChatScreenState extends State<ChatScreen> {
   StreamSubscription<Map<String, String>>? _openSessionSub;
   /// 宿主"刚登记了一个新工作区"的推送（SAF 期间 Activity 被回收时靠它刷新）。
   StreamSubscription<Map<String, dynamic>>? _workspaceAddedSub;
+  StreamSubscription<Map<String, dynamic>>? _sharedPayloadSub;
 
   /// 当前「正在生成…」占位行的 id（同一轮复用，不重复插入）
   String? _progressId;
@@ -1284,6 +1295,8 @@ class _ChatScreenState extends State<ChatScreen> {
     _workspaceAddedSub = AgentBridge.workspaceAdded.listen((_) {
       unawaited(_reload(silent: true));
     });
+    _sharedPayloadSub = AgentBridge.sharedPayloads.listen(_onSharedPayload);
+    unawaited(_consumePendingShare());
     // ★ 2026-10-28：读 GitHub 连接状态（见 _githubAccount 的注释 ——
     //   不读的话底部永远显示「连接 Github」，即使已经连上了）
     unawaited(_loadGitHubAccount());
@@ -1357,6 +1370,48 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// 消费待处理的打开会话请求并跳转到目标会话。
+  /// P6：消费冷启动暂存的系统分享内容。
+  Future<void> _consumePendingShare() async {
+    final payload = await _bridge.consumePendingShare();
+    if (payload != null && mounted) {
+      _onSharedPayload(payload);
+    }
+  }
+
+  /// P6：将系统分享进来的文本填入输入框、将文件加入待发送附件列表。
+  void _onSharedPayload(Map<String, dynamic> payload) {
+    if (!mounted) return;
+    final sharedText = (payload['text'] as String?)?.trim() ?? '';
+    final rawFiles = payload['files'];
+    final files = <Map<String, dynamic>>[];
+    if (rawFiles is List) {
+      for (final item in rawFiles) {
+        if (item is Map) {
+          files.add(item.cast<String, dynamic>());
+        }
+      }
+    }
+    if (sharedText.isEmpty && files.isEmpty) return;
+    setState(() {
+      if (sharedText.isNotEmpty) {
+        final cur = _inputCtrl.text.trim();
+        _inputCtrl.text = cur.isEmpty ? sharedText : '$cur\n$sharedText';
+        _inputCtrl.selection = TextSelection.collapsed(
+          offset: _inputCtrl.text.length,
+        );
+      }
+      if (files.isNotEmpty) {
+        _addPickedAttachments(files);
+      }
+    });
+    showIosToast(
+      context,
+      files.isNotEmpty
+          ? '已接收 ${files.length} 个分享文件'
+          : tr('已接收分享内容'),
+    );
+  }
+
   Future<void> _consumePendingOpenSession() async {
     final p = await _bridge.consumePendingOpenSession();
     if (p != null && mounted) {
@@ -1480,6 +1535,8 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 之前每个工作区都 `await listSessions()` —— N 个工作区 = N 次**串行**
   /// IPC，抽屉每次打开都跑一遍。现在命中 [_sessionCache] 就直接用，
   /// 只有首次/失效后才读。缓存失效点见 [_invalidateSessionCache] 的调用处。
+  static const _kDefaultWsBootstrappedKey = 'heracles_default_ws_bootstrapped';
+
   Future<void> _reload({bool silent = false}) async {
     // ignore: avoid_print
     if (mounted && !silent) setState(() => _loading = true);
@@ -1487,8 +1544,34 @@ class _ChatScreenState extends State<ChatScreen> {
     // 本次读到的东西就不要再写进缓存了（见 [_sessionCacheEpoch]）。
     final epoch = _sessionCacheEpoch;
     try {
-      final raw = await _bridge.listWorkspaces();
+      var raw = await _bridge.listWorkspaces();
       if (!mounted) return;
+
+      // ★ P1：首次启动且没有任何工作区时，自动静默创建内置默认工作区（删后不重建）。
+      if (raw.isEmpty && widget.autoBootstrapDefaultWorkspace) {
+        final prefs = await SharedPreferences.getInstance();
+        final bootstrapped =
+            prefs.getBool(_kDefaultWsBootstrappedKey) ?? false;
+        if (!bootstrapped) {
+          await prefs.setBool(_kDefaultWsBootstrappedKey, true);
+          try {
+            final ws = await _bridge.ensureAppWorkspace();
+            if (!mounted) return;
+            final wsPath = (ws?['path'] as String?) ?? '';
+            if (wsPath.isNotEmpty) {
+              raw = await _bridge.listWorkspaces();
+              if (!mounted) return;
+              if (raw.isEmpty && ws != null) {
+                raw = <Map<String, dynamic>>[
+                  Map<String, dynamic>.from(ws),
+                ];
+              }
+            }
+          } catch (_) {
+            // 首次自动创建失败时静默降级回空态页，不阻断也不建假会话
+          }
+        }
+      }
 
       // 保留用户当前的展开状态 —— 否则每次刷新都会重置
       final prevExpanded = {for (final w in _workspaces) w.id: w.expanded};
@@ -6669,6 +6752,8 @@ class _ChatScreenState extends State<ChatScreen> {
     _openSessionSub = null;
     _workspaceAddedSub?.cancel();
     _workspaceAddedSub = null;
+    _sharedPayloadSub?.cancel();
+    _sharedPayloadSub = null;
     // ★★ 16ms 帧定时器**必须**在这里取消 ★★
     //
     // `Timer.periodic` 不受 widget 生命周期管理：不取消的话，离开页面后
@@ -6705,19 +6790,29 @@ class _ChatScreenState extends State<ChatScreen> {
     // build 期间不能插 Overlay ⇒ 排到本帧之后。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // 气泡只显示摘要第一行（多行原文留给会话流，避免气泡糊满屏幕）
-      final firstLine = err.split('\n').first.trim();
+      final friendly = FriendlyError.format(err);
+      final openModel =
+          friendly.action == ErrorRecoveryAction.openModelSettings;
       showHBubbleNotice(
         context,
-        firstLine,
+        tr(friendly.message),
         kind: HBubbleNoticeKind.error,
         // ★ 2026-12-01（用户）：错误 toast 的位置与麦克风 toast 一致 —— 都在
         //   输入条上方（底部），不再跑到屏幕顶部去。
         placement: HBubblePlacement.bottom,
-        actionLabel: tr('重试'),
+        actionLabel: openModel ? tr('去配置') : tr('重试'),
         onAction: () {
           setState(() => _error = null);
-          _retryLastRun();
+          if (openModel) {
+            Navigator.of(context).push(
+              CupertinoPageRoute<void>(
+                builder: (_) =>
+                    ModelSettingsPage(controller: widget.settings),
+              ),
+            );
+          } else {
+            _retryLastRun();
+          }
         },
         duration: const Duration(milliseconds: 5000),
       );
@@ -6773,7 +6868,7 @@ class _ChatScreenState extends State<ChatScreen> {
           showBackgroundTasksSheet(context);
         },
         onOpenSkills: _openSkills,
-        onOpenMcp: _openMcp,
+        onOpenMcp: widget.settings.value.developerMode ? _openMcp : null,
         onAddWorkspace: _pickWorkspace,
         onAddAppWorkspace: _addAppWorkspace,
         onRemoveWorkspace: _removeWorkspace,
@@ -6812,7 +6907,59 @@ class _ChatScreenState extends State<ChatScreen> {
                 AdaptiveLayout.tierOfWidth(rootConstraints.maxWidth);
             final isTablet = layoutTier != LayoutTier.compact;
             final tabletLeftVisible = _isTabletLeftVisible(layoutTier);
-            return Row(
+            return CallbackShortcuts(
+              bindings: <ShortcutActivator, VoidCallback>{
+                const SingleActivator(LogicalKeyboardKey.enter, control: true):
+                    () {
+                  final text = _inputCtrl.text.trim();
+                  if (!_decisionMode &&
+                      (text.isNotEmpty || _attachments.isNotEmpty)) {
+                    _inputCtrl.clear();
+                    _onSend(text);
+                  }
+                },
+                const SingleActivator(LogicalKeyboardKey.enter, meta: true):
+                    () {
+                  final text = _inputCtrl.text.trim();
+                  if (!_decisionMode &&
+                      (text.isNotEmpty || _attachments.isNotEmpty)) {
+                    _inputCtrl.clear();
+                    _onSend(text);
+                  }
+                },
+                const SingleActivator(LogicalKeyboardKey.escape): () {
+                  if (_busy) unawaited(_stopRun());
+                },
+                const SingleActivator(LogicalKeyboardKey.keyB, control: true):
+                    () {
+                  if (isTablet) _toggleTabletLeft(layoutTier);
+                },
+                const SingleActivator(LogicalKeyboardKey.keyB, meta: true): () {
+                  if (isTablet) _toggleTabletLeft(layoutTier);
+                },
+                const SingleActivator(LogicalKeyboardKey.keyJ, control: true):
+                    () {
+                  if (isTablet) _toggleTabletWorkbench(layoutTier);
+                },
+                const SingleActivator(LogicalKeyboardKey.keyJ, meta: true): () {
+                  if (isTablet) _toggleTabletWorkbench(layoutTier);
+                },
+                const SingleActivator(
+                  LogicalKeyboardKey.keyS,
+                  control: true,
+                  shift: true,
+                ): () {
+                  if (isTablet && _tabletWorkbenchOpen) _toggleTabletSwap();
+                },
+                const SingleActivator(
+                  LogicalKeyboardKey.keyS,
+                  meta: true,
+                  shift: true,
+                ): () {
+                  if (isTablet && _tabletWorkbenchOpen) _toggleTabletSwap();
+                },
+              },
+              child: Row(
           children: [
             if (isTablet)
               GestureDetector(
@@ -6986,44 +7133,56 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                   const SizedBox(width: 8),
                 ],
-                GestureDetector(
-                  // ★ 点图标 = 切换工作/决策模式（2026-10-27 用户定，
-                  //   取代原「点图标开抽屉」）。抽屉仍可达：200dp
-                  //   边缘拖动 + 输入区信息条点工作区名（既有入口）。
-                  onTap: _toggleDecisionMode,
-                  behavior: HitTestBehavior.opaque,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: Image.asset(
-                          'assets/branding/app_icon_source.png',
-                          width: 37,
-                          height: 37,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                      Positioned(
-                        right: -5,
-                        bottom: -5,
-                        child: Container(
-                          width: 17,
-                          height: 17,
-                          decoration: BoxDecoration(
-                            color: h.text,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: h.bg, width: 1.5),
-                          ),
-                          child: Icon(
-                            _decisionMode ? Icons.forum : Icons.balance,
-                            size: 10,
-                            color: h.bg,
+                Builder(
+                  builder: (_) {
+                    final showDecisionEntry =
+                        widget.settings.value.decisionEntryEnabled ||
+                            _jev.cloudKeyPresent ||
+                            _decisionMode;
+                    final brandIcon = Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.asset(
+                            'assets/branding/app_icon_source.png',
+                            width: 37,
+                            height: 37,
+                            fit: BoxFit.cover,
                           ),
                         ),
+                        if (showDecisionEntry)
+                          Positioned(
+                            right: -5,
+                            bottom: -5,
+                            child: Container(
+                              width: 17,
+                              height: 17,
+                              decoration: BoxDecoration(
+                                color: h.text,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: h.bg, width: 1.5),
+                              ),
+                              child: Icon(
+                                _decisionMode ? Icons.forum : Icons.balance,
+                                size: 10,
+                                color: h.bg,
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                    if (!showDecisionEntry) return brandIcon;
+                    return Tooltip(
+                      message:
+                          _decisionMode ? tr('切换回工作模式') : tr('切换到决策模式'),
+                      child: GestureDetector(
+                        onTap: _toggleDecisionMode,
+                        behavior: HitTestBehavior.opaque,
+                        child: brandIcon,
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ],
             ),
@@ -7609,7 +7768,8 @@ class _ChatScreenState extends State<ChatScreen> {
     ),
             ),
           ],
-        );
+        ),
+            );
           },
         ),
     ),
@@ -8939,6 +9099,7 @@ class _ChatScreenState extends State<ChatScreen> {
     // 问候 + 一列建议胶囊，点胶囊把文案填进输入框（不自动发送）。
     return _WelcomeState(
       h: h,
+      developerMode: widget.settings.value.developerMode,
       onSuggest: (text) {
         _inputCtrl.text = text;
         _inputCtrl.selection = TextSelection.collapsed(
@@ -9505,15 +9666,31 @@ const List<(IconData, String)> kWelcomeSuggestions = <(IconData, String)>[
   (CupertinoIcons.doc_text, '帮我写一份文档'),
   (CupertinoIcons.device_phone_portrait, '做个 Android 小工具'),
 ];
+/// P8：普通模式下的职场高频场景模板（默认展示）。
+const List<(IconData, String)> kOfficeWelcomeSuggestions = <(IconData, String)>[
+  (CupertinoIcons.doc_text, '帮我整理会议纪要'),
+  (CupertinoIcons.doc_plaintext, '帮我总结这份 PDF / 文档'),
+  (CupertinoIcons.rectangle_on_rectangle, '帮我生成一份 PPT 大纲'),
+  (CupertinoIcons.pencil, '帮我写一份周报 / 方案'),
+  (CupertinoIcons.table, '帮我分析 Excel 表格数据'),
+  (CupertinoIcons.clock, '帮我设一个定时提醒任务'),
+];
+
 /// 左上顶格两行大字问候，下面一列描边建议胶囊（填充式图标），
 /// 大量留白。点胶囊 = 把文案填进输入框由用户补全/发送，不自动发。
 class _WelcomeState extends StatelessWidget {
-  const _WelcomeState({required this.h, required this.onSuggest});
+  const _WelcomeState({
+    required this.h,
+    required this.onSuggest,
+    this.developerMode = false,
+  });
 
   final Hue h;
   final ValueChanged<String> onSuggest;
+  final bool developerMode;
 
-  static const _suggestions = kWelcomeSuggestions;
+  List<(IconData, String)> get _suggestions =>
+      developerMode ? kWelcomeSuggestions : kOfficeWelcomeSuggestions;
 
   /// 构建首屏欢迎问候语及可点击的建议胶囊列表。
   @override

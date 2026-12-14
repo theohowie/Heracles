@@ -127,6 +127,8 @@ class SettingsController extends ValueNotifier<AppSettings> {
   static const _kPetEnabled = 'petEnabled';
   static const _kPetStyleId = 'petStyleId';
   static const _kCustomPetSprites = 'customPetSprites';
+  static const _kDeveloperMode = 'developerMode';
+  static const _kDecisionEntryEnabled = 'decisionEntryEnabled';
 
   static late SharedPreferences _prefs;
 
@@ -305,6 +307,8 @@ class SettingsController extends ValueNotifier<AppSettings> {
       petEnabled: _prefs.getBool(_kPetEnabled) ?? true,
       petStyleId: _prefs.getString(_kPetStyleId) ?? 'heracles',
       customPetSprites: _decodePetSprites(_prefs.getString(_kCustomPetSprites)),
+      developerMode: _prefs.getBool(_kDeveloperMode) ?? false,
+      decisionEntryEnabled: _prefs.getBool(_kDecisionEntryEnabled) ?? false,
       providers: providers,
       // 用户选定的后端 id（null = 没选过 → effectiveProvider 走自动顺序）。
       // 空串 = 曾选后清除 → 同样当 null 处理。
@@ -516,6 +520,17 @@ class SettingsController extends ValueNotifier<AppSettings> {
   /// **桌面像素宠物开关**。
   Future<void> setPetEnabled(bool v) =>
       _apply(value.copyWith(petEnabled: v), _kPetEnabled, v);
+
+  /// **开发者模式开关**（P2，默认 `false`；开启后显示沙箱 / Agent 档案 / 搜索服务 / MCP）。
+  Future<void> setDeveloperMode(bool v) =>
+      _apply(value.copyWith(developerMode: v), _kDeveloperMode, v);
+
+  /// **决策模式顶栏入口开关**（P10，默认 `false`）。
+  Future<void> setDecisionEntryEnabled(bool v) => _apply(
+        value.copyWith(decisionEntryEnabled: v),
+        _kDecisionEntryEnabled,
+        v,
+      );
 
   /// **切换当前桌面像素宠物样式**。
   Future<void> setPetStyleId(String id) async {

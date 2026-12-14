@@ -466,12 +466,13 @@ class _WorkspaceDrawerBody extends StatelessWidget {
                 label: 'Skill技能',
                 onTap: onOpenSkills,
               ),
-              _DrawerNavRow(
-                key: const Key('drawer-nav-mcp'),
-                icon: AppIcons.mcp,
-                label: 'MCP 服务器',
-                onTap: onOpenMcp,
-              ),
+              if (onOpenMcp != null)
+                _DrawerNavRow(
+                  key: const Key('drawer-nav-mcp'),
+                  icon: AppIcons.mcp,
+                  label: 'MCP 服务器',
+                  onTap: onOpenMcp,
+                ),
               const SizedBox(height: HSpace.sm),
             ],
 

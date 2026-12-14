@@ -699,6 +699,8 @@ class AppSettings {
     this.petEnabled = true,
     this.petStyleId = 'heracles',
     this.customPetSprites = const <PetSprite>[],
+    this.developerMode = false,
+    this.decisionEntryEnabled = false,
     this.providers = defaultProviders,
     this.activeProviderId,
   });
@@ -788,6 +790,12 @@ class AppSettings {
 
   /// 当前选中的像素宠物 ID（内置：`heracles` / `lion` / `ink_cat` / `h_bot`，或 `custom-*`）。
   final String petStyleId;
+
+  /// P2：开发者模式开关（默认关闭；开启后显示沙箱 / Agent 档案 / 搜索服务 / MCP 等高级入口）。
+  final bool developerMode;
+
+  /// P10：顶栏「决策模式」切换入口开关（默认关闭；已配 JEV 密钥或手动开启时显示）。
+  final bool decisionEntryEnabled;
 
   /// 用户通过 `create_pet_sprite` 工具创建的自定义像素宠物列表。
   final List<PetSprite> customPetSprites;
@@ -974,6 +982,8 @@ class AppSettings {
     bool? petEnabled,
     String? petStyleId,
     List<PetSprite>? customPetSprites,
+    bool? developerMode,
+    bool? decisionEntryEnabled,
     List<ModelProviderConfig>? providers,
     String? activeProviderId,
     ConfirmMode? confirmMode,
@@ -1009,6 +1019,9 @@ class AppSettings {
         petEnabled: petEnabled ?? this.petEnabled,
         petStyleId: petStyleId ?? this.petStyleId,
         customPetSprites: customPetSprites ?? this.customPetSprites,
+        developerMode: developerMode ?? this.developerMode,
+        decisionEntryEnabled:
+            decisionEntryEnabled ?? this.decisionEntryEnabled,
         providers: providers ?? this.providers,
         // ★ 显式传 null = 清除选中（回自动选择）；不传 = 保持原值
         activeProviderId:

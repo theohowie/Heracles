@@ -134,6 +134,10 @@ class MainActivity : FlutterActivity() {
     @Volatile
     private var pendingOpenSession: Map<String, String>? = null
 
+    /** P6：系统「分享到 Heracles」冷启动暂存负载（文本 + 拷入缓存的附件列表）。 */
+    @Volatile
+    private var pendingSharedPayload: Map<String, Any?>? = null
+
     /** App 是否在前台（决定要不要发"任务完成"通知）。 */
     @Volatile
     private var appInForeground = false
@@ -170,6 +174,8 @@ class MainActivity : FlutterActivity() {
         }
         // ★ 冷启动：从完成通知点进来（Dart 还没就绪 ⇒ 先存 pending）
         handleNotifyIntent(intent)
+        // ★ P6：接收系统分享（文本/链接/任意文件）
+        handleShareIntent(intent)
         // ★ 运行时请求通知权限（API 33+）——
         //   不请求的话「任务完成通知」永远发不出去，且用户不知道能开。
         //   只在没授权时请求一次（系统会记住"已拒绝"；下次不重复骚扰）。
@@ -201,6 +207,7 @@ class MainActivity : FlutterActivity() {
         // 让下面的 `intent` 属性读到**这一次**的 extra（否则还是启动时那个）
         setIntent(intent)
         handleNotifyIntent(intent)
+        handleShareIntent(intent)
         // ★ 仅 debug：热启动时也能触发沙箱自检（冷启动走 onCreate 那条）
         if (BuildConfig.DEBUG && intent.getBooleanExtra("sandbox.selftest", false)) {
             window.decorView.post { sandbox.runSelfTest() }
@@ -507,6 +514,69 @@ class MainActivity : FlutterActivity() {
                 val p = pendingIslandAction
                 pendingIslandAction = null
                 result.success(p)
+            }
+            "consumePendingShare" -> {
+                val p = pendingSharedPayload
+                pendingSharedPayload = null
+                result.success(p)
+            }
+            // P7：系统分享文件（拷入 cacheDir/shared_out 后走 FileProvider，兼容任意工作区路径）
+            "shareFile" -> {
+                val rawPath = (call.argument<String>("path") ?: "").trim()
+                val src = java.io.File(rawPath)
+                if (rawPath.isEmpty() || !src.exists() || !src.isFile) {
+                    reply(result, mapOf("ok" to false, "error" to "文件不存在"))
+                } else {
+                    try {
+                        val outDir = java.io.File(cacheDir, "shared_out").apply { mkdirs() }
+                        val dst = java.io.File(outDir, src.name)
+                        src.inputStream().use { inp ->
+                            dst.outputStream().use { out -> inp.copyTo(out) }
+                        }
+                        val uri = androidx.core.content.FileProvider.getUriForFile(
+                            this,
+                            "$packageName.fileprovider",
+                            dst,
+                        )
+                        val ext = dst.extension.lowercase()
+                        val mime = android.webkit.MimeTypeMap.getSingleton()
+                            .getMimeTypeFromExtension(ext) ?: "*/*"
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = mime
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val chooser = Intent.createChooser(shareIntent, src.name).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(chooser)
+                        reply(result, mapOf("ok" to true))
+                    } catch (e: Exception) {
+                        reply(result, mapOf("ok" to false, "error" to (e.message ?: "分享失败")))
+                    }
+                }
+            }
+            "shareText" -> {
+                val text = (call.argument<String>("text") ?: "").trim()
+                val subject = (call.argument<String>("subject") ?: "").trim()
+                if (text.isEmpty()) {
+                    reply(result, mapOf("ok" to false, "error" to "内容为空"))
+                } else {
+                    try {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, text)
+                            if (subject.isNotEmpty()) putExtra(Intent.EXTRA_SUBJECT, subject)
+                        }
+                        val chooser = Intent.createChooser(shareIntent, subject.ifEmpty { "分享" }).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(chooser)
+                        reply(result, mapOf("ok" to true))
+                    } catch (e: Exception) {
+                        reply(result, mapOf("ok" to false, "error" to (e.message ?: "分享失败")))
+                    }
+                }
             }
 
             // ---- ★ V0.4 T0-2 后台保活引导（2026-11-02；只引导/只读，不改系统设置）----
@@ -1655,6 +1725,100 @@ otify_user 工具的宿主实现，2026-11-02）。
                 // Dart 还没就绪 —— 留在 pending，等 Dart 来取
             }
         }
+    }
+
+    /**
+     * P6：处理 Android 系统分享 Intent（ACTION_SEND / ACTION_SEND_MULTIPLE）。
+     * 将外部 content:// 文件安全拷贝到应用私有缓存目录，避免权限失效。
+     */
+    @Suppress("DEPRECATION")
+    private fun handleShareIntent(intent: Intent?) {
+        val source = intent ?: return
+        val action = source.action ?: return
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
+
+        val sharedText = source.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+        val uris = mutableListOf<android.net.Uri>()
+        if (action == Intent.ACTION_SEND) {
+            val single = if (Build.VERSION.SDK_INT >= 33) {
+                source.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+            } else {
+                source.getParcelableExtra(Intent.EXTRA_STREAM) as? android.net.Uri
+            }
+            if (single != null) uris.add(single)
+        } else {
+            val multi = if (Build.VERSION.SDK_INT >= 33) {
+                source.getParcelableArrayListExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+            } else {
+                source.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+            }
+            if (multi != null) uris.addAll(multi)
+        }
+
+        val copiedFiles = mutableListOf<Map<String, Any>>()
+        if (uris.isNotEmpty()) {
+            val inbox = java.io.File(cacheDir, "shared_inbox").apply { mkdirs() }
+            for (uri in uris) {
+                try {
+                    val fileName = resolveSharedFileName(uri)
+                    val safeName = "${System.currentTimeMillis()}_${fileName.replace(Regex("[/\\\\:*?\"<>|]"), "_")}"
+                    val dst = java.io.File(inbox, safeName)
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        dst.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    if (dst.exists() && dst.length() > 0) {
+                        copiedFiles.add(
+                            mapOf(
+                                "path" to dst.absolutePath,
+                                "name" to fileName,
+                                "size" to dst.length(),
+                            ),
+                        )
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "copy shared uri failed: ${e.message}")
+                }
+            }
+        }
+
+        if (sharedText.isEmpty() && copiedFiles.isEmpty()) return
+        source.action = null
+        val payload = mapOf<String, Any?>(
+            "text" to sharedText,
+            "files" to copiedFiles,
+        )
+        pendingSharedPayload = payload
+        val ch = commandChannel
+        if (ch != null) {
+            try {
+                ch.invokeMethod("sharedPayload", payload)
+                pendingSharedPayload = null
+            } catch (_: Exception) {
+                // Dart 尚未就绪，留给 consumePendingShare
+            }
+        }
+    }
+
+    private fun resolveSharedFileName(uri: android.net.Uri): String {
+        try {
+            contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) {
+                        val name = cursor.getString(idx)?.trim().orEmpty()
+                        if (name.isNotEmpty()) return name
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null }
+            ?: "shared_file_${System.currentTimeMillis()}"
     }
 
     // ------------------------------------------------------------ 选择器回调

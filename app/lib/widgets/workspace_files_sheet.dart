@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../services/agent_bridge.dart';
 import '../services/device_capabilities.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
@@ -246,6 +247,12 @@ class _WorkspaceFilesSheetState extends State<WorkspaceFilesSheet> {
             fullscreen: _fullscreen,
             onToggleFullscreen: () =>
                 setState(() => _fullscreen = !_fullscreen),
+            onShare: () async {
+              final res = await AgentBridge.shareFile(preview.path);
+              if (!res.ok && context.mounted) {
+                showIosToast(context, res.error ?? '分享失败');
+              }
+            },
           )
         : null;
 

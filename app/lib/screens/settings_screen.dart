@@ -27,6 +27,7 @@ import '../widgets/h_ui/h_ui.dart';
 import '../widgets/provider_test_button.dart';
 import '../theme/cupertino_kit.dart';
 import '../theme/elastic_switch.dart';
+import '../theme/pressable.dart';
 import '../theme/stretch_segmented.dart';
 import '../theme/theme_reveal.dart';
 import '../data/open_source_licenses.dart';
@@ -89,6 +90,15 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   String _selectedId = 'general';
+
+  static const _devOnlyIds = <String>{'agent_files', 'sandbox', 'search'};
+
+  String _effectiveSelectedId(AppSettings s) {
+    if (!s.developerMode && _devOnlyIds.contains(_selectedId)) {
+      return 'general';
+    }
+    return _selectedId;
+  }
 
   Widget _buildDetailPage(String id) {
     switch (id) {
@@ -247,18 +257,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   page: GlobalMemoryPage(source: widget.memorySource),
                 ),
               ),
-              _HomeRow(
-                title: tr('Agent 档案'),
-                subtitle: tr('AGENTS.md · SOUL.md · MEMORY.md'),
-                selected: split && _selectedId == 'agent_files',
-                showChevron: !split,
-                onTap: () => _open(
-                  context,
-                  split: split,
-                  id: 'agent_files',
-                  page: const AgentFilesScreen(),
+              if (s.developerMode)
+                _HomeRow(
+                  title: tr('Agent 档案'),
+                  subtitle: tr('AGENTS.md · SOUL.md · MEMORY.md'),
+                  selected: split && _selectedId == 'agent_files',
+                  showChevron: !split,
+                  onTap: () => _open(
+                    context,
+                    split: split,
+                    id: 'agent_files',
+                    page: const AgentFilesScreen(),
+                  ),
                 ),
-              ),
             ],
           ),
           _SectionLabel(tr('智能体')),
@@ -300,28 +311,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   page: const VoiceSettingsScreen(),
                 ),
               ),
-              _SandboxEntry(
-                selected: split && _selectedId == 'sandbox',
-                showChevron: !split,
-                onOpen: () => _open(
-                  context,
-                  split: split,
-                  id: 'sandbox',
-                  page: const SandboxScreen(),
+              if (s.developerMode)
+                _SandboxEntry(
+                  selected: split && _selectedId == 'sandbox',
+                  showChevron: !split,
+                  onOpen: () => _open(
+                    context,
+                    split: split,
+                    id: 'sandbox',
+                    page: const SandboxScreen(),
+                  ),
                 ),
-              ),
-              _HomeRow(
-                title: tr('搜索服务'),
-                subtitle: tr('endpoint 配置 · 仅免鉴权'),
-                selected: split && _selectedId == 'search',
-                showChevron: !split,
-                onTap: () => _open(
-                  context,
-                  split: split,
-                  id: 'search',
-                  page: const SearchSettingsScreen(),
+              if (s.developerMode)
+                _HomeRow(
+                  title: tr('搜索服务'),
+                  subtitle: tr('endpoint 配置 · 仅免鉴权'),
+                  selected: split && _selectedId == 'search',
+                  showChevron: !split,
+                  onTap: () => _open(
+                    context,
+                    split: split,
+                    id: 'search',
+                    page: const SearchSettingsScreen(),
+                  ),
                 ),
-              ),
               _HomeRow(
                 title: tr('机器人接入'),
                 subtitle: tr('飞书 · QQ · 微信 ClawBot'),
@@ -404,10 +417,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Expanded(
                     child: ClipRect(
                       child: KeyedSubtree(
-                        key: ValueKey('settings-detail-$_selectedId'),
+                        key: ValueKey('settings-detail-${_effectiveSelectedId(s)}'),
                         child: Navigator(
                           onGenerateRoute: (_) => CupertinoPageRoute<void>(
-                            builder: (_) => _buildDetailPage(_selectedId),
+                            builder: (_) =>
+                                _buildDetailPage(_effectiveSelectedId(s)),
                           ),
                         ),
                       ),
@@ -3453,6 +3467,23 @@ class GeneralSettingsPage extends StatelessWidget {
                   onChanged: controller.setMaxTurns,
                 ),
               ),
+              _SettingsCard(
+                title: tr('决策模式入口'),
+                trailing: ElasticSwitch(
+                  key: const Key('settings-decision-entry-switch'),
+                  value: s.decisionEntryEnabled,
+                  onChanged: (v) =>
+                      unawaited(controller.setDecisionEntryEnabled(v)),
+                ),
+              ),
+              _SettingsCard(
+                title: tr('开发者模式'),
+                trailing: ElasticSwitch(
+                  key: const Key('settings-developer-mode-switch'),
+                  value: s.developerMode,
+                  onChanged: (v) => unawaited(controller.setDeveloperMode(v)),
+                ),
+              ),
               // ---- 流式输出：默认开启、不设关闭开关（用户拍板）----
               _SettingsCard(
                 title: tr('流式输出'),
@@ -3974,6 +4005,87 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
   );
   bool _obscure = true;
 
+  // ---- P3：主流服务商一键预设 + 任意第三方自动拉取模型/上限 ----
+  static const List<({String name, String baseUrl, ProviderProtocol protocol})>
+      _presets = [
+    (
+      name: 'DeepSeek',
+      baseUrl: 'https://api.deepseek.com/v1',
+      protocol: ProviderProtocol.openaiChat,
+    ),
+    (
+      name: '通义千问',
+      baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      protocol: ProviderProtocol.openaiChat,
+    ),
+    (
+      name: 'OpenAI',
+      baseUrl: 'https://api.openai.com/v1',
+      protocol: ProviderProtocol.openaiResponses,
+    ),
+    (
+      name: 'Claude',
+      baseUrl: 'https://api.anthropic.com',
+      protocol: ProviderProtocol.anthropic,
+    ),
+    (
+      name: 'Gemini',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      protocol: ProviderProtocol.openaiChat,
+    ),
+    (
+      name: '智谱',
+      baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+      protocol: ProviderProtocol.openaiChat,
+    ),
+    (
+      name: 'Kimi',
+      baseUrl: 'https://api.moonshot.cn/v1',
+      protocol: ProviderProtocol.openaiChat,
+    ),
+  ];
+
+  Timer? _autoFetchDebounce;
+  String? _lastAutoFetchedSignature;
+
+  @override
+  void initState() {
+    super.initState();
+    _baseUrl.addListener(_scheduleAutoFetch);
+    _apiKey.addListener(_scheduleAutoFetch);
+  }
+
+  void _applyPreset(
+    ({String name, String baseUrl, ProviderProtocol protocol}) preset,
+  ) {
+    setState(() {
+      _name.text = preset.name;
+      _baseUrl.text = preset.baseUrl;
+      _protocol = preset.protocol;
+    });
+    _scheduleAutoFetch();
+  }
+
+  void _scheduleAutoFetch() {
+    _autoFetchDebounce?.cancel();
+    final url = _baseUrl.text.trim();
+    final key = _apiKey.text.trim();
+    final looksValidUrl =
+        url.startsWith('https://') || url.startsWith('http://');
+    if (!looksValidUrl || key.length < 8) return;
+    final sig = '$url|$key';
+    if (sig == _lastAutoFetchedSignature || _loadingModels) return;
+    _autoFetchDebounce = Timer(const Duration(milliseconds: 800), () {
+      if (!mounted || _loadingModels) return;
+      final curUrl = _baseUrl.text.trim();
+      final curKey = _apiKey.text.trim();
+      final curSig = '$curUrl|$curKey';
+      if (curSig == _lastAutoFetchedSignature) return;
+      _lastAutoFetchedSignature = curSig;
+      unawaited(_fetchModels(autoTriggered: true));
+    });
+  }
+
   /// **上下文长度**（token，2026-10-14 用户反馈新增）。
   ///
   /// 用户实测：基元律动的 `deepseek-v4-flash-0731` 是 **1M**，
@@ -4040,12 +4152,12 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
   /// **API 协议**（2026-10-14）—— 初值 = 已存的声明（默认 OpenAI Chat）
   late ProviderProtocol _protocol = widget.provider.protocol;
 
-  /// **拉取可用模型**（GET {baseUrl}/models，OpenAI 标准端点）。
-  Future<void> _fetchModels() async {
+  /// **拉取可用模型**（GET {baseUrl}/models，OpenAI 标准端点；支持任意第三方服务商）。
+  Future<void> _fetchModels({bool autoTriggered = false}) async {
     final baseUrl = _baseUrl.text.trim();
     final apiKey = _apiKey.text.trim();
     if (baseUrl.isEmpty) {
-      setState(() => _modelsError = '先填 API 地址');
+      if (!autoTriggered) setState(() => _modelsError = '先填 API 地址');
       return;
     }
     setState(() {
@@ -4056,21 +4168,16 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
       final bridge = AgentBridge();
       final models = await bridge.fetchModels(baseUrl: baseUrl, apiKey: apiKey);
       if (!mounted) return;
+      final caps = bridge.lastFetchedCaps;
       setState(() {
         // 合并进目录（保留用户手填的，去重 + 排序）
         final merged = [..._modelCatalog, ...models];
         _modelCatalog = merged.toSet().toList()..sort();
-      });
 
-      // ★ 把服务端返回的**能力**存进本页状态（2026-10-14 第三版）——
-      //   上下文长度等能力**必须持久化**，否则：
-      //   · App 重启后丢失 → 又退回兜底值
-      //   · 用户不点本按钮 → 永远兜底
-      //   持久化在 `_save()` 里随 provider 一起写盘。
-      final caps = bridge.lastFetchedCaps;
-      if (caps.isNotEmpty) {
-        setState(() {
+        // ★ P3：服务端返回上下文窗口 / 最大输出时，自动回填能力表与每行输入框（不覆盖用户已手填值）。
+        if (caps.isNotEmpty) {
           _modelCapabilities = {
+            ..._modelCapabilities,
             for (final e in caps.entries)
               e.key: ModelCapability(
                 contextWindow: e.value.contextWindow ?? 0,
@@ -4080,22 +4187,40 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
                 reasoningLevelsEffective: _protocol.reasoningLevelsEffective,
               ),
           };
-        });
-      }
+          for (final e in caps.entries) {
+            final cw = e.value.contextWindow;
+            if (cw != null && cw > 0) {
+              final ctl = _ctxCtl(e.key);
+              if (ctl.text.trim().isEmpty) {
+                ctl.text = formatTokenCount(cw);
+              }
+            }
+            final mo = e.value.maxOutputTokens;
+            if (mo != null && mo > 0) {
+              final ctl = _outCtl(e.key);
+              if (ctl.text.trim().isEmpty) {
+                ctl.text = formatTokenCount(mo);
+              }
+            }
+          }
+        }
+      });
 
       if (!mounted) return;
-      final withCaps = caps.values.where((c) => c.contextWindow != null).length;
+      final withCaps = caps.values
+          .where((c) => (c.contextWindow ?? 0) > 0 || (c.maxOutputTokens ?? 0) > 0)
+          .length;
       showIosToast(
         context,
         '找到 ${models.length} 个模型'
-        '${withCaps > 0 ? "（$withCaps 个含上下文长度）" : "（服务端未提供上下文长度）"}',
+        '${withCaps > 0 ? "（已自动填入 $withCaps 个模型上限）" : ""}',
       );
     } on AgentBridgeException catch (e) {
       if (!mounted) return;
-      setState(() => _modelsError = e.message);
+      if (!autoTriggered) setState(() => _modelsError = e.message);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _modelsError = '$e');
+      if (!autoTriggered) setState(() => _modelsError = '$e');
     } finally {
       if (mounted) setState(() => _loadingModels = false);
     }
@@ -4109,6 +4234,9 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
   /// 释放所有文本输入控制器。
   @override
   void dispose() {
+    _autoFetchDebounce?.cancel();
+    _baseUrl.removeListener(_scheduleAutoFetch);
+    _apiKey.removeListener(_scheduleAutoFetch);
     _name.dispose();
     _baseUrl.dispose();
     _model.dispose();
@@ -4219,6 +4347,54 @@ class _ProviderEditPageState extends State<ProviderEditPage> {
       body: ListView(
         padding: const EdgeInsets.all(HSpace.lg),
         children: [
+          if (widget.isNew) ...[
+            SizedBox(
+              height: 36,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _presets.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, i) {
+                  final preset = _presets[i];
+                  final selected = _baseUrl.text.trim() == preset.baseUrl;
+                  return Pressable(
+                    borderRadius: BorderRadius.circular(HRadius.pill),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        key: Key('provider-preset-${preset.name}'),
+                        borderRadius: BorderRadius.circular(HRadius.pill),
+                        onTap: () => _applyPreset(preset),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 6,
+                          ),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: selected ? h.text : h.surfaceAlt,
+                            borderRadius: BorderRadius.circular(HRadius.pill),
+                            border: Border.all(
+                              color: selected ? h.text : h.border,
+                            ),
+                          ),
+                          child: Text(
+                            preset.name,
+                            style: TextStyle(
+                              fontSize: kBodySize,
+                              fontWeight: FontWeight.w500,
+                              color: selected ? h.bg : h.text,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: HSpace.lg),
+          ],
           _Field(
             label: tr('名称'),
             controller: _name,

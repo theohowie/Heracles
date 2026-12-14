@@ -978,11 +978,14 @@ class _InputBarState extends State<InputBar>
                               raw.clamp(48.0, 240.0).toDouble();
                           return Row(
                         children: [
-                          _CircleButton(
-                            icon: AppIcons.add,
-                            h: h,
-                            onTap:
-                                widget.enabled ? widget.onPickAttachment : null,
+                          Tooltip(
+                            message: tr('添加附件 / 技能 / 工具'),
+                            child: _CircleButton(
+                              icon: AppIcons.add,
+                              h: h,
+                              onTap:
+                                  widget.enabled ? widget.onPickAttachment : null,
+                            ),
                           ),
                           const SizedBox(width: 4),
                           _ModelSelector(
@@ -1005,19 +1008,25 @@ class _InputBarState extends State<InputBar>
                             ),
                           const Spacer(),
                           const SizedBox(width: 10),
-_PermissionIconButton(
-                            permission: widget.permission,
-                            h: h,
-                            enabled: widget.enabled,
-                            onPicked: widget.onPermissionChanged,
+                          Tooltip(
+                            message: '${tr('权限模式')}：${widget.permission.label}',
+                            child: _PermissionIconButton(
+                              permission: widget.permission,
+                              h: h,
+                              enabled: widget.enabled,
+                              onPicked: widget.onPermissionChanged,
+                            ),
                           ),
                           const SizedBox(width: 8),
                           // ★ 麦克风（2026-10-28 用户令预留；2026-10-29 接真识别；
                           // 2026-10-31 接流式草稿）：点一次开始、再点一次停录。
-                          _MicButton(
-                            h: h,
-                            enabled: widget.enabled,
-                            onMicTap: () => unawaited(_onMicTap()),
+                          Tooltip(
+                            message: tr('语音输入'),
+                            child: _MicButton(
+                              h: h,
+                              enabled: widget.enabled,
+                              onMicTap: () => unawaited(_onMicTap()),
+                            ),
                           ),
                           const SizedBox(width: 8),
                                                     _SendButton(

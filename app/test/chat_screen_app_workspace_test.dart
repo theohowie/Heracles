@@ -258,7 +258,10 @@ void main() {
     onEnsureAppWorkspace = () async => null; // 建不出来也无妨，这条只看"有没有调"
 
     final c = await freshController();
-    await tester.pumpWidget(wrap(ChatScreen(settings: c)));
+    await tester.pumpWidget(wrap(ChatScreen(
+      settings: c,
+      autoBootstrapDefaultWorkspace: false,
+    )));
     await settle(tester);
 
     await pickAppWorkspace(tester);
@@ -288,7 +291,10 @@ void main() {
     onEnsureAppWorkspace = () async => null;
 
     final c = await freshController();
-    await tester.pumpWidget(wrap(ChatScreen(settings: c)));
+    await tester.pumpWidget(wrap(ChatScreen(
+      settings: c,
+      autoBootstrapDefaultWorkspace: false,
+    )));
     await settle(tester);
 
     await pickAppWorkspace(tester);
@@ -327,7 +333,10 @@ void main() {
         };
 
     final c = await freshController();
-    await tester.pumpWidget(wrap(ChatScreen(settings: c)));
+    await tester.pumpWidget(wrap(ChatScreen(
+      settings: c,
+      autoBootstrapDefaultWorkspace: false,
+    )));
     await settle(tester);
 
     await pickAppWorkspace(tester);
@@ -369,7 +378,10 @@ void main() {
     onEnsureAppWorkspace = () async => ws;
 
     final c = await freshController();
-    await tester.pumpWidget(wrap(ChatScreen(settings: c)));
+    await tester.pumpWidget(wrap(ChatScreen(
+      settings: c,
+      autoBootstrapDefaultWorkspace: false,
+    )));
     await settle(tester);
 
     await pickAppWorkspace(tester);
@@ -410,7 +422,10 @@ void main() {
         throw PlatformException(code: 'ENSURE_FAILED', message: '外置私有目录不可用');
 
     final c = await freshController();
-    await tester.pumpWidget(wrap(ChatScreen(settings: c)));
+    await tester.pumpWidget(wrap(ChatScreen(
+      settings: c,
+      autoBootstrapDefaultWorkspace: false,
+    )));
     await settle(tester);
 
     await pickAppWorkspace(tester);

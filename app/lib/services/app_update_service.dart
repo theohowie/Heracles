@@ -222,6 +222,11 @@ class AppUpdateService {
   static const MethodChannel _commandCh = MethodChannel('heracles/command');
 
   /// 应用内下载安装包到本地更新缓存目录（返回本地文件绝对路径）。
+  ///
+  /// P4 加固：
+  /// 1. 透传重定向链里的 Set-Cookie + 浏览器 User-Agent（兼容 Gitee BDWAF）；
+  /// 2. 校验 APK 文件头（ZIP 魔数 `PK`），防下到 HTML 错误/登录页；
+  /// 3. 主线路失败时自动切备用线路（Gitee ↔ GitHub）。
   static Future<String> downloadApkInApp(
     String url,
     String tagName,
@@ -244,30 +249,172 @@ class AppUpdateService {
     final safeTag = tagName.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_');
     final targetPath = '$dirPath/Heracles-$safeTag-arm64.apk';
     final tmpPath = '$targetPath.part';
+
+    final candidates = buildCandidateDownloadUrls(url, tagName);
     final dio = dioOverride ??
         Dio(
           BaseOptions(
-            connectTimeout: const Duration(seconds: 15),
+            connectTimeout: const Duration(seconds: 20),
             receiveTimeout: const Duration(minutes: 5),
             followRedirects: true,
             maxRedirects: 8,
+            headers: const <String, Object?>{
+              'User-Agent':
+                  'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+              'Accept': '*/*',
+            },
           ),
         );
-    await dio.download(
-      url,
-      tmpPath,
-      cancelToken: cancelToken,
-      onReceiveProgress: onProgress,
-      deleteOnError: true,
-    );
-    final partFile = File(tmpPath);
-    if (!partFile.existsSync() || partFile.lengthSync() <= 0) {
-      throw const FileSystemException('安装包下载不完整');
+
+    Object? lastError;
+    for (final candidateUrl in candidates) {
+      if (cancelToken.isCancelled) {
+        throw DioException(
+          requestOptions: RequestOptions(path: candidateUrl),
+          type: DioExceptionType.cancel,
+        );
+      }
+      try {
+        final resolved = dioOverride != null
+            ? (url: candidateUrl, cookieHeader: '')
+            : await _resolveRedirectWithCookies(
+                dio,
+                candidateUrl,
+                cancelToken,
+              );
+        await dio.download(
+          resolved.url,
+          tmpPath,
+          cancelToken: cancelToken,
+          onReceiveProgress: onProgress,
+          deleteOnError: true,
+          options: resolved.cookieHeader.isEmpty
+              ? null
+              : Options(headers: <String, Object?>{
+                  'Cookie': resolved.cookieHeader,
+                }),
+        );
+        final partFile = File(tmpPath);
+        if (!partFile.existsSync() || !_isValidApkFile(partFile)) {
+          if (partFile.existsSync()) partFile.deleteSync();
+          throw const FileSystemException('安装包校验失败（可能返回了网页而非 APK）');
+        }
+        final targetFile = File(targetPath);
+        if (targetFile.existsSync()) targetFile.deleteSync();
+        partFile.renameSync(targetPath);
+        return targetPath;
+      } on DioException catch (e) {
+        if (e.type == DioExceptionType.cancel) rethrow;
+        lastError = e;
+      } catch (e) {
+        lastError = e;
+      }
     }
-    final targetFile = File(targetPath);
-    if (targetFile.existsSync()) targetFile.deleteSync();
-    partFile.renameSync(targetPath);
-    return targetPath;
+    throw lastError ?? const FileSystemException('安装包下载失败');
+  }
+
+  /// 生成「主线路 + 自动备用线路」候选列表（Gitee ↔ GitHub 互为兜底）。
+  static List<String> buildCandidateDownloadUrls(String primaryUrl, String tag) {
+    final list = <String>[primaryUrl];
+    final cleanTag = tag.trim();
+    if (cleanTag.isEmpty) return list;
+    final apkFile = 'Heracles-$cleanTag-arm64.apk';
+    final giteeMirror =
+        'https://gitee.com/theohowie/heracles/releases/download/$cleanTag/$apkFile';
+    final githubMirror =
+        'https://github.com/theohowie/Heracles/releases/download/$cleanTag/$apkFile';
+    if (primaryUrl.contains('gitee.com') && !list.contains(githubMirror)) {
+      list.add(githubMirror);
+    } else if (primaryUrl.contains('github.com') &&
+        !list.contains(giteeMirror)) {
+      list.add(giteeMirror);
+    }
+    return list;
+  }
+
+  /// 逐跳跟踪 301/302/303/307/308 重定向并透传 Cookie（避免 Gitee BDWAF 拦截无 Cookie 二次跳转）。
+  static Future<({String url, String cookieHeader})>
+      _resolveRedirectWithCookies(
+    Dio dio,
+    String startUrl,
+    CancelToken cancelToken,
+  ) async {
+    var currentUrl = startUrl;
+    final cookies = <String, String>{};
+    for (var hop = 0; hop < 6; hop++) {
+      final cookieStr = cookies.entries
+          .map((e) => '${e.key}=${e.value}')
+          .join('; ');
+      final resp = await dio.head<void>(
+        currentUrl,
+        cancelToken: cancelToken,
+        options: Options(
+          followRedirects: false,
+          validateStatus: (code) => code != null && code < 500,
+          headers: cookieStr.isEmpty
+              ? null
+              : <String, Object?>{'Cookie': cookieStr},
+        ),
+      );
+      final setCookies = resp.headers.map['set-cookie'] ?? const <String>[];
+      for (final raw in setCookies) {
+        final pair = raw.split(';').first.trim();
+        final eq = pair.indexOf('=');
+        if (eq > 0) {
+          cookies[pair.substring(0, eq).trim()] = pair.substring(eq + 1).trim();
+        }
+      }
+      final code = resp.statusCode ?? 0;
+      if (code >= 300 && code < 400) {
+        final loc = resp.headers.value('location')?.trim() ?? '';
+        if (loc.isEmpty) break;
+        currentUrl = Uri.parse(currentUrl).resolve(loc).toString();
+        continue;
+      }
+      break;
+    }
+    final finalCookie = cookies.entries
+        .map((e) => '${e.key}=${e.value}')
+        .join('; ');
+    return (url: currentUrl, cookieHeader: finalCookie);
+  }
+
+  /// 校验已下载文件是否具备 APK（ZIP）文件头 `PK`（0x50 0x4B），防止把 HTML 错当 APK。
+  static bool _isValidApkFile(File file) {
+    final len = file.lengthSync();
+    if (len < 1024) return false;
+    final raf = file.openSync(mode: FileMode.read);
+    try {
+      final header = raf.readSync(2);
+      return header.length == 2 && header[0] == 0x50 && header[1] == 0x4B;
+    } finally {
+      raf.closeSync();
+    }
+  }
+
+  /// 将下载异常转为可读的中文原因，避免吞错。
+  static String describeDownloadError(Object error) {
+    if (error is DioException) {
+      switch (error.type) {
+        case DioExceptionType.connectionTimeout:
+        case DioExceptionType.sendTimeout:
+        case DioExceptionType.receiveTimeout:
+          return tr('下载超时（网络较慢或节点拥堵）');
+        case DioExceptionType.connectionError:
+          return tr('网络连接中断，请检查网络');
+        case DioExceptionType.badResponse:
+          final code = error.response?.statusCode;
+          return code != null ? '${tr('服务器返回异常')} ($code)' : tr('服务器响应异常');
+        case DioExceptionType.cancel:
+          return tr('已取消下载');
+        default:
+          return tr('下载失败，请检查网络或改用浏览器下载');
+      }
+    }
+    if (error is FileSystemException) {
+      return error.message;
+    }
+    return tr('下载失败，请改用浏览器下载');
   }
 
   /// 调用 Android 原生 FileProvider 调起系统 APK 安装器。
@@ -414,13 +561,13 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
       if (!mounted) return;
       setState(() {
         _downloading = false;
-        _statusError = tr('下载失败，请检查网络后重试');
+        _statusError = AppUpdateService.describeDownloadError(e);
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() {
         _downloading = false;
-        _statusError = tr('下载失败，请稍后重试');
+        _statusError = AppUpdateService.describeDownloadError(e);
       });
     }
   }
@@ -531,6 +678,17 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
               Text(
                 _statusError!,
                 style: TextStyle(fontSize: kBodySize, color: h.accent),
+              ),
+              const SizedBox(height: HSpace.sm),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: HButton(
+                  key: const Key('update-dialog-browser-fallback'),
+                  label: tr('用浏览器下载'),
+                  variant: HButtonVariant.secondary,
+                  compact: true,
+                  onPressed: _openFallbackBrowser,
+                ),
               ),
             ],
           ],
