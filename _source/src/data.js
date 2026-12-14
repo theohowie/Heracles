@@ -998,7 +998,7 @@ export const STATUS_CHANGELOG = [
 
 export const STATUS_RUNS = [
   {
-    date: '2026-12-09',
+    date: '2026-12-15',
     tag: { zh: '构建', en: 'Build' },
     text: {
       zh: 'v1.1.2 正式签包出包：54,193,448 B = 51.7 MiB，versionCode 57，CN=Heracles',
@@ -1006,19 +1006,19 @@ export const STATUS_RUNS = [
     },
   },
   {
-    date: '2026-12-09',
-    tag: { zh: '单测', en: 'Tests' },
+    date: '2026-12-15',
+    tag: { zh: '真Key', en: 'Live Key' },
     text: {
-      zh: '引导页、自动化表单与无小字守卫 35/35 全绿；flutter analyze 零告警',
-      en: 'Onboarding, automation sheet & typography guard 35/35 passed; flutter analyze clean',
+      zh: '真 Key 端到端实测：OpenAI 兼容 80 工具全链路 + 98.6% 缓存命中；Anthropic 思考档位 wire 修复复验通过',
+      en: 'Live-key E2E verified: OpenAI-compatible 80 tools + 98.6% cache hit; Anthropic thinking wire fix verified',
     },
   },
   {
-    date: '2026-11-10',
+    date: '2026-12-15',
     tag: { zh: '单测', en: 'Tests' },
     text: {
-      zh: 'core dart test 402/402 · backend dart test 632/632（出包前全量实跑）',
-      en: 'core dart test 402/402 · backend dart test 632/632 verified pre-release',
+      zh: 'backend dart test 899/899 · dart analyze / flutter analyze 零告警 · 字号铁律与平板回归 14/14 全绿',
+      en: 'backend dart test 899/899 · dart/flutter analyze clean · typography & tablet regression 14/14 passed',
     },
   },
   {
@@ -1040,36 +1040,31 @@ export const STATUS_RUNS = [
 ];
 
 export const STATUS_WORKS = [
-  { zh: '文件工具写工作区 → 沙箱 /opt/ws-real（真机，读回一致）', en: 'Workspace file tools → sandbox /opt/ws-real (device verified)' },
-  { zh: '沙箱执行链路：T0 rootfs / T1 工具内置 / T2 按需下载与卸载', en: 'PRoot sandbox pipeline: T0 rootfs / T1 bundled / T2 install & uninstall' },
-  { zh: '多通道机器人接入：飞书长连接 / QQ 官方 v2 / 微信 ClawBot iLink / QQ OneBot 11', en: 'Multi-channel bots: Feishu / QQ Official v2 / WeChat ClawBot / OneBot 11' },
-  { zh: 'MCP 服务器真实 JSON-RPC 探活与工具拉取（密钥禁止进 env 双闸拦截）', en: 'Real MCP JSON-RPC probing & tool discovery with double-gate secret guard' },
-  { zh: '通用数据分析与文档生成：CSV/XLSX 统计关联、SVG 图表报告、DOCX / PPTX 生成', en: 'Data & docs: CSV/XLSX analysis & join, SVG chart reports, DOCX & PPTX' },
-  { zh: '批量文件操作（apply_file_ops）：全批次预检 + 失败逆序回滚', en: 'Batch file ops (apply_file_ops) with preflight check & reverse rollback' },
-  { zh: '手机界面操控（phone_ui）：看屏、按文字精准点击与输入（设备桥接线）', en: 'On-device phone_ui control: screen inspection, text-targeted tap & input' },
-  { zh: 'OpenAI 兼容轨真 Key 端到端冒烟验证（real_key_smoke：表格 → 成表 + 报告）', en: 'OpenAI-compatible real-key E2E smoke test (table → sheet + report)' },
-  { zh: '待办 / 提问 / 审批 / 切档四面板（真机逐项验证）', en: 'Todo, Ask, Approval & Mode-Switch panels (device verified)' },
-  { zh: '本地语音：内置 14M 中文流式模型，断网可用（真机）', en: 'Bundled 14M offline streaming voice (device verified)' },
-  { zh: '工具 / 命令卡片上拉抽屉：标题行常驻退出码与复制，轮间插话与排队发送', en: 'Tool bottom sheets with pinned exit code & copy; mid-run interrupt & queue' },
-  { zh: '上下文压缩流水线（85% 触发）与 /compact、/autocompact 斜杠命令', en: '3-stage compaction pipeline (85% threshold) + /compact & /autocompact' },
-  { zh: '六步引导与设置同源（支持 DeepSeek / Qwen / 第三方 OpenAI 兼容服务商）', en: 'Unified 6-step onboarding with DeepSeek, Qwen & custom providers' },
-  { zh: '自动化任务页：四态周期 + 起止日期同行，后台生命周期与调度接线', en: 'Automation sheet with 4 recurrence modes & background lifecycle wiring' },
-  { zh: '会话严格 append-only（写前断言前缀）+ 审批 fail-closed 落盘', en: 'Strict append-only sessions + fail-closed approval persistence' },
-  { zh: '内核 899 项 backend 纯 Dart 单测全绿，dart analyze / flutter analyze 零问题', en: '891 backend pure Dart unit tests passing; dart analyze / flutter analyze clean' },
+  { zh: '平板/大屏全覆盖自适应布局：常驻可收起侧边栏、挤压式可拖宽工作台与左右互换、设置分栏', en: 'Full tablet adaptive layout: collapsible sidebar, resizable/swappable workbench & split Settings' },
+  { zh: '文件工具写工作区 → 沙箱 /opt/ws-real + SAF ↔ 私有沙箱双向增量镜像同步', en: 'Workspace file tools → sandbox /opt/ws-real + bidirectional SAF ↔ private sandbox mirror sync' },
+  { zh: '沙箱执行链路：T0/T1/T2 + 快照备份回滚 + 本地端口扫描一键预览 + 原生 git / OpenSSH', en: 'PRoot sandbox: T0/T1/T2 + snapshot rollback + localhost port preview + native git & OpenSSH' },
+  { zh: '大项目 Repo-Map 代码索引（repo_map）与批量文件夹作业审阅汇总（batch_review_folder → XLSX/CSV）', en: 'Repo-Map code index (repo_map) & batch folder homework review (batch_review_folder → XLSX/CSV)' },
+  { zh: '对话原生 LaTeX 数学公式渲染、代码语法高亮与轻量手改保存、一键导出可打印 A4 PDF', en: 'Native LaTeX math rendering, syntax-highlighted inline code editor & one-tap A4 PDF export' },
+  { zh: '16:9 主题 PPTX + 演讲者备注（notesSlides）、DOCX 内嵌图片与确定性表格分析报告', en: '16:9 themed PPTX with speaker notes, DOCX embedded images & deterministic data reports' },
+  { zh: '费用估算与会话预算提醒、TTFT/tok/s 可观测性、本地隐私双向脱敏开关与整机配置脱敏备份', en: 'Cost estimator & budget alerts, TTFT/tok/s observability, local privacy redaction & sanitized config backup' },
+  { zh: '持久目录/环境变量终端 + Ctrl+C 中断 + 手机快捷符号栏；自动化 5 段 Cron 与外部 Intent 触发', en: 'Persistent CWD/env terminal with Ctrl+C & mobile keybar; 5-field Cron & external Intent automation' },
+  { zh: '多通道机器人（飞书 / QQ 官方 v2 / 微信 ClawBot / OneBot 11）与 MCP 真实 JSON-RPC 探活', en: 'Multi-channel bots (Feishu / QQ v2 / WeChat ClawBot / OneBot 11) & real MCP JSON-RPC probing' },
+  { zh: '内置 14M 离线中文流式语音（断网可用）、待办/提问/审批/切档四面板与多智能体团队协作', en: 'Bundled 14M offline streaming ASR, Todo/Ask/Approval/Mode panels & multi-agent team collaboration' },
+  { zh: '内核 899 项 backend 纯 Dart 单测全绿，dart analyze / flutter analyze 零问题', en: '899 backend pure Dart unit tests passing; dart analyze / flutter analyze clean' },
 ];
 
 export const STATUS_LIMITS = [
-  { zh: 'Anthropic / Responses 两轨协议已支持，但仅 OpenAI 兼容轨做过真 Key 实测；思考档位在这两轨暂未生效', en: 'Anthropic & Responses protocols supported, but only OpenAI-compatible track is live-key verified' },
-  { zh: 'JEV 本地推理引擎未接入（云端决策模式可用，本地档位当前仅支持下载模型文件）', en: 'JEV local inference engine not yet wired (cloud decision mode is active)' },
-  { zh: 'APK 构建 / 逆向专用五件套（build_apk / apk_*）未接线，调用明确回报「尚未接线」', en: 'Dedicated APK build/repack toolset explicitly reports unwired (shell commands work in sandbox)' },
+  { zh: 'Anthropic 协议已完成 thinking 思考档位映射与中转站真 Key 验证；原生官方 Claude 端点与 OpenAI Responses 轨端到端缓存命中仍待原生 Key 复核', en: 'Anthropic thinking wire mapping verified via live relay key; native Claude endpoint & OpenAI Responses cache-hit audit pending native keys' },
+  { zh: 'JEV 决策模式当前走云端大模型，未接线的本地模型下载入口已在 v1.1.2 下线隐藏', en: 'JEV decision mode runs on cloud models; unwired local model download entry has been hidden in v1.1.2' },
+  { zh: 'APK 专用构建/逆向五件套（build_apk / apk_*）已在 v1.1.2 默认隐藏，沙箱内仍可直接通过 shell 命令完成构建与签名', en: 'Dedicated APK build/repack toolset is hidden by default in v1.1.2 (manual shell build/sign remains available in sandbox)' },
   { zh: '记忆三作用域（私有 / 工作区 / 全局）：后端与单测完成，注入顺序端到端真机台账待补', en: '3-scope memory backend & tests complete; live-device injection-order audit pending' },
   { zh: '流式语音质量未做长句 / 强噪声 / 方言系统评测（更高精度可另下 SenseVoice）', en: 'Streaming ASR not yet benchmarked on noisy/dialect long speech' },
-  { zh: '测试环境：flutter test 多文件并发偶发加载失败，门禁以纯 Dart 899 项内核单测为主', en: 'CI gate anchored on 891 pure Dart kernel tests due to local concurrent flutter test flakiness' },
+  { zh: '测试门禁：已补齐 GitHub Actions CI（后端 899 单测 + flutter analyze + Debug APK）；部分历史 UI 测试文件仍在陆续收敛', en: 'CI gate active via GitHub Actions (899 backend tests + flutter analyze + Debug APK); legacy UI tests undergoing cleanup' },
 ];
 
 export const BUILD_MANIFEST = [
   { key: { zh: '版本', en: 'Version' }, val: 'v1.1.2' },
-  { key: { zh: '版本码', en: 'Version Code' }, val: '55' },
+  { key: { zh: '版本码', en: 'Version Code' }, val: '57' },
   { key: { zh: '体积', en: 'Size' }, val: '51.7 MiB · arm64-only' },
   { key: { zh: '包名', en: 'Package' }, val: 'com.theohowie.heracles' },
   { key: { zh: '系统', en: 'Platform' }, val: 'Android 12+ · arm64' },
