@@ -642,15 +642,51 @@ class HeraclesAgent {
   }
 
   /// 根据当前配置构建传给框架的 [ModelConfig]（含可选模型名与推理档位）。
-  ModelConfig _modelConfig({String? model}) => ModelConfig(
+  ///
+  /// #09 真 Key 验证补齐：
+  /// · OpenAI 兼容 / Responses 轨：`extra['reasoning_effort']`；
+  /// · Anthropic Messages 轨：`ClaudeClient` 只认 `extra['thinking']`
+  ///   （`{'type': 'enabled', 'budget_tokens': ...}`），且开启扩展思考时必须省略
+  ///   `temperature` 并保证 `maxTokens > budget_tokens`。
+  ModelConfig _modelConfig({String? model}) {
+    final effort = _config.reasoningEffort?.trim().toLowerCase();
+    if (_config.provider == BackendProvider.anthropic &&
+        effort != null &&
+        effort.isNotEmpty &&
+        effort != 'none' &&
+        effort != 'off') {
+      final rawBudget = switch (effort) {
+        'low' => 2048,
+        'medium' => 6144,
+        'xhigh' => 16384,
+        _ => 10240, // high / default
+      };
+      final configuredMax = _config.maxOutputTokens;
+      final effectiveMax = configuredMax > rawBudget + 512
+          ? configuredMax
+          : rawBudget + 2048;
+      return ModelConfig(
         model: model ?? _config.modelName,
-        maxTokens: _config.maxOutputTokens,
-        temperature: _config.temperature,
-        // 推理档位走框架的通用 extra 通道（见 BackendConfig.reasoningEffort）
-        extra: _config.reasoningEffort == null
-            ? null
-            : <String, dynamic>{'reasoning_effort': _config.reasoningEffort},
+        maxTokens: effectiveMax,
+        // Anthropic 扩展思考要求不传非 1.0 temperature
+        temperature: null,
+        extra: <String, dynamic>{
+          'thinking': <String, dynamic>{
+            'type': 'enabled',
+            'budget_tokens': rawBudget,
+          },
+        },
       );
+    }
+    return ModelConfig(
+      model: model ?? _config.modelName,
+      maxTokens: _config.maxOutputTokens,
+      temperature: _config.temperature,
+      extra: _config.reasoningEffort == null
+          ? null
+          : <String, dynamic>{'reasoning_effort': _config.reasoningEffort},
+    );
+  }
 
   /// **建压缩器**（2026-11-06：单阈值一次性流水线）。
   ///
