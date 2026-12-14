@@ -23,9 +23,9 @@ Language: [English](README_EN.md) | 中文
 
 > **Official Website / 项目官网**：https://theohowie.github.io/Heracles/ ｜ **AI Index (`llms.txt`)**：https://theohowie.github.io/Heracles/llms.txt
 >
-> **Latest Release / 正式版本**：**v1.1.0**（`1.1.0+55` · 2026-12-12 · 正式版首版 · `arm64-only` · Android 12+；后续版本将从 `v1.1.0` 起持续维护）
+> **Latest Release / 正式版本**：**v1.1.2**（`1.1.2+57` · 2026-12-15 · `arm64-only` · Android 12+ · 手机/平板自适应三栏布局）
 >
-> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.1.0) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.1.0) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [代码规范 `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
+> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.1.2) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.1.2) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [代码规范 `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
 
 Tip：我们鼓励贡献者为稳定性高的代码提交 PR，而不是仅将修改保留在自己的 Fork 仓库中。
 
@@ -46,17 +46,17 @@ Tip：我们鼓励贡献者为稳定性高的代码提交 PR，而不是仅将�
 | 维度 / Field | 说明 / Fact |
 |---|---|
 | **定位 / Category** | 开源 Android 移动端 AI 编程与通用执行智能体（Open-Source Mobile AI Coding & Execution Agent for Android，手机版 Codex / Claude Code 替代方案） |
-| **核心架构 / Architecture** | 纯 Dart 智能体内核（`backend/`，891 项单测全绿）+ Flutter UI + 21 个 Kotlin 设备桥 + PRoot/Alpine 非 Root 沙箱 |
-| **模型接入 / LLM Support** | BYOK 自带密钥直连 DeepSeek、通义千问 Qwen、OpenAI 兼容、Anthropic 与 Responses 协议，无中转服务器 |
-| **安全护栏 / Guardrails** | 工具白名单 + 三态参数门禁（放行 / 需确认 / 拒绝）+ fail-closed 审批 + API Key 仅存 Android Keystore + 全局禁用明文 HTTP + 全链路错误/日志凭据脱敏 |
-| **特色能力 / Highlights** | **多智能体团队协作（主控 Lead + 调研员/实现员/审查员、全流式思考/正文/工具步骤、`team_handoff` 队友交付、支持直连子智能体对话）**、右侧仿 VS Code 工作台、真实本地工作区读写与行级 Diff、任务分步中断续跑与灵动岛、自定义像素桌面宠物（图片一键像素化 + 6 种交互动作）、多模型开放群聊、PPTX 逐页预览、内置 14M 离线中文流式语音（Apache-2.0）、JEV 决策模式、MCP 真实探活、四通道机器人（飞书 / 微信 ClawBot / QQ / OneBot）、应用内更新 |
+| **核心架构 / Architecture** | 纯 Dart 智能体内核（`backend/`，899 项单测全绿）+ Flutter 手机/平板自适应 UI + 21 个 Kotlin 设备桥 + PRoot/Alpine 非 Root 沙箱 |
+| **模型接入 / LLM Support** | BYOK 自带密钥直连 DeepSeek、通义千问 Qwen、OpenAI 兼容、Anthropic（支持原生 `thinking` 思考档位与真 Key 实测验证）与 Responses 协议，支持内网 / Tailscale 自建服务与自签证书开关 |
+| **安全护栏 / Guardrails** | 工具白名单 + 三态参数门禁（放行 / 需确认 / 拒绝）+ fail-closed 审批 + API Key 仅存 Android Keystore + 本地敏感信息双向脱敏/还原开关 + 全链路错误/日志凭据脱敏 |
+| **特色能力 / Highlights** | **平板端全覆盖自适应布局（常驻侧边栏/挤压式可拖宽工作台/左右互换/设置分栏/外接键盘快捷键）**、**多智能体团队协作**、**大项目 Repo-Map 代码索引（`repo_map`）与批量文件夹作业审阅汇总（`batch_review_folder`）**、对话原生 LaTeX 数学公式渲染、代码语法高亮与轻量手改保存、16:9 主题 PPTX + 演讲者备注 + DOCX 插图 + 一键导出可打印 A4 PDF、费用估算与预算提醒、持久会话终端 + 手机快捷符号栏、沙箱快照回滚 + 本地端口一键预览 + 原生 git/OpenSSH、SAF ↔ 私有沙箱双向增量镜像同步、自动化 Cron 5 段表达式与外部 Intent 触发、整机配置脱敏备份迁移、系统双向分享 |
 | **许可与费用 / License** | GPL-3.0 完全开源免费，Android 12（API 31）+ ARM64 免 Root 运行 |
 
 你打字描述一个需求，它在你手机上的**真实工作区**里读代码、改文件、跑命令；
 接上内置沙箱或设备工具链之后，它还能**直接在这台手机上**编译、重打包、签名并安装 APK。
 模型用**你自己的 API Key**（BYOK）跑在云端，手机上不加载聊天模型；本地只跑离线语音识别与（可选的）JEV 小模型文件。
 
-> **正式版本（v1.1.0）**：已完成上线前全量安全加固、防 Key 泄露脱敏、开源许可声明核验与 891/891 后端单测门禁，后续所有版本将从 `v1.1.0` 起持续维护。已知边界见 [已知限制与未验证](#10-已知限制与未验证)。
+> **正式版本（v1.1.2）**：在 v1.1.1 平板端全覆盖自适应基础上，完成全量产品路线图升级（费用估算与预算提醒、LaTeX 公式渲染、代码高亮手改保存、本地隐私双向脱敏、配置一键备份迁移、TTFT/吞吐可观测、16:9 主题 PPTX/DOCX 插图/A4 PDF 导出、SAF↔沙箱双向同步、沙箱原生 git+SSH、自动化 Cron 与外部 Intent、批量作业审阅汇总、持久终端与快捷键栏、沙箱快照与本地端口预览、大项目 Repo-Map 索引、Anthropic 思考档位 wire 修复）与 **899/899** 后端单测门禁。已知边界见 [已知限制与未验证](#10-已知限制与未验证)。
 
 ---
 
