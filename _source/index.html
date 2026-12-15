@@ -174,9 +174,17 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
+      onload="this.onload=null;this.rel='stylesheet'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
   </head>
   <body class="bg-white text-black antialiased selection:bg-[#990900] selection:text-white">
     <!-- ================================================================
@@ -256,11 +264,11 @@
 
         <nav aria-label="主导航" class="hidden lg:flex items-center gap-5 text-xs tracking-widest text-gray-500">
           <a href="#about" class="hover:text-black transition-colors" data-scroll-to="#about" data-i18n="nav.overview">概览</a>
-          <a href="./features/" class="hover:text-black transition-colors" data-track-event="documentation_click">功能详解</a>
-          <a href="./architecture/" class="hover:text-black transition-colors" data-track-event="documentation_click">系统架构</a>
-          <a href="./docs/" class="hover:text-black transition-colors" data-track-event="documentation_click">快速上手</a>
-          <a href="./faq/" class="hover:text-black transition-colors" data-track-event="documentation_click">常见问题</a>
-          <a href="./changelog/" class="hover:text-black transition-colors" data-track-event="documentation_click">更新日志</a>
+          <a href="./zh-cn/features/" class="hover:text-black transition-colors" data-track-event="documentation_click">功能详解</a>
+          <a href="./zh-cn/architecture/" class="hover:text-black transition-colors" data-track-event="documentation_click">系统架构</a>
+          <a href="./zh-cn/docs/getting-started/" class="hover:text-black transition-colors" data-track-event="documentation_click">快速上手</a>
+          <a href="./zh-cn/faq/" class="hover:text-black transition-colors" data-track-event="documentation_click">常见问题</a>
+          <a href="./zh-cn/changelog/" class="hover:text-black transition-colors" data-track-event="documentation_click">更新日志</a>
         </nav>
 
         <div class="flex items-center gap-2 sm:gap-3 text-xs tracking-widest shrink-0">
@@ -299,7 +307,7 @@
             </a>
             <a
               id="lang-en"
-              href="./about/"
+              href="./en/"
               hreflang="en"
               class="lang-btn w-7 sm:w-8 py-1 text-center transition-colors bg-white text-gray-500 hover:text-black"
               data-lang="en"
@@ -425,7 +433,7 @@
         </div>
 
         <!-- Subtle scroll cue -->
-        <div class="max-w-7xl mx-auto w-full flex flex-wrap items-center justify-center sm:justify-between gap-x-4 gap-y-1 text-[10px] sm:text-[11px] tracking-[0.14em] sm:tracking-[0.18em] text-gray-400 pt-4 border-t border-gray-100">
+        <div class="max-w-7xl mx-auto w-full flex flex-wrap items-center justify-center sm:justify-between gap-x-4 gap-y-1 text-[10px] sm:text-[11px] tracking-[0.14em] sm:tracking-[0.18em] text-gray-500 pt-4 border-t border-gray-100">
           <span data-i18n="hero.metaLeft">ARM64 · 免 Root 本地运行</span>
           <span class="font-mono" data-i18n="hero.metaCenter">向下滚动探索 ↓</span>
           <span data-i18n="hero.metaRight">Android 12+ (API 31)</span>
@@ -858,13 +866,13 @@
               做一个移动端的 Agent。开源、极简黑白设计语言、纯 Dart 内核与真机验证的端侧开发智能体。
             </p>
             <nav aria-label="站内专题页" class="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-gray-600">
-              <a href="./features/" class="hover:text-black underline underline-offset-4" data-track-event="documentation_click">功能详解</a>
-              <a href="./architecture/" class="hover:text-black underline underline-offset-4" data-track-event="documentation_click">系统架构</a>
-              <a href="./docs/" class="hover:text-black underline underline-offset-4" data-track-event="documentation_click">安装与上手</a>
-              <a href="./faq/" class="hover:text-black underline underline-offset-4" data-track-event="documentation_click">常见问题</a>
-              <a href="./changelog/" class="hover:text-black underline underline-offset-4" data-track-event="documentation_click">更新日志</a>
-              <a href="./security/" class="hover:text-black underline underline-offset-4">隐私政策</a>
-              <a href="./about/" hreflang="en" class="hover:text-black underline underline-offset-4 font-mono">English</a>
+              <a href="./zh-cn/features/" class="hover:text-black underline underline-offset-4" data-track-event="documentation_click">功能详解</a>
+              <a href="./zh-cn/architecture/" class="hover:text-black underline underline-offset-4" data-track-event="documentation_click">系统架构</a>
+              <a href="./zh-cn/docs/getting-started/" class="hover:text-black underline underline-offset-4" data-track-event="documentation_click">安装与上手</a>
+              <a href="./zh-cn/faq/" class="hover:text-black underline underline-offset-4" data-track-event="documentation_click">常见问题</a>
+              <a href="./zh-cn/changelog/" class="hover:text-black underline underline-offset-4" data-track-event="documentation_click">更新日志</a>
+              <a href="./zh-cn/privacy/" class="hover:text-black underline underline-offset-4">隐私政策</a>
+              <a href="./en/" hreflang="en" class="hover:text-black underline underline-offset-4 font-mono">English</a>
             </nav>
           </div>
 
@@ -945,14 +953,13 @@
           class="py-6 border-b border-gray-200 flex flex-wrap items-center gap-x-6 gap-y-2.5 text-xs font-mono text-gray-600"
         >
           <span class="text-[11px] uppercase tracking-[0.18em] text-gray-400">Knowledge Base / 技术知识库</span>
-          <a href="./about/" class="hover:text-black underline underline-offset-4">About</a>
-          <a href="./architecture/" class="hover:text-black underline underline-offset-4">Architecture</a>
+          <a href="./en/" class="hover:text-black underline underline-offset-4">English Home</a>
           <a href="./features/" class="hover:text-black underline underline-offset-4">Features</a>
-          <a href="./docs/" class="hover:text-black underline underline-offset-4">Docs</a>
-          <a href="./compatibility/" class="hover:text-black underline underline-offset-4">Compatibility</a>
-          <a href="./security/" class="hover:text-black underline underline-offset-4">Security</a>
+          <a href="./architecture/" class="hover:text-black underline underline-offset-4">Architecture</a>
+          <a href="./docs/getting-started/" class="hover:text-black underline underline-offset-4">Getting Started</a>
           <a href="./faq/" class="hover:text-black underline underline-offset-4">FAQ</a>
           <a href="./changelog/" class="hover:text-black underline underline-offset-4">Changelog</a>
+          <a href="./privacy/" class="hover:text-black underline underline-offset-4">Privacy</a>
           <a href="./llms.txt" class="hover:text-black underline underline-offset-4">llms.txt</a>
           <a href="./llms-full.txt" class="hover:text-black underline underline-offset-4">llms-full.txt</a>
         </nav>
@@ -1088,27 +1095,27 @@
           </div>
 
           <nav aria-label="移动端导航" class="mt-5 flex flex-col divide-y divide-gray-100">
-            <a href="./features/" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-track-event="documentation_click">
+            <a href="./zh-cn/features/" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-track-event="documentation_click">
               <span>功能详解</span>
               <span class="text-[11px] font-mono text-gray-400">01</span>
             </a>
-            <a href="./architecture/" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-track-event="documentation_click">
+            <a href="./zh-cn/architecture/" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-track-event="documentation_click">
               <span>系统架构</span>
               <span class="text-[11px] font-mono text-gray-400">02</span>
             </a>
-            <a href="./docs/" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-track-event="documentation_click">
+            <a href="./zh-cn/docs/getting-started/" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-track-event="documentation_click">
               <span>快速上手</span>
               <span class="text-[11px] font-mono text-gray-400">03</span>
             </a>
-            <a href="./faq/" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-track-event="documentation_click">
+            <a href="./zh-cn/faq/" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-track-event="documentation_click">
               <span>常见问题</span>
               <span class="text-[11px] font-mono text-gray-400">04</span>
             </a>
-            <a href="./changelog/" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-track-event="documentation_click">
+            <a href="./zh-cn/changelog/" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-track-event="documentation_click">
               <span>更新日志</span>
               <span class="text-[11px] font-mono text-gray-400">05</span>
             </a>
-            <a href="./about/" hreflang="en" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors">
+            <a href="./en/" hreflang="en" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors">
               <span>English Site</span>
               <span class="text-[11px] font-mono text-gray-400">EN</span>
             </a>

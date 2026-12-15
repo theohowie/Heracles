@@ -1509,7 +1509,8 @@ function init() {
     }
   );
 
-  // 7. Featured Screens Pinned Large Orbital Arc + Delayed CTA (with 1.2s smooth scrub inertia!)
+  // 7. Defer heavy below-the-fold ScrollTrigger layout setup to idle/next frame so Hero paints first
+  const initBelowFoldScrollTriggers = () => {
   const orbitCards = gsap.utils.toArray('.featured-item');
   updateOrbitalArc(orbitCards, 0);
   rebuildCtaChars();
@@ -1721,6 +1722,12 @@ function init() {
       ScrollTrigger.refresh();
     }, 150);
   });
+  };
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(initBelowFoldScrollTriggers, { timeout: 300 });
+  } else {
+    requestAnimationFrame(() => setTimeout(initBelowFoldScrollTriggers, 0));
+  }
 }
 
 /* ==========================================================================
