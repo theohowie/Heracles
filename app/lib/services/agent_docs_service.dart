@@ -167,11 +167,15 @@ class DeviceAgentDocsCapability implements AgentDocsCapability {
 
     final String nextContent;
     if (!replace) {
-      final existing = await service.readText(targetPath);
+      var existing = await service.readText(targetPath);
       if (existing == null) {
-        return CapabilityFailure(
-          '读取现有全局 $normalized 失败，已中止追加以免丢失原内容。',
-        );
+        if (normalized == 'MEMORY.md') {
+          existing = AgentDocsPaths.kDefaultMemoryTemplate;
+        } else {
+          return CapabilityFailure(
+            '读取现有全局 $normalized 失败，已中止追加以免丢失原内容。',
+          );
+        }
       }
       final trimmedExisting = existing.trimRight();
       final trimmedAddition = content.trim();

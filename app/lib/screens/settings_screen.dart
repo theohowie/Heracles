@@ -127,6 +127,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return const AgentFilesScreen();
       case 'permission':
         return const DevicePermissionPage();
+      case 'phone_control':
+        return const PhoneControlSettingsPage();
       case 'multi_agent':
         return MultiAgentTeamSettingsPage(controller: widget.controller);
       case 'voice':
@@ -137,6 +139,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return const SearchSettingsScreen();
       case 'robot':
         return const RobotAccessScreen();
+      case 'backup':
+        return BackupSettingsPage(controller: widget.controller);
       case 'about':
         return const AboutPage();
       case 'licenses':
@@ -277,6 +281,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _SectionLabel(tr('智能体')),
           _GroupCard(
             children: [
+              _PhoneControlEntry(
+                selected: split && _selectedId == 'phone_control',
+                showChevron: !split,
+                onOpen: () => _open(
+                  context,
+                  split: split,
+                  id: 'phone_control',
+                  page: const PhoneControlSettingsPage(),
+                ),
+              ),
               _DevicePermissionEntry(
                 selected: split && _selectedId == 'permission',
                 showChevron: !split,
@@ -354,6 +368,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _SectionLabel(tr('应用')),
           _GroupCard(
             children: [
+              _HomeRow(
+                key: const Key('settings-backup-entry'),
+                title: tr('备份与导出'),
+                subtitle: tr('导出备份 · 恢复备份'),
+                selected: split && _selectedId == 'backup',
+                showChevron: !split,
+                onTap: () => _open(
+                  context,
+                  split: split,
+                  id: 'backup',
+                  page: BackupSettingsPage(controller: widget.controller),
+                ),
+              ),
               _HomeRow(
                 title: tr('引导页'),
                 subtitle: tr('首次使用流程'),
@@ -474,6 +501,207 @@ class _SettingsScreenState extends State<SettingsScreen> {
 /// 用户反馈：「设备权限放到二级界面去，跟模型界面一样，
 ///           不要放到设置界面」—— 主页只放一行入口 + 状态徽章，
 ///           详情（引导文案、刷新按钮）在二级页。
+/// 设置主页「智能体 → 手机操控」独立入口行（实时反映无障碍与悬浮窗就绪状态）。
+class _PhoneControlEntry extends StatefulWidget {
+  const _PhoneControlEntry({
+    required this.onOpen,
+    this.selected = false,
+    this.showChevron = true,
+  });
+
+  final VoidCallback onOpen;
+  final bool selected;
+  final bool showChevron;
+
+  @override
+  State<_PhoneControlEntry> createState() => _PhoneControlEntryState();
+}
+
+class _PhoneControlEntryState extends State<_PhoneControlEntry> {
+  Map<String, String> _perms = const {};
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final perms = await AgentBridge().devicePermissions();
+    if (!mounted) return;
+    setState(() {
+      _perms = perms;
+      _loaded = true;
+    });
+  }
+
+  String get _subtitle {
+    if (!_loaded) return '…';
+    final a11y = _perms['accessibility'] == 'granted';
+    final overlay = _perms['overlay'] == 'granted';
+    if (a11y && overlay) return tr('无障碍 · 悬浮窗已就绪');
+    if (a11y) return tr('无障碍已开启 · 悬浮窗未开启');
+    if (overlay) return tr('无障碍未开启 · 悬浮窗已开启');
+    return tr('未开启');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _HomeRow(
+      key: const Key('settings-phone-control-entry'),
+      title: tr('手机操控'),
+      subtitle: _subtitle,
+      selected: widget.selected,
+      showChevron: widget.showChevron,
+      onTap: () {
+        widget.onOpen();
+        Future<void>.delayed(const Duration(milliseconds: 300), () {
+          if (mounted) unawaited(_refresh());
+        });
+      },
+    );
+  }
+}
+
+/// **手机操控**独立二级设置页（聚合无障碍服务、悬浮窗小岛、自愈与高级操控通道）。
+class PhoneControlSettingsPage extends StatefulWidget {
+  const PhoneControlSettingsPage({super.key});
+
+  @override
+  State<PhoneControlSettingsPage> createState() =>
+      _PhoneControlSettingsPageState();
+}
+
+class _PhoneControlSettingsPageState extends State<PhoneControlSettingsPage>
+    with WidgetsBindingObserver {
+  Map<String, String> _perms = const {};
+  bool? _writeSecureGranted;
+  bool _loading = true;
+  bool _openingSystemPage = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refresh());
+    }
+  }
+
+  Future<void> _refresh() async {
+    final st = await AgentBridge().devicePermission();
+    final perms = await AgentBridge().devicePermissions();
+    if (!mounted) return;
+    setState(() {
+      _writeSecureGranted = st.writeSecureSettings;
+      _perms = perms;
+      _loading = false;
+    });
+  }
+
+  Future<void> _request(String key) async {
+    if (_openingSystemPage) return;
+    setState(() => _openingSystemPage = true);
+    try {
+      final r = await AgentBridge().requestPermissionDetailed(key);
+      if (!mounted) return;
+      if (!r.ok) {
+        showIosToast(context, r.error ?? tr('没能打开系统授权界面'));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _openingSystemPage = false);
+        unawaited(_refresh());
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    final a11yGranted = _perms['accessibility'] == 'granted';
+    final overlayGranted = _perms['overlay'] == 'granted';
+
+    return Scaffold(
+      backgroundColor: h.bg,
+      appBar: AppBar(
+        title: Text(tr('手机操控')),
+        leading: _iosBackLeading(context),
+      ),
+      body: _loading
+          ? Center(child: CupertinoActivityIndicator(color: h.accent))
+          : ListView(
+              padding: const EdgeInsets.only(bottom: HSpace.xl),
+              children: [
+                _SectionLabel(tr('操控权限')),
+                _GroupCard(
+                  children: [
+                    _GroupedItem(
+                      title: tr('无障碍服务'),
+                      trailing: ElasticSwitch(
+                        key: const Key('phone-control-a11y-switch'),
+                        value: a11yGranted,
+                        optimistic: false,
+                        onChanged: _openingSystemPage
+                            ? null
+                            : (_) => unawaited(_request('accessibility')),
+                      ),
+                    ),
+                    _GroupedItem(
+                      title: tr('悬浮窗'),
+                      trailing: ElasticSwitch(
+                        key: const Key('phone-control-overlay-switch'),
+                        value: overlayGranted,
+                        optimistic: false,
+                        onChanged: _openingSystemPage
+                            ? null
+                            : (_) => unawaited(_request('overlay')),
+                      ),
+                    ),
+                    _HomeRow(
+                      title: tr('无障碍自愈'),
+                      subtitle: _writeSecureGranted == true
+                          ? tr('已授权（WRITE_SECURE_SETTINGS）')
+                          : tr('未授权 · 通过无线调试或 Shizuku 授予'),
+                      onTap: () => Navigator.of(context).push(
+                        CupertinoPageRoute<void>(
+                          builder: (_) => const WirelessAdbScreen(),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                _SectionLabel(tr('操控通道')),
+                _GroupCard(
+                  children: [
+                    _WirelessAdbEntry(
+                      onOpen: () => Navigator.of(context).push(
+                        CupertinoPageRoute<void>(
+                          builder: (_) => const WirelessAdbScreen(),
+                        ),
+                      ),
+                    ),
+                    const _ShellRouteEntry(),
+                  ],
+                ),
+              ],
+            ),
+    );
+  }
+}
+
 class _DevicePermissionEntry extends StatefulWidget {
   const _DevicePermissionEntry({
     required this.onOpen,
@@ -513,10 +741,6 @@ class _DevicePermissionEntryState extends State<_DevicePermissionEntry> {
       if (perms.isNotEmpty) {
         const keys = [
           'notifications',
-          'accessibility',
-          'overlay',
-          // ★ 2026-11-26：电池优化也是「没开就影响核心能力」的一项
-          //   （后台被系统杀掉 ⇒ 长任务与审批通知全失效）。
           'battery',
         ];
         _deniedCount = keys.where((k) => perms[k] == 'denied').length;
@@ -932,8 +1156,6 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
       // ★ 2026-11-26（用户裁定）：后台长任务 + 本地审批通知的前提，首次进入就该引导。
       ('battery', '电池优化', '设为「无限制」，后台任务和审批提醒才不会被系统杀掉'),
       ('calendar', '日历', '后续自动化任务可能需要读写日历'),
-      ('accessibility', '无障碍服务', '读取界面元素、辅助点击操作'),
-      ('overlay', '悬浮窗', '在其他应用上方显示运行状态'),
     ];
 
     // 右侧控件：**能拨的项一律弹性开关** —— 拨开就走系统授权流程
@@ -2923,19 +3145,6 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
         appBar: AppBar(
           title: Text(tr('全局记忆')),
           leading: _iosBackLeading(context),
-          actions: [
-            if (_loaded && hasContent)
-              Padding(
-                padding: const EdgeInsets.only(right: HSpace.sm),
-                child: HIconButton(
-                  icon: AppIcons.edit,
-                  tooltip: tr('编辑'),
-                  onPressed: _busy
-                      ? null
-                      : () => _openMemoryMdEditor(createFromTemplate: false),
-                ),
-              ),
-          ],
         ),
         body: !_loaded
             ? Center(child: CupertinoActivityIndicator(color: h.accent))
@@ -3350,7 +3559,7 @@ class GeneralSettingsPage extends StatelessWidget {
 
   final SettingsController controller;
 
-  /// 构建通用设置二级页的显示、行为与权限卡片列表。
+  /// 构建通用设置二级页：按设置主页的分组卡片规范统一摆放。
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -3365,221 +3574,403 @@ class GeneralSettingsPage extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.only(bottom: HSpace.xl),
             children: [
-              // ★ 卡片式（2026-10-25 晚，用户批准概念图 heracles-ui-general）：
-              //   每项一张卡、卡内只有一套控件。字号是连续量用滑杆；
-              //   其余离散档位用分段胶囊；流式只报状态；权限卡内含中性
-              //   警示行。旧版「值胶囊 + 滑杆」双控件与步进器全部退役。
-              //   页尾权限组（默认权限 + 始终允许）是安全设置、没有第二
-              //   个入口，随卡片化保留。
               _SectionLabel(tr('显示')),
-              // ★ 2026-11-10（v0.5.1 英文第一版）：**拦「选 English 就弹不
-              //   支持」的那段删了** —— 选中即生效。两条线各管一半：
-              //   · `controller.setLanguage(v)` = 持久化（下次启动 main() 里
-              //     `setAppLocale(settings.value.language.name)` 再同步回来）；
-              //   · `setAppLocale(v.name)` = 立刻切当期语言（根件监听 appLocale
-              //     整体重建 ⇒ 走 tr() 的文案当场变英文）。
-              //   ⚠️ 英文是**分批覆盖**的：没翻到的条目 tr() 原样返回中文，
-              //   所以副行如实写「未翻译的条目仍显示中文」，不吹"完整支持英文"。
-              _SettingsCard(
-                title: tr('界面语言'),
-                child: _SegControl<AppLanguage>(
-                  value: s.language,
-                  options: AppLanguage.values,
-                  labelOf: (v) => v.label,
-                  onChanged: (v) {
-                    setAppLocale(v.name);
-                    unawaited(controller.setLanguage(v));
-                  },
-                ),
-              ),
-              _SettingsCard(
-                title: tr('模型输出语言'),
-                child: _SegControl<AppLanguage>(
-                  value: s.modelOutputLanguage,
-                  options: AppLanguage.values,
-                  labelOf: (v) => v.label,
-                  onChanged: (v) =>
-                      unawaited(controller.setModelOutputLanguage(v)),
-                ),
-              ),
-              _SettingsCard(
-                title: tr('字号大小'),
-                trailing: Text(
-                  '${_fontStopLabel(s.fontSize)} · ${s.fontSize.round()}',
-                  style: TextStyle(fontSize: kBodySize, color: h.textDim),
-                ),
-                child: Column(
-                  // stretch 是关键：Column 默认 center 会把滑杆收成
-                  // 中间一截（用户指着真机图说「滑动器要长一点」）
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _FontSlider(
-                      h: h,
-                      value: s.fontSize,
-                      onChanged: controller.setFontSize,
+              _GroupCard(
+                children: [
+                  _GroupedItem(
+                    title: tr('界面语言'),
+                    child: _SegControl<AppLanguage>(
+                      value: s.language,
+                      options: AppLanguage.values,
+                      labelOf: (v) => v.label,
+                      onChanged: (v) {
+                        setAppLocale(v.name);
+                        unawaited(controller.setLanguage(v));
+                      },
                     ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            tr('小'),
-                            style: TextStyle(fontSize: kBodySize, color: h.textFaint),
+                  ),
+                  _GroupedItem(
+                    title: tr('模型输出语言'),
+                    child: _SegControl<AppLanguage>(
+                      value: s.modelOutputLanguage,
+                      options: AppLanguage.values,
+                      labelOf: (v) => v.label,
+                      onChanged: (v) =>
+                          unawaited(controller.setModelOutputLanguage(v)),
+                    ),
+                  ),
+                  _GroupedItem(
+                    title: tr('字号大小'),
+                    trailing: Text(
+                      '${_fontStopLabel(s.fontSize)} · ${s.fontSize.round()}',
+                      style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _FontSlider(
+                          h: h,
+                          value: s.fontSize,
+                          onChanged: controller.setFontSize,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                tr('小'),
+                                style: TextStyle(
+                                  fontSize: kBodySize,
+                                  color: h.textFaint,
+                                ),
+                              ),
+                              Text(
+                                tr('大'),
+                                style: TextStyle(
+                                  fontSize: kBodySize,
+                                  color: h.textFaint,
+                                ),
+                              ),
+                            ],
                           ),
-                          Text(
-                            tr('大'),
-                            style: TextStyle(fontSize: kBodySize, color: h.textFaint),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              _SectionLabel(tr('对话与交互')),
+              _GroupCard(
+                children: [
+                  _GroupedItem(
+                    title: tr('工作步骤展示'),
+                    child: _SegControl<StepDetail>(
+                      value: s.stepDetail,
+                      options: StepDetail.values,
+                      labelOf: (v) => v.label,
+                      onChanged: controller.setStepDetail,
+                    ),
+                  ),
+                  const _KeyboardEnterCard(grouped: true),
+                  _GroupedItem(
+                    title: tr('繁忙时发送'),
+                    child: _SegControl<BusySendBehavior>(
+                      value: s.busySend,
+                      options: BusySendBehavior.values,
+                      labelOf: (v) => v == BusySendBehavior.queue ? tr('排队') : '插队',
+                      onChanged: controller.setBusySend,
+                    ),
+                  ),
+                  _GroupedItem(
+                    title: tr('决策模式入口'),
+                    trailing: ElasticSwitch(
+                      key: const Key('settings-decision-entry-switch'),
+                      value: s.decisionEntryEnabled,
+                      onChanged: (v) =>
+                          unawaited(controller.setDecisionEntryEnabled(v)),
+                    ),
+                  ),
+                ],
+              ),
+              _SectionLabel(tr('执行与费用')),
+              _GroupCard(
+                children: [
+                  const _BackgroundRunCard(grouped: true),
+                  _GroupedItem(
+                    title: tr('最大轮次'),
+                    child: _SegControl<int>(
+                      value: s.maxTurns,
+                      options: kMaxTurnsOptions,
+                      labelOf: (v) => v == 0 ? tr('自动') : '$v',
+                      onChanged: controller.setMaxTurns,
+                    ),
+                  ),
+                  _BudgetAlertItem(
+                    value: s.sessionBudgetAlertCny,
+                    onChanged: (v) =>
+                        unawaited(controller.setSessionBudgetAlertCny(v)),
+                  ),
+                ],
+              ),
+              _SectionLabel(tr('隐私与权限')),
+              _GroupCard(
+                children: [
+                  _GroupedItem(
+                    title: tr('本地隐私脱敏'),
+                    trailing: ElasticSwitch(
+                      key: const Key('settings-privacy-redact-switch'),
+                      value: s.privacyRedactEnabled,
+                      onChanged: (v) =>
+                          unawaited(controller.setPrivacyRedactEnabled(v)),
+                    ),
+                  ),
+                  _GroupedItem(
+                    title: tr('新会话的默认权限'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _SegControl<PermissionMode>(
+                          value: s.permission,
+                          options: PermissionMode.values,
+                          labelOf: (v) => v.label,
+                          onChanged: controller.setPermission,
+                        ),
+                        if (s.permission.requiresElevation) ...[
+                          const SizedBox(height: 13),
+                          const _CardWarnNote(
+                            '「完全访问」需要 Shizuku 或 root 才能真正生效。',
                           ),
                         ],
+                      ],
+                    ),
+                  ),
+                  _GroupedItem(
+                    title: tr('确认方式'),
+                    child: _SegControl<ConfirmMode>(
+                      value: s.confirmMode,
+                      options: ConfirmMode.values,
+                      labelOf: (v) => v.label,
+                      onChanged: controller.setConfirmMode,
+                    ),
+                  ),
+                  const _AlwaysAllowedRow(grouped: true),
+                ],
+              ),
+              _SectionLabel(tr('开发者')),
+              _GroupCard(
+                children: [
+                  _GroupedItem(
+                    title: tr('开发者模式'),
+                    trailing: ElasticSwitch(
+                      key: const Key('settings-developer-mode-switch'),
+                      value: s.developerMode,
+                      onChanged: (v) =>
+                          unawaited(controller.setDeveloperMode(v)),
+                    ),
+                  ),
+                  if (s.developerMode)
+                    _GroupedItem(
+                      title: tr('允许内网自签证书'),
+                      trailing: ElasticSwitch(
+                        key: const Key('settings-self-signed-switch'),
+                        value: s.allowSelfSignedCerts,
+                        onChanged: (v) {
+                          applySelfSignedCertPolicy(v);
+                          unawaited(controller.setAllowSelfSignedCerts(v));
+                        },
                       ),
                     ),
-                  ],
-                ),
+                ],
               ),
-              _SectionLabel(tr('行为')),
-              _SettingsCard(
-                title: tr('工作步骤展示'),
-                child: _SegControl<StepDetail>(
-                  value: s.stepDetail,
-                  options: StepDetail.values,
-                  labelOf: (v) => v.label,
-                  onChanged: controller.setStepDetail,
-                ),
-              ),
-              // ★ 2026-11-08 用户要求：键盘回车语义可切换（默认「使用独立发送按钮」）
-              const _KeyboardEnterCard(),
-              // ★ 2026-12-02：后台执行开关（双 Engine 架构）
-              const _BackgroundRunCard(),
-              _SettingsCard(
-                title: tr('繁忙时发送'),
-                child: _SegControl<BusySendBehavior>(
-                  value: s.busySend,
-                  options: BusySendBehavior.values,
-                  labelOf: (v) => v == BusySendBehavior.queue ? tr('排队') : '插队',
-                  onChanged: controller.setBusySend,
-                ),
-              ),
-              _SettingsCard(
-                title: tr('最大轮次'),
-                child: _SegControl<int>(
-                  value: s.maxTurns,
-                  options: kMaxTurnsOptions,
-                  labelOf: (v) => v == 0 ? tr('自动') : '$v',
-                  onChanged: controller.setMaxTurns,
-                ),
-              ),
-              _SettingsCard(
-                title: tr('本地隐私脱敏'),
-                trailing: ElasticSwitch(
-                  key: const Key('settings-privacy-redact-switch'),
-                  value: s.privacyRedactEnabled,
-                  onChanged: (v) =>
-                      unawaited(controller.setPrivacyRedactEnabled(v)),
-                ),
-              ),
-              _SettingsCard(
-                title: tr('单会话费用提醒'),
-                child: _SegControl<double>(
-                  value: s.sessionBudgetAlertCny,
-                  options: const [0, 1, 5, 20],
-                  labelOf: (v) => v <= 0 ? tr('关闭') : '¥${v.toInt()}',
-                  onChanged: (v) =>
-                      unawaited(controller.setSessionBudgetAlertCny(v)),
-                ),
-              ),
-              _SettingsCard(
-                title: tr('决策模式入口'),
-                trailing: ElasticSwitch(
-                  key: const Key('settings-decision-entry-switch'),
-                  value: s.decisionEntryEnabled,
-                  onChanged: (v) =>
-                      unawaited(controller.setDecisionEntryEnabled(v)),
-                ),
-              ),
-              _SettingsCard(
-                title: tr('开发者模式'),
-                trailing: ElasticSwitch(
-                  key: const Key('settings-developer-mode-switch'),
-                  value: s.developerMode,
-                  onChanged: (v) => unawaited(controller.setDeveloperMode(v)),
-                ),
-              ),
-              if (s.developerMode)
-                _SettingsCard(
-                  title: tr('允许内网自签证书'),
-                  trailing: ElasticSwitch(
-                    key: const Key('settings-self-signed-switch'),
-                    value: s.allowSelfSignedCerts,
-                    onChanged: (v) {
-                      applySelfSignedCertPolicy(v);
-                      unawaited(controller.setAllowSelfSignedCerts(v));
-                    },
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// 分组大卡内部单项：保持与 [_SettingsCard] 相同的内边距与垂直居中规范。
+class _GroupedItem extends StatelessWidget {
+  const _GroupedItem({
+    required this.title,
+    this.trailing,
+    this.child,
+  });
+
+  final String title;
+  final Widget? trailing;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: kBodySize,
+                    fontWeight: FontWeight.w500,
+                    color: h.text,
                   ),
                 ),
-              _SettingsCard(
-                title: tr('配置备份与迁移'),
-                child: HButtonRow(
-                  children: [
-                    HButton(
-                      key: const Key('settings-backup-export'),
-                      label: tr('导出备份'),
-                      variant: HButtonVariant.secondary,
-                      compact: true,
-                      onPressed: () =>
-                          unawaited(_openBackupExportSheet(context, s)),
+              ),
+              if (trailing != null) ...[
+                const SizedBox(width: HSpace.sm),
+                trailing!,
+              ],
+            ],
+          ),
+          if (child != null) ...[const SizedBox(height: 12), child!],
+        ],
+      ),
+    );
+  }
+}
+
+/// 单会话费用提醒自定义输入框（默认 ¥5；填 0 表示关闭）。
+class _BudgetAlertItem extends StatefulWidget {
+  const _BudgetAlertItem({
+    required this.value,
+    required this.onChanged,
+  });
+
+  final double value;
+  final ValueChanged<double> onChanged;
+
+  @override
+  State<_BudgetAlertItem> createState() => _BudgetAlertItemState();
+}
+
+class _BudgetAlertItemState extends State<_BudgetAlertItem> {
+  late final TextEditingController _ctrl;
+  late final FocusNode _focus;
+
+  String _format(double v) {
+    if (v <= 0) return '0';
+    return v == v.roundToDouble() ? '${v.toInt()}' : v.toStringAsFixed(2);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: _format(widget.value));
+    _focus = FocusNode()..addListener(_onFocusChange);
+  }
+
+  @override
+  void didUpdateWidget(covariant _BudgetAlertItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_focus.hasFocus) {
+      final next = _format(widget.value);
+      if (_ctrl.text != next) _ctrl.text = next;
+    }
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_onFocusChange);
+    _focus.dispose();
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _onFocusChange() {
+    if (!_focus.hasFocus) _commit();
+  }
+
+  void _commit() {
+    final raw = _ctrl.text.trim();
+    if (raw.isEmpty) {
+      _ctrl.text = '0';
+      if (widget.value != 0) widget.onChanged(0);
+      return;
+    }
+    final parsed = double.tryParse(raw);
+    if (parsed == null || parsed < 0) {
+      _ctrl.text = _format(widget.value);
+      return;
+    }
+    final normalized = double.parse(parsed.toStringAsFixed(2));
+    _ctrl.text = _format(normalized);
+    if ((normalized - widget.value).abs() > 0.001) {
+      widget.onChanged(normalized);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return _GroupedItem(
+      title: tr('单会话费用提醒'),
+      trailing: SizedBox(
+        width: 112,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: h.surface,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: h.border),
+          ),
+          child: Row(
+            children: [
+              Text(
+                '¥',
+                style: TextStyle(fontSize: kBodySize, color: h.textDim),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: TextField(
+                  key: const Key('settings-budget-alert-input'),
+                  controller: _ctrl,
+                  focusNode: _focus,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  textAlign: TextAlign.right,
+                  style: TextStyle(fontSize: kBodySize, color: h.text),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    contentPadding: EdgeInsets.zero,
+                    border: InputBorder.none,
+                  ),
+                  onSubmitted: (_) => _commit(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================ 备份与导出（独立二级页）
+class BackupSettingsPage extends StatelessWidget {
+  const BackupSettingsPage({super.key, required this.controller});
+
+  final SettingsController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr('备份与导出')),
+        leading: _iosBackLeading(context),
+      ),
+      body: ValueListenableBuilder<AppSettings>(
+        valueListenable: controller,
+        builder: (context, s, _) {
+          return ListView(
+            padding: const EdgeInsets.only(top: HSpace.md, bottom: HSpace.xl),
+            children: [
+              _GroupCard(
+                children: [
+                  _HomeRow(
+                    key: const Key('settings-backup-export'),
+                    title: tr('导出备份'),
+                    subtitle: tr('复制 JSON 或分享备份文件'),
+                    onTap: () => unawaited(_openBackupExportSheet(context, s)),
+                  ),
+                  _HomeRow(
+                    key: const Key('settings-backup-import'),
+                    title: tr('恢复备份'),
+                    subtitle: tr('粘贴备份 JSON 恢复配置'),
+                    onTap: () => unawaited(
+                      _openBackupImportSheet(context, controller),
                     ),
-                    HButton(
-                      key: const Key('settings-backup-import'),
-                      label: tr('恢复备份'),
-                      variant: HButtonVariant.secondary,
-                      compact: true,
-                      onPressed: () => unawaited(
-                        _openBackupImportSheet(context, controller),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              // ---- 流式输出：默认开启、不设关闭开关（用户拍板）----
-              _SettingsCard(
-                title: tr('流式输出'),
-                trailing: Text(
-                  tr('始终开启'),
-                  style: TextStyle(fontSize: kBodySize, color: h.textDim),
-                ),
-              ),
-              _SectionLabel(tr('权限')),
-              _SettingsCard(
-                title: tr('新会话的默认权限'),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _SegControl<PermissionMode>(
-                      value: s.permission,
-                      options: PermissionMode.values,
-                      labelOf: (v) => v.label,
-                      onChanged: controller.setPermission,
-                    ),
-                    if (s.permission.requiresElevation) ...[
-                      const SizedBox(height: 13),
-                      const _CardWarnNote('「完全访问」需要 Shizuku 或 root 才能真正生效。'),
-                    ],
-                  ],
-                ),
-              ),
-              // ★ 2026-11-25（复刻 dsh-go「确认方式」）：每次都询问 / 本任务免确认 /
-              //   始终免确认。只决定「多久问一次」，**不改变能做什么**。
-              _SettingsCard(
-                title: tr('确认方式'),
-                child: _SegControl<ConfirmMode>(
-                  value: s.confirmMode,
-                  options: ConfirmMode.values,
-                  labelOf: (v) => v.label,
-                  onChanged: controller.setConfirmMode,
-                ),
-              ),
-              const _AlwaysAllowedRow(),
             ],
           );
         },
@@ -5678,13 +6069,15 @@ class _SettingsCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: child == null
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Text(
                     title,
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: kBodySize,
                       fontWeight: FontWeight.w500,
                       color: h.text,
                     ),
@@ -5692,10 +6085,7 @@ class _SettingsCard extends StatelessWidget {
                 ),
                 if (trailing != null) ...[
                   const SizedBox(width: HSpace.sm),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: trailing!,
-                  ),
+                  trailing!,
                 ],
               ],
             ),
@@ -5994,7 +6384,9 @@ class _SectionLabel extends StatelessWidget {
 /// 能看到并清掉它；否则用户会疑惑"为什么这次不问我了"。
 /// 数据在原生侧（`SharedPreferences("heracles_approvals")`），不进 `AppSettings`。
 class _AlwaysAllowedRow extends StatefulWidget {
-  const _AlwaysAllowedRow();
+  const _AlwaysAllowedRow({this.grouped = false});
+
+  final bool grouped;
 
   /// 创建「始终允许」工具白名单卡片状态。
   @override
@@ -6031,26 +6423,27 @@ class _AlwaysAllowedRowState extends State<_AlwaysAllowedRow> {
     final tools = _tools;
     // 加载中不显示（一闪而过的"无"比不显示更让人困惑）
     if (tools == null) return const SizedBox.shrink();
-    return _SettingsCard(
-      title: tr('已始终允许的工具'),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              tools.isEmpty ? tr('无') : tools.join('、'),
-              style: TextStyle(fontSize: kBodySize, color: h.textDim),
-            ),
+    final content = Row(
+      children: [
+        Expanded(
+          child: Text(
+            tools.isEmpty ? tr('无') : tools.join('、'),
+            style: TextStyle(fontSize: kBodySize, color: h.textDim),
           ),
-          if (tools.isNotEmpty)
-            CupertinoButton(
-              onPressed: _clear,
-              minimumSize: const Size(0, 36),
-              padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
-              child: Text(tr('清除'), style: TextStyle(fontSize: kBodySize)),
-            ),
-        ],
-      ),
+        ),
+        if (tools.isNotEmpty)
+          CupertinoButton(
+            onPressed: _clear,
+            minimumSize: const Size(0, 36),
+            padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
+            child: Text(tr('清除'), style: TextStyle(fontSize: kBodySize)),
+          ),
+      ],
     );
+    if (widget.grouped) {
+      return _GroupedItem(title: tr('已始终允许的工具'), child: content);
+    }
+    return _SettingsCard(title: tr('已始终允许的工具'), child: content);
   }
 }
 
@@ -6060,7 +6453,9 @@ class _AlwaysAllowedRowState extends State<_AlwaysAllowedRow> {
 /// 关闭 ⇒ 回到旧行为（回车即发送）。
 /// 值存 `SharedPreferences`（`heracles.separate_send_button`），跨重启保留。
 class _KeyboardEnterCard extends StatefulWidget {
-  const _KeyboardEnterCard();
+  const _KeyboardEnterCard({this.grouped = false});
+
+  final bool grouped;
 
   /// 创建独立发送按钮设置卡片状态。
   @override
@@ -6071,40 +6466,25 @@ class _KeyboardEnterCardState extends State<_KeyboardEnterCard> {
   /// 构建键盘回车行为切换开关卡片。
   @override
   Widget build(BuildContext context) {
-    return _SettingsCard(
-      title: tr('使用独立发送按钮'),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              AgentBridge.separateSendButton ? tr('回车 = 换行') : '回车 = 发送',
-              style: const TextStyle(fontSize: kBodySize),
-            ),
-          ),
-          CupertinoSwitch(
-            // 2026-11-08：颜色跟主题（默认 Cupertino 绿和黑白界面不统一）
-            activeTrackColor: Hue.of(context).text,
-            value: AgentBridge.separateSendButton,
-            onChanged: (v) async {
-              await AgentBridge.writeSeparateSendButton(v);
-              if (mounted) setState(() {});
-            },
-          ),
-        ],
-      ),
+    final sw = ElasticSwitch(
+      value: AgentBridge.separateSendButton,
+      onChanged: (v) async {
+        await AgentBridge.writeSeparateSendButton(v);
+        if (mounted) setState(() {});
+      },
     );
+    if (widget.grouped) {
+      return _GroupedItem(title: tr('使用独立发送按钮'), trailing: sw);
+    }
+    return _SettingsCard(title: tr('使用独立发送按钮'), trailing: sw);
   }
 }
 
 /// **后台执行**（2026-12-02，双 Engine 架构的开关）。
-///
-/// 开启后聊天里的运行交给**独立后台 Engine**（Kotlin 前台服务持有），
-/// 切到别的 App / 锁屏时任务继续；关闭则仍由界面 Engine 执行（旧行为）。
-///
-/// ⚠️ 开启后界面**不显示逐条工具卡片**，只显示进度轮次与最终回答 ——
-/// 后台只上报"第几步/哪个工具"，没有参数与结果，不伪造卡片。
 class _BackgroundRunCard extends StatefulWidget {
-  const _BackgroundRunCard();
+  const _BackgroundRunCard({this.grouped = false});
+
+  final bool grouped;
 
   /// 创建后台执行开关卡片状态。
   @override
@@ -6115,27 +6495,17 @@ class _BackgroundRunCardState extends State<_BackgroundRunCard> {
   /// 构建后台执行开关设置卡片。
   @override
   Widget build(BuildContext context) {
-    return _SettingsCard(
-      title: tr('后台执行'),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              AgentBridge.backgroundChatRunEnabled ? tr('已开启') : tr('已关闭'),
-              style: const TextStyle(fontSize: kBodySize),
-            ),
-          ),
-          CupertinoSwitch(
-            activeTrackColor: Hue.of(context).text,
-            value: AgentBridge.backgroundChatRunEnabled,
-            onChanged: (v) async {
-              await AgentBridge.writeBackgroundRunEnabled(v);
-              if (mounted) setState(() {});
-            },
-          ),
-        ],
-      ),
+    final sw = ElasticSwitch(
+      value: AgentBridge.backgroundChatRunEnabled,
+      onChanged: (v) async {
+        await AgentBridge.writeBackgroundRunEnabled(v);
+        if (mounted) setState(() {});
+      },
     );
+    if (widget.grouped) {
+      return _GroupedItem(title: tr('后台执行'), trailing: sw);
+    }
+    return _SettingsCard(title: tr('后台执行'), trailing: sw);
   }
 }
 
@@ -6162,29 +6532,27 @@ class MultiAgentTeamSettingsPage extends StatelessWidget {
         valueListenable: controller,
         builder: (context, s, _) {
           return ListView(
-            padding: const EdgeInsets.all(HSpace.lg),
+            padding: const EdgeInsets.only(top: HSpace.md, bottom: HSpace.xl),
             children: [
               _SettingsCard(
                 title: tr('多智能体团队协作'),
-                trailing: HSwitch(
+                trailing: ElasticSwitch(
                   key: const Key('settings-multi-agent-switch'),
                   value: s.multiAgentEnabled,
                   onChanged: (v) =>
                       unawaited(controller.setMultiAgentEnabled(v)),
                 ),
-                child: const SizedBox.shrink(),
               ),
               if (s.multiAgentEnabled) ...[
                 _SettingsCard(
                   title: tr('允许直接与子智能体对话'),
-                  trailing: HSwitch(
+                  trailing: ElasticSwitch(
                     key: const Key('settings-multi-agent-direct-chat-switch'),
                     value: s.multiAgentDirectChatEnabled,
                     onChanged: (v) => unawaited(
                       controller.setMultiAgentDirectChatEnabled(v),
                     ),
                   ),
-                  child: const SizedBox.shrink(),
                 ),
                 _SettingsCard(
                   title: tr('运行限制'),
@@ -6561,16 +6929,15 @@ class PetSettingsPage extends StatelessWidget {
         valueListenable: controller,
         builder: (context, s, _) {
           return ListView(
-            padding: const EdgeInsets.all(HSpace.lg),
+            padding: const EdgeInsets.only(top: HSpace.md, bottom: HSpace.xl),
             children: [
               _SettingsCard(
                 title: tr('桌面宠物'),
-                trailing: HSwitch(
+                trailing: ElasticSwitch(
                   key: const Key('settings-pet-switch'),
                   value: s.petEnabled,
                   onChanged: (v) => unawaited(controller.setPetEnabled(v)),
                 ),
-                child: const SizedBox.shrink(),
               ),
               if (s.petEnabled) ...[
                 _SettingsCard(
@@ -6732,7 +7099,12 @@ class PetSettingsPage extends StatelessWidget {
                     }
                   },
                   child: Container(
-                    margin: const EdgeInsets.only(bottom: HSpace.md),
+                    margin: const EdgeInsets.fromLTRB(
+                      HSpace.lg,
+                      0,
+                      HSpace.lg,
+                      HSpace.md,
+                    ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: HSpace.lg,
                       vertical: HSpace.md,

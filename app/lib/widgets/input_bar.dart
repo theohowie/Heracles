@@ -88,7 +88,11 @@ class InputBar extends StatefulWidget {
     this.workspacePath,
     this.extraSlashCommands = const [],
     this.onSlashMenuOpened,
+    this.minimalMode = false,
   });
+
+  /// 简洁模式：未聚焦且无草稿/附件时收起为单行悬浮胶囊，聚焦后展开为完整输入栏。
+  final bool minimalMode;
 
   final void Function(String text) onSend;
 
@@ -287,6 +291,7 @@ class _InputBarState extends State<InputBar>
   late final TextEditingController _controller =
       widget.inputController ?? (_ownController = TextEditingController());
   final _focus = FocusNode();
+  bool _focused = false;
   bool _hasText = false;
 
   // ---- 流式语音草稿（T0-1d）----
@@ -322,10 +327,27 @@ class _InputBarState extends State<InputBar>
   /// 当前会话正在生成时才发光（别的会话在跑不算）
   bool get _glowActive => widget.busy && widget.stopLabel;
 
+  /// 简洁模式下是否应呈现单行收起态（未聚焦、无文本、无附件、无录音、非运行态）。
+  bool get _showMinimalCollapsed =>
+      widget.minimalMode &&
+      !_focused &&
+      !_hasText &&
+      widget.attachments.isEmpty &&
+      !_draftVisible &&
+      !widget.busy;
+
+  void _onFocusChanged() {
+    if (_disposing || !mounted) return;
+    if (_focus.hasFocus != _focused) {
+      setState(() => _focused = _focus.hasFocus);
+    }
+  }
+
   /// 初始化状态、输入监听与语音草稿事件订阅。
   @override
   void initState() {
     super.initState();
+    _focus.addListener(_onFocusChanged);
     if (_glowActive) _glow.repeat();
     _controller.addListener(() {
       if (_disposing) return;
@@ -367,6 +389,7 @@ class _InputBarState extends State<InputBar>
     if (_draft.active) _applyVoiceValue(_draft.cancel());
     _glow.dispose();
     _ownController?.dispose();
+    _focus.removeListener(_onFocusChanged);
     _focus.dispose();
     super.dispose();
   }
@@ -709,15 +732,14 @@ class _InputBarState extends State<InputBar>
                 );
               }),
 
-            // ---- ★ 输入大卡 + 托盘（2026-10-26，用户对图三修正）----
-            //
-            // 轮廓 6 个圆角（用户数过）：白卡左上/右上 2 个 + 灰色托盘
-            // 比白卡宽一圈、在卡下沿两侧探出「台阶角」2 个 + 托盘左下/
-            // 右下 2 个。托盘灰要够灰（旧版信息条和卡同白、色对不上）：
-            // 浅色用 surface 再压一层 7% 黑，深色直接用 surface（本就
-            // 比卡面 surfaceAlt 深一档）。信息条透明坐在托盘露出的
-            // 下沿带上，无分隔线（图三靠色阶分层）。不要麦克风。
-            Padding(
+            // ---- ★ 简洁模式单行胶囊（未聚焦态）⇄ 完整输入大卡（聚焦态）----
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.bottomCenter,
+              child: _showMinimalCollapsed
+                  ? _buildMinimalCollapsedBar(context, h)
+                  : Padding(
               padding: const EdgeInsets.fromLTRB(
                 HSpace.md, HSpace.sm + 2, HSpace.md, HSpace.md,
               ),
@@ -1089,7 +1111,103 @@ class _InputBarState extends State<InputBar>
                 ],
               ),
             ),
+            ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// 简洁模式未聚焦时的单行悬浮胶囊（点按即聚焦并平滑展开为完整输入栏）。
+  Widget _buildMinimalCollapsedBar(BuildContext context, Hue h) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        HSpace.md,
+        HSpace.sm,
+        HSpace.md,
+        HSpace.md,
+      ),
+      child: GestureDetector(
+        key: const Key('minimal-input-collapsed'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          setState(() => _focused = true);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && !_disposing) _focus.requestFocus();
+          });
+        },
+        child: Container(
+          height: 54,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: h.surface,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: h.border),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: h.dark ? 0.35 : 0.08),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              if (widget.onPickAttachment != null)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onPickAttachment,
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Icon(Icons.add_rounded, size: 24, color: h.text),
+                  ),
+                )
+              else
+                const SizedBox(width: 8),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  tr('问点什么…'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: kBodySize,
+                    color: h.textFaint,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  setState(() => _focused = true);
+                  unawaited(_onMicTap());
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Icon(
+                    Icons.mic_none_rounded,
+                    size: 22,
+                    color: h.textDim,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: h.text,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.arrow_upward_rounded,
+                  size: 19,
+                  color: h.bg,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

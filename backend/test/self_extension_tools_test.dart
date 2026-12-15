@@ -331,12 +331,19 @@ void main() {
       expect(ws.files, isEmpty);
     });
 
-    test('支持 AGENTS.md 与 SOUL.md（大小写归一，默认追加，replace=true 覆盖）',
+    test('支持 MEMORY.md、AGENTS.md 与 SOUL.md（大小写归一，默认追加，replace=true 覆盖）',
         () async {
       final fake = _FakeAgentDocs();
       final caps = Capabilities(workspace: ws, agentDocs: fake);
       final t = buildSelfExtensionTools(ToolFactory(caps), caps)
           .firstWhere((x) => x.name == 'write_global_doc');
+
+      final r0 = await call(t, {
+        'file': 'memory.md',
+        'content': '- 偏好简洁回答',
+      });
+      expect(r0, contains('MEMORY.md'));
+      expect(fake.calls.last, ('MEMORY.md', '- 偏好简洁回答', false));
 
       final r1 = await call(t, {
         'file': 'agents.md',
@@ -355,7 +362,7 @@ void main() {
       expect(ws.files, isEmpty);
     });
 
-    test('拒绝其它文件名或空内容', () async {
+    test('拒绝其它文件名、空内容或疑似密钥', () async {
       final fake = _FakeAgentDocs();
       final caps = Capabilities(workspace: ws, agentDocs: fake);
       final t = buildSelfExtensionTools(ToolFactory(caps), caps)
@@ -363,11 +370,15 @@ void main() {
 
       expect(
         await call(t, {'file': 'README.md', 'content': 'hi'}),
-        contains('只支持全局 AGENTS.md 或 SOUL.md'),
+        contains('只支持全局 MEMORY.md、AGENTS.md 或 SOUL.md'),
       );
       expect(
         await call(t, {'file': 'AGENTS.md', 'content': '   '}),
         contains('不能为空'),
+      );
+      expect(
+        await call(t, {'file': 'MEMORY.md', 'content': 'token=sk-1234567890abcdef'}),
+        contains('密钥'),
       );
       expect(fake.calls, isEmpty);
     });

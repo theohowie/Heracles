@@ -192,6 +192,7 @@ class Hue {
   static Hue forTheme(AppThemeStyle style, bool dark) {
     switch (style) {
       case AppThemeStyle.bw:
+      case AppThemeStyle.minimal:
         return dark ? darkHue : lightHue;
       case AppThemeStyle.mist:
         return dark ? mistDarkHue : mistLightHue;

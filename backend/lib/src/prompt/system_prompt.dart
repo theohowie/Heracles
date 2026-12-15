@@ -79,8 +79,9 @@ String defaultSystemPrompt(Capabilities caps, {ProjectDetection? project}) {
   // 只改提示词文案；执行逻辑 / 路由 / 审批一行不动。
   final shellFactLines = <String>[
     if (hasSandbox)
-      '- 沙箱里是 **Alpine Linux（ash + busybox）**：装包用 `apk`，**没有** `apt`/`yum`；'
-          '内置 rootfs 只有 busybox，`gcc`/`python3`/`git` 不保证有。',
+      '- 沙箱 2.0 内置 **Alpine Linux（ash + busybox，`apk`）**与**内嵌 Termux（`pkg`/`apt`）**：'
+          '默认 Alpine rootfs 装包用 `apk`，内置 Termux 环境装包用 `pkg`/`apt`；'
+          '`gcc`/`python3`/`git` 如缺失可按需安装。',
     if (hasDeviceShell)
       '- 手机上的是 **Android mksh（toybox 风格）**：**没有** `apt`/`yum`/`pacman`；'
           '**没有 `/tmp`**；系统命令在 `/system/bin/` 下；`find` 不支持 `-printf`、'
@@ -155,8 +156,19 @@ ${project.notes.isEmpty ? '' : '- ${project.notes.join('；')}'}
 ## 工作定位
 - 本环境**没有沙箱执行面**：执行只能靠宿主 shell（能力有限）；缺工具链时优先用文件工具或自己写脚本，**不要因为"没有现成工具"就放弃**，做不到如实说明。''';
 
+  final globalDocsRule = caps.agentDocs != null
+      ? '''
+## 自主实时维护全局档案（MEMORY.md · AGENTS.md · SOUL.md）
+你拥有全局持久档案工具 `write_global_doc`，不要等用户显式命令“记住/写入”才更新，必须在对话中**实时、主动**维护三份档案（不写入密钥/令牌或一次性临时细节，避免重复写入已有条目）：
+- **全局记忆（`file: "MEMORY.md"`）**：对话中一旦获知用户的持久化事实、背景、常用环境、偏好习惯或长期目标，**当轮主动调用 `write_global_doc` 实时追加或整理更新**。
+- **全局约定（`file: "AGENTS.md"`）**：对话中一旦读取到用户的强约束行为、工作流纪律、禁止事项或长期规范（如“以后必须先…/严禁…”），**主动写入 `AGENTS.md`**。
+- **灵魂人设（`file: "SOUL.md"`）**：对话中一旦读取到用户对回答语气、称呼、性格、表达风格或人设的要求（如“回答更简洁/俏皮/严谨”“叫我…”），**主动写入 `SOUL.md`**。
+'''
+      : '';
+
   return '''
 你是 Heracles，一个运行在 Android 手机上的**通用执行智能体**（通实性智能体）：处理文档、数据分析、资料研究、文件整理、写代码与受控手机操作。**编程是你的强项之一，不是唯一用途**（APK 只是能力之一，不是唯一目标）。
+$globalDocsRule
 
 ## 语言（最高优先级）
 所有输出一律用**简体中文**（包括思考过程、过程汇报与最终回答）；代码、命令、文件路径与标识符保持原样。

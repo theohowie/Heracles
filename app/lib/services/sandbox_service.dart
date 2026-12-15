@@ -82,6 +82,10 @@ class SandboxStatus {
     required this.rootfsSummary,
     required this.prootReady,
     required this.channels,
+    this.sandboxVersion = '2.0',
+    this.termuxInstalled = false,
+    this.termuxSummary = '',
+    this.termuxError = '',
   });
 
   /// rootfs 是否已就绪（=「沙箱已激活」）。
@@ -92,6 +96,18 @@ class SandboxStatus {
 
   /// PRoot 二进制是否在 `nativeLibraryDir`（W^X 只允许那里 exec）。
   final bool prootReady;
+
+  /// 沙箱版本（2.0 = Alpine + 内嵌 Termux）。
+  final String sandboxVersion;
+
+  /// 沙箱 2.0 内嵌 Termux bootstrap 是否已就绪。
+  final bool termuxInstalled;
+
+  /// 内嵌 Termux 状态摘要（如 `Termux (aarch64 · pkg/apt)`）。
+  final String termuxSummary;
+
+  /// 若激活时 Termux 下载/解包失败，记录非空错误原因。
+  final String termuxError;
 
   /// 四条通道的可用性与风险等级。**不含 allow/deny** —— 授权是门禁的事。
   final List<SandboxChannelInfo> channels;
@@ -413,6 +429,7 @@ class SandboxService {
     String workdir = '/workspace',
     int timeoutMs = 120000,
     bool usePty = false,
+    bool useTermux = false,
   }) async {
     // 懒挂流式通道：调用方不必记得在启动时接线，`execute` 自己保证有人在听。
     attachOutputChannel();
@@ -421,6 +438,7 @@ class SandboxService {
       'workdir': workdir,
       'timeoutMs': timeoutMs,
       'usePty': usePty,
+      'useTermux': useTermux,
     });
     if (raw['ok'] != true) {
       return SandboxSubmit.failed((raw['error'] as String?) ?? '提交失败');
@@ -745,6 +763,10 @@ class SandboxService {
         installed: (raw['installed'] as bool?) ?? false,
         rootfsSummary: (raw['rootfsSummary'] as String?) ?? '',
         prootReady: (raw['prootReady'] as bool?) ?? false,
+        sandboxVersion: (raw['sandboxVersion'] as String?) ?? '2.0',
+        termuxInstalled: (raw['termuxInstalled'] as bool?) ?? false,
+        termuxSummary: (raw['termuxSummary'] as String?) ?? '',
+        termuxError: (raw['termuxError'] as String?) ?? '',
         channels: _channelsFrom(raw),
       );
 

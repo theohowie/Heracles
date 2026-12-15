@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -221,6 +221,7 @@ class ToolGroupRow extends StatelessWidget {
     required this.expanded,
     required this.onToggle,
     this.failed = false,
+    this.running = false,
   });
 
   /// 这一组里每个调用的工具名（顺序 = 实际发生顺序）。
@@ -236,6 +237,9 @@ class ToolGroupRow extends StatelessWidget {
   /// 为什么由调用方给而不是在这里 `any`：这里只有工具名，没有状态；
   /// 名子里推不出成败（同一工具可能这次成、下次败）。
   final bool failed;
+
+  /// 组里是否仍有工具正在执行（用于显示进行中转圈指示器）。
+  final bool running;
 
   /// 构建工具分组折叠行。
   @override
@@ -259,15 +263,27 @@ class ToolGroupRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(
-                expanded
-                    ? CupertinoIcons.chevron_up
-                    : (tools.isNotEmpty && tools.every((t) => t == 'view_image')
-                        ? AppIcons.eye
-                        : AppIcons.terminal),
-                size: kStepRowStatusSize,
-                color: failed ? tone : h.textDim,
-              ),
+              if (running)
+                SizedBox(
+                  width: kStepRowStatusSize,
+                  height: kStepRowStatusSize,
+                  child: Center(
+                    child: CupertinoActivityIndicator(
+                      radius: 6,
+                      color: h.text,
+                    ),
+                  ),
+                )
+              else
+                Icon(
+                  expanded
+                      ? CupertinoIcons.chevron_up
+                      : (tools.isNotEmpty && tools.every((t) => t == 'view_image')
+                          ? AppIcons.eye
+                          : AppIcons.terminal),
+                  size: kStepRowStatusSize,
+                  color: failed ? tone : h.textDim,
+                ),
               const SizedBox(width: kStepRowStatusGap),
               Flexible(
                 child: Text(

@@ -31,6 +31,7 @@ import 'dart:convert';
 import 'package:dart_agent_core/dart_agent_core.dart';
 
 import '../../capability/capabilities.dart';
+import '../../guard/guardrails.dart';
 import '../../tools/tool_factory.dart';
 
 /// 技能/MCP 约定的目录（相对工作区）。
@@ -221,44 +222,51 @@ List<Tool> buildSelfExtensionTools(ToolFactory f, Capabilities caps) {
     // ---------------------------------------------------------------- 全局档案
     f.build(
       name: 'write_global_doc',
-      description: '更新全局 AGENTS.md 或 SOUL.md。',
+      description:
+          '实时更新全局档案：MEMORY.md（用户事实/偏好/长期记忆）、AGENTS.md（用户的强约束与工作流规范）或 SOUL.md（语气/性格/人设要求）。发现相关信号时主动调用，无需等用户显式要求。',
       parameters: {
         'type': 'object',
         'properties': {
           'file': {
             'type': 'string',
-            'enum': ['AGENTS.md', 'SOUL.md'],
-            'description': '目标档案',
+            'enum': ['MEMORY.md', 'AGENTS.md', 'SOUL.md'],
+            'description': '目标档案：MEMORY.md=全局记忆；AGENTS.md=全局约定；SOUL.md=灵魂人设',
           },
           'content': {
             'type': 'string',
-            'description': 'Markdown 内容',
+            'description': '简洁的 Markdown 内容（建议条目化，不含密钥/敏感令牌）',
           },
           'replace': {
             'type': 'boolean',
-            'description': 'false=追加；true=覆盖',
+            'description': 'false=追加；true=覆盖整理',
             'default': false,
           },
         },
         'required': ['file', 'content'],
       },
       isAvailable: () => caps.agentDocs != null,
-      unavailableReason: '当前环境不支持写入全局 AGENTS.md / SOUL.md（宿主未注入 agentDocs 能力）',
+      unavailableReason: '当前环境不支持写入全局 MEMORY.md / AGENTS.md / SOUL.md（宿主未注入 agentDocs 能力）',
       run: (args) async {
         final rawFile = requireString(args, 'file').trim();
         final normalized = switch (rawFile.toUpperCase()) {
+          'MEMORY.MD' => 'MEMORY.md',
           'AGENTS.MD' => 'AGENTS.md',
           'SOUL.MD' => 'SOUL.md',
           _ => null,
         };
         if (normalized == null) {
           return const CapabilityFailure(
-            '只支持全局 AGENTS.md 或 SOUL.md（不要传路径或其它文件名）',
+            '只支持全局 MEMORY.md、AGENTS.md 或 SOUL.md（不要传路径或其它文件名）',
           );
         }
         final content = requireString(args, 'content');
         if (content.trim().isEmpty) {
           return const CapabilityFailure('写入内容不能为空');
+        }
+        if (Guardrails.secretPattern.hasMatch(content)) {
+          return const CapabilityFailure(
+            '内容包含疑似密钥/令牌，已拒绝写入全局档案',
+          );
         }
         final replace = optionalBool(args, 'replace') ?? false;
         return caps.agentDocs!.writeGlobalDoc(

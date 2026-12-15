@@ -50,6 +50,8 @@ class _SandboxScreenState extends State<SandboxScreen> {
   SandboxStatus? _status;
   List<SandboxMount> _mounts = const [];
   bool _activating = false;
+  int _activatePercent = -1;
+  String _activateStage = '';
   bool _resetting = false;
 
   // ---- T2 编译环境（2026-10-29）----
@@ -68,10 +70,18 @@ class _SandboxScreenState extends State<SandboxScreen> {
     super.initState();
     _refresh();
     _refreshSuite();
-    // T2 下载动辄几分钟，进度从流式通道来（`isProgress` 帧）
+    // T2 下载 & 沙箱 2.0 内嵌 Termux 下载进度都从流式通道来（`isProgress` 帧）
+    _service.attachOutputChannel();
     _suiteProgressSub = _service.outputStream.listen((c) {
-      if (!c.isProgress || !_activatingSuite) return;
-      if (!mounted) return;
+      if (!c.isProgress || !mounted) return;
+      if (_activating) {
+        setState(() {
+          _activatePercent = c.progressPercent;
+          if (c.progressMessage.isNotEmpty) _activateStage = c.progressMessage;
+        });
+        return;
+      }
+      if (!_activatingSuite) return;
       setState(() {
         _suitePercent = c.progressPercent;
         if (c.progressMessage.isNotEmpty) _suiteStage = c.progressMessage;
@@ -105,22 +115,32 @@ class _SandboxScreenState extends State<SandboxScreen> {
     });
   }
 
-  /// 激活内置沙箱环境并更新界面状态与提示。
+  /// 激活沙箱 2.0（Alpine rootfs + 内嵌 Termux）并更新界面状态与提示。
   Future<void> _activate() async {
     if (_activating) return;
-    setState(() => _activating = true);
+    setState(() {
+      _activating = true;
+      _activatePercent = -1;
+      _activateStage = tr('正在激活沙箱 2.0（Alpine + 内嵌 Termux）…');
+    });
     final st = await _service.activate();
     if (!mounted) return;
     setState(() {
       _activating = false;
+      _activatePercent = -1;
+      _activateStage = '';
       _status = st;
     });
     if (st.installed) {
-      showIosToast(context, tr('沙箱已激活'));
+      if (st.termuxInstalled) {
+        showIosToast(context, tr('沙箱 2.0（含内嵌 Termux）已激活'));
+      } else if (st.termuxError.isNotEmpty) {
+        showIosToast(context, 'Alpine 已就绪；${st.termuxError}');
+      } else {
+        showIosToast(context, tr('沙箱已激活'));
+      }
       _refresh();
     } else {
-      // activate 的失败原因被客户端收敛进状态形状，这里只能如实
-      // 报「没装上」+ 最可能的下一步（内置失败会走 OCI 兜底，要网）。
       showIosToast(context, tr('激活失败：内置环境不可用时需要联网重试'));
     }
   }
@@ -162,7 +182,7 @@ class _SandboxScreenState extends State<SandboxScreen> {
     return Scaffold(
       backgroundColor: h.bg,
       appBar: AppBar(
-        title: Text(tr('沙箱')),
+        title: Text(tr('沙箱 2.0')),
         leading: IconButton(
           icon: const Icon(AppIcons.back, size: 21),
           onPressed: () => AdaptiveLayout.adaptivePop(context),
@@ -521,9 +541,70 @@ class _SandboxScreenState extends State<SandboxScreen> {
                 ? (st!.rootfsSummary.isEmpty
                       ? tr('内置 Linux 环境已就绪')
                       : st.rootfsSummary)
-                : tr('Alpine Linux · 约 9 MB（离线解包）'),
+                : tr('沙箱 2.0 · Alpine Linux + 内嵌 Termux（termux/termux-packages）'),
             style: TextStyle(fontSize: kBodySize, color: h.textDim, height: 1.5),
           ),
+          if (st != null && installed) ...[
+            const SizedBox(height: HSpace.xs),
+            Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: st.termuxInstalled
+                        ? HColors.successOn(h.dark)
+                        : HColors.warnOn(h.dark),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    st.termuxInstalled
+                        ? '内嵌 ${st.termuxSummary.isEmpty ? "Termux 已就绪" : st.termuxSummary}'
+                        : tr('内嵌 Termux 未激活（需联网下载 bootstrap）'),
+                    style: TextStyle(
+                      fontSize: kBodySize,
+                      color: h.textDim,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+                if (!st.termuxInstalled && !_activating)
+                  GestureDetector(
+                    onTap: _activate,
+                    child: Text(
+                      tr('立即安装'),
+                      style: TextStyle(
+                        fontSize: kBodySize,
+                        fontWeight: FontWeight.w600,
+                        color: h.text,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          if (_activating) ...[
+            const SizedBox(height: HSpace.sm),
+            if (_activateStage.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  _activateStage,
+                  style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                ),
+              ),
+            LinearProgressIndicator(
+              value: _activatePercent >= 0
+                  ? (_activatePercent / 100.0).clamp(0.0, 1.0)
+                  : null,
+              minHeight: 4,
+              backgroundColor: h.border,
+              valueColor: AlwaysStoppedAnimation<Color>(h.text),
+            ),
+          ],
           if (st != null && installed && !st.prootReady) ...[
             const SizedBox(height: HSpace.xs),
             Text(

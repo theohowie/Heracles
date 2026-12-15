@@ -618,6 +618,8 @@ class _ChatScreenState extends State<ChatScreen> {
   final _jev = JevController.shared();
   final TextEditingController _jevInputCtrl = TextEditingController();
   bool _decisionMode = false;
+  bool _drawerOpen = false;
+  bool _endDrawerOpen = false;
 
   /// **用户对每条回答的反馈**（2026-10-13）—— 消息 id → 赞/踩。
   ///
@@ -816,11 +818,12 @@ class _ChatScreenState extends State<ChatScreen> {
   // **不要为了追求压缩比去"优化"这里**，那不是缺陷。
   //
   // key = `stepId + 通道`（`'r'` 思考 / `'t'` 正文）—— 两个通道各攒各的。
-  final Map<String, String> _deltaBuffer = {};
+  final Map<String, StringBuffer> _deltaBuffer = {};
 
-  /// 16ms 帧定时器。**必须在 [dispose] 与 [_stopLive] 里取消** ——
-  /// 否则页面销毁后它还会跑，对着一个已卸载的 State 调 `setState`。
+  /// 流式刷新节流定时器（50ms 基准；大思考体量自动隔拍至 100ms，减少高频全屏重建）。
   Timer? _flushTimer;
+  int _flushSkipTicks = 0;
+  int _lastFollowScrollAtMs = 0;
 
   /// 是否还有**没刷出去的**缓冲内容（测试与诊断用）。
   bool get hasPendingDeltas => _deltaBuffer.isNotEmpty;
@@ -3231,18 +3234,13 @@ class _ChatScreenState extends State<ChatScreen> {
   /// "每个 token 重建一次"—— 正是缓冲要防的那件事。
   void _ensureFlushTimer() {
     _flushTimer ??= Timer.periodic(
-      const Duration(milliseconds: 16),
+      const Duration(milliseconds: 50),
       (_) => _flushDeltas(),
     );
   }
 
   /// 把缓冲里的增量**一次性**并进 `_messages`，然后只 `setState` 一次。
-  ///
-  /// ## 两条轨（思考 / 正文）分别攒
-  ///
-  /// 缓冲 key 是 `stepId + 通道`，所以一次 flush 里两个通道的增量
-  /// **各归各的**，绝不会因为"同一次 flush"而被粘到一起 ——
-  /// 粘了用户就再也分不清哪句是思考、哪句是答案（`docs/25` §2 错误一）。
+  /// 当思考体量较大（> 4000 字符）时自动隔拍合并（~100ms），避免高频大文本排版卡顿。
   void _flushDeltas() {
     if (_deltaBuffer.isEmpty) return;
     if (!mounted) {
@@ -3250,10 +3248,32 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
 
-    // 先摘出来再改 UI：flush 期间可能又有新 delta 进来（Timer 回调是同步的，
-    // 但 setState 之后的重建流程不是），摘出来保证"这一帧的内容"是确定的
-    final pending = Map<String, String>.from(_deltaBuffer);
+    // 检查当前是否有大体量思考流正在进行；有则隔一拍再刷，降低大思考流式重建频率
+    var heavyThinking = false;
+    for (final key in _deltaBuffer.keys) {
+      if (!key.endsWith('|$_trackReasoning')) continue;
+      final sep = key.indexOf('|');
+      if (sep <= 0) continue;
+      final msgId = _streamStepIds[key.substring(0, sep)];
+      if (msgId == null) continue;
+      final idx = _stepIndexOf(msgId);
+      if (idx >= 0 && (_messages[idx] as HStepStream).reasoning.length > 4000) {
+        heavyThinking = true;
+        break;
+      }
+    }
+    if (heavyThinking && _flushSkipTicks < 1) {
+      _flushSkipTicks++;
+      return;
+    }
+    _flushSkipTicks = 0;
+
+    final pending = <String, String>{};
+    _deltaBuffer.forEach((k, buf) {
+      if (buf.isNotEmpty) pending[k] = buf.toString();
+    });
     _deltaBuffer.clear();
+    if (pending.isEmpty) return;
 
     setState(() {
       pending.forEach((key, chunk) {
@@ -3274,10 +3294,7 @@ class _ChatScreenState extends State<ChatScreen> {
       });
     });
 
-    // 新内容到了 —— 由**跟随状态**决定滚不滚（2026-10-23）。
-    // 注意这里**不能**无条件 `_scrollToBottom()`：那正是「用户上滑回看时
-    // 被拽回底部」的根因（用户原话见 [_stickToBottom]）。
-    _followBottomIfNeeded();
+    _followBottomIfNeeded(throttled: true);
   }
 
   /// 缓冲 key 的两条轨。
@@ -3338,7 +3355,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final track =
         e.type == AgentEvent.kReasoningDelta ? _trackReasoning : _trackText;
     final key = _bufKey(stepId, track);
-    _deltaBuffer[key] = (_deltaBuffer[key] ?? '') + delta;
+    (_deltaBuffer[key] ??= StringBuffer()).write(delta);
   }
 
   /// `step_ended` —— 收口：用**最终完整文本**替换逐字草稿，并格式化。
@@ -3389,7 +3406,7 @@ class _ChatScreenState extends State<ChatScreen> {
     for (final track in [_trackReasoning, _trackText]) {
       final key = _bufKey(stepId, track);
       final v = _deltaBuffer.remove(key);
-      if (v != null && v.isNotEmpty) pending[key] = v;
+      if (v != null && v.isNotEmpty) pending[key] = v.toString();
     }
     if (pending.isEmpty) return;
     pending.forEach((key, chunk) {
@@ -3481,12 +3498,15 @@ class _ChatScreenState extends State<ChatScreen> {
   ///
   /// · 跟随中 ⇒ 滚到底（视口始终贴着最新内容）
   /// · 不跟随 ⇒ **绝不碰滚动位置**，只亮「回到底部」按钮
-  void _followBottomIfNeeded() {
+  void _followBottomIfNeeded({bool throttled = false}) {
     if (!_stickToBottom) {
-      // 不跟随：只亮按钮。用 setState 而不是裸赋值 —— 否则这一帧
-      // 不会重建，按钮要等下一次别的 setState 才冒出来。
       if (!_hasNewContent && mounted) setState(() => _hasNewContent = true);
       return;
+    }
+    if (throttled) {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (now - _lastFollowScrollAtMs < 80) return;
+      _lastFollowScrollAtMs = now;
     }
     _scrollToBottom();
   }
@@ -7053,10 +7073,25 @@ class _ChatScreenState extends State<ChatScreen> {
     //
     // ★ 2026-12-02（用户报「决策页按返回直接退出 App」）：决策模式是同一主界面
     //   的另一种形态，不是新路由 —— 系统返回键/手势在这里**应该回到工作模式**。
+    final isMinimal =
+        widget.settings.value.themeStyle == AppThemeStyle.minimal;
+    final decisionAllowed =
+        !isMinimal && widget.settings.value.decisionEntryEnabled;
+    final effectiveDecisionMode = _decisionMode && decisionAllowed;
+
     return PopScope(
-      canPop: !_decisionMode,
+      canPop: !effectiveDecisionMode && !_drawerOpen && !_endDrawerOpen,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        final scaffold = _scaffoldKey.currentState;
+        if (scaffold?.isDrawerOpen == true) {
+          scaffold!.closeDrawer();
+          return;
+        }
+        if (scaffold?.isEndDrawerOpen == true) {
+          scaffold!.closeEndDrawer();
+          return;
+        }
         if (_decisionMode) setState(() => _decisionMode = false);
       },
       child: ThemedBackground(
@@ -7161,8 +7196,16 @@ class _ChatScreenState extends State<ChatScreen> {
       drawerEnableOpenDragGesture: !isTablet,
       drawerEdgeDragWidth: 200,
       onDrawerChanged: (open) {
+        if (_drawerOpen != open) {
+          setState(() => _drawerOpen = open);
+        }
         // 抽屉打开时静默刷新 —— 会话可能在别处变化
         if (open && !_loading) _reload(silent: true);
+      },
+      onEndDrawerChanged: (open) {
+        if (_endDrawerOpen != open) {
+          setState(() => _endDrawerOpen = open);
+        }
       },
       drawer: isTablet ? null : buildWorkspaceDrawerWidget(embedded: false),
       endDrawer: isTablet
@@ -7294,10 +7337,92 @@ class _ChatScreenState extends State<ChatScreen> {
                 ],
                 Builder(
                   builder: (_) {
-                    final showDecisionEntry =
-                        widget.settings.value.decisionEntryEnabled ||
-                            _jev.cloudKeyPresent ||
-                            _decisionMode;
+                    final openSidebar = isTablet
+                        ? () => _toggleTabletLeft(layoutTier)
+                        : () => _scaffoldKey.currentState?.openDrawer();
+
+                    // ★ 简洁模式：左上角只保留极简圆形侧边栏按钮（类似参考图）
+                    if (isMinimal) {
+                      return Tooltip(
+                        message: tr('侧边栏'),
+                        child: GestureDetector(
+                          key: const Key('minimal-drawer-btn'),
+                          onTap: openSidebar,
+                          behavior: HitTestBehavior.opaque,
+                          child: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: h.surface,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: h.border),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(
+                                    alpha: h.dark ? 0.30 : 0.06,
+                                  ),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            alignment: Alignment.center,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 16,
+                                  height: 2,
+                                  decoration: BoxDecoration(
+                                    color: h.text,
+                                    borderRadius: BorderRadius.circular(1),
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                Container(
+                                  width: 11,
+                                  height: 2,
+                                  decoration: BoxDecoration(
+                                    color: h.text,
+                                    borderRadius: BorderRadius.circular(1),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+
+                    // ★ 修复 #1：严格按通用设置「决策模式入口」开关控制；
+                    //   关闭时不再显示决策入口，改为侧边栏图标按钮（点击打开左侧边栏）。
+                    if (!decisionAllowed) {
+                      return Tooltip(
+                        message: tr('打开侧边栏'),
+                        child: GestureDetector(
+                          key: const Key('topbar-drawer-btn'),
+                          onTap: openSidebar,
+                          behavior: HitTestBehavior.opaque,
+                          child: Container(
+                            width: 37,
+                            height: 37,
+                            decoration: BoxDecoration(
+                              color: h.surfaceAlt,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: h.border),
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              Icons.menu_rounded,
+                              size: 20,
+                              color: h.text,
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+
                     final brandIcon = Stack(
                       clipBehavior: Clip.none,
                       children: [
@@ -7310,31 +7435,32 @@ class _ChatScreenState extends State<ChatScreen> {
                             fit: BoxFit.cover,
                           ),
                         ),
-                        if (showDecisionEntry)
-                          Positioned(
-                            right: -5,
-                            bottom: -5,
-                            child: Container(
-                              width: 17,
-                              height: 17,
-                              decoration: BoxDecoration(
-                                color: h.text,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: h.bg, width: 1.5),
-                              ),
-                              child: Icon(
-                                _decisionMode ? Icons.forum : Icons.balance,
-                                size: 10,
-                                color: h.bg,
-                              ),
+                        Positioned(
+                          right: -5,
+                          bottom: -5,
+                          child: Container(
+                            width: 17,
+                            height: 17,
+                            decoration: BoxDecoration(
+                              color: h.text,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: h.bg, width: 1.5),
+                            ),
+                            child: Icon(
+                              effectiveDecisionMode
+                                  ? Icons.forum
+                                  : Icons.balance,
+                              size: 10,
+                              color: h.bg,
                             ),
                           ),
+                        ),
                       ],
                     );
-                    if (!showDecisionEntry) return brandIcon;
                     return Tooltip(
-                      message:
-                          _decisionMode ? tr('切换回工作模式') : tr('切换到决策模式'),
+                      message: effectiveDecisionMode
+                          ? tr('切换回工作模式')
+                          : tr('切换到决策模式'),
                       child: GestureDetector(
                         onTap: _toggleDecisionMode,
                         behavior: HitTestBehavior.opaque,
@@ -7408,21 +7534,23 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                 ],
               )
-            : Text(
-                _decisionMode
-                    ? tr('决策')
-                    : (_activeSession?.title ?? _workspaceName),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.start,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: h.text,
-                ),
-              ),
+            : isMinimal
+                ? const SizedBox.shrink()
+                : Text(
+                    effectiveDecisionMode
+                        ? tr('决策')
+                        : (_activeSession?.title ?? _workspaceName),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.start,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: h.text,
+                    ),
+                  ),
         actions: [
-          _decisionMode ? _jevTopStatus(h) : _topMetrics(h),
+          effectiveDecisionMode ? _jevTopStatus(h) : _topMetrics(h),
           if (isTablet)
             Padding(
               padding: const EdgeInsets.only(right: 12),
@@ -7571,18 +7699,22 @@ class _ChatScreenState extends State<ChatScreen> {
                                   child: Opacity(
                                     opacity:
                                         _anchoringSessionBottom ? 0.0 : 1.0,
-                                    child: ListView.builder(
-                                      controller: _scroll,
-                                      padding: const EdgeInsets.fromLTRB(
-                                          HSpace.lg,
-                                          HSpace.lg,
-                                          HSpace.lg,
-                                          HSpace.sm),
-                                      // ★ 2026-10-23：不再直接遍历 `_messages` —— 中间插了一层
-                                      //   **折叠**（连续工具行合并成一行，用户要求见 `_displayRows`）。
-                                      itemCount: _displayRows.length,
-                                      itemBuilder: (_, i) =>
-                                          _buildDisplayRow(_displayRows[i], h),
+                                    child: Builder(
+                                      builder: (_) {
+                                        final rows = _displayRows;
+                                        return ListView.builder(
+                                          controller: _scroll,
+                                          padding: const EdgeInsets.fromLTRB(
+                                              HSpace.lg,
+                                              HSpace.lg,
+                                              HSpace.lg,
+                                              HSpace.sm),
+                                          itemCount: rows.length,
+                                          itemBuilder: (_, i) => RepaintBoundary(
+                                            child: _buildDisplayRow(rows[i], h),
+                                          ),
+                                        );
+                                      },
                                     ),
                                   ),
                                 ),
@@ -7713,6 +7845,7 @@ class _ChatScreenState extends State<ChatScreen> {
             // 即：**不让用户在不知情的情况下撞上禁用的输入框**。
             enabled: !_inputBlocked || _queuedSendEnabled,
             busy: _busy,
+            minimalMode: isMinimal,
             // 按钮语义也要分清：只有**当前会话**在跑时才是"停止"，
             // 别的会话在跑时显示"等待" —— 否则用户在 B 看到"停止"会以为能停 B 的东西
             stopLabel: _currentSessionRunning,
@@ -8572,6 +8705,9 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     }
 
+    final isMinimalDetail =
+        widget.settings.value.stepDetail == StepDetail.minimal;
+
     bool isCollapsibleThinking(HMessage msg) {
       if (msg is! HStepStream || !msg.finished) return false;
       final body = msg.text.trim();
@@ -8608,7 +8744,11 @@ class _ChatScreenState extends State<ChatScreen> {
             }
           }
         }
-        if (toolCalls.isNotEmpty && visibleItems.length >= 2) {
+        // ★ 精简模式（StepDetail.minimal）：以每一次「正文汇报」为轮次边界，
+        //   本轮正文汇报上方产生的所有工具调用（哪怕只有 1 个）统一收进收缩态工具组。
+        final shouldGroup = toolCalls.isNotEmpty &&
+            (isMinimalDetail ? true : visibleItems.length >= 2);
+        if (shouldGroup) {
           out.add(_ToolGroupRow(
             anchor: i,
             items: visibleItems,
@@ -8689,6 +8829,7 @@ class _ChatScreenState extends State<ChatScreen> {
               tools: [for (final c in calls) c.tool],
               expanded: isExpanded,
               failed: calls.any((c) => c.status == ToolStatus.failure),
+              running: calls.any((c) => c.status == ToolStatus.running),
               onToggle: () => setState(() {
                 if (isExpanded) {
                   _expandedToolGroups.remove(anchor);

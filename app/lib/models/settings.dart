@@ -55,6 +55,7 @@ enum AppAppearance {
 /// 方向；极光、活力来自概念图里的两套配色。
 enum AppThemeStyle {
   bw('黑白', '默认：只用黑、白、灰'),
+  minimal('简洁模式', '极简对话：单行输入框 + 精简顶栏'),
   mist('柔雾', '奶油底 + 淡紫 + 薄荷'),
   aurora('极光', '深色底 + 紫青极光'),
   vitality('活力', '暖底 + 珊瑚橙');
@@ -701,7 +702,7 @@ class AppSettings {
     this.customPetSprites = const <PetSprite>[],
     this.developerMode = false,
     this.decisionEntryEnabled = false,
-    this.sessionBudgetAlertCny = 0,
+    this.sessionBudgetAlertCny = 5,
     this.allowSelfSignedCerts = false,
     this.privacyRedactEnabled = false,
     this.providers = defaultProviders,

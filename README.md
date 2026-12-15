@@ -23,9 +23,9 @@ Language: [English](README_EN.md) | 中文
 
 > **Official Website / 项目官网**：https://theohowie.github.io/Heracles/ ｜ **AI Index (`llms.txt`)**：https://theohowie.github.io/Heracles/llms.txt
 >
-> **Latest Release / 正式版本**：**v1.1.2**（`1.1.2+57` · 2026-12-15 · `arm64-only` · Android 12+ · 手机/平板自适应三栏布局）
+> **Latest Release / 正式版本**：**v1.1.3**（`1.1.3+58` · 2026-12-15 · `arm64-only` · Android 12+ · 简洁模式 · 沙箱 2.0 内嵌 Termux）
 >
-> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.1.2) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.1.2) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [代码规范 `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
+> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.1.3) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.1.3) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [代码规范 `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
 
 Tip：我们鼓励贡献者为稳定性高的代码提交 PR，而不是仅将修改保留在自己的 Fork 仓库中。
 
@@ -56,7 +56,7 @@ Tip：我们鼓励贡献者为稳定性高的代码提交 PR，而不是仅将�
 接上内置沙箱或设备工具链之后，它还能**直接在这台手机上**编译、重打包、签名并安装 APK。
 模型用**你自己的 API Key**（BYOK）跑在云端，手机上不加载聊天模型；本地只跑离线语音识别与（可选的）JEV 小模型文件。
 
-> **正式版本（v1.1.2）**：在 v1.1.1 平板端全覆盖自适应基础上，完成全量产品路线图升级（费用估算与预算提醒、LaTeX 公式渲染、代码高亮手改保存、本地隐私双向脱敏、配置一键备份迁移、TTFT/吞吐可观测、16:9 主题 PPTX/DOCX 插图/A4 PDF 导出、SAF↔沙箱双向同步、沙箱原生 git+SSH、自动化 Cron 与外部 Intent、批量作业审阅汇总、持久终端与快捷键栏、沙箱快照与本地端口预览、大项目 Repo-Map 索引、Anthropic 思考档位 wire 修复）与 **899/899** 后端单测门禁。已知边界见 [已知限制与未验证](#10-已知限制与未验证)。
+> **正式版本（v1.1.3）**：新增**简洁模式**主题（单行悬浮输入 + 极简顶栏，聚焦自动展开）、**沙箱 2.0 内嵌 Termux**（一键激活即可同时拥有 Alpine 与内嵌 Termux，支持 `pkg`/`apt`）、**沉浸式交互终端**（箱内直接敲命令 + 自定义背景/字体配色与 `color` 命令）、**长思考与高速流式输出流畅度大幅提升**、**精简模式下按每轮正文汇报自动聚合收起工具调用**、**AI 实时主动维护全局记忆/约定/人设**，以及设置页分组整理与独立「手机操控」入口。已知边界见 [已知限制与未验证](#10-已知限制与未验证)。
 
 ---
 
@@ -506,11 +506,11 @@ flowchart LR
 
 ### 6.1 安装
 
-从 [码云 Gitee Releases（国内默认）](https://gitee.com/theohowie/heracles/releases/tag/v1.1.0) 或 [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.1.0) 下载 APK，当前版本 **v1.1.0**（2026-12-12 · 正式版首版）：
+从 [码云 Gitee Releases（国内默认）](https://gitee.com/theohowie/heracles/releases/tag/v1.1.3) 或 [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.1.3) 下载 APK，当前版本 **v1.1.3**（2026-12-15）：
 
-- 码云直链：[`Heracles-v1.1.0-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.1.0/Heracles-v1.1.0-arm64.apk) · **51.6 MiB**（54,075,447 字节）· `versionCode 55` · **仅 arm64-v8a**
-- GitHub 直链：[`Heracles-v1.1.0-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.1.0/Heracles-v1.1.0-arm64.apk)
-- 校验：`sha256 = 907C51D2A5D1E21D9CE39E138B3A4D162797CB723F3DF64385C740394C12E49D`
+- 码云直链：[`Heracles-v1.1.3-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk) · **51.7 MiB**（54,202,933 字节）· `versionCode 58` · **仅 arm64-v8a**
+- GitHub 直链：[`Heracles-v1.1.3-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk)
+- 校验：`sha256 = 588CF3BE8AB3CD4D3484C32F9EB8D9296E59A0E5E1D8F071A6B6AD2166EB42E1`
 - 应用内更新：安装后进入 `设置 → 关于 Heracles` 可一键直达项目官网或手动检查更新，启动时也会默认从 Gitee 自动检测新版本并弹窗展示更新日志。
 
 要求 **Android 12（API 31）及以上**、**arm64（arm64-v8a）** 手机。

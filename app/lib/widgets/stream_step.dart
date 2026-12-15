@@ -376,7 +376,9 @@ class _StreamStepViewState extends State<StreamStepView> {
   /// 原来那个 `max` 参数（结束态传 90）再没有调用方 —— 一起删掉，不留死参数。
   static String _tail(String s) {
     const max = 60;
-    final t = s.replaceAll('\n', ' ').trim();
+    // 只取尾部 240 字符做清洗，避免长思考每次流式刷新对数万字全文执行 replaceAll
+    final slice = s.length > 240 ? s.substring(s.length - 240) : s;
+    final t = slice.replaceAll('\n', ' ').trim();
     if (t.length <= max) return t;
     return '…${t.substring(t.length - max)}';
   }
@@ -480,43 +482,78 @@ class _StreamStepViewState extends State<StreamStepView> {
     );
   }
 
+  static const int _kStreamingReasoningWindowChars = 3200;
+  static const int _kChunkedReasoningThreshold = 4000;
+  int _lastReasoningScrollAtMs = 0;
+
   /// **思考过程** —— 淡色 + 缩进 + 斜体。
-  ///
-  /// ⚠️ 不做 Markdown：思考内容里常出现 `*`、`#`、`` ` ``，
-  /// 逐字过程中把它们渲染成格式会让文字**跳来跳去**。
+  /// 大体量思考性能优化：
+  /// - 流式进行中超过 3200 字时只渲染最新尾部窗口，避免数万字每帧全量排版卡顿；
+  /// - 结束后超过 4000 字时按段落用 ListView.builder 懒加载，保证展开与滚动流畅。
   Widget _reasoning(Hue h) {
-    // 流式中贴底跟随：用户没滚开时，新出的思考自动跟上；
-    // 用户已经往上滚了就不抢（差值 >60 视为在回看）。
-    if (!widget.step.finished) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_reasoningScroll.hasClients) return;
-        final pos = _reasoningScroll.position;
-        if (pos.maxScrollExtent - pos.pixels < 60) {
-          _reasoningScroll.jumpTo(pos.maxScrollExtent);
-        }
-      });
+    final fullText = widget.step.reasoning;
+    final streaming = !widget.step.finished;
+
+    if (streaming) {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (now - _lastReasoningScrollAtMs >= 100) {
+        _lastReasoningScrollAtMs = now;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_reasoningScroll.hasClients) return;
+          final pos = _reasoningScroll.position;
+          if (pos.maxScrollExtent - pos.pixels < 60) {
+            _reasoningScroll.jumpTo(pos.maxScrollExtent);
+          }
+        });
+      }
     }
+
+    final textStyle = TextStyle(
+      fontSize: kBodySize,
+      height: 1.55,
+      fontStyle: FontStyle.italic,
+      color: h.textDim,
+    );
+
+    final Widget content;
+    if (streaming && fullText.length > _kStreamingReasoningWindowChars) {
+      final windowed =
+          '…\n${fullText.substring(fullText.length - _kStreamingReasoningWindowChars)}';
+      content = SingleChildScrollView(
+        controller: _reasoningScroll,
+        child: Text(windowed, style: textStyle),
+      );
+    } else if (!streaming && fullText.length > _kChunkedReasoningThreshold) {
+      final paragraphs = fullText.split('\n\n');
+      content = ListView.builder(
+        controller: _reasoningScroll,
+        shrinkWrap: true,
+        itemCount: paragraphs.length,
+        itemBuilder: (_, idx) => Padding(
+          padding: EdgeInsets.only(
+            bottom: idx < paragraphs.length - 1 ? 8 : 0,
+          ),
+          child: Text(paragraphs[idx], style: textStyle),
+        ),
+      );
+    } else {
+      content = SingleChildScrollView(
+        controller: _reasoningScroll,
+        child: Text(fullText, style: textStyle),
+      );
+    }
+
     return Padding(
       // 缩进到标题行标签起点（23），与工具行明细同一左线
       padding: const EdgeInsets.only(left: 23),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: 240),
-        child: Scrollbar(
-          controller: _reasoningScroll,
-          thickness: 3,
-          radius: const Radius.circular(2),
-          child: SingleChildScrollView(
+        child: RepaintBoundary(
+          child: Scrollbar(
             controller: _reasoningScroll,
-            child: Text(
-              widget.step.reasoning,
-              // **只做轻量装饰，不做 Markdown**：思考是过程，不是成品
-              style: TextStyle(
-                fontSize: kBodySize,
-                height: 1.55,
-                fontStyle: FontStyle.italic,
-                color: h.textDim,
-              ),
-            ),
+            thickness: 3,
+            radius: const Radius.circular(2),
+            child: content,
           ),
         ),
       ),

@@ -80,6 +80,9 @@ class SandboxBridge(
     private val baseDir: File =
         File(context.filesDir, BASE_DIR_NAME).apply { mkdirs() }
 
+    /** 沙箱 2.0 内嵌 Termux 运行时（GitHub termux/termux-packages bootstrap + PRoot）。 */
+    private val embeddedTermux = EmbeddedTermuxRuntime(context, baseDir)
+
     /** 四通道汇总器（实现 runtime 的 ChannelQuery SPI）。 */
     private val channelManager = ChannelManager(context)
 
@@ -406,9 +409,30 @@ class SandboxBridge(
 
             "activate" -> {
                 val ociRef = call.argument<String>("ociRef")
+                val progressId = nextExecutionId()
                 scope.launch {
-                    val ok = withContext(Dispatchers.IO) { activateRootfs(ociRef) }
-                    reply(result, mapOf("ok" to ok) + statusMap())
+                    val outcome = withContext(Dispatchers.IO) {
+                        emitProgress(progressId, 0L, -1L, "激活 Alpine 沙箱")
+                        val rootfsOk = activateRootfs(ociRef)
+                        var termuxError: String? = null
+                        if (rootfsOk) {
+                            val termuxRes = embeddedTermux.activate { done, total, stage ->
+                                emitProgress(progressId, done, total, stage)
+                            }
+                            if (!termuxRes.ok) {
+                                termuxError = termuxRes.error
+                            }
+                        }
+                        rootfsOk to termuxError
+                    }
+                    val (ok, termuxError) = outcome
+                    reply(
+                        result,
+                        mapOf(
+                            "ok" to ok,
+                            if (termuxError != null) "termuxError" to termuxError else "termuxError" to "",
+                        ) + statusMap(),
+                    )
                 }
             }
 
@@ -418,7 +442,12 @@ class SandboxBridge(
                 val workdir = call.argument<String>("workdir") ?: "/workspace"
                 val timeoutMs = (call.argument<Number>("timeoutMs"))?.toLong() ?: 120_000L
                 val usePty = call.argument<Boolean>("usePty") ?: false
-                executeAsync(command, workdir, timeoutMs, usePty, result)
+                val useTermux = call.argument<Boolean>("useTermux") ?: false
+                if (useTermux) {
+                    executeTermuxAsync(command, workdir, timeoutMs, result)
+                } else {
+                    executeAsync(command, workdir, timeoutMs, usePty, result)
+                }
             }
 
             "readFile" -> {
@@ -488,7 +517,10 @@ class SandboxBridge(
                 val snapshot = call.argument<String>("snapshot") ?: ""
                 scope.launch {
                     val r = withContext(Dispatchers.IO) {
-                        runCatching { runBlocking { core.resetRootfs(snapshot) } }
+                        runCatching {
+                            if (snapshot.isBlank()) embeddedTermux.reset()
+                            runBlocking { core.resetRootfs(snapshot) }
+                        }
                     }
                     reply(result, r.fold(
                         onSuccess = { st ->
@@ -498,6 +530,9 @@ class SandboxBridge(
                                 "ok" to true,
                                 "installed" to st.installed,
                                 "rootfsSummary" to rootfsSummary(),
+                                "sandboxVersion" to "2.0",
+                                "termuxInstalled" to embeddedTermux.isInstalled(),
+                                "termuxSummary" to embeddedTermux.summary(),
                                 // ★ 必须带上：Dart 侧 `_statusFrom` 用 installed && prootReady
                                 //   判「就绪」，少了它重置后会被误判成未就绪
                                 //   （2026-10-29 单测抓到）。
@@ -965,12 +1000,67 @@ class SandboxBridge(
         override fun isCancelled(): Boolean = false
     }
 
+    /** 在 IO 线程异步执行内嵌 Termux 命令并通过输出通道推流。 */
+    private fun executeTermuxAsync(
+        command: String,
+        workdir: String,
+        timeoutMs: Long,
+        result: MethodChannel.Result,
+    ) {
+        val id = nextExecutionId()
+        reply(result, mapOf("ok" to true, "id" to id))
+
+        scope.launch(Dispatchers.IO) {
+            try {
+                val outcome = embeddedTermux.executeStreaming(
+                    command = command,
+                    workdir = workdir,
+                    timeoutMs = timeoutMs,
+                ) { stream, chunk ->
+                    mainHandler.post {
+                        outputChannel?.invokeMethod(
+                            "output",
+                            mapOf("id" to id, "stream" to stream, "chunk" to chunk),
+                        )
+                    }
+                }
+                val resultMap = mapOf(
+                    "exitCode" to outcome.exitCode,
+                    "stdout" to outcome.stdout,
+                    "stderr" to outcome.stderr,
+                    "durationMs" to outcome.durationMs,
+                    "timedOut" to outcome.timedOut,
+                    "cancelled" to false,
+                    "truncated" to false,
+                )
+                mainHandler.post {
+                    outputChannel?.invokeMethod("done", mapOf("id" to id, "result" to resultMap))
+                }
+            } catch (e: Throwable) {
+                mainHandler.post {
+                    outputChannel?.invokeMethod(
+                        "error",
+                        mapOf(
+                            "id" to id,
+                            "code" to SandboxException.CODE_INTERNAL,
+                            "message" to "${e.javaClass.simpleName}: ${e.message}",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
     /** 组装沙箱安装状态、体积摘要与通道可用性映射。 */
-    private fun statusMap(): Map<String, Any?> {        val status = runCatching { core.rootfs.status() }.getOrNull()
+    private fun statusMap(): Map<String, Any?> {
+        val status = runCatching { core.rootfs.status() }.getOrNull()
         return mapOf(
             "ok" to true,
             "installed" to (status?.installed ?: false),
             "rootfsSummary" to rootfsSummary(),
+            "sandboxVersion" to "2.0",
+            "termuxInstalled" to embeddedTermux.isInstalled(),
+            "termuxSummary" to embeddedTermux.summary(),
             "prootReady" to (File(context.applicationInfo.nativeLibraryDir, "libproot.so").isFile),
             "channels" to channelsMaps(),
         )

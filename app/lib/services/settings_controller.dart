@@ -312,7 +312,7 @@ class SettingsController extends ValueNotifier<AppSettings> {
       customPetSprites: _decodePetSprites(_prefs.getString(_kCustomPetSprites)),
       developerMode: _prefs.getBool(_kDeveloperMode) ?? false,
       decisionEntryEnabled: _prefs.getBool(_kDecisionEntryEnabled) ?? false,
-      sessionBudgetAlertCny: _prefs.getDouble(_kSessionBudgetAlertCny) ?? 0.0,
+      sessionBudgetAlertCny: _prefs.getDouble(_kSessionBudgetAlertCny) ?? 5.0,
       allowSelfSignedCerts: _prefs.getBool(_kAllowSelfSignedCerts) ?? false,
       privacyRedactEnabled: _prefs.getBool(_kPrivacyRedactEnabled) ?? false,
       providers: providers,

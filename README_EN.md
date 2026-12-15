@@ -23,9 +23,9 @@ Language: English | [中文](README.md)
 
 > **Official Website**: https://theohowie.github.io/Heracles/ ｜ **AI Index (`llms.txt`)**: https://theohowie.github.io/Heracles/llms.txt
 >
-> **Latest Release**: **v1.1.0** (`1.1.0+55` · 2026-12-12 · first formal release · `arm64-only` · Android 12+; all later versions continue to be maintained from `v1.1.0`)
+> **Latest Release**: **v1.1.3** (`1.1.3+58` · 2026-12-15 · `arm64-only` · Android 12+ · Minimal Mode · Sandbox 2.0 with embedded Termux)
 >
-> ⬇️ [**Gitee Releases (default direct download in China)**](https://gitee.com/theohowie/heracles/releases/tag/v1.1.0) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.1.0) ｜ 📄 [Interface contract `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [Design language `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [Coding guidelines `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
+> ⬇️ [**Gitee Releases (default direct download in China)**](https://gitee.com/theohowie/heracles/releases/tag/v1.1.3) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.1.3) ｜ 📄 [Interface contract `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [Design language `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [Coding guidelines `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
 
 Tip: we encourage contributors to submit PRs for stable improvements rather than keeping changes only in their own fork.
 
@@ -56,7 +56,7 @@ You describe a task in plain language and it reads code, edits files and runs co
 once the built-in sandbox or the device toolchain is connected, it can also **compile, repackage, sign and install an APK right on this phone**.
 Models run in the cloud with **your own API key** (BYOK) — no chat model is loaded on the phone; locally it only runs offline speech recognition and the (optional) JEV small model files.
 
-> **Formal release (v1.1.0)**: pre-launch security hardening is complete, API-key leak redaction is in place, open-source license notices are verified, and the 891/891 backend unit-test gate passes. All future versions continue from `v1.1.0`. Known boundaries are listed in [Known Limits & Unverified](#10-known-limits--unverified).
+> **Formal release (v1.1.3)**: introduces the new **Minimal Mode** theme (single-line floating input bar that expands on focus + clean top bar), **Sandbox 2.0 with embedded Termux** (one-tap activation for both Alpine and built-in Termux with `pkg`/`apt`), an **inline interactive terminal** with customizable background/font colors, smoother streaming and long-thinking rendering, per-round tool grouping in minimal view, automatic real-time updates for global memory / `AGENTS.md` / `SOUL.md`, a reorganized Settings layout, and a dedicated Phone Control settings entry. Known boundaries are listed in [Known Limits & Unverified](#10-known-limits--unverified).
 
 ---
 
@@ -503,11 +503,11 @@ flowchart LR
 
 ### 6.1 Installation
 
-Download the APK from [Gitee Releases (default in China)](https://gitee.com/theohowie/heracles/releases/tag/v1.1.0) or [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.1.0). The current version is **v1.1.0** (2026-12-12, first formal release):
+Download the APK from [Gitee Releases (default in China)](https://gitee.com/theohowie/heracles/releases/tag/v1.1.3) or [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.1.3). The current version is **v1.1.3** (2026-12-15):
 
-- Gitee direct link: [`Heracles-v1.1.0-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.1.0/Heracles-v1.1.0-arm64.apk) · **51.6 MiB** (54,075,447 bytes) · `versionCode 55` · **arm64-v8a only**
-- GitHub direct link: [`Heracles-v1.1.0-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.1.0/Heracles-v1.1.0-arm64.apk)
-- Checksum: `sha256 = 907C51D2A5D1E21D9CE39E138B3A4D162797CB723F3DF64385C740394C12E49D`
+- Gitee direct link: [`Heracles-v1.1.3-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk) · **51.7 MiB** (54,202,933 bytes) · `versionCode 58` · **arm64-v8a only**
+- GitHub direct link: [`Heracles-v1.1.3-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk)
+- Checksum: `sha256 = 588CF3BE8AB3CD4D3484C32F9EB8D9296E59A0E5E1D8F071A6B6AD2166EB42E1`
 - In-app updates: after installing, go to `Settings → About Heracles` to jump to the official website or check for updates manually; on startup the app also checks Gitee for new versions by default and shows the release notes in a dialog.
 
 Requires **Android 12 (API 31) or higher** and an **arm64 (arm64-v8a)** phone.
