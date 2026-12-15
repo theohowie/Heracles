@@ -1129,7 +1129,7 @@ export function buildAllSubpages() {
           <h2>2. Official Website (theohowie.github.io/Heracles/)</h2>
           <ul class="clean-list">
             <li><strong>Static Hosting</strong>: Hosted on GitHub Pages. Standard web server logs are governed by GitHub's privacy statement.</li>
-            <li><strong>Optional Consented Analytics (GA4)</strong>: When a Google Analytics 4 Measurement ID is configured, analytics scripts load <em>only</em> after you click Accept in the consent prompt and honor browser Do Not Track settings. When unconfigured, zero third-party analytics requests are made.</li>
+            <li><strong>Privacy-First Cookieless Analytics (Umami)</strong>: We use cookieless Umami Cloud analytics to measure aggregate page views, traffic sources, country/device breakdowns, and button clicks (APK download, GitHub, Releases, Documentation). No cookies or personal identifiers are stored, and browser Do Not Track (DNT) is honored automatically.</li>
             <li><strong>Conversion Events</strong>: Only aggregate button click events (such as APK download button clicks, GitHub links, and documentation links) are measured when consented — never personal data or device identifiers.</li>
           </ul>
           <p><button type="button" class="btn-outline" onclick="window.HeraclesAnalytics && window.HeraclesAnalytics.resetConsent()">Manage Analytics Preference</button></p>
@@ -1168,7 +1168,7 @@ export function buildAllSubpages() {
           <h2>二、官方网站（theohowie.github.io/Heracles/）</h2>
           <ul class="clean-list">
             <li><strong>静态托管</strong>：官网托管于 GitHub Pages，基础访问日志遵循 GitHub 隐私政策。</li>
-            <li><strong>可选匿名访问统计（GA4）</strong>：仅当站点配置了有效的 GA4 Measurement ID 且你在弹窗中点击「同意」后，才会加载统计脚本，并尊重浏览器的 Do Not Track 设置；未配置时不发起任何第三方统计请求。</li>
+            <li><strong>无 Cookie 隐私友好统计（Umami）</strong>：本站采用无 Cookie 的 Umami Cloud 统计聚合层面的页面浏览量、流量来源、国家/设备分布及按钮点击事件（APK 下载、GitHub、Releases、文档链接），不写入追踪 Cookie、不采集个人身份信息，并自动尊重浏览器 Do Not Track 设置。</li>
             <li><strong>转化事件口径</strong>：经同意后仅统计聚合层面的按钮点击事件（如 APK 下载按钮点击、GitHub 跳转、文档访问），不采集个人身份信息，也不将点击下载等同于设备安装成功。</li>
           </ul>
           <p><button type="button" class="btn-outline" onclick="window.HeraclesAnalytics && window.HeraclesAnalytics.resetConsent()">管理统计偏好</button></p>

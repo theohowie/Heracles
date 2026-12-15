@@ -1,8 +1,8 @@
 /**
  * Heracles Lightweight Analytics & Conversion Tracking Module
  *
- * - Decoupled from UI frameworks; works on both the interactive homepage and static subpages.
- * - Zero network requests when measurementId is unconfigured.
+ * - Supports Umami Cloud (cookieless, privacy-first) and optional GA4 (consented).
+ * - Zero network requests when unconfigured or when browser Do Not Track is enabled.
  * - Tracks key conversion button clicks: apk_download, github_click, release_click, documentation_click.
  * - Never conflates APK download clicks with successful device installation.
  */
@@ -11,6 +11,7 @@
 
   var CONSENT_KEY = 'heracles_analytics_consent';
   var cfg = window.HERACLES_ANALYTICS_CONFIG || {};
+  var provider = (cfg.provider || 'none').toLowerCase();
   var metaId = document.querySelector('meta[name="heracles-ga4-id"]');
   var measurementId = (
     (metaId && metaId.getAttribute('content')) ||
@@ -19,8 +20,31 @@
   ).trim();
 
   var isValidGa4 = /^G-[A-Z0-9]+$/i.test(measurementId);
+  var umamiCfg = cfg.umami || {};
+  var umamiId = (umamiCfg.websiteId || '').trim();
+  var umamiSrc = (umamiCfg.scriptUrl || 'https://cloud.umami.is/script.js').trim();
+  var isValidUmami = /^[0-9a-f-]{32,40}$/i.test(umamiId);
   var isZh = (document.documentElement.lang || '').toLowerCase().startsWith('zh');
   var gaLoaded = false;
+  var umamiLoaded = false;
+
+  function isDntEnabled() {
+    return navigator.doNotTrack === '1' || window.doNotTrack === '1';
+  }
+
+  function loadUmami() {
+    if (!isValidUmami || umamiLoaded) return;
+    umamiLoaded = true;
+    var script = document.createElement('script');
+    script.defer = true;
+    script.src = umamiSrc;
+    script.setAttribute('data-website-id', umamiId);
+    if (umamiCfg.domains) {
+      script.setAttribute('data-domains', umamiCfg.domains);
+    }
+    script.setAttribute('data-do-not-track', 'true');
+    document.head.appendChild(script);
+  }
 
   function loadGtag() {
     if (!isValidGa4 || gaLoaded) return;
@@ -55,6 +79,12 @@
 
     if (cfg.debug && typeof console !== 'undefined') {
       console.info('[Heracles Analytics]', eventName, payload);
+    }
+
+    if (window.umami && typeof window.umami.track === 'function') {
+      try {
+        window.umami.track(eventName, payload);
+      } catch (_) {}
     }
 
     if (typeof window.gtag === 'function' && gaLoaded) {
@@ -173,31 +203,38 @@
   }
 
   function initAnalytics() {
-    if (!isValidGa4) return;
-    if (navigator.doNotTrack === '1' || window.doNotTrack === '1') return;
+    if (isDntEnabled()) return;
 
-    var stored = null;
-    try {
-      stored = localStorage.getItem(CONSENT_KEY);
-    } catch (_) {}
+    if (provider === 'umami' && isValidUmami) {
+      loadUmami();
+      return;
+    }
 
-    if (stored === 'granted' || cfg.requireConsent === false) {
-      loadGtag();
-    } else if (stored !== 'denied') {
-      showConsentBanner();
+    if ((provider === 'ga4' || isValidGa4) && isValidGa4) {
+      var stored = null;
+      try {
+        stored = localStorage.getItem(CONSENT_KEY);
+      } catch (_) {}
+
+      if (stored === 'granted' || cfg.requireConsent === false) {
+        loadGtag();
+      } else if (stored !== 'denied') {
+        showConsentBanner();
+      }
     }
   }
 
   window.HeraclesAnalytics = {
+    provider: provider,
     track: trackEvent,
     isConfigured: function () {
-      return isValidGa4;
+      return (provider === 'umami' && isValidUmami) || isValidGa4;
     },
     resetConsent: function () {
       try {
         localStorage.removeItem(CONSENT_KEY);
       } catch (_) {}
-      showConsentBanner();
+      if (isValidGa4) showConsentBanner();
     },
   };
 
