@@ -75,10 +75,15 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     with WidgetsBindingObserver {
   OnboardingStep _step = OnboardingStep.sandbox;
 
-  // ---- 第一步：沙箱 ----
+  // ---- 第一步：沙箱 2.0（PRoot Alpine + 内嵌 Termux）----
+  final SandboxService _sandboxService = SandboxService();
+  StreamSubscription<SandboxOutputChunk>? _sandboxProgressSub;
   bool _sandboxChecking = true;
   bool _sandboxReady = false;
+  bool _termuxReady = false;
   bool _sandboxBusy = false;
+  int _sandboxPercent = -1;
+  String _sandboxStage = '';
   String? _sandboxError;
 
   // ---- 第三步：权限（键 → 真实状态）----
@@ -102,6 +107,14 @@ class _OnboardingWizardState extends State<OnboardingWizard>
     WidgetsBinding.instance.addObserver(this);
     // 设置项变化（保存 Key / 选确认方式）后要重建本页 —— 否则状态不刷新
     widget.settings.addListener(_onSettingsChanged);
+    _sandboxService.attachOutputChannel();
+    _sandboxProgressSub = _sandboxService.outputStream.listen((c) {
+      if (!c.isProgress || !_sandboxBusy || !mounted) return;
+      setState(() {
+        _sandboxPercent = c.progressPercent;
+        if (c.progressMessage.isNotEmpty) _sandboxStage = c.progressMessage;
+      });
+    });
     unawaited(_loadSandbox());
     unawaited(_loadPerms());
     _voiceReady = _voice.bundledStreamingReady;
@@ -115,6 +128,8 @@ class _OnboardingWizardState extends State<OnboardingWizard>
   /// 移除设置与生命周期监听并释放资源。
   @override
   void dispose() {
+    _sandboxProgressSub?.cancel();
+    _sandboxService.dispose();
     widget.settings.removeListener(_onSettingsChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -130,14 +145,15 @@ class _OnboardingWizardState extends State<OnboardingWizard>
 
   // ------------------------------------------------------------ 沙箱
 
-  /// 查询并更新内置沙箱的安装状态。
+  /// 查询并更新沙箱 2.0（PRoot Alpine + 内嵌 Termux）的安装状态。
   Future<void> _loadSandbox() async {
     setState(() => _sandboxChecking = true);
     try {
-      final st = await SandboxService().status();
+      final st = await _sandboxService.status();
       if (!mounted) return;
       setState(() {
         _sandboxReady = st.installed;
+        _termuxReady = st.termuxInstalled;
         _sandboxChecking = false;
       });
     } catch (e) {
@@ -145,24 +161,41 @@ class _OnboardingWizardState extends State<OnboardingWizard>
       setState(() {
         _sandboxChecking = false;
         _sandboxReady = false;
+        _termuxReady = false;
         _sandboxError = '$e';
       });
     }
   }
 
-  /// 解包激活内置沙箱并在完成后刷新状态。
+  /// 一键激活完整沙箱 2.0（PRoot Alpine + 内嵌 Termux）并在完成后刷新状态。
   Future<void> _activateSandbox() async {
     setState(() {
       _sandboxBusy = true;
+      _sandboxPercent = -1;
+      _sandboxStage = tr('正在激活 PRoot 与内嵌 Termux…');
       _sandboxError = null;
     });
     try {
-      await SandboxService().activate();
+      final st = await _sandboxService.activate();
+      if (!mounted) return;
+      setState(() {
+        _sandboxReady = st.installed;
+        _termuxReady = st.termuxInstalled;
+        if (!st.termuxInstalled && st.termuxError.isNotEmpty) {
+          _sandboxError = st.termuxError;
+        }
+      });
       await _loadSandbox();
     } catch (e) {
       if (mounted) setState(() => _sandboxError = '$e');
     } finally {
-      if (mounted) setState(() => _sandboxBusy = false);
+      if (mounted) {
+        setState(() {
+          _sandboxBusy = false;
+          _sandboxPercent = -1;
+          _sandboxStage = '';
+        });
+      }
     }
   }
 
@@ -580,7 +613,9 @@ class _OnboardingWizardState extends State<OnboardingWizard>
                     Text(
                       _sandboxChecking
                           ? tr('正在读取状态…')
-                          : (_sandboxReady ? tr('已激活') : tr('未激活')),
+                          : (_sandboxReady && _termuxReady
+                              ? tr('沙箱 2.0 已就绪')
+                              : (_sandboxReady ? tr('PRoot 已就绪') : tr('未激活'))),
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
@@ -590,7 +625,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
                     if (!_sandboxChecking && _sandboxReady) ...[
                       const Spacer(),
                       Text(
-                        tr('PRoot 就绪'),
+                        _termuxReady ? tr('PRoot + Termux') : tr('PRoot 就绪'),
                         style: TextStyle(
                             fontSize: kBodySize, color: h.textFaint),
                       ),
@@ -599,16 +634,45 @@ class _OnboardingWizardState extends State<OnboardingWizard>
                 ),
                 const SizedBox(height: HSpace.sm),
                 Text(
-                  _sandboxReady
-                      ? tr('内置 Linux 环境已就绪')
-                      : tr('Alpine Linux · 约 9 MB（离线解包）'),
+                  _sandboxReady && _termuxReady
+                      ? tr('PRoot Alpine 与内嵌 Termux 已全部就绪')
+                      : tr('PRoot Alpine + 内嵌 Termux（一键同步激活）'),
                   style: TextStyle(
                     fontSize: kBodySize,
                     color: h.textDim,
                     height: 1.5,
                   ),
                 ),
-                if (!_sandboxChecking && !_sandboxReady) ...[
+                if (!_sandboxChecking && (_sandboxReady || _termuxReady)) ...[
+                  const SizedBox(height: HSpace.xs),
+                  Text(
+                    'PRoot Alpine：${_sandboxReady ? tr('已就绪') : tr('未激活')} · Termux：${_termuxReady ? tr('已就绪') : tr('未激活')}',
+                    style: TextStyle(
+                      fontSize: kBodySize,
+                      color: h.textFaint,
+                    ),
+                  ),
+                ],
+                if (_sandboxBusy) ...[
+                  const SizedBox(height: HSpace.sm),
+                  if (_sandboxStage.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(
+                        _sandboxStage,
+                        style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                      ),
+                    ),
+                  LinearProgressIndicator(
+                    value: _sandboxPercent >= 0
+                        ? (_sandboxPercent / 100.0).clamp(0.0, 1.0)
+                        : null,
+                    minHeight: 4,
+                    backgroundColor: h.border,
+                    valueColor: AlwaysStoppedAnimation<Color>(h.text),
+                  ),
+                ],
+                if (!_sandboxChecking && (!_sandboxReady || !_termuxReady)) ...[
                   const SizedBox(height: HSpace.md),
                   GestureDetector(
                     key: const Key('sandbox-activate'),
@@ -637,7 +701,7 @@ class _OnboardingWizardState extends State<OnboardingWizard>
                                   ),
                                   const SizedBox(width: HSpace.sm),
                                   Text(
-                                    tr('正在解包 rootfs…'),
+                                    tr('正在激活…'),
                                     style: TextStyle(
                                       fontSize: kBodySize,
                                       fontWeight: FontWeight.w600,
@@ -647,7 +711,9 @@ class _OnboardingWizardState extends State<OnboardingWizard>
                                 ],
                               )
                             : Text(
-                                tr('激活沙箱'),
+                                _sandboxReady
+                                    ? tr('继续激活内嵌 Termux')
+                                    : tr('一键激活 PRoot + Termux'),
                                 style: TextStyle(
                                   fontSize: kBodySize,
                                   fontWeight: FontWeight.w600,

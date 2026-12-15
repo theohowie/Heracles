@@ -132,7 +132,7 @@ class _SearchSettingsScreenState extends State<SearchSettingsScreen> {
         ),
       ),
       body: _loaded == null
-          ? Center(child: CupertinoActivityIndicator(color: h.accent))
+          ? const HSkeletonList(groups: 1, rowsPerGroup: 3)
           : ListView(
               padding: const EdgeInsets.fromLTRB(
                   HSpace.lg, HSpace.md, HSpace.lg, HSpace.xl),

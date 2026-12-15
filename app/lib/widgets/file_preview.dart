@@ -27,6 +27,7 @@ import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import 'bw_approval.dart';
 import 'file_preview_body.dart';
+import 'h_ui/h_skeleton.dart';
 import 'html_preview_view.dart';
 import 'in_app_browser_sheet.dart';
 import 'tool_call_card.dart' show MarkdownImageScope;
@@ -237,7 +238,7 @@ class _FilePreviewBottomSheetState extends State<_FilePreviewBottomSheet> {
           child: _loading || _data == null
               ? const Padding(
                   padding: EdgeInsets.symmetric(vertical: 32),
-                  child: Center(child: CupertinoActivityIndicator()),
+                  child: const HSkeletonDocument(),
                 )
               : FilePreviewBody(
                   data: _data!,
@@ -388,7 +389,7 @@ class _FilePreviewPageState extends State<FilePreviewPage> {
         ],
       ),
       body: _loading
-          ? const Center(child: CupertinoActivityIndicator())
+          ? const HSkeletonDocument()
           : _error != null
               ? _CenteredNote(icon: AppIcons.warning, text: _error!)
               : _isHtml && !_showHtmlCode

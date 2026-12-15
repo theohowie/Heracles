@@ -23,6 +23,7 @@ import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../theme/elastic_switch.dart';
 import '../widgets/h_ui/h_button.dart';
+import '../widgets/h_ui/h_skeleton.dart';
 
 import 'package:heracles/i18n/l10n.dart';
 
@@ -244,7 +245,7 @@ class _SkillsScreenState extends State<SkillsScreen> {
         ],
       ),
       body: _loading
-          ? Center(child: CupertinoActivityIndicator(color: h.accent))
+          ? const HSkeletonList(groups: 2, rowsPerGroup: 3)
           : ListView(
               padding: const EdgeInsets.fromLTRB(
                   HSpace.lg, HSpace.md, HSpace.lg, HSpace.xl),

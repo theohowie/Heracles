@@ -7040,10 +7040,6 @@ class _ChatScreenState extends State<ChatScreen> {
           );
         },
         onOpenAutomation: _openAutomation,
-        onOpenBackgroundTasks: () {
-          if (!embedded) _scaffoldKey.currentState?.closeDrawer();
-          showBackgroundTasksSheet(context);
-        },
         onOpenSkills: _openSkills,
         onOpenMcp: widget.settings.value.developerMode ? _openMcp : null,
         onAddWorkspace: _pickWorkspace,
@@ -7073,10 +7069,8 @@ class _ChatScreenState extends State<ChatScreen> {
     //
     // ★ 2026-12-02（用户报「决策页按返回直接退出 App」）：决策模式是同一主界面
     //   的另一种形态，不是新路由 —— 系统返回键/手势在这里**应该回到工作模式**。
-    final isMinimal =
-        widget.settings.value.themeStyle == AppThemeStyle.minimal;
-    final decisionAllowed =
-        !isMinimal && widget.settings.value.decisionEntryEnabled;
+    final isMinimal = widget.settings.value.minimalMode;
+    final decisionAllowed = widget.settings.value.decisionEntryEnabled;
     final effectiveDecisionMode = _decisionMode && decisionAllowed;
 
     return PopScope(
@@ -7283,8 +7277,16 @@ class _ChatScreenState extends State<ChatScreen> {
             return res;
           }),
         ),
+        onOpenBackgroundTasks: () => unawaited(
+          _openFromWorkbench(() async {
+            await showBackgroundTasksSheet(context);
+            return null;
+          }),
+        ),
       ),
-      appBar: AppBar(
+      appBar: isMinimal
+          ? null
+          : AppBar(
         // 有光晕的主题：顶栏也透明，光斑从屏幕顶部透出来（同图一）
         backgroundColor: h.glowColors.isEmpty ? null : Colors.transparent,
         titleSpacing: 0,
@@ -7593,28 +7595,124 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
       body: Builder(
         builder: (bodyCtx) {
+          final topInset = MediaQuery.paddingOf(bodyCtx).top;
+          final bottomInset = MediaQuery.paddingOf(bodyCtx).bottom;
+          const minimalTopPillHeight = 52.0;
+          final openSidebar = isTablet
+              ? () => _toggleTabletLeft(layoutTier)
+              : () => _scaffoldKey.currentState?.openDrawer();
+
+          final Widget bottomInputArea = Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_pendingAsk != null && !_askSheetOpen)
+                _AskPendingBubble(
+                  h: h,
+                  summary: _pendingAsk!.summary,
+                  onTap: _reopenPendingAsk,
+                ),
+              if (_runStop != null)
+                RunStopBanner(
+                  info: _runStop!,
+                  onContinue: () => unawaited(_continueRun()),
+                  onDismiss: () => setState(() => _runStop = null),
+                  onRetry: () {
+                    setState(() => _runStop = null);
+                    _retryLastRun();
+                  },
+                ),
+              PetGroundMeasurer(
+                heightNotifier: _inputBarHeight,
+                child: InputBar(
+                  enabled: !_inputBlocked || _queuedSendEnabled,
+                  busy: _busy,
+                  minimalMode: isMinimal,
+                  stopLabel: _currentSessionRunning,
+                  newlineOnEnter: AgentBridge.separateSendButton,
+                  onSend: _onSend,
+                  onStop: () => unawaited(_stopRun()),
+                  inputController: _inputCtrl,
+                  queuedTexts: [for (final q in _queue) q.text],
+                  onQueuedSendNow: _sendQueuedNow,
+                  onQueuedRemove: _removeQueued,
+                  onQueuedPin: _pinQueued,
+                  onQueuedEdit: _editQueued,
+                  attachments: _attachments,
+                  onPickAttachment: _pickAttachment,
+                  onRemoveAttachment: _removeAttachment,
+                  workspaceLabel: _activeWorkspace?.name,
+                  workspacePath: _activeWorkspace?.path,
+                  extraSlashCommands: _skillSlashCommands,
+                  onSlashMenuOpened: () {
+                    unawaited(_loadSkillSlashCommands());
+                  },
+                  githubRepoName: _githubRepoName,
+                  gitBranch: _gitBranch,
+                  onWorkspaceTap: () {
+                    if (isTablet) {
+                      _toggleTabletLeft(layoutTier, forceOpen: true);
+                    } else {
+                      _scaffoldKey.currentState?.openDrawer();
+                    }
+                  },
+                  onGithubTap: () => unawaited(_onGithubTap()),
+                  githubAccount: _githubAccount,
+                  onGitTap: () => unawaited(_onGitTap()),
+                  permission: widget.settings.value.permission,
+                  onPermissionChanged: (v) =>
+                      unawaited(_onPermissionChanged(v)),
+                  runTierNotice: (_runTierNotice && _currentSessionRunning)
+                      ? kRunTierNoticeText
+                      : null,
+                  onDismissRunTierNotice: () =>
+                      setState(() => _runTierNotice = false),
+                  reasoningLevel: widget.settings.value.reasoningLevel,
+                  onReasoningLevelChanged: (v) =>
+                      unawaited(widget.settings.setReasoningLevel(v)),
+                  providerLabel: provider?.model,
+                  providers: widget.settings.value.providers,
+                  activeProviderId: widget.settings.value.activeProviderId,
+                  currentProviderId:
+                      widget.settings.value.effectiveProvider?.id,
+                  onProviderSelected: (id) =>
+                      unawaited(widget.settings.setActiveProvider(id)),
+                  onOpenModelCatalog: (id) =>
+                      unawaited(_pickFromCatalog(context, id)),
+                  onModelTap: () => Navigator.of(context).pushNamed('/settings'),
+                ),
+              ),
+            ],
+          );
+
           final chatBody = KeyedSubtree(
             key: _chatBodyKey,
             child: Stack(
         children: [
           Column(
         children: [
-          // ★ 2026-12-01（目标模式）：目标条常驻，显示**状态 + 轮次**。
-          //   点它打开操作面板（暂停/恢复、改目标、删除、看判据）；✕ = 删除。
-          // ★ 2026-12-01（用户要求）：目标**完成后状态条自动消失** ——
-          //   完成态不用一直盯着，留着占一行还挡视线。
-          //   （paused 仍显示：那是在等用户决定，必须看得见。）
-          if (!_decisionMode && _goal != null && !(_goal!.isDone && _goalDoneHidden))
-            _GoalStrip(
-              h: h,
-              goal: _goal!,
-              onTap: _openGoalActions,
-              onClear: () => _setGoal(null),
+          if (isMinimal && effectiveDecisionMode)
+            SizedBox(height: topInset + minimalTopPillHeight + 12),
+          if (!effectiveDecisionMode && _goal != null && !(_goal!.isDone && _goalDoneHidden))
+            Padding(
+              padding: EdgeInsets.only(
+                top: isMinimal ? topInset + minimalTopPillHeight + 12 : 0,
+              ),
+              child: _GoalStrip(
+                h: h,
+                goal: _goal!,
+                onTap: _openGoalActions,
+                onClear: () => _setGoal(null),
+              ),
             ),
-          // ★ 首启引导（2026-10-19）：没配 Key 时**主动**告诉用户下一步做什么，
-          //   而不是等发送失败后给一句"还没有可用的模型提供商"。
-          if (!_decisionMode && !_modelReady)
-            _SetupBanner(h: h, onOpenSettings: _openSettings),
+          if (!effectiveDecisionMode && !_modelReady)
+            Padding(
+              padding: EdgeInsets.only(
+                top: isMinimal && (_goal == null || (_goal!.isDone && _goalDoneHidden))
+                    ? topInset + minimalTopPillHeight + 12
+                    : 0,
+              ),
+              child: _SetupBanner(h: h, onOpenSettings: _openSettings),
+            ),
           // ★ 2026-11-27（用户要求）：顶部红条已删除 —— 错误改走**红色气泡通知**
           //   （见 [_bubbleErrorIfNeeded]）。会话流里另有一条完整的失败消息。
 
@@ -7647,7 +7745,7 @@ class _ChatScreenState extends State<ChatScreen> {
           // 不再参与 Column 的高度分配，列表可以铺满整个可视区。
           // ★ 决策模式（2026-10-27）：正文整块换成决策面板；
           //   工作模式的消息列表与输入框原样保留，切回即恢复。
-          if (_decisionMode)
+          if (effectiveDecisionMode)
             Expanded(
               child: DecisionPanel(
                 jev: _jev,
@@ -7704,11 +7802,16 @@ class _ChatScreenState extends State<ChatScreen> {
                                         final rows = _displayRows;
                                         return ListView.builder(
                                           controller: _scroll,
-                                          padding: const EdgeInsets.fromLTRB(
-                                              HSpace.lg,
-                                              HSpace.lg,
-                                              HSpace.lg,
-                                              HSpace.sm),
+                                          padding: EdgeInsets.fromLTRB(
+                                            HSpace.lg,
+                                            isMinimal
+                                                ? topInset + minimalTopPillHeight + 20
+                                                : HSpace.lg,
+                                            HSpace.lg,
+                                            isMinimal
+                                                ? 96 + bottomInset
+                                                : HSpace.sm,
+                                          ),
                                           itemCount: rows.length,
                                           itemBuilder: (_, i) => RepaintBoundary(
                                             child: _buildDisplayRow(rows[i], h),
@@ -7732,22 +7835,16 @@ class _ChatScreenState extends State<ChatScreen> {
                 if (!_stickToBottom)
                   Positioned(
                     right: HSpace.lg,
-                    bottom: HSpace.md,
+                    bottom: isMinimal ? 88 + bottomInset : HSpace.md,
                     child: _NewContentButton(
                       onTap: _resumeAutoScroll,
                       h: h,
                       hasNewContent: _hasNewContent,
                     ),
                   ),
-                // ---- 灵动岛（收起胶囊 + 展开面板，原型 01）----
-                //   两种形态都在本悬浮层、顶栏下方正中：收起是
-                //   一颗胶囊，点开垂下面板（完整清单 + 调整入口），
-                //   盖在消息之上、不挤占任何布局 —— 尤其不进
-                //   AppBar 标题列（2026-10-29：胶囊住标题列时
-                //   展开/收起会把标题顶得上下移动，已迁出）。
                 if (_planSteps != null && _planSteps!.isNotEmpty)
                   Positioned(
-                    top: 6,
+                    top: isMinimal ? topInset + minimalTopPillHeight + 14 : 6,
                     left: 0,
                     right: 0,
                     child: Center(
@@ -7791,163 +7888,12 @@ class _ChatScreenState extends State<ChatScreen> {
               ],
             ),
           ),
-          // ★ 2026-10-30 P0：待回答提问的**常驻气泡**（输入卡正上方）。
-          //   弹层收起后它替用户"记住"这件事；点一下原地恢复草稿。
-          if (_pendingAsk != null && !_askSheetOpen)
-            _AskPendingBubble(
-              h: h,
-              summary: _pendingAsk!.summary,
-              onTap: _reopenPendingAsk,
-            ),
-          // ★ V0.4（#1）：任务被中断卡（原因 + 已用/上限 + 继续按钮）
-          if (_runStop != null)
-            RunStopBanner(
-              info: _runStop!,
-              onContinue: () => unawaited(_continueRun()),
-              onDismiss: () => setState(() => _runStop = null),
-              // 2026-12-02：网络中断等"不支持续跑"的情况给重试入口
-              onRetry: () {
-                setState(() => _runStop = null);
-                _retryLastRun();
-              },
-            ),
-          // ★ 2026-12-10：多智能体派发卡片已改为内联在主会话消息流中（对齐文件编辑卡样式），
-          //   运行中显示「将任务交给子智能体，等待返回结果」，完成后显示「已收到子智能体结果，继续完成」，
-          //   点击任意子智能体行直接打开与主页同风格的全屏子会话界面（主会话 / 次会话）。
-          PetGroundMeasurer(
-            heightNotifier: _inputBarHeight,
-            child: InputBar(
-            // ★ 输入可用性按【当前会话】判，不是全局 `_busy`（2026-10-11 修 t14）
-            //
-            // ## 用户报的"切换会话就不工作"的真身
-            //
-            // 原来这里是 `enabled: !_busy` —— `_busy` 是**屏幕级**字段。
-            // 于是在会话 A 发消息后（本地模型 ~11-15 秒），切到会话 B：
-            //   · B 的输入框被**禁用**（`TextField(enabled: false)` 真的不能输入）
-            //   · 右下角按钮显示成**停止态**
-            // 用户看起来像"卡住了 / 不工作了"，**实际是 A 还没跑完**。
-            //
-            // ## 为什么仍然不能放开（不是偷懒，是结构性约束）
-            //
-            // 放开就意味着**两个运行并行**，而 `MainActivity.eventSink` 是**单个**字段、
-            // 事件里**只有 `index` 没有 session id** —— 两个运行的事件会**混进同一条流**，
-            // UI **在原理上无法分辨**哪个事件属于哪个会话。
-            // （详见 `_reconnectLive` 的注释与 `docs/24`。）
-            //
-            // 所以这里做的是**诚实的方案**：
-            //   · 当前会话**没有**在跑的运行 → 输入框**可用**
-            //   · 当前会话**有**在跑的运行（或全局有运行在途）→ 按用户的
-            //     `BusySendBehavior` 处理：
-            //       · `queue`（默认）→ **仍可用**，消息排队，跑完自动发
-            //       · `interrupt`   → 仍可用，点发送会先停当前任务
-            //     —— 见下方 `enabled` 与 `_queuedSendEnabled` 的说明
-            //
-            // 即：**不让用户在不知情的情况下撞上禁用的输入框**。
-            enabled: !_inputBlocked || _queuedSendEnabled,
-            busy: _busy,
-            minimalMode: isMinimal,
-            // 按钮语义也要分清：只有**当前会话**在跑时才是"停止"，
-            // 别的会话在跑时显示"等待" —— 否则用户在 B 看到"停止"会以为能停 B 的东西
-            stopLabel: _currentSessionRunning,
-            // 2026-11-08：独立发送按钮开关（默认开）—— 开=回车换行，关=回车发送
-            newlineOnEnter: AgentBridge.separateSendButton,
-            // ★ 发送：忙时按设置走"排队"或"中断"
-            onSend: _onSend,
-            // ★ 停止（2026-10-13）—— 只在"当前会话在跑"时被点击
-            onStop: () => unawaited(_stopRun()),
-            // ★ 编辑重发（2026-10-13）：与 MessageRow 共用同一控制器
-            inputController: _inputCtrl,
-            // ★ 排队待发栏（2026-10-13，输入框上方）
-            queuedTexts: [for (final q in _queue) q.text],
-            onQueuedSendNow: _sendQueuedNow,
-            onQueuedRemove: _removeQueued,
-            onQueuedPin: _pinQueued,
-            // ★ 2026-10-30：排队行就地编辑（复用已有的 _editQueued 抽屉）
-            onQueuedEdit: _editQueued,
-            attachments: _attachments,
-            onPickAttachment: _pickAttachment,
-            onRemoveAttachment: _removeAttachment,
-            // 信息条（2026-10-26 TRAE 式输入区）：工作区项开抽屉换区；
-            //
-            // 第一格恒为**工作区**（本机目录，与 GitHub 仓库是两回事）
-            workspaceLabel: _activeWorkspace?.name,
-            // ★ 2026-11-27：@ 文件菜单要读工作区文件
-            workspacePath: _activeWorkspace?.path,
-            // 2026-12-01：/技能名 直接调用（用户要求：不是 /skill 列表）
-            extraSlashCommands: _skillSlashCommands,
-            // 懒加载：第一次打开 / 菜单才拉技能清单（避免 init 起计时器）
-            onSlashMenuOpened: () {
-              unawaited(_loadSkillSlashCommands());
-            },
-            // 第二格（GitHub）：连上后显示 @账号，**选了仓库后显示仓库名**
-            githubRepoName: _githubRepoName,
-            gitBranch: _gitBranch,
-            onWorkspaceTap: () {
-              if (isTablet) {
-                _toggleTabletLeft(layoutTier, forceOpen: true);
-              } else {
-                _scaffoldKey.currentState?.openDrawer();
-              }
-            },
-            // ★ 2026-10-27（Step 3）：换成真实的 Device Flow 连接流程。
-            //   之前是占位提示（"这个功能还没接入"）—— 用户点了只看到一句道歉。
-            //   现在点开是：拿 8 位码 → 自动复制 + 自动开浏览器 → 轮询授权。
-            //   实现：`widgets/github_connect_sheet.dart`
-            //   协议：`backend/lib/src/git/github_device_flow.dart`（17 条单测）
-            // ★ 2026-10-28（用户指出）：**已连接时点它应该是"选仓库"，
-            //   不该再弹一次授权码**。判定在 `_onGithubTap` 里。
-            onGithubTap: () => unawaited(_onGithubTap()),
-            githubAccount: _githubAccount,
-            // ★ 2026-10-28（按 Trae 移动端的交互重做）：
-            //   点第三格**直接弹「选择分支」面板**（搜索 + ○/✓ 列表），
-            //   而不是先开一个「版本控制」大面板再展开。
-            //   实现在 `_onGitTap`。
-            onGitTap: () => unawaited(_onGitTap()),
-            // ★ 输入框上方那一行开关（2026-10-12，S4）
-            //
-            // 权限改的是**设置**（会持久化），不等同于"这一次运行"的参数 ——
-            // 与 `_settleOrphanSteps` 那类运行态无关。
-            permission: widget.settings.value.permission,
-            onPermissionChanged: (v) => unawaited(_onPermissionChanged(v)),
-            // ★ 运行中切档提示（2026-10-29 第 5 条 P1）：档位在 run 开始那一刻
-            //   就被快照进执行器 ⇒ 运行中改档只对**下一轮**生效。提示条可关闭，
-            //   且 run 一结束就不再显示。
-            runTierNotice: (_runTierNotice && _currentSessionRunning)
-                ? kRunTierNoticeText
-                : null,
-            onDismissRunTierNotice: () =>
-                setState(() => _runTierNotice = false),
-            reasoningLevel: widget.settings.value.reasoningLevel,
-            onReasoningLevelChanged: (v) =>
-                unawaited(widget.settings.setReasoningLevel(v)),
-            // 最大轮次只在通用设置页调整（2026-10-25 用户定），
-            // 输入区不再透传；setMaxTurns 的调用点在设置页。
-            // 本地只有开/关两态那条提示已随本地后端删除（ADR-035 S4）——
-            // 不再传 `isLocalBackend`（InputBar 里该参数已移除）。
-            // 模型选择框（2026-10-12）：显示当前 provider 的短名，
-            // 点击跳设置页（模型/推理等级的正式选择在那里 —— 图二的形态）
-            providerLabel: provider?.model,
-            // ★ 后端列表（用户要求：模型可以点击选择其他模型）
-            providers: widget.settings.value.providers,
-            activeProviderId: widget.settings.value.activeProviderId,
-            // ★ 2026-10-31（T2-6）：用户没显式点选时 active 是 null，但胶囊
-            //   显示的是 effectiveProvider —— 传下去抽屉才能标出「当前」。
-            currentProviderId: widget.settings.value.effectiveProvider?.id,
-            onProviderSelected: (id) =>
-                unawaited(widget.settings.setActiveProvider(id)),
-            // ★ 点进中转站的模型目录（2026-10-14）——
-            //   用户原话：「选择基元律动来当模型用是可以点进去选择模型的」。
-            //   二级弹层列出该 provider 的目录，点选即换模型（provider 顺带激活）。
-            onOpenModelCatalog: (id) =>
-                unawaited(_pickFromCatalog(context, id)),
-            onModelTap: () => Navigator.of(context).pushNamed('/settings'),
-          ),
-          ),
+          if (!isMinimal) bottomInputArea,
           ],
         ],
       ),
           // ★ 2026-12-10：像素风桌面宠物（绘在 InputBar 上边框之前，脚部微内嵌进上边框线）
-          if (!_decisionMode)
+          if (!effectiveDecisionMode)
             ValueListenableBuilder<AppSettings>(
               valueListenable: widget.settings,
               builder: (context, s, _) {
@@ -7962,6 +7908,163 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                 );
               },
+            ),
+          // ★ 简洁模式底部悬浮输入框：浮在最上层，内容层与输入框之间无任何遮挡蒙块
+          if (isMinimal && !effectiveDecisionMode)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: bottomInputArea,
+            ),
+          // ★ 简洁模式左上悬浮按钮（与右侧上下文胶囊等高 52dp；开启决策入口后切换为决策按钮）
+          if (isMinimal)
+            Positioned(
+              top: topInset + 8,
+              left: 14,
+              child: decisionAllowed
+                  ? Tooltip(
+                      message: effectiveDecisionMode
+                          ? tr('切换回工作模式')
+                          : tr('切换到决策模式'),
+                      child: GestureDetector(
+                        key: const Key('minimal-decision-btn'),
+                        onTap: _toggleDecisionMode,
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          width: minimalTopPillHeight,
+                          height: minimalTopPillHeight,
+                          decoration: BoxDecoration(
+                            color: h.surface,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: h.border),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: h.dark ? 0.35 : 0.08,
+                                ),
+                                blurRadius: 14,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          alignment: Alignment.center,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(11),
+                                child: Image.asset(
+                                  'assets/branding/app_icon_source.png',
+                                  width: 34,
+                                  height: 34,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                              Positioned(
+                                right: -4,
+                                bottom: -4,
+                                child: Container(
+                                  width: 18,
+                                  height: 18,
+                                  decoration: BoxDecoration(
+                                    color: h.text,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: h.bg, width: 1.5),
+                                  ),
+                                  child: Icon(
+                                    effectiveDecisionMode
+                                        ? Icons.forum
+                                        : Icons.balance,
+                                    size: 10,
+                                    color: h.bg,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  : Tooltip(
+                      message: tr('侧边栏'),
+                      child: GestureDetector(
+                        key: const Key('minimal-drawer-btn'),
+                        onTap: openSidebar,
+                        behavior: HitTestBehavior.opaque,
+                        child: Container(
+                          width: minimalTopPillHeight,
+                          height: minimalTopPillHeight,
+                          decoration: BoxDecoration(
+                            color: h.surface,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: h.border),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: h.dark ? 0.35 : 0.08,
+                                ),
+                                blurRadius: 14,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          alignment: Alignment.center,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 20,
+                                height: 2.2,
+                                decoration: BoxDecoration(
+                                  color: h.text,
+                                  borderRadius: BorderRadius.circular(1.2),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Container(
+                                width: 13,
+                                height: 2.2,
+                                decoration: BoxDecoration(
+                                  color: h.text,
+                                  borderRadius: BorderRadius.circular(1.2),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
+          // ★ 简洁模式右上悬浮上下文与命中率胶囊（与左侧按钮等高 52dp，两者中间留空透出内容）
+          if (isMinimal)
+            Positioned(
+              top: topInset + 8,
+              right: 14,
+              child: Container(
+                key: const Key('minimal-metrics-pill'),
+                height: minimalTopPillHeight,
+                padding: const EdgeInsets.only(left: 14, right: 2),
+                decoration: BoxDecoration(
+                  color: h.surface,
+                  borderRadius: BorderRadius.circular(minimalTopPillHeight / 2),
+                  border: Border.all(color: h.border),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(
+                        alpha: h.dark ? 0.35 : 0.08,
+                      ),
+                      blurRadius: 14,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                alignment: Alignment.center,
+                child: effectiveDecisionMode
+                    ? _jevTopStatus(h)
+                    : _topMetrics(h),
+              ),
             ),
         ],
       ),

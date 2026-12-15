@@ -55,7 +55,6 @@ enum AppAppearance {
 /// 方向；极光、活力来自概念图里的两套配色。
 enum AppThemeStyle {
   bw('黑白', '默认：只用黑、白、灰'),
-  minimal('简洁模式', '极简对话：单行输入框 + 精简顶栏'),
   mist('柔雾', '奶油底 + 淡紫 + 薄荷'),
   aurora('极光', '深色底 + 紫青极光'),
   vitality('活力', '暖底 + 珊瑚橙');
@@ -689,6 +688,7 @@ class AppSettings {
     this.busySend = BusySendBehavior.queue,
     this.accentHex = 0xFFFF7A45,
     this.glassEffect = true,
+    this.minimalMode = false,
     this.maxTurns = 0,
     this.memoryGlobalEnabled = true,
     this.memoryPooling = false,
@@ -735,6 +735,9 @@ class AppSettings {
   final BusySendBehavior busySend;
   final int accentHex;
   final bool glassEffect;
+
+  /// 外观 → 显示 → 简洁模式开关（默认关闭）：悬浮顶栏胶囊 + 悬浮单行输入框。
+  final bool minimalMode;
 
   /// **单次任务的最大轮次**（2026-10-18，`docs/27` P0-1 / ADR-033）。
   ///
@@ -982,6 +985,7 @@ class AppSettings {
     BusySendBehavior? busySend,
     int? accentHex,
     bool? glassEffect,
+    bool? minimalMode,
     int? maxTurns,
     bool? memoryGlobalEnabled,
     bool? memoryPooling,
@@ -1017,6 +1021,7 @@ class AppSettings {
         busySend: busySend ?? this.busySend,
         accentHex: accentHex ?? this.accentHex,
         glassEffect: glassEffect ?? this.glassEffect,
+        minimalMode: minimalMode ?? this.minimalMode,
         maxTurns: maxTurns ?? this.maxTurns,
         memoryGlobalEnabled:
             memoryGlobalEnabled ?? this.memoryGlobalEnabled,

@@ -21,7 +21,7 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart'
-    show CupertinoActivityIndicator, CupertinoButton, CupertinoIcons;
+    show CupertinoButton, CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../i18n/l10n.dart';
@@ -29,6 +29,7 @@ import '../services/wireless_adb_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../widgets/h_text_field.dart';
+import '../widgets/h_ui/h_skeleton.dart';
 
 class WirelessAdbScreen extends StatefulWidget {
   const WirelessAdbScreen({super.key});
@@ -212,7 +213,7 @@ class _WirelessAdbScreenState extends State<WirelessAdbScreen>
         ),
       ),
       body: _loading
-          ? Center(child: CupertinoActivityIndicator(color: h.accent))
+          ? const HSkeletonList(groups: 2, rowsPerGroup: 2)
           // 引导页内容不长，用 SingleChildScrollView 一次建完：
           // 步骤里的输入框与底部按钮都在（也便于测试定位）。
           : SingleChildScrollView(

@@ -110,6 +110,7 @@ class SettingsController extends ValueNotifier<AppSettings> {
   static const _kBusySend = 'busySend';
   static const _kAccentHex = 'accentHex';
   static const _kGlassEffect = 'glassEffect';
+  static const _kMinimalMode = 'minimalMode';
   /// **单次任务最大轮次**（2026-10-18，`docs/27` P0-1 / ADR-033）
   static const _kMaxTurns = 'maxTurns';
   static const _kProviders = 'providers';
@@ -288,6 +289,7 @@ class SettingsController extends ValueNotifier<AppSettings> {
           BusySendBehavior.queue),
       accentHex: _prefs.getInt(_kAccentHex) ?? 0xFFFF7A45,
       glassEffect: _prefs.getBool(_kGlassEffect) ?? true,
+      minimalMode: _prefs.getBool(_kMinimalMode) ?? false,
       // 最大轮次（2026-10-18，ADR-033）—— 脏值一律回落 `0`（自动）。
       //
       // ★ 为什么必须容错而不是直接 getInt：
@@ -461,6 +463,10 @@ class SettingsController extends ValueNotifier<AppSettings> {
   /// 设置并持久化界面毛玻璃视觉效果开关。
   Future<void> setGlassEffect(bool v) =>
       _apply(value.copyWith(glassEffect: v), _kGlassEffect, v);
+
+  /// 设置并持久化简洁模式开关（外观 → 显示；默认关闭）。
+  Future<void> setMinimalMode(bool v) =>
+      _apply(value.copyWith(minimalMode: v), _kMinimalMode, v);
 
   /// 设**单次任务最大轮次**（2026-10-18，`docs/27` P0-1 / ADR-033）。
   ///

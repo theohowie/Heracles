@@ -367,45 +367,74 @@ class MessageRow extends StatelessWidget {
             ),
           ),
           Divider(height: 1, color: h.border),
-          // ★ 2026-12-04（用户要求「输出流里点生成的文件名直接打开预览」）：
-          //   这一行就是**本轮生成/修改的文件名**，整行可点开 App 内预览。
-          //   路径仍是普通 `Text`（测试与复制都靠它），只是外面包一层点击。
-          for (final f in files)
-            InkWell(
-              key: Key('changed-file-${f.path}'),
-              onTap: () => showFilePreview(context, f.path, name: f.path),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: HSpace.md, vertical: 5),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        f.path,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: kMonoFontFamily,
-                          fontFamilyFallback: kMonoFallback,
-                          fontSize: kBodySize,
-                          color: h.textDim,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: HSpace.sm),
-                    Text('+${f.added}',
-                        style: TextStyle(
-                            fontSize: kBodySize, fontWeight: FontWeight.w600,
-                            color: green)),
-                    const SizedBox(width: 6),
-                    Text('−${f.removed}',
-                        style: TextStyle(
-                            fontSize: kBodySize, fontWeight: FontWeight.w600,
-                            color: red)),
-                  ],
+          // ★ 最多同时展示 4 个文件；超出 4 个时在卡片内部上下滚动查看
+          if (files.length <= 4)
+            for (final f in files) _changeFileRow(context, h, f, green, red)
+          else
+            ConstrainedBox(
+              key: const Key('changes-card-scroll-box'),
+              constraints: const BoxConstraints(maxHeight: 136),
+              child: Scrollbar(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: files.length,
+                  itemBuilder: (_, idx) =>
+                      _changeFileRow(context, h, files[idx], green, red),
                 ),
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _changeFileRow(
+    BuildContext context,
+    Hue h,
+    HChangeFile f,
+    Color green,
+    Color red,
+  ) {
+    return InkWell(
+      key: Key('changed-file-${f.path}'),
+      onTap: () => showFilePreview(context, f.path, name: f.path),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: HSpace.md, vertical: 5),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                f.path,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: kMonoFontFamily,
+                  fontFamilyFallback: kMonoFallback,
+                  fontSize: kBodySize,
+                  color: h.textDim,
+                ),
+              ),
+            ),
+            const SizedBox(width: HSpace.sm),
+            Text(
+              '+${f.added}',
+              style: TextStyle(
+                fontSize: kBodySize,
+                fontWeight: FontWeight.w600,
+                color: green,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '−${f.removed}',
+              style: TextStyle(
+                fontSize: kBodySize,
+                fontWeight: FontWeight.w600,
+                color: red,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

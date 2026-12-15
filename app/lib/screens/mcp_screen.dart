@@ -3,7 +3,6 @@
 //
 // **MCP 服务器页**（2026-11-27 重做；2026-12-07 新增/编辑改为统一上拉抽屉 [showHSheet]）。
 
-import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
 
 import '../services/mcp_service.dart';
@@ -16,6 +15,7 @@ import '../widgets/bw_approval.dart'
 import '../widgets/h_text_field.dart';
 import '../widgets/h_ui/h_button.dart';
 import '../widgets/h_ui/h_sheet.dart';
+import '../widgets/h_ui/h_skeleton.dart';
 import '../widgets/settings_kit.dart';
 
 import 'package:heracles/i18n/l10n.dart';
@@ -204,7 +204,7 @@ class _McpScreenState extends State<McpScreen> {
         ],
       ),
       body: _loading
-          ? Center(child: CupertinoActivityIndicator(color: h.accent))
+          ? const HSkeletonList(groups: 1, rowsPerGroup: 3)
           : ListView(
               padding: const EdgeInsets.fromLTRB(
                   HSpace.lg, HSpace.md, HSpace.lg, HSpace.xl),

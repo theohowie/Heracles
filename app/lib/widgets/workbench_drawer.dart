@@ -23,6 +23,7 @@ class WorkbenchDrawer extends StatelessWidget {
     required this.onOpenBrowser,
     required this.onOpenTerminal,
     required this.onOpenGit,
+    this.onOpenBackgroundTasks,
     this.workspaceName,
     this.gitBranch,
   });
@@ -33,6 +34,7 @@ class WorkbenchDrawer extends StatelessWidget {
   final VoidCallback onOpenBrowser;
   final VoidCallback onOpenTerminal;
   final VoidCallback onOpenGit;
+  final VoidCallback? onOpenBackgroundTasks;
   final String? workspaceName;
   final String? gitBranch;
 
@@ -135,6 +137,18 @@ class WorkbenchDrawer extends StatelessWidget {
                 onOpenGit();
               },
             ),
+
+            // 6. 后台任务
+            if (onOpenBackgroundTasks != null)
+              _WorkbenchTile(
+                key: const Key('workbench-entry-bg-tasks'),
+                icon: Icons.bolt_rounded,
+                title: tr('后台任务'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  onOpenBackgroundTasks!();
+                },
+              ),
           ],
         ),
       ),

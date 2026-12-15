@@ -648,7 +648,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const HSkeletonChat()
           : room == null
               ? Center(
                   child: Padding(

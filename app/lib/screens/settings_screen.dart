@@ -641,7 +641,7 @@ class _PhoneControlSettingsPageState extends State<PhoneControlSettingsPage>
         leading: _iosBackLeading(context),
       ),
       body: _loading
-          ? Center(child: CupertinoActivityIndicator(color: h.accent))
+          ? const HSkeletonList(groups: 2, rowsPerGroup: 3)
           : ListView(
               padding: const EdgeInsets.only(bottom: HSpace.xl),
               children: [
@@ -1420,7 +1420,7 @@ class _DevicePermissionPageState extends State<DevicePermissionPage>
         leading: _iosBackLeading(context),
       ),
       body: _loading
-          ? Center(child: CupertinoActivityIndicator(color: h.accent))
+          ? const HSkeletonList(groups: 2, rowsPerGroup: 4)
           : ListView(
               padding: const EdgeInsets.all(HSpace.lg),
               children: [
@@ -3147,7 +3147,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
           leading: _iosBackLeading(context),
         ),
         body: !_loaded
-            ? Center(child: CupertinoActivityIndicator(color: h.accent))
+            ? const HSkeletonDocument()
             : ListView(
                 padding: const EdgeInsets.fromLTRB(
                     HSpace.lg, HSpace.md, HSpace.lg, HSpace.xl),
@@ -3257,7 +3257,7 @@ class _GlobalMemoryPageState extends State<GlobalMemoryPage> {
     return Scaffold(
       appBar: AppBar(title: Text(tr('记忆')), leading: _iosBackLeading(context)),
       body: !_loaded
-          ? Center(child: CupertinoActivityIndicator(color: h.accent))
+          ? const HSkeletonList(groups: 2, rowsPerGroup: 3)
           : ListView(
               padding: const EdgeInsets.all(HSpace.lg),
               children: [
@@ -5480,6 +5480,20 @@ class AppearanceSettingsPage extends StatelessWidget {
                       trailing: ElasticSwitch(
                         value: s.glassEffect,
                         onChanged: controller.setGlassEffect,
+                      ),
+                    ),
+                    Divider(
+                      height: 1,
+                      indent: 18,
+                      endIndent: 18,
+                      color: Hue.of(context).border,
+                    ),
+                    _CardRow(
+                      title: tr('简洁模式'),
+                      trailing: ElasticSwitch(
+                        key: const Key('settings-minimal-mode-switch'),
+                        value: s.minimalMode,
+                        onChanged: controller.setMinimalMode,
                       ),
                     ),
                   ],

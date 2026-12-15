@@ -29,7 +29,8 @@ Future<String?> showTerminalSheet(
   return showHSheet<String>(
     context,
     title: tr('终端'),
-    maxHeightFactor: 0.90,
+    maxHeightFactor: 0.92,
+    contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
     onBack: showBack ? (ctx) => Navigator.of(ctx).pop('back') : null,
     builder: (_) => _TerminalSheetBody(workdir: workdir),
   );
@@ -569,6 +570,13 @@ class _TerminalSheetBodyState extends State<_TerminalSheetBody> {
   Widget build(BuildContext context) {
     final h = Hue.of(context);
     final dimFg = _fgColor.withValues(alpha: 0.65);
+    final kbHeight = MediaQuery.viewInsetsOf(context).bottom;
+    final screenH = MediaQuery.sizeOf(context).height;
+    // 键盘弹出时动态压缩终端黑箱高度，确保底部快捷键条始终紧贴浮在键盘最上方
+    final consoleHeight = kbHeight > 0
+        ? (screenH - kbHeight - (_showColorPicker ? 310 : 210))
+            .clamp(140.0, 320.0)
+        : 360.0;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -733,9 +741,11 @@ class _TerminalSheetBodyState extends State<_TerminalSheetBody> {
           onTap: () {
             if (!_running) _cmdFocus.requestFocus();
           },
-          child: Container(
+          child: AnimatedContainer(
             key: const Key('terminal-console-box'),
-            height: 360,
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOutCubic,
+            height: consoleHeight,
             padding: const EdgeInsets.all(HSpace.md),
             decoration: BoxDecoration(
               color: _bgColor,
@@ -849,45 +859,50 @@ class _TerminalSheetBodyState extends State<_TerminalSheetBody> {
             ),
           ),
         ),
-        const SizedBox(height: HSpace.sm),
+        const SizedBox(height: HSpace.xs),
 
-        // 快捷控制键与符号栏（Ctrl+C / 历史上下 / Tab / 管道 / 路径符）
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final item in _shortcutKeys)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: GestureDetector(
-                    key: Key('terminal-key-${item.label}'),
-                    onTap: () => _onShortcutTap(item),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: item.label == 'Ctrl+C' && _running
-                            ? const Color(0xFFDC2626)
-                            : h.surfaceAlt,
-                        borderRadius: BorderRadius.circular(HRadius.sm),
-                        border: Border.all(color: h.border),
-                      ),
-                      child: Text(
-                        item.label,
-                        style: TextStyle(
-                          fontSize: kBodySize,
-                          fontFamily: 'monospace',
+        // 浮在键盘最上方的常用快捷键栏（Ctrl+C / 历史上下 / Tab / 管道 / 路径符）
+        Container(
+          key: const Key('terminal-keyboard-accessory'),
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final item in _shortcutKeys)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: GestureDetector(
+                      key: Key('terminal-key-${item.label}'),
+                      onTap: () => _onShortcutTap(item),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
                           color: item.label == 'Ctrl+C' && _running
-                              ? Colors.white
-                              : h.text,
+                              ? const Color(0xFFDC2626)
+                              : h.surfaceAlt,
+                          borderRadius: BorderRadius.circular(HRadius.md),
+                          border: Border.all(color: h.border),
+                        ),
+                        child: Text(
+                          item.label,
+                          style: TextStyle(
+                            fontSize: kBodySize,
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.w500,
+                            color: item.label == 'Ctrl+C' && _running
+                                ? Colors.white
+                                : h.text,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ],

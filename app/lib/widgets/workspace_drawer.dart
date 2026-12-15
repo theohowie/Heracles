@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -433,110 +435,103 @@ class _WorkspaceDrawerBody extends StatelessWidget {
 
     final innerContent = SafeArea(
       right: !embedded,
-      child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _header(context, h),
-            const SizedBox(height: HSpace.sm),
-
-            // ★ 2026-11-02：技能 / MCP / 自动化三个入口放回抽屉（用户裁定：
-            //   放主页侧边栏，不放设置页 —— 单一入口，避免两处维护）。
-            //   ⚠️ 2026-10-19：这里原有「插件 / 自动化任务 / 上下文洞察」三个
-            //   入口，但 onTap 都是空实现被删（假入口比没有入口更伤信任）——
-            //   现在三个页面都有真实通道，按**原位**放回。
-            //   顺序（用户定）：自动化任务 → Skill → MCP 服务器。
-            //   多选模式下隐藏（与工作区区块一致：选会话时不被导航行打扰）。
-            //   回调由宿主传入（与 onOpenSettings 同模式），抽屉不 import screens。
-            if (!selecting &&
-                (onOpenGroupChat != null ||
-                    onOpenAutomation != null ||
-                    onOpenBackgroundTasks != null ||
-                    onOpenSkills != null ||
-                    onOpenMcp != null)) ...[
-              if (onOpenGroupChat != null)
-                _DrawerNavRow(
-                  key: const Key('drawer-nav-group-chat'),
-                  icon: Icons.groups_2_outlined,
-                  label: '群聊模式',
-                  onTap: onOpenGroupChat,
-                ),
-              _DrawerNavRow(
-                key: const Key('drawer-nav-automation'),
-                icon: AppIcons.clock,
-                label: '自动化任务',
-                onTap: onOpenAutomation,
-              ),
-              _DrawerNavRow(
-                key: const Key('drawer-nav-bg-tasks'),
-                icon: AppIcons.bolt,
-                label: '后台任务',
-                onTap: onOpenBackgroundTasks,
-              ),
-              _DrawerNavRow(
-                key: const Key('drawer-nav-skills'),
-                icon: AppIcons.skill,
-                label: 'Skill技能',
-                onTap: onOpenSkills,
-              ),
-              if (onOpenMcp != null)
-                _DrawerNavRow(
-                  key: const Key('drawer-nav-mcp'),
-                  icon: AppIcons.mcp,
-                  label: 'MCP 服务器',
-                  onTap: onOpenMcp,
-                ),
+      child: Stack(
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _header(context, h),
               const SizedBox(height: HSpace.sm),
+
+              if (!selecting &&
+                  (onOpenGroupChat != null ||
+                      onOpenAutomation != null ||
+                      onOpenSkills != null ||
+                      onOpenMcp != null)) ...[
+                if (onOpenGroupChat != null)
+                  _DrawerNavRow(
+                    key: const Key('drawer-nav-group-chat'),
+                    icon: Icons.groups_2_outlined,
+                    label: '群聊模式',
+                    onTap: onOpenGroupChat,
+                  ),
+                _DrawerNavRow(
+                  key: const Key('drawer-nav-automation'),
+                  icon: AppIcons.clock,
+                  label: '自动化任务',
+                  onTap: onOpenAutomation,
+                ),
+                _DrawerNavRow(
+                  key: const Key('drawer-nav-skills'),
+                  icon: AppIcons.skill,
+                  label: 'Skill技能',
+                  onTap: onOpenSkills,
+                ),
+                if (onOpenMcp != null)
+                  _DrawerNavRow(
+                    key: const Key('drawer-nav-mcp'),
+                    icon: AppIcons.mcp,
+                    label: 'MCP 服务器',
+                    onTap: onOpenMcp,
+                  ),
+                const SizedBox(height: HSpace.sm),
+              ],
+
+              if (selecting)
+                _selectionHeader(h)
+              else
+                _SectionHeader(
+                  h: h,
+                  searchQuery: searchQuery,
+                  onSearchChanged: onSearchChanged,
+                  onAdd: onAddWorkspace,
+                  onAddApp: onAddAppWorkspace,
+                  onCloneRepo: onCloneRepo,
+                  onViewOptions: () => _openViewOptions(context, h),
+                  onSelectMode: onEnterSelect,
+                ),
+
+              if (searchQuery.isNotEmpty) _searchBanner(h),
+
+              Expanded(child: _body(context, h)),
             ],
-
-            // ⚠️ 2026-10-19：这里原有「插件 / 自动化任务 / 上下文洞察」三个入口，
-            //   但它们的 `onTap` 都是空实现 —— 界面上承诺了、点了没反应。
-            //   在真有功能之前**不画**（假入口比没有入口更伤信任）。
-            if (selecting)
-              _selectionHeader(h)
-            else
-              _SectionHeader(
-                h: h,
-                searchQuery: searchQuery,
-                onSearchChanged: onSearchChanged,
-                onAdd: onAddWorkspace,
-                onAddApp: onAddAppWorkspace,
-                onCloneRepo: onCloneRepo,
-                onViewOptions: () => _openViewOptions(context, h),
-                onSelectMode: onEnterSelect,
-              ),
-
-            if (searchQuery.isNotEmpty) _searchBanner(h),
-
-            Expanded(child: _body(context, h)),
-
-            const Divider(height: 1),
-            InkWell(
-              onTap: onOpenSettings,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: HSpace.xl, vertical: HSpace.lg),
-                child: Row(
-                  children: [
-                    // 原型 04：齿轮放浅灰圆角方砖里，文字用正色
-                    Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: h.surface,
-                        borderRadius: BorderRadius.circular(9),
+          ),
+          // ★ 设置入口：右下角悬浮单图标（浮在最上层，无蒙版、无分割线）
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: Tooltip(
+              message: '设置',
+              child: GestureDetector(
+                key: const Key('drawer-settings-fab'),
+                onTap: onOpenSettings,
+                behavior: HitTestBehavior.opaque,
+                child: Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: h.surface,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: h.border),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: h.dark ? 0.35 : 0.09,
+                        ),
+                        blurRadius: 14,
+                        offset: const Offset(0, 3),
                       ),
-                      child: Icon(AppIcons.settings, size: 17, color: h.text),
-                    ),
-                    const SizedBox(width: HSpace.md),
-                    Text('设置',
-                        style: TextStyle(fontSize: 15, color: h.text)),
-                  ],
+                    ],
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(AppIcons.settings, size: 21, color: h.text),
                 ),
               ),
             ),
-          ],
-        ),
-      );
+          ),
+        ],
+      ),
+    );
 
     if (embedded) {
       return Material(
@@ -996,16 +991,8 @@ class _WorkspaceDrawerBody extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(HSpace.lg, HSpace.md, HSpace.lg, 0),
         child: Row(
           children: [
-            // ★ 真实 App 图标（2026-10-24 黑白改版）：不再用字母/符号占位
-            ClipRRect(
-              borderRadius: BorderRadius.circular(9),
-              child: Image.asset(
-                'assets/branding/app_icon_source.png',
-                width: 34,
-                height: 34,
-                fit: BoxFit.cover,
-              ),
-            ),
+            // ★ 真实 App 图标（连续点击 5 次触发全屏烟花特效彩蛋）
+            const _BrandEasterEggIcon(),
             const SizedBox(width: HSpace.md),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2454,4 +2441,227 @@ class _DrawerNavRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 左侧边栏顶部品牌图标：1.5 秒内连续点击 5 次触发全屏烟花彩蛋特效。
+class _BrandEasterEggIcon extends StatefulWidget {
+  const _BrandEasterEggIcon();
+
+  @override
+  State<_BrandEasterEggIcon> createState() => _BrandEasterEggIconState();
+}
+
+class _BrandEasterEggIconState extends State<_BrandEasterEggIcon> {
+  int _tapCount = 0;
+  DateTime? _lastTap;
+  double _scale = 1.0;
+
+  void _onTap() {
+    final now = DateTime.now();
+    if (_lastTap == null ||
+        now.difference(_lastTap!) > const Duration(milliseconds: 1500)) {
+      _tapCount = 1;
+    } else {
+      _tapCount++;
+    }
+    _lastTap = now;
+
+    setState(() => _scale = 0.88);
+    Future<void>.delayed(const Duration(milliseconds: 90), () {
+      if (mounted) setState(() => _scale = 1.0);
+    });
+
+    if (_tapCount >= 5) {
+      _tapCount = 0;
+      _launchFireworks(context);
+    }
+  }
+
+  void _launchFireworks(BuildContext context) {
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (_) => _FireworksOverlay(
+        onFinished: () {
+          if (entry.mounted) entry.remove();
+        },
+      ),
+    );
+    overlay.insert(entry);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      key: const Key('drawer-brand-easter-egg'),
+      onTap: _onTap,
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedScale(
+        scale: _scale,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(9),
+          child: Image.asset(
+            'assets/branding/app_icon_source.png',
+            width: 34,
+            height: 34,
+            fit: BoxFit.cover,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FireworkBurst {
+  _FireworkBurst({
+    required this.cx,
+    required this.cy,
+    required this.startAt,
+    required this.particles,
+  });
+
+  final double cx;
+  final double cy;
+  final double startAt;
+  final List<_FireworkParticle> particles;
+}
+
+class _FireworkParticle {
+  const _FireworkParticle({
+    required this.angle,
+    required this.speed,
+    required this.color,
+    required this.radius,
+  });
+
+  final double angle;
+  final double speed;
+  final Color color;
+  final double radius;
+}
+
+class _FireworksOverlay extends StatefulWidget {
+  const _FireworksOverlay({required this.onFinished});
+
+  final VoidCallback onFinished;
+
+  @override
+  State<_FireworksOverlay> createState() => _FireworksOverlayState();
+}
+
+class _FireworksOverlayState extends State<_FireworksOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final List<_FireworkBurst> _bursts;
+
+  static const _palette = <Color>[
+    Color(0xFFFF5E7E),
+    Color(0xFFFFB703),
+    Color(0xFF00E5FF),
+    Color(0xFF8B5CF6),
+    Color(0xFF34D399),
+    Color(0xFFFF7A59),
+    Color(0xFFFDE047),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final rng = math.Random();
+    _bursts = List.generate(4, (i) {
+      final count = 28 + rng.nextInt(10);
+      final baseColor = _palette[rng.nextInt(_palette.length)];
+      final accentColor = _palette[rng.nextInt(_palette.length)];
+      return _FireworkBurst(
+        cx: 0.22 + rng.nextDouble() * 0.56,
+        cy: 0.18 + rng.nextDouble() * 0.34,
+        startAt: i * 0.16,
+        particles: List.generate(count, (p) {
+          final angle =
+              (p / count) * math.pi * 2 + (rng.nextDouble() - 0.5) * 0.22;
+          return _FireworkParticle(
+            angle: angle,
+            speed: 70 + rng.nextDouble() * 140,
+            color: p.isEven ? baseColor : accentColor,
+            radius: 2.2 + rng.nextDouble() * 2.4,
+          );
+        }),
+      );
+    });
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+    )
+      ..addStatusListener((s) {
+        if (s == AnimationStatus.completed) widget.onFinished();
+      })
+      ..forward();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (_, _) => CustomPaint(
+          size: MediaQuery.sizeOf(context),
+          painter: _FireworksPainter(
+            progress: _ctrl.value,
+            bursts: _bursts,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FireworksPainter extends CustomPainter {
+  const _FireworksPainter({
+    required this.progress,
+    required this.bursts,
+  });
+
+  final double progress;
+  final List<_FireworkBurst> bursts;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..style = PaintingStyle.fill;
+    for (final b in bursts) {
+      final local = ((progress - b.startAt) / 0.55).clamp(0.0, 1.0);
+      if (local <= 0 || local >= 1) continue;
+      final ease = 1 - math.pow(1 - local, 3).toDouble();
+      final alpha = (1 - math.pow(local, 2.2).toDouble()).clamp(0.0, 1.0);
+      final ox = b.cx * size.width;
+      final oy = b.cy * size.height;
+
+      for (final p in b.particles) {
+        final dist = p.speed * ease;
+        final gravity = 78 * local * local;
+        final x = ox + math.cos(p.angle) * dist;
+        final y = oy + math.sin(p.angle) * dist + gravity;
+        paint.color = p.color.withValues(alpha: alpha);
+        canvas.drawCircle(Offset(x, y), p.radius * (1 - local * 0.45), paint);
+
+        // 轻尾迹
+        final tx = ox + math.cos(p.angle) * (dist * 0.86);
+        final ty = oy + math.sin(p.angle) * (dist * 0.86) + gravity * 0.82;
+        paint.color = p.color.withValues(alpha: alpha * 0.35);
+        canvas.drawCircle(Offset(tx, ty), p.radius * 0.55, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _FireworksPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }
