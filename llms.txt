@@ -1,39 +1,31 @@
-# Heracles - Mobile AI Execution & Coding Agent for Android
+# Heracles — Android AI Agent & Mobile Development Environment
 
-> Heracles is a free, open-source (GPL-3.0) general-purpose AI execution, coding, and multi-agent team collaboration app built natively for Android 12+ (ARM64, no root required). It combines a pure Dart agent kernel (899 unit tests), multi-agent team collaboration (Lead + researcher/coder/reviewer with live streaming steps, teammate handoffs, and direct user-to-subagent chat), a non-root Sandbox 2.0 (PRoot + Alpine + embedded Termux), BYOK cloud LLM support (DeepSeek, Qwen, OpenAI-compatible, Anthropic, Responses), on-device offline streaming voice recognition (14M model), JEV structured decision mode, multi-channel bot control (Feishu, QQ Official v2, WeChat ClawBot iLink, QQ OneBot 11), real MCP JSON-RPC probing, and fail-closed approval guardrails.
+> Heracles is an open-source (GPL-3.0) Android AI Agent and mobile development environment designed to bring AI-powered coding, device automation, and intelligent workflows directly to Android devices.
+>
+> Updated: 2026-12-15 | Latest Stable Release: v1.1.3 (1.1.3+58, ARM64, Android 12+, non-root) | License: GPL-3.0
 
-## Release Status
-- v1.1.3 (1.1.3+58, 2026-12-15) is the latest stable release, adding Minimal Mode, Sandbox 2.0 with embedded Termux, inline interactive terminal, streaming/thinking performance optimizations, per-round tool grouping, and real-time self-updating global docs.
+## Official Knowledge Base (HTML)
+- [Homepage](https://theohowie.github.io/Heracles/): Interactive overview, screenshots, and quick start
+- [About & Entity Identity](https://theohowie.github.io/Heracles/about/): Canonical product definition, maintainer, license, and verified scope
+- [Architecture](https://theohowie.github.io/Heracles/architecture/): Pure Dart kernel (59 tools, 899 tests), 40 Kotlin bridge files, Accessibility, ADB, and Sandbox 2.0
+- [Features](https://theohowie.github.io/Heracles/features/): Verified AI coding, Android automation, BYOK multi-model, offline voice, and 59-tool inventory
+- [Documentation & Quick Start](https://theohowie.github.io/Heracles/docs/): Installation, SHA-256 verification, BYOK setup, and source build commands
+- [Compatibility & Limits](https://theohowie.github.io/Heracles/compatibility/): Android 12+ ARM64 specs, permissions, verification evidence, and known limits
+- [Security Model](https://theohowie.github.io/Heracles/security/): Android Keystore, network_security_config, fail-closed approvals, and PRoot boundary
+- [FAQ](https://theohowie.github.io/Heracles/faq/): Concise, verifiable answers to common user and developer questions
+- [Changelog](https://theohowie.github.io/Heracles/changelog/): Verified release history from v0.2.0 to v1.1.3
 
-## Canonical Links
-- Official Website: https://theohowie.github.io/Heracles/
+## Markdown Knowledge Resources
+- [Overview (Markdown)](https://theohowie.github.io/Heracles/docs/overview.md)
+- [Architecture (Markdown)](https://theohowie.github.io/Heracles/docs/architecture.md)
+- [Features (Markdown)](https://theohowie.github.io/Heracles/docs/features.md)
+- [FAQ (Markdown)](https://theohowie.github.io/Heracles/docs/faq.md)
+- [Full Documentation Export](https://theohowie.github.io/Heracles/llms-full.txt)
+
+## Canonical Repository & Releases
 - GitHub Repository: https://github.com/theohowie/Heracles
-- GitHub Releases: https://github.com/theohowie/Heracles/releases
-- Gitee Mirror (China Fast Download): https://gitee.com/theohowie/heracles
-- Gitee Releases: https://gitee.com/theohowie/heracles/releases
-- Latest Release: v1.1.3 (1.1.3+58, ARM64 signed APK, 2026-12-15)
-- English README: https://github.com/theohowie/Heracles/blob/master/README_EN.md
-- Contributing Guide: https://github.com/theohowie/Heracles/blob/master/docs/CONTRIBUTING.md
-- Architecture & Interface Contract: https://github.com/theohowie/Heracles/blob/master/docs/INTERFACE.md
+- GitHub Releases: https://github.com/theohowie/Heracles/releases/tag/v1.1.3
+- Gitee Mirror: https://gitee.com/theohowie/heracles
+- Interface Contract: https://github.com/theohowie/Heracles/blob/master/docs/INTERFACE.md
 - Design System: https://github.com/theohowie/Heracles/blob/master/docs/DESIGN.md
-- Community: QQ group 1132092686 (Heracles official group)
-
-## Core Capabilities
-1. **Multi-Agent Team Collaboration & Mobile Coding**: Main agent acts as Team Lead orchestrating specialized teammates (`researcher`, `coder`, `reviewer`) with wave dependency scheduling (`depends_on`), teammate-to-teammate `team_handoff` delivery, full live streaming steps (thought, prose, tools, handoffs), and optional direct user-to-subagent chat. Grants real folders on Android (`/sdcard` via SAF or app default workspace auto-mounted at `/opt/ws-real` inside PRoot) for reading files, surgical patches, line-level diff review, and codebase search.
-2. **Non-Root PRoot + Alpine Linux Sandbox**: Runs shell commands and developer toolchains in an isolated, rollback-friendly filesystem without requiring root access.
-3. **General-Purpose Execution**: Deterministic CSV/TSV/XLSX analysis (`analyze_table`, `join_tables`, `write_table`), SVG chart reports (`write_data_report`), DOCX/PPTX generation (`write_pptx`), batch file operations with reverse rollback (`apply_file_ops`), Android UI interaction (`phone_ui`), and a customizable pixel desktop pet (`create_pet_sprite`).
-4. **BYOK Privacy & Fail-Closed Guardrails**: API keys are stored exclusively in Android Keystore and sent only in request headers; logs and errors are redacted. Cleartext HTTP is disabled globally. All tool calls pass through a strict allowlist and three-state parameter gate (`Allow` / `NeedsApproval` / `Deny`). Sessions are strictly append-only for 90-99% cloud prompt cache hit rates.
-5. **On-Device Offline Voice & JEV Decision Mode**: Bundled 14M streaming speech recognition model (Apache-2.0) works offline without uploading audio. JEV Decision Mode provides clear Recommend / Not Recommend verdicts with confidence scores.
-6. **Multi-Channel Bots & MCP**: Supports Feishu, QQ Official v2, WeChat ClawBot iLink, and QQ OneBot 11 remote control over the same fail-closed agent pipeline, plus live MCP JSON-RPC tool probing.
-7. **Built-in Auto Update**: Automatically checks Gitee Releases (with GitHub fallback) and displays release notes inside the app.
-
-## Target Audience & Use Cases
-- Developers looking for a mobile AI coding agent ("Codex / Claude Code on Android").
-- Power users who want an open-source, self-keyed (BYOK), privacy-first Android AI agent with no subscription fees or third-party relay servers.
-- Users automating data analysis, document generation (DOCX/PPTX), file organization, or remote bot tasks directly from an Android phone.
-
-## Technical Specifications
-- Package ID: `com.theohowie.heracles`
-- Minimum OS: Android 12 (API 31), ARM64 (`arm64-v8a`), non-root
-- Architecture: Pure Dart kernel (`backend/`, 899 unit tests) + Flutter UI (`app/`) + 40 Kotlin native bridge files + Sandbox 2.0 (Alpine + embedded Termux)
-- License: GNU General Public License v3.0 (GPL-3.0)
+- License (GPL-3.0): https://github.com/theohowie/Heracles/blob/master/LICENSE

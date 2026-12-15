@@ -1,93 +1,142 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-page-lang="zh">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Heracles — 手机上的开发与通用执行智能体 | Mobile AI Agent for Android</title>
+    <meta name="heracles-asset-base" content="./" />
+    <title>Heracles - 开源 Android AI 智能体与移动开发环境</title>
     <meta
       name="description"
-      content="Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android 移动端 AI 编程与通用执行智能体。纯 Dart 内核（899 项单测）、PRoot Linux 沙箱、BYOK 直连 DeepSeek/Qwen、14M 离线流式语音、JEV 决策模式、MCP 探活与四通道机器人远程控制。"
+      content="Heracles 是一款开源 Android AI 智能体，将 AI 编程、手机自动化、本地开发环境与智能工作流带到 Android 设备。探索项目功能、获取 APK 并开始使用。"
     />
-    <meta
-      name="keywords"
-      content="Heracles, Android AI Agent, 手机开发智能体, 移动端 Agent, 多智能体团队协作, Claude Code Android, Codex Android, Android 编程助手, PRoot 沙箱, BYOK, DeepSeek, Qwen, MCP, ClawBot, OneBot, 离线语音识别, 开源免费, GPL-3.0"
-    />
-    <meta name="robots" content="index, follow" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
     <link rel="canonical" href="https://theohowie.github.io/Heracles/" />
     <link rel="alternate" type="text/plain" title="LLMs Summary" href="https://theohowie.github.io/Heracles/llms.txt" />
     <link rel="alternate" type="text/plain" title="LLMs Full Documentation" href="https://theohowie.github.io/Heracles/llms-full.txt" />
     <link rel="alternate" hreflang="zh-CN" href="https://theohowie.github.io/Heracles/" />
-    <link rel="alternate" hreflang="en" href="https://theohowie.github.io/Heracles/" />
+    <link rel="alternate" hreflang="en" href="https://theohowie.github.io/Heracles/about/" />
     <link rel="alternate" hreflang="x-default" href="https://theohowie.github.io/Heracles/" />
 
-    <!-- Open Graph (Social & AI Crawler Discovery) -->
+    <!-- Open Graph -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Heracles" />
-    <meta property="og:title" content="Heracles — 手机上的开发与通用执行智能体 (Android AI Agent)" />
+    <meta property="og:title" content="Heracles - 开源 Android AI 智能体与移动开发环境" />
     <meta
       property="og:description"
-      content="开源免费的 Android 移动端 AI 智能体：纯 Dart 内核、PRoot 非 Root 沙箱、BYOK 云端大模型、离线流式语音、JEV 决策模式与多端机器人控制。"
+      content="Heracles 是一款开源 Android AI 智能体，将 AI 编程、手机自动化、本地开发环境与智能工作流带到 Android 设备。支持纯 Dart 内核、沙箱 2.0（PRoot + Alpine + 内嵌 Termux）与 BYOK 云端大模型。"
     />
     <meta property="og:url" content="https://theohowie.github.io/Heracles/" />
-    <meta property="og:image" content="https://theohowie.github.io/Heracles/logo.png" />
+    <meta property="og:image" content="https://theohowie.github.io/Heracles/og-cover-zh.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Heracles 开源 Android AI 智能体与移动开发环境" />
     <meta property="og:locale" content="zh_CN" />
     <meta property="og:locale:alternate" content="en_US" />
 
     <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Heracles — Mobile AI Execution & Coding Agent for Android" />
+    <meta name="twitter:title" content="Heracles - 开源 Android AI 智能体与移动开发环境" />
     <meta
       name="twitter:description"
-      content="Open-source non-root Android AI agent with pure Dart kernel, PRoot Linux sandbox, BYOK LLMs, offline voice, JEV decision mode, MCP & multi-channel bots."
+      content="开源、免 Root 的 Android AI 智能体与移动开发环境：纯 Dart 内核、沙箱 2.0（PRoot + Alpine + 内嵌 Termux）、BYOK 云端大模型、离线语音与三态审批门禁。"
     />
-    <meta name="twitter:image" content="https://theohowie.github.io/Heracles/logo.png" />
+    <meta name="twitter:image" content="https://theohowie.github.io/Heracles/og-cover-zh.png" />
+    <meta name="twitter:image:alt" content="Heracles 开源 Android AI 智能体与移动开发环境" />
 
-    <!-- GEO / SEO Structured Data (SoftwareApplication + FAQPage JSON-LD) -->
+    <!-- Structured Data (Organization + WebSite + SoftwareApplication + FAQPage) -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@graph": [
           {
+            "@type": "Organization",
+            "@id": "https://theohowie.github.io/Heracles/#organization",
+            "name": "Heracles",
+            "url": "https://theohowie.github.io/Heracles/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://theohowie.github.io/Heracles/logo.png"
+            },
+            "sameAs": [
+              "https://github.com/theohowie/Heracles",
+              "https://gitee.com/theohowie/heracles"
+            ]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://theohowie.github.io/Heracles/#website",
+            "name": "Heracles",
+            "alternateName": "Heracles Android AI Agent",
+            "url": "https://theohowie.github.io/Heracles/",
+            "inLanguage": ["zh-CN", "en"],
+            "publisher": {
+              "@id": "https://theohowie.github.io/Heracles/#organization"
+            },
+            "description": "Heracles 是一款开源 Android AI 智能体与移动开发环境，将 AI 编程、手机自动化、本地开发环境与智能工作流带到 Android 设备。"
+          },
+          {
             "@type": "SoftwareApplication",
+            "@id": "https://theohowie.github.io/Heracles/#software",
             "name": "Heracles",
             "alternateName": "Heracles Android AI Agent",
             "applicationCategory": "DeveloperApplication",
-            "operatingSystem": "Android 12+ (ARM64, Non-Root)",
+            "applicationSubCategory": "Mobile AI Coding & Execution Agent",
+            "operatingSystem": "Android 12+ (API 31, ARM64, Non-Root)",
             "softwareVersion": "1.1.3",
             "datePublished": "2026-12-15",
+            "dateModified": "2026-12-15",
+            "inLanguage": ["zh-CN", "en"],
+            "isAccessibleForFree": true,
             "license": "https://www.gnu.org/licenses/gpl-3.0.html",
             "url": "https://theohowie.github.io/Heracles/",
-            "downloadUrl": "https://gitee.com/theohowie/heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk",
+            "image": "https://theohowie.github.io/Heracles/og-cover-zh.png",
+            "screenshot": "https://theohowie.github.io/Heracles/shots/hero-v3.webp",
+            "downloadUrl": "https://github.com/theohowie/Heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk",
+            "releaseNotes": "https://theohowie.github.io/Heracles/changelog/",
+            "softwareHelp": "https://theohowie.github.io/Heracles/docs/",
             "codeRepository": "https://github.com/theohowie/Heracles",
-            "description": "Free open-source (GPL-3.0) mobile AI coding and general-purpose execution agent for Android featuring a pure Dart kernel (899 unit tests), non-root Sandbox 2.0 (PRoot + Alpine + embedded Termux), BYOK cloud LLM integration, offline 14M streaming ASR, JEV decision mode, real MCP JSON-RPC probing, and multi-channel bot control.",
+            "sameAs": [
+              "https://github.com/theohowie/Heracles",
+              "https://gitee.com/theohowie/heracles"
+            ],
+            "author": {
+              "@id": "https://theohowie.github.io/Heracles/#organization"
+            },
+            "publisher": {
+              "@id": "https://theohowie.github.io/Heracles/#organization"
+            },
+            "description": "开源免费（GPL-3.0）、免 Root 的 Android 移动端 AI 编程与通用执行智能体，内置纯 Dart 内核（899 项单测、59 个内核工具）、40 个 Kotlin 原生桥接文件、沙箱 2.0（PRoot + Alpine + 内嵌 Termux）、BYOK 云端大模型、14M 离线流式语音与三态审批门禁。",
             "offers": {
               "@type": "Offer",
               "price": "0",
               "priceCurrency": "USD"
             },
             "featureList": [
-              "Pure Dart Agent Kernel (899 unit tests)",
-              "Multi-Agent Team Collaboration (Lead + researcher/coder/reviewer, depends_on waves, team_handoff, live streaming steps & direct subagent chat)",
-              "Multi-Model Group Chat Arena",
-              "Non-Root PRoot + Alpine Linux Sandbox",
-              "BYOK Support for DeepSeek, Qwen, OpenAI-compatible, Anthropic, and Responses APIs",
-              "Strict Append-Only Session Logs & Three-State Fail-Closed Approval Guardrails",
-              "Bundled 14M Offline Streaming Speech Recognition",
-              "JEV Structured Decision Mode",
+              "Pure Dart Agent Kernel (59 kernel tools, 899 unit tests)",
+              "Multi-Agent Team Collaboration (Lead + researcher/coder/reviewer, depends_on waves, team_handoff)",
+              "Non-Root Sandbox 2.0 (PRoot + Alpine Linux + embedded Termux) with inline interactive terminal",
+              "Android Device Automation via Accessibility Service, Shizuku, and Wireless ADB",
+              "BYOK Direct Cloud LLM Support (DeepSeek, Qwen, OpenAI-compatible, Anthropic, Responses)",
+              "Strict Append-Only JSONL Session Logs & Three-State Fail-Closed Approval Guardrails",
+              "Bundled 14M Offline Streaming Speech Recognition (Apache-2.0)",
+              "JEV Structured Decision Mode & Multi-Model Group Chat Arena",
               "Multi-Channel Bots (Feishu, QQ Official v2, WeChat ClawBot iLink, QQ OneBot 11)",
-              "Real MCP JSON-RPC Probing & Tool Discovery",
-              "In-App Automatic Update Checker (Gitee Default)"
+              "Real MCP JSON-RPC Probing & Tool Discovery"
             ]
           },
           {
             "@type": "FAQPage",
+            "@id": "https://theohowie.github.io/Heracles/#faq",
+            "isPartOf": {
+              "@id": "https://theohowie.github.io/Heracles/#website"
+            },
             "mainEntity": [
               {
                 "@type": "Question",
                 "name": "Heracles 是免费的吗？需要自己准备 API Key 吗？",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Heracles 客户端完全免费且基于 GPL-3.0 协议开源，无订阅费、无中转抽成。应用采用 BYOK（自带密钥）模式，填入 DeepSeek、Qwen 或任意 OpenAI 兼容服务商的 API Key 即可直连使用。"
+                  "text": "Heracles 客户端完全免费且基于 GPL-3.0 协议开源，无订阅费、无中转抽成。应用采用 BYOK（自带密钥）模式，填入 DeepSeek、Qwen、Anthropic 或任意 OpenAI 兼容服务商的 API Key 即可直连使用。"
                 }
               },
               {
@@ -95,15 +144,15 @@
                 "name": "对安卓手机系统和芯片有什么要求？需要 Root 吗？",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "最低要求 Android 12（API 31）及 ARM64（arm64-v8a）芯片，完全不需要 Root，通过 PRoot 用户态容器与 SAF 授权即可稳定运行。"
+                  "text": "最低要求 Android 12（API 31）及 ARM64（arm64-v8a）芯片，完全不需要 Root，通过 PRoot 用户态容器（Sandbox 2.0：Alpine + 内嵌 Termux）与 SAF 授权即可稳定运行。"
                 }
               },
               {
                 "@type": "Question",
-                "name": "支持像 Claw 一样用聊天机器人（飞书 / QQ / 微信 ClawBot / OneBot）远程控制，或接入 MCP 吗？",
+                "name": "支持手机自动化（无障碍 / Shizuku / 无线 ADB）或聊天机器人远程控制吗？",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "均已接入落地。多端机器人服务支持飞书长连接、QQ 官方 v2、微信 ClawBot iLink 与 QQ OneBot 11，凭据隔离存于 Android Keystore；MCP 支持真实 JSON-RPC 探活与工具拉取。"
+                  "text": "均已接入落地。「设置 → 智能体 → 手机操控」支持无障碍服务、悬浮窗、Shizuku 与无线 ADB；多端机器人支持飞书长连接、QQ 官方 v2、微信 ClawBot iLink 与 QQ OneBot 11，凭据隔离存于 Android Keystore。"
                 }
               },
               {
@@ -200,19 +249,18 @@
           </button>
 
           <a href="#top" class="flex items-center gap-2 sm:gap-3 group shrink-0" data-scroll-to="#top">
-            <img src="./logo-96.png" alt="Heracles" class="w-7 h-7 rounded-lg object-cover" />
+            <img src="./logo-96.png" alt="Heracles Logo" width="28" height="28" class="w-7 h-7 rounded-lg object-cover" />
             <span class="text-xs sm:text-sm font-bold tracking-widest uppercase">Heracles</span>
           </a>
         </div>
 
-        <nav class="hidden lg:flex items-center gap-6 text-xs tracking-widest text-gray-500">
+        <nav aria-label="主导航" class="hidden lg:flex items-center gap-5 text-xs tracking-widest text-gray-500">
           <a href="#about" class="hover:text-black transition-colors" data-scroll-to="#about" data-i18n="nav.overview">概览</a>
-          <a href="#features" class="hover:text-black transition-colors" data-scroll-to="#features" data-i18n="nav.screens">精选界面</a>
-          <a href="#toolkit" class="hover:text-black transition-colors" data-scroll-to="#toolkit" data-i18n="nav.toolkit">受控工具</a>
-          <a href="#capabilities" class="hover:text-black transition-colors" data-scroll-to="#capabilities" data-i18n="nav.capabilities">核心功能</a>
-          <a href="#guide" class="hover:text-black transition-colors" data-scroll-to="#guide" data-i18n="nav.guide">上手指南</a>
-          <a href="#architecture" class="hover:text-black transition-colors" data-scroll-to="#architecture" data-i18n="nav.architecture">系统架构</a>
-          <a href="#faq" class="hover:text-black transition-colors" data-scroll-to="#faq" data-i18n="nav.faq">常见问题</a>
+          <a href="./features/" class="hover:text-black transition-colors" data-track-event="documentation_click">功能详解</a>
+          <a href="./architecture/" class="hover:text-black transition-colors" data-track-event="documentation_click">系统架构</a>
+          <a href="./docs/" class="hover:text-black transition-colors" data-track-event="documentation_click">快速上手</a>
+          <a href="./faq/" class="hover:text-black transition-colors" data-track-event="documentation_click">常见问题</a>
+          <a href="./changelog/" class="hover:text-black transition-colors" data-track-event="documentation_click">更新日志</a>
         </nav>
 
         <div class="flex items-center gap-2 sm:gap-3 text-xs tracking-widest shrink-0">
@@ -240,28 +288,33 @@
             role="group"
             aria-label="Language switcher"
           >
-            <button
+            <a
               id="lang-zh"
-              type="button"
+              href="./"
+              aria-current="page"
               class="lang-btn w-7 sm:w-8 py-1 text-center transition-colors bg-black text-white"
               data-lang="zh"
             >
               中
-            </button>
-            <button
+            </a>
+            <a
               id="lang-en"
-              type="button"
+              href="./about/"
+              hreflang="en"
               class="lang-btn w-7 sm:w-8 py-1 text-center transition-colors bg-white text-gray-500 hover:text-black"
               data-lang="en"
             >
               EN
-            </button>
+            </a>
           </div>
 
           <span class="hidden sm:inline text-gray-400 font-mono">v1.1.3</span>
           <a
             href="https://gitee.com/theohowie/heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk"
             data-i18n="nav.download"
+            data-track-event="apk_download"
+            data-track-mirror="gitee"
+            data-track-location="header"
             class="inline-flex items-center justify-center w-[76px] sm:w-[94px] h-[28px] sm:h-[30px] border border-black text-[11px] sm:text-xs font-medium whitespace-nowrap hover:bg-black hover:text-white transition-colors"
           >
             下载
@@ -272,6 +325,8 @@
             rel="noopener noreferrer"
             aria-label="GitHub"
             title="GitHub"
+            data-track-event="github_click"
+            data-track-location="header"
             class="inline-flex items-center justify-center w-7 h-7 sm:w-[30px] sm:h-[30px] text-gray-700 hover:text-black transition-colors"
           >
             <svg viewBox="0 0 24 24" class="w-5 h-5 fill-current" aria-hidden="true">
@@ -387,7 +442,7 @@
               01 / 设计理念
             </p>
             <h2 id="about-headline" class="about-headline font-display font-medium text-black max-w-5xl">
-              <!-- Populated by main.js with .text-highlight spans -->
+              打造<span class="text-highlight">自主可控</span>、<span class="text-highlight">可验证</span>、<span class="text-highlight">端侧运行</span>的安卓开发智能体。
             </h2>
           </div>
 
@@ -402,10 +457,14 @@
             <!-- Right: Masked Line Reveal + Blur-to-Sharp Metadata -->
             <div class="lg:col-span-7 space-y-6 text-[#363636] text-base md:text-lg leading-relaxed">
               <div id="about-paragraphs" class="space-y-6">
-                <!-- Populated by main.js -->
+                <p>Heracles 将完整的开发智能体工作流装进安卓手机。采用纯 Dart 编写的独立内核，坚持严格 append-only 会话上下文与工具白名单架构，用工程门禁保证每一次代码修改与命令执行都清晰可控。</p>
+                <p>通过 BYOK 直连 DeepSeek、Qwen 及任意 OpenAI/Anthropic 兼容大模型，结合端侧沙箱 2.0（PRoot + Alpine + 内嵌 Termux）、40 个 Kotlin 原生桥接文件与 14M 离线流式语音模型，在手机与平板上即可完成代码审阅、原地改文件与命令执行。</p>
               </div>
               <div id="about-badges" class="pt-4 flex flex-wrap gap-2.5">
-                <!-- Populated by main.js -->
+                <span class="border border-gray-200 px-3 py-1 text-xs font-mono tracking-wider text-gray-600">v1.1.3+58</span>
+                <span class="border border-gray-200 px-3 py-1 text-xs font-mono tracking-wider text-gray-600">51.7 MiB ARM64</span>
+                <span class="border border-gray-200 px-3 py-1 text-xs font-mono tracking-wider text-gray-600">免 Root 沙箱 2.0</span>
+                <span class="border border-gray-200 px-3 py-1 text-xs font-mono tracking-wider text-gray-600">899 项内核单测</span>
               </div>
             </div>
           </div>
@@ -789,18 +848,27 @@
     <footer class="bg-white border-t border-gray-200 pt-16 pb-12 px-6 md:px-10">
       <div class="max-w-7xl mx-auto">
         <div class="grid grid-cols-1 md:grid-cols-12 gap-10 pb-14 border-b border-gray-100">
-          <div class="md:col-span-6">
+          <div class="md:col-span-5">
             <div class="flex items-center gap-3 mb-4">
-              <img src="./logo-96.png" alt="Heracles" class="w-8 h-8 rounded-lg" />
+              <img src="./logo-96.png" alt="Heracles Logo" width="32" height="32" class="w-8 h-8 rounded-lg" />
               <span class="text-lg font-bold tracking-widest uppercase">Heracles</span>
               <span class="text-xs font-mono text-gray-400 border border-gray-200 px-2 py-0.5">v1.1.3+58</span>
             </div>
             <p class="text-sm text-gray-600 max-w-md leading-relaxed" data-i18n="footer.desc">
               做一个移动端的 Agent。开源、极简黑白设计语言、纯 Dart 内核与真机验证的端侧开发智能体。
             </p>
+            <nav aria-label="站内专题页" class="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-gray-600">
+              <a href="./features/" class="hover:text-black underline underline-offset-4" data-track-event="documentation_click">功能详解</a>
+              <a href="./architecture/" class="hover:text-black underline underline-offset-4" data-track-event="documentation_click">系统架构</a>
+              <a href="./docs/" class="hover:text-black underline underline-offset-4" data-track-event="documentation_click">安装与上手</a>
+              <a href="./faq/" class="hover:text-black underline underline-offset-4" data-track-event="documentation_click">常见问题</a>
+              <a href="./changelog/" class="hover:text-black underline underline-offset-4" data-track-event="documentation_click">更新日志</a>
+              <a href="./security/" class="hover:text-black underline underline-offset-4">隐私政策</a>
+              <a href="./about/" hreflang="en" class="hover:text-black underline underline-offset-4 font-mono">English</a>
+            </nav>
           </div>
 
-          <div class="md:col-span-6 flex flex-col md:items-end justify-between gap-6">
+          <div class="md:col-span-7 flex flex-col md:items-end justify-between gap-6">
             <div class="flex flex-wrap gap-6 text-xs tracking-[0.16em] text-gray-600">
               <a
                 href="https://github.com/theohowie/Heracles"
@@ -871,6 +939,23 @@
             </div>
           </div>
         </div>
+
+        <nav
+          aria-label="Knowledge Base"
+          class="py-6 border-b border-gray-200 flex flex-wrap items-center gap-x-6 gap-y-2.5 text-xs font-mono text-gray-600"
+        >
+          <span class="text-[11px] uppercase tracking-[0.18em] text-gray-400">Knowledge Base / 技术知识库</span>
+          <a href="./about/" class="hover:text-black underline underline-offset-4">About</a>
+          <a href="./architecture/" class="hover:text-black underline underline-offset-4">Architecture</a>
+          <a href="./features/" class="hover:text-black underline underline-offset-4">Features</a>
+          <a href="./docs/" class="hover:text-black underline underline-offset-4">Docs</a>
+          <a href="./compatibility/" class="hover:text-black underline underline-offset-4">Compatibility</a>
+          <a href="./security/" class="hover:text-black underline underline-offset-4">Security</a>
+          <a href="./faq/" class="hover:text-black underline underline-offset-4">FAQ</a>
+          <a href="./changelog/" class="hover:text-black underline underline-offset-4">Changelog</a>
+          <a href="./llms.txt" class="hover:text-black underline underline-offset-4">llms.txt</a>
+          <a href="./llms-full.txt" class="hover:text-black underline underline-offset-4">llms-full.txt</a>
+        </nav>
 
         <div class="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-400 font-mono">
           <span data-i18n="footer.copyright">© 2026 HERACLES · GPL-3.0 开源协议</span>
@@ -1002,34 +1087,30 @@
             </button>
           </div>
 
-          <nav class="mt-5 flex flex-col divide-y divide-gray-100">
-            <a href="#about" class="mobile-nav-link py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-scroll-to="#about">
-              <span data-i18n="nav.overview">概览</span>
+          <nav aria-label="移动端导航" class="mt-5 flex flex-col divide-y divide-gray-100">
+            <a href="./features/" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-track-event="documentation_click">
+              <span>功能详解</span>
               <span class="text-[11px] font-mono text-gray-400">01</span>
             </a>
-            <a href="#features" class="mobile-nav-link py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-scroll-to="#features">
-              <span data-i18n="nav.screens">精选界面</span>
+            <a href="./architecture/" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-track-event="documentation_click">
+              <span>系统架构</span>
               <span class="text-[11px] font-mono text-gray-400">02</span>
             </a>
-            <a href="#toolkit" class="mobile-nav-link py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-scroll-to="#toolkit">
-              <span data-i18n="nav.toolkit">受控工具</span>
+            <a href="./docs/" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-track-event="documentation_click">
+              <span>快速上手</span>
               <span class="text-[11px] font-mono text-gray-400">03</span>
             </a>
-            <a href="#capabilities" class="mobile-nav-link py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-scroll-to="#capabilities">
-              <span data-i18n="nav.capabilities">核心功能</span>
+            <a href="./faq/" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-track-event="documentation_click">
+              <span>常见问题</span>
               <span class="text-[11px] font-mono text-gray-400">04</span>
             </a>
-            <a href="#guide" class="mobile-nav-link py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-scroll-to="#guide">
-              <span data-i18n="nav.guide">上手指南</span>
+            <a href="./changelog/" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-track-event="documentation_click">
+              <span>更新日志</span>
               <span class="text-[11px] font-mono text-gray-400">05</span>
             </a>
-            <a href="#architecture" class="mobile-nav-link py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-scroll-to="#architecture">
-              <span data-i18n="nav.architecture">系统架构</span>
-              <span class="text-[11px] font-mono text-gray-400">06</span>
-            </a>
-            <a href="#faq" class="mobile-nav-link py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors" data-scroll-to="#faq">
-              <span data-i18n="nav.faq">常见问题</span>
-              <span class="text-[11px] font-mono text-gray-400">07</span>
+            <a href="./about/" hreflang="en" class="py-3.5 flex items-center justify-between text-sm font-medium text-black hover:text-[#990900] transition-colors">
+              <span>English Site</span>
+              <span class="text-[11px] font-mono text-gray-400">EN</span>
             </a>
           </nav>
         </div>
@@ -1055,6 +1136,8 @@
       </aside>
     </div>
 
+    <script defer src="./analytics-config.js"></script>
+    <script defer src="./analytics.js"></script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Heracles Features &amp; Verified Capabilities — Heracles | Heracles 核心功能与 59 个内核工具</title>
+    <meta name="description" content="Complete list of verified capabilities in Heracles v1.1.3: AI coding, 59 kernel tools, Sandbox 2.0 (Alpine + Termux), Android automation, multi-model BYOK, offline voice, and multi-agent workflows." />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://theohowie.github.io/Heracles/features/" />
+    <link rel="alternate" type="text/plain" title="LLMs Summary" href="https://theohowie.github.io/Heracles/llms.txt" />
+    <link rel="alternate" type="text/plain" title="LLMs Full Documentation" href="https://theohowie.github.io/Heracles/llms-full.txt" />
+
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Heracles" />
+    <meta property="og:title" content="Heracles Features &amp; Verified Capabilities — Heracles" />
+    <meta property="og:description" content="Complete list of verified capabilities in Heracles v1.1.3: AI coding, 59 kernel tools, Sandbox 2.0 (Alpine + Termux), Android automation, multi-model BYOK, offline voice, and multi-agent workflows." />
+    <meta property="og:url" content="https://theohowie.github.io/Heracles/features/" />
+    <meta property="og:image" content="https://theohowie.github.io/Heracles/logo.png" />
+
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Heracles Features &amp; Verified Capabilities — Heracles" />
+    <meta name="twitter:description" content="Complete list of verified capabilities in Heracles v1.1.3: AI coding, 59 kernel tools, Sandbox 2.0 (Alpine + Termux), Android automation, multi-model BYOK, offline voice, and multi-agent workflows." />
+    <meta name="twitter:image" content="https://theohowie.github.io/Heracles/logo.png" />
+
+    <link rel="icon" type="image/png" href="../logo-96.png" />
+    <link rel="apple-touch-icon" href="../logo-180.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Person",
+      "@id": "https://theohowie.github.io/Heracles/#author",
+      "name": "theohowie",
+      "url": "https://github.com/theohowie"
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://theohowie.github.io/Heracles/#website",
+      "name": "Heracles",
+      "url": "https://theohowie.github.io/Heracles/",
+      "inLanguage": [
+        "en",
+        "zh-CN"
+      ],
+      "publisher": {
+        "@id": "https://theohowie.github.io/Heracles/#author"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Heracles",
+          "item": "https://theohowie.github.io/Heracles/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Heracles Features & Verified Capabilities",
+          "item": "https://theohowie.github.io/Heracles/features/"
+        }
+      ]
+    },
+    {
+      "@type": "TechArticle",
+      "@id": "https://theohowie.github.io/Heracles/features/#article",
+      "headline": "Heracles Features — AI Coding, Android Automation, and Sandbox 2.0",
+      "description": "Verified features of Heracles v1.1.3 including 59 kernel tools, Repo-Map, PRoot Alpine + embedded Termux, Accessibility/ADB device interaction, BYOK multi-model support, offline voice, and multi-agent workflows.",
+      "url": "https://theohowie.github.io/Heracles/features/",
+      "datePublished": "2026-12-15",
+      "dateModified": "2026-12-15",
+      "inLanguage": [
+        "en",
+        "zh-CN"
+      ],
+      "author": {
+        "@id": "https://theohowie.github.io/Heracles/#author"
+      },
+      "publisher": {
+        "@id": "https://theohowie.github.io/Heracles/#author"
+      },
+      "about": {
+        "@id": "https://theohowie.github.io/Heracles/#software"
+      }
+    }
+  ]
+}
+    </script>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --ink: #0a0a0a;
+        --muted: #525252;
+        --border: #e5e5e5;
+        --surface: #fafafa;
+        --accent: #990900;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: 'Space Grotesk', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+        line-height: 1.7;
+        -webkit-font-smoothing: antialiased;
+      }
+      code, pre, .mono {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      a { color: inherit; }
+      .wrap { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+      header.top {
+        position: sticky; top: 0; z-index: 20;
+        background: rgba(255, 255, 255, 0.94);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid var(--border);
+      }
+      .top-inner {
+        max-width: 1120px; margin: 0 auto; padding: 14px 24px;
+        display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+      }
+      .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; font-size: 13px; }
+      .brand img { width: 28px; height: 28px; border-radius: 6px; }
+      nav.kb-nav { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; letter-spacing: 0.06em; }
+      nav.kb-nav a { text-decoration: none; }
+      .text-black { color: #0a0a0a; }
+      .text-gray-600 { color: #525252; }
+      .font-semibold { font-weight: 600; }
+      .underline { text-decoration: underline !important; }
+      .underline-offset-4 { text-underline-offset: 4px; }
+      main { padding: 48px 0 72px; }
+      .breadcrumb { font-size: 12px; color: var(--muted); margin-bottom: 18px; }
+      .breadcrumb a { text-decoration: none; }
+      .breadcrumb a:hover { text-decoration: underline; }
+      .eyebrow { font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; }
+      h1 { font-size: clamp(28px, 4vw, 42px); line-height: 1.18; margin: 0 0 14px; letter-spacing: -0.02em; }
+      .zh-sub { font-size: 16px; color: var(--muted); margin: 0 0 24px; }
+      .lead-box {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--ink);
+        padding: 18px 20px;
+        margin: 0 0 36px;
+      }
+      .lead-box p { margin: 0 0 8px; font-size: 15px; }
+      .lead-box p:last-child { margin-bottom: 0; color: var(--muted); font-size: 14px; }
+      .meta-bar {
+        display: flex; flex-wrap: wrap; gap: 10px 18px;
+        font-size: 12px; color: var(--muted);
+        padding: 12px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+        margin-bottom: 36px;
+      }
+      h2 {
+        font-size: 22px; margin: 40px 0 14px; padding-bottom: 8px;
+        border-bottom: 1px solid var(--border); letter-spacing: -0.01em;
+      }
+      h3 { font-size: 17px; margin: 24px 0 10px; }
+      p { margin: 0 0 14px; font-size: 15px; }
+      ul, ol { margin: 0 0 18px; padding-left: 22px; }
+      li { margin-bottom: 6px; font-size: 15px; }
+      table { width: 100%; border-collapse: collapse; margin: 16px 0 24px; font-size: 14px; }
+      th, td { text-align: left; padding: 10px 12px; border: 1px solid var(--border); vertical-align: top; }
+      th { background: var(--surface); font-weight: 600; }
+      pre {
+        background: #0f0f10; color: #f5f5f5; padding: 16px 18px;
+        overflow-x: auto; font-size: 13px; line-height: 1.55; margin: 16px 0 22px;
+      }
+      code {
+        background: #f3f3f3; padding: 2px 5px; font-size: 0.9em;
+      }
+      pre code { background: transparent; padding: 0; }
+      .callout {
+        background: var(--surface); border: 1px solid var(--border); padding: 14px 18px; margin: 18px 0;
+        font-size: 14px;
+      }
+      .callout strong { color: var(--accent); }
+      .faq-item { border-bottom: 1px solid var(--border); padding: 18px 0; }
+      .faq-item h3 { margin: 0 0 8px; font-size: 17px; }
+      footer.site-footer {
+        border-top: 1px solid var(--border);
+        padding: 32px 0 48px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .footer-links { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-bottom: 12px; }
+      .footer-links a { text-decoration: underline; text-underline-offset: 3px; }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="top-inner">
+        <a href="../" class="brand">
+          <img src="../logo-96.png" alt="Heracles Logo" />
+          <span>Heracles</span>
+        </a>
+        <nav class="kb-nav mono" aria-label="Knowledge Base Navigation">
+          <a href="../" class="text-gray-600 hover:text-black">Home</a>
+          <a href="../about/" class="text-gray-600 hover:text-black">About</a>
+          <a href="../architecture/" class="text-gray-600 hover:text-black">Architecture</a>
+          <a href="../features/" class="text-black font-semibold underline underline-offset-4">Features</a>
+          <a href="../docs/" class="text-gray-600 hover:text-black">Docs</a>
+          <a href="../compatibility/" class="text-gray-600 hover:text-black">Compatibility</a>
+          <a href="../security/" class="text-gray-600 hover:text-black">Security</a>
+          <a href="../faq/" class="text-gray-600 hover:text-black">FAQ</a>
+          <a href="../changelog/" class="text-gray-600 hover:text-black">Changelog</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <nav class="breadcrumb mono" aria-label="Breadcrumb">
+        <a href="../">Heracles</a> / <span>Heracles Features &amp; Verified Capabilities</span>
+      </nav>
+
+      <p class="eyebrow mono">Verified Capabilities / 真实能力清单</p>
+      <h1>Heracles Features &amp; Verified Capabilities</h1>
+      <p class="zh-sub">Heracles 核心功能与 59 个内核工具</p>
+
+      <section class="lead-box" aria-label="Canonical Product Definition">
+        <p>Every feature listed here corresponds directly to implemented modules in Heracles v1.1.3 (59 kernel tools, 40 Kotlin native bridge files, 899 unit tests). Unverified or hidden capabilities are explicitly marked.</p>
+        <p>本页仅列出 Heracles v1.1.3 中已真实落地的工程能力（59 个内核工具、40 个 Kotlin 原生文件、899 项单测），未验证或默认隐藏的实验项均如实标注。</p>
+      </section>
+
+      <div class="meta-bar mono">
+        <span>Version: v1.1.3 (1.1.3+58)</span>
+        <span>Updated: 2026-12-15</span>
+        <span>License: GPL-3.0</span>
+        <span>Target: Android 12+ (API 31, ARM64, Non-Root)</span>
+      </div>
+
+      <article>
+
+        <h2>1. AI Coding &amp; Local Development / AI 编程与移动端开发环境</h2>
+        <ul>
+          <li><strong>Codebase Indexing &amp; Surgical Edits</strong>: <code>repo_map</code> builds structural code indices; <code>read_file</code>, <code>edit</code>, <code>apply_patch</code>, <code>grep_files</code>, and <code>find_files</code> perform read-before-edit modifications with line-level diffs.</li>
+          <li><strong>Sandbox 2.0 (PRoot + Alpine + Embedded Termux)</strong>: Bundled offline Alpine Linux (~9 MB) with <code>apk</code>, filesystem snapshots/rollback, localhost port preview, plus one-tap embedded Termux bootstrap (<code>pkg</code>/<code>apt</code>/<code>bash</code>) with no separate Termux app required.</li>
+          <li><strong>Inline Interactive Terminal &amp; Code Editor</strong>: Type commands directly inside the right-hand workbench terminal, switch between Sandbox / Termux / Host shell, customize terminal colors, and edit files inline with syntax highlighting.</li>
+          <li><strong>Git Tooling (11 Tools)</strong>: Built-in <code>git_status</code>, <code>git_log</code>, <code>git_diff</code>, <code>git_branches</code>, <code>git_show_commit</code>, <code>git_stage</code>, <code>git_unstage</code>, <code>git_commit</code>, <code>git_checkout</code>, <code>git_push</code>, and <code>git_init</code>.</li>
+        </ul>
+
+        <h2>2. Android Automation &amp; Device Interaction / Android 自动化与设备交互</h2>
+        <ul>
+          <li><strong>Accessibility UI Control (<code>phone_ui</code>)</strong>: Inspects active Android view trees and executes tap/gesture actions via <code>HeraclesAccessibilityService</code> when explicitly enabled in <code>Settings → Agent → Phone Control</code>.</li>
+          <li><strong>Device Shell via Shizuku &amp; Wireless ADB</strong>: Routes Android system commands through <code>ShizukuManager</code> or built-in <code>WirelessAdbBridge</code> without root access.</li>
+          <li><strong>Device State &amp; Thermal Guard</strong>: <code>check_device_state</code> reads battery, thermal, and environment status; background tasks automatically pause if temperature reaches ≥44.0 °C.</li>
+        </ul>
+
+        <h2>3. Multi-Model BYOK Support / 多模型直连</h2>
+        <ul>
+          <li><strong>Supported Protocols</strong>: OpenAI-compatible (DeepSeek, Qwen, and custom endpoints), Anthropic (with native <code>thinking</code> effort mapping), and Responses API.</li>
+          <li><strong>Self-Hosted &amp; LAN Endpoints</strong>: Supports local/LAN/Tailscale hosts (<code>*.local</code>, <code>*.lan</code>, <code>*.ts.net</code>) and user-installed CA certificates via <code>network_security_config.xml</code>.</li>
+          <li><strong>Multi-Model Group Chat Arena &amp; JEV Decision Mode</strong>: Compare responses across multiple models in a shared thread, or use JEV mode for structured Recommend / Not Recommend verdicts.</li>
+        </ul>
+
+        <h2>4. Agent Workflows, Documents &amp; Voice / 工作流、办公与离线语音</h2>
+        <ul>
+          <li><strong>Multi-Agent Team Collaboration</strong>: Main Lead orchestrates <code>researcher</code> (read-only), <code>coder</code>, and <code>reviewer</code> teammates with <code>depends_on</code> wave scheduling, <code>team_handoff</code>, live streaming steps, and direct sub-agent messaging.</li>
+          <li><strong>Deterministic Data &amp; Office Pipelines</strong>: CSV/TSV/XLSX/JSON analysis (<code>describe</code>, <code>aggregate</code>, <code>group_by</code>, <code>pivot</code>, <code>join_tables</code>, <code>analyze_table</code>, <code>write_table</code>) plus DOCX, 16:9 themed PPTX, SVG chart reports, and A4 PDF export.</li>
+          <li><strong>On-Device Offline Streaming Voice</strong>: Bundled 14M Chinese streaming ASR model (Apache-2.0) runs locally with zero audio upload.</li>
+          <li><strong>Real-Time Memory &amp; Self-Updating Global Docs</strong>: 3-scope memory (<code>session</code> / <code>workspace</code> / <code>global</code>) and live updates to <code>MEMORY.md</code>, <code>AGENTS.md</code>, and <code>SOUL.md</code>.</li>
+          <li><strong>Multi-Channel Bots &amp; MCP</strong>: Remote control via Feishu, QQ Official v2, WeChat ClawBot iLink, and QQ OneBot 11, plus live MCP JSON-RPC probing (<code>connect_mcp</code>) and skill installation (<code>install_skill</code>).</li>
+        </ul>
+
+        <h2>5. Complete 59-Tool Kernel Inventory / 59 个内核工具清单</h2>
+        <table>
+          <thead>
+            <tr><th>Category</th><th>Count</th><th>Tool Names</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Files &amp; Search</td><td>13</td><td><code>list_files</code>, <code>read_file</code>, <code>write_file</code>, <code>edit</code>, <code>apply_patch</code>, <code>find_files</code>, <code>grep_files</code>, <code>mkdir</code>, <code>delete_path</code>, <code>move_path</code>, <code>copy_path</code>, <code>preview_file_ops</code>, <code>apply_file_ops</code></td></tr>
+            <tr><td>Code Index &amp; Batch Review</td><td>2</td><td><code>repo_map</code>, <code>batch_review_folder</code></td></tr>
+            <tr><td>Shell, Device &amp; Phone Control</td><td>3</td><td><code>run_shell_command</code>, <code>check_device_state</code>, <code>phone_ui</code></td></tr>
+            <tr><td>Data &amp; Tables</td><td>7</td><td><code>describe</code>, <code>aggregate</code>, <code>group_by</code>, <code>pivot</code>, <code>join_tables</code>, <code>analyze_table</code>, <code>write_table</code></td></tr>
+            <tr><td>Documents &amp; Reports</td><td>6</td><td><code>read_document</code>, <code>write_document</code>, <code>write_pptx</code>, <code>write_data_report</code>, <code>write_research_report</code>, <code>export_session_markdown</code></td></tr>
+            <tr><td>Vision &amp; Pet</td><td>3</td><td><code>view_image</code>, <code>render_html_to_image</code>, <code>create_pet_sprite</code></td></tr>
+            <tr><td>Interaction, Memory &amp; Extension</td><td>7</td><td><code>ask_user</code>, <code>notify_user</code>, <code>save_memory</code>, <code>propose_global_memory</code>, <code>write_global_doc</code>, <code>install_skill</code>, <code>connect_mcp</code></td></tr>
+            <tr><td>Web</td><td>2</td><td><code>web_search</code>, <code>web_fetch</code></td></tr>
+            <tr><td>Git</td><td>11</td><td><code>git_status</code>, <code>git_log</code>, <code>git_diff</code>, <code>git_branches</code>, <code>git_show_commit</code>, <code>git_stage</code>, <code>git_unstage</code>, <code>git_commit</code>, <code>git_checkout</code>, <code>git_push</code>, <code>git_init</code></td></tr>
+            <tr><td>APK Tools (Hidden by Default)</td><td>5</td><td><code>build_apk</code>, <code>apk_decompile</code>, <code>apk_recompile</code>, <code>apk_sign</code>, <code>install_apk</code></td></tr>
+          </tbody>
+        </table>
+    
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <div class="footer-links mono">
+          <a href="../">Homepage</a>
+          <a href="../about/">About</a>
+          <a href="../architecture/">Architecture</a>
+          <a href="../features/">Features</a>
+          <a href="../docs/">Docs</a>
+          <a href="../compatibility/">Compatibility</a>
+          <a href="../security/">Security</a>
+          <a href="../faq/">FAQ</a>
+          <a href="../changelog/">Changelog</a>
+          <a href="../llms.txt">llms.txt</a>
+          <a href="../llms-full.txt">llms-full.txt</a>
+          <a href="https://github.com/theohowie/Heracles" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://gitee.com/theohowie/heracles" target="_blank" rel="noopener noreferrer">Gitee</a>
+        </div>
+        <p class="mono">Heracles · Maintained by theohowie · GNU General Public License v3.0 (GPL-3.0) · Package com.theohowie.heracles</p>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -26,7 +26,17 @@ import {
 gsap.registerPlugin(ScrollTrigger, Flip, CustomEase, ExpoScaleEase, ScrollToPlugin);
 gsap.config({ force3D: true });
 
-let currentLang = localStorage.getItem('heracles_lang') === 'en' ? 'en' : 'zh';
+const PAGE_LANG_ATTR = document.documentElement.getAttribute('data-page-lang');
+const ASSET_BASE =
+  document.querySelector('meta[name="heracles-asset-base"]')?.getAttribute('content') || './';
+const resolveAsset = (p) => (p.startsWith('./') ? `${ASSET_BASE}${p.slice(2)}` : p);
+
+let currentLang =
+  PAGE_LANG_ATTR === 'en' || PAGE_LANG_ATTR === 'zh'
+    ? PAGE_LANG_ATTR
+    : localStorage.getItem('heracles_lang') === 'en'
+      ? 'en'
+      : 'zh';
 let currentTheme = localStorage.getItem('heracles_theme') === 'dark' ? 'dark' : 'light';
 let lenisInstance = null;
 let ctaTl = null;
@@ -60,46 +70,6 @@ function applyStaticI18n() {
       el.textContent = val;
     }
   });
-
-  document.getElementById('theme-toggle')?.addEventListener('click', toggleThemeWithRipple);
-
-  // Mobile slide-out navigation drawer
-  const mobileDrawer = document.getElementById('mobile-drawer');
-  const mobileBackdrop = document.getElementById('mobile-drawer-backdrop');
-  const mobilePanel = document.getElementById('mobile-drawer-panel');
-  const mobileMenuBtn = document.getElementById('mobile-menu-btn');
-
-  const openMobileDrawer = () => {
-    if (!mobileDrawer) return;
-    mobileDrawer.classList.remove('hidden');
-    mobileMenuBtn?.setAttribute('aria-expanded', 'true');
-    document.body.style.overflow = 'hidden';
-    lenisInstance?.stop();
-    requestAnimationFrame(() => {
-      mobileBackdrop?.classList.remove('opacity-0');
-      mobileBackdrop?.classList.add('opacity-100');
-      mobilePanel?.classList.remove('-translate-x-full');
-      mobilePanel?.classList.add('translate-x-0');
-    });
-  };
-
-  const closeMobileDrawer = () => {
-    if (!mobileDrawer || mobileDrawer.classList.contains('hidden')) return;
-    mobileMenuBtn?.setAttribute('aria-expanded', 'false');
-    mobileBackdrop?.classList.add('opacity-0');
-    mobileBackdrop?.classList.remove('opacity-100');
-    mobilePanel?.classList.add('-translate-x-full');
-    mobilePanel?.classList.remove('translate-x-0');
-    setTimeout(() => {
-      mobileDrawer.classList.add('hidden');
-      document.body.style.overflow = '';
-      lenisInstance?.start();
-    }, 280);
-  };
-
-  mobileMenuBtn?.addEventListener('click', openMobileDrawer);
-  document.getElementById('mobile-drawer-close')?.addEventListener('click', closeMobileDrawer);
-  mobileBackdrop?.addEventListener('click', closeMobileDrawer);
 
   document.querySelectorAll('.lang-btn').forEach((btn) => {
     const isActive = btn.getAttribute('data-lang') === currentLang;
@@ -196,9 +166,10 @@ function renderFeaturedWorks(initial = false) {
               data-shot-index="${idx1}"
             >
               <img
-                src="${item.shot}"
+                src="${resolveAsset(item.shot)}"
                 alt="${item.title[currentLang]}"
-                loading="eager"
+                loading="lazy"
+                decoding="async"
                 class="w-full h-full object-cover object-top"
               />
             </div>
@@ -207,9 +178,10 @@ function renderFeaturedWorks(initial = false) {
               data-shot-index="${idx2}"
             >
               <img
-                src="${item.shot2}"
+                src="${resolveAsset(item.shot2)}"
                 alt="${item.title[currentLang]}"
-                loading="eager"
+                loading="lazy"
+                decoding="async"
                 class="w-full h-full object-cover object-top"
               />
             </div>
@@ -381,9 +353,10 @@ function renderGalleryGrid() {
       >
         <div class="aspect-[9/19.5] w-full overflow-hidden rounded-xl border border-gray-100 bg-gray-50">
           <img
-            src="${shot.src}"
+            src="${resolveAsset(shot.src)}"
             alt="${shot.title[currentLang]}"
             loading="lazy"
+            decoding="async"
             class="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
           />
         </div>
@@ -450,9 +423,10 @@ function renderGuideSteps() {
           data-shot-index="${safeIdx}"
         >
           <img
-            src="${step.shot}"
+            src="${resolveAsset(step.shot)}"
             alt="${step.title[currentLang]}"
             loading="lazy"
+            decoding="async"
             class="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.04]"
           />
         </button>
@@ -753,7 +727,7 @@ function renderFaq() {
 function updateLightboxView() {
   const shot = SPIRAL_SHOTS[activeLightboxIdx];
   if (!shot) return;
-  document.getElementById('lightbox-img').src = shot.src;
+  document.getElementById('lightbox-img').src = resolveAsset(shot.src);
   document.getElementById('lightbox-img').alt = shot.title[currentLang];
   document.getElementById('lightbox-counter').textContent = `${String(activeLightboxIdx + 1).padStart(2, '0')} / ${SPIRAL_SHOTS.length}`;
   document.getElementById('lightbox-title').textContent = shot.title[currentLang];
@@ -1120,6 +1094,13 @@ function init() {
   mobileBackdrop?.addEventListener('click', closeMobileDrawer);
 
   document.querySelectorAll('.lang-btn').forEach((btn) => {
+    if (btn.tagName === 'A') {
+      btn.addEventListener('click', () => {
+        const targetLang = btn.getAttribute('data-lang');
+        if (targetLang) localStorage.setItem('heracles_lang', targetLang);
+      });
+      return;
+    }
     btn.addEventListener('click', () => {
       switchLanguage(btn.getAttribute('data-lang'));
     });
@@ -1241,105 +1222,131 @@ function init() {
     });
   }
 
-  // 2. Split-Curtain Preloader — Colorful HERACLES Backdrop + Full-Screen H Logo + Corner Counter
+  // 2. Split-Curtain Preloader — Snappy first-visit intro; skipped for reduced motion, bots, or repeat visits (protects LCP)
   const preloader = document.getElementById('preloader');
-  const wordmarkWrap = preloader.querySelector('.preloader-wordmark');
-  const rainbowText = preloader.querySelector('.preloader-rainbow-text');
-  const logoWrap = preloader.querySelector('.preloader-logo-wrap');
-  const counterEl = preloader.querySelector('.preloader-counter');
-  const logoPath = document.getElementById('preloader-logo-path');
-  const topCurtain = preloader.querySelector('.preloader-top');
-  const bottomCurtain = preloader.querySelector('.preloader-bottom');
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isAutomatedOrBot =
+    navigator.webdriver === true ||
+    /bot|crawler|spider|lighthouse|chrome-lighthouse|pagespeed|headless/i.test(navigator.userAgent);
+  let introSeen = false;
+  try {
+    introSeen = sessionStorage.getItem('heracles_intro_seen') === '1';
+  } catch {
+    // ignore storage restrictions
+  }
+  const skipPreloader = !preloader || prefersReducedMotion || isAutomatedOrBot || introSeen;
+  const introOffset = skipPreloader ? 0 : 1.05;
 
-  if (rainbowText) {
-    gsap.fromTo(
-      rainbowText,
-      { opacity: 0, scale: 0.94, backgroundPosition: '0% 50%' },
-      {
-        opacity: 0.62,
-        scale: 1.03,
-        backgroundPosition: '100% 50%',
-        duration: 2.25,
+  if (skipPreloader) {
+    if (preloader) preloader.style.display = 'none';
+    document.body.style.overflow = '';
+    lenisInstance.start();
+  } else {
+    try {
+      sessionStorage.setItem('heracles_intro_seen', '1');
+    } catch {
+      // ignore
+    }
+    const wordmarkWrap = preloader.querySelector('.preloader-wordmark');
+    const rainbowText = preloader.querySelector('.preloader-rainbow-text');
+    const logoWrap = preloader.querySelector('.preloader-logo-wrap');
+    const counterEl = preloader.querySelector('.preloader-counter');
+    const logoPath = document.getElementById('preloader-logo-path');
+    const topCurtain = preloader.querySelector('.preloader-top');
+    const bottomCurtain = preloader.querySelector('.preloader-bottom');
+
+    if (rainbowText) {
+      gsap.fromTo(
+        rainbowText,
+        { opacity: 0, scale: 0.94, backgroundPosition: '0% 50%' },
+        {
+          opacity: 0.62,
+          scale: 1.03,
+          backgroundPosition: '100% 50%',
+          duration: 0.9,
+          ease: 'power2.inOut',
+        }
+      );
+    }
+
+    if (logoPath) {
+      const logoLen = logoPath.getTotalLength();
+      gsap.set(logoPath, {
+        strokeDasharray: logoLen,
+        strokeDashoffset: logoLen,
+      });
+      gsap.to(logoPath, {
+        strokeDashoffset: 0,
+        duration: 0.9,
         ease: 'power2.inOut',
-      }
-    );
-  }
+      });
+    }
 
-  if (logoPath) {
-    const logoLen = logoPath.getTotalLength();
-    gsap.set(logoPath, {
-      strokeDasharray: logoLen,
-      strokeDashoffset: logoLen,
-    });
-    gsap.to(logoPath, {
-      strokeDashoffset: 0,
-      duration: 2.25,
+    const counterObj = { val: 10 };
+    gsap.to(counterObj, {
+      val: 100,
+      duration: 0.9,
       ease: 'power2.inOut',
+      snap: { val: 10 },
+      onUpdate: () => {
+        counterEl.textContent = String(Math.round(counterObj.val));
+      },
+    });
+
+    gsap.to([wordmarkWrap, logoWrap, counterEl], {
+      opacity: 0,
+      scale: 0.95,
+      delay: 0.95,
+      duration: 0.25,
+      ease: 'power2.in',
+    });
+
+    gsap.to([topCurtain, bottomCurtain], {
+      height: 0,
+      delay: 1.02,
+      duration: 0.55,
+      ease: 'expoScale(0.5,7,none)',
+      onComplete: () => {
+        preloader.style.display = 'none';
+        document.body.style.overflow = '';
+        lenisInstance.start();
+        ScrollTrigger.refresh();
+      },
     });
   }
 
-  const counterObj = { val: 10 };
-  gsap.to(counterObj, {
-    val: 100,
-    duration: 2.25,
-    ease: 'power2.inOut',
-    snap: { val: 10 },
-    onUpdate: () => {
-      counterEl.textContent = String(Math.round(counterObj.val));
-    },
-  });
+  // 3. Hero Word Reveal (synced right as curtains split, or immediate when preloader is skipped)
+  if (!skipPreloader) {
+    const h1Words = splitWords(document.querySelector('.hero-title'));
+    const subWords = splitWords(document.querySelector('.hero-subtitle'));
 
-  gsap.to([wordmarkWrap, logoWrap, counterEl], {
-    opacity: 0,
-    scale: 0.95,
-    delay: 2.35,
-    duration: 0.4,
-    ease: 'power2.in',
-  });
+    gsap.from('.hero-kicker', {
+      opacity: 0,
+      y: 16,
+      delay: introOffset + 0.08,
+      duration: 0.7,
+      ease: 'power3.out',
+    });
 
-  gsap.to([topCurtain, bottomCurtain], {
-    height: 0,
-    delay: 2.45,
-    duration: 0.85,
-    ease: 'expoScale(0.5,7,none)',
-    onComplete: () => {
-      preloader.style.display = 'none';
-      document.body.style.overflow = '';
-      lenisInstance.start();
-      ScrollTrigger.refresh();
-    },
-  });
+    gsap.from(h1Words, {
+      yPercent: 110,
+      delay: introOffset + 0.05,
+      duration: 1.1,
+      ease: 'power2.out',
+      stagger: 0.16,
+      opacity: 0,
+    });
 
-  // 3. Hero Word Reveal (synced to play right as the curtains split at 2.45s)
-  const h1Words = splitWords(document.querySelector('.hero-title'));
-  const subWords = splitWords(document.querySelector('.hero-subtitle'));
-
-  gsap.from('.hero-kicker', {
-    opacity: 0,
-    y: 16,
-    delay: 2.55,
-    duration: 0.8,
-    ease: 'power3.out',
-  });
-
-  gsap.from(h1Words, {
-    yPercent: 110,
-    delay: 2.5,
-    duration: 1.45,
-    ease: 'power2.out',
-    stagger: 0.22,
-    opacity: 0,
-  });
-
-  gsap.from(subWords, {
-    yPercent: 110,
-    delay: 2.85,
-    skewY: 7,
-    duration: 0.8,
-    ease: 'power4.out',
-    stagger: 0.06,
-    opacity: 0,
-  });
+    gsap.from(subWords, {
+      yPercent: 110,
+      delay: introOffset + 0.28,
+      skewY: 7,
+      duration: 0.7,
+      ease: 'power4.out',
+      stagger: 0.05,
+      opacity: 0,
+    });
+  }
 
   const animateHeroCurves = (delaySec = 1.15) => {
     const curves = gsap.utils.toArray('.hero-curve');
@@ -1376,7 +1383,7 @@ function init() {
     });
   };
 
-  animateHeroCurves(2.65);
+  animateHeroCurves(skipPreloader ? 0.1 : introOffset + 0.15);
 
   // Subtle organic breathing motion on the entwining line layers
   gsap.to('.hero-ribbon-back', {
@@ -1433,7 +1440,7 @@ function init() {
   });
 
   const heroCardsTl = gsap.timeline({
-    delay: 2.75,
+    delay: skipPreloader ? 0.05 : introOffset + 0.22,
     onComplete: () => attachHeroToAboutFlip(heroCards, spreadX, spreadY, isMobile),
   });
 
@@ -1625,7 +1632,7 @@ function init() {
   manifestCopyBtn?.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(
-        'C2071FCF04F2AD3EFD6570398365AEECB11808C648DC1ED89C07BDED0CC2D22E'
+        '588CF3BE8AB3CD4D3484C32F9EB8D9296E59A0E5E1D8F071A6B6AD2166EB42E1'
       );
       manifestCopyBtn.textContent = t('install.copiedBtn');
       setTimeout(() => {

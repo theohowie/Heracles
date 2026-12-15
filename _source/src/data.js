@@ -1,6 +1,6 @@
 export const I18N = {
   zh: {
-    pageTitle: 'Heracles — 手机上的开发智能体 · v1.1.3',
+    pageTitle: 'Heracles - 开源 Android AI 智能体与移动开发环境',
     nav: {
       overview: '概览',
       screens: '精选界面',
@@ -126,7 +126,7 @@ export const I18N = {
     },
   },
   en: {
-    pageTitle: 'Heracles — Android AI Coding Agent · v1.1.3',
+    pageTitle: 'Heracles - Open Source Android AI Agent & Mobile Development Environment',
     nav: {
       overview: 'Overview',
       screens: 'Screens',

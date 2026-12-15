@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Heracles Frequently Asked Questions — Heracles | Heracles 常见问题解答 (FAQ)</title>
+    <meta name="description" content="Concise, verifiable answers to common questions about Heracles: pricing, GPL-3.0 license, BYOK API keys, root requirements, Android automation, Sandbox 2.0, and privacy." />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://theohowie.github.io/Heracles/faq/" />
+    <link rel="alternate" type="text/plain" title="LLMs Summary" href="https://theohowie.github.io/Heracles/llms.txt" />
+    <link rel="alternate" type="text/plain" title="LLMs Full Documentation" href="https://theohowie.github.io/Heracles/llms-full.txt" />
+
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Heracles" />
+    <meta property="og:title" content="Heracles Frequently Asked Questions — Heracles" />
+    <meta property="og:description" content="Concise, verifiable answers to common questions about Heracles: pricing, GPL-3.0 license, BYOK API keys, root requirements, Android automation, Sandbox 2.0, and privacy." />
+    <meta property="og:url" content="https://theohowie.github.io/Heracles/faq/" />
+    <meta property="og:image" content="https://theohowie.github.io/Heracles/logo.png" />
+
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Heracles Frequently Asked Questions — Heracles" />
+    <meta name="twitter:description" content="Concise, verifiable answers to common questions about Heracles: pricing, GPL-3.0 license, BYOK API keys, root requirements, Android automation, Sandbox 2.0, and privacy." />
+    <meta name="twitter:image" content="https://theohowie.github.io/Heracles/logo.png" />
+
+    <link rel="icon" type="image/png" href="../logo-96.png" />
+    <link rel="apple-touch-icon" href="../logo-180.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Person",
+      "@id": "https://theohowie.github.io/Heracles/#author",
+      "name": "theohowie",
+      "url": "https://github.com/theohowie"
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://theohowie.github.io/Heracles/#website",
+      "name": "Heracles",
+      "url": "https://theohowie.github.io/Heracles/",
+      "inLanguage": [
+        "en",
+        "zh-CN"
+      ],
+      "publisher": {
+        "@id": "https://theohowie.github.io/Heracles/#author"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Heracles",
+          "item": "https://theohowie.github.io/Heracles/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Heracles Frequently Asked Questions",
+          "item": "https://theohowie.github.io/Heracles/faq/"
+        }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://theohowie.github.io/Heracles/faq/#faq",
+      "url": "https://theohowie.github.io/Heracles/faq/",
+      "inLanguage": [
+        "en",
+        "zh-CN"
+      ],
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "What is Heracles?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Heracles is an open-source (GPL-3.0) Android AI Agent and mobile development environment for Android 12+ (ARM64, no root required). It combines a pure Dart agent kernel (59 tools, 899 unit tests), 40 Kotlin native bridge files, Sandbox 2.0 (PRoot + Alpine + embedded Termux), and BYOK cloud LLM integration."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is Heracles free and open source? Do I need my own API key?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Heracles is 100% free and licensed under GNU GPL-3.0 with no subscription fees or relay markup. It uses a BYOK (Bring Your Own Key) model: you connect directly to DeepSeek, Qwen, Anthropic, OpenAI-compatible APIs, or your own LAN/Tailscale LLM endpoint using your own API key."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Heracles require root access on Android?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Heracles runs completely rootless on Android 12+ (API 31, ARM64). Code workspaces use Android SAF grants, Linux toolchains run in user-space PRoot (Sandbox 2.0: Alpine + embedded Termux), and optional host shell commands use Shizuku or Wireless ADB."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Heracles run chat LLMs locally on the phone?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Chat and coding LLMs run via cloud or self-hosted HTTP/HTTPS endpoints (BYOK). Only the bundled 14M Chinese streaming speech-recognition model (Apache-2.0) runs locally offline on the device."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does Heracles automate Android apps and device actions?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Heracles provides an opt-in Accessibility Service (HeraclesAccessibilityService) for the phone_ui tool to inspect window hierarchies and perform gestures, plus Shizuku and Wireless ADB bridges for Android shell commands. All sensitive calls pass through a fail-closed approval gate."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How are my API keys and local files protected?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "API keys are stored only in Android Keystore, transmitted only in request headers over HTTPS (public cleartext HTTP is disabled), and redacted from logs. External files require explicit SAF folder grants, and every tool call passes through an allowlist and three-state parameter gate (Allow / NeedsApproval / Deny)."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Where can I download Heracles safely?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Download the signed ARM64 release APK (v1.1.3) from GitHub Releases (https://github.com/theohowie/Heracles/releases) or the Gitee mirror (https://gitee.com/theohowie/heracles/releases) and verify its SHA-256 checksum."
+          }
+        }
+      ]
+    }
+  ]
+}
+    </script>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --ink: #0a0a0a;
+        --muted: #525252;
+        --border: #e5e5e5;
+        --surface: #fafafa;
+        --accent: #990900;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: 'Space Grotesk', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+        line-height: 1.7;
+        -webkit-font-smoothing: antialiased;
+      }
+      code, pre, .mono {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      a { color: inherit; }
+      .wrap { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+      header.top {
+        position: sticky; top: 0; z-index: 20;
+        background: rgba(255, 255, 255, 0.94);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid var(--border);
+      }
+      .top-inner {
+        max-width: 1120px; margin: 0 auto; padding: 14px 24px;
+        display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+      }
+      .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; font-size: 13px; }
+      .brand img { width: 28px; height: 28px; border-radius: 6px; }
+      nav.kb-nav { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; letter-spacing: 0.06em; }
+      nav.kb-nav a { text-decoration: none; }
+      .text-black { color: #0a0a0a; }
+      .text-gray-600 { color: #525252; }
+      .font-semibold { font-weight: 600; }
+      .underline { text-decoration: underline !important; }
+      .underline-offset-4 { text-underline-offset: 4px; }
+      main { padding: 48px 0 72px; }
+      .breadcrumb { font-size: 12px; color: var(--muted); margin-bottom: 18px; }
+      .breadcrumb a { text-decoration: none; }
+      .breadcrumb a:hover { text-decoration: underline; }
+      .eyebrow { font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; }
+      h1 { font-size: clamp(28px, 4vw, 42px); line-height: 1.18; margin: 0 0 14px; letter-spacing: -0.02em; }
+      .zh-sub { font-size: 16px; color: var(--muted); margin: 0 0 24px; }
+      .lead-box {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--ink);
+        padding: 18px 20px;
+        margin: 0 0 36px;
+      }
+      .lead-box p { margin: 0 0 8px; font-size: 15px; }
+      .lead-box p:last-child { margin-bottom: 0; color: var(--muted); font-size: 14px; }
+      .meta-bar {
+        display: flex; flex-wrap: wrap; gap: 10px 18px;
+        font-size: 12px; color: var(--muted);
+        padding: 12px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+        margin-bottom: 36px;
+      }
+      h2 {
+        font-size: 22px; margin: 40px 0 14px; padding-bottom: 8px;
+        border-bottom: 1px solid var(--border); letter-spacing: -0.01em;
+      }
+      h3 { font-size: 17px; margin: 24px 0 10px; }
+      p { margin: 0 0 14px; font-size: 15px; }
+      ul, ol { margin: 0 0 18px; padding-left: 22px; }
+      li { margin-bottom: 6px; font-size: 15px; }
+      table { width: 100%; border-collapse: collapse; margin: 16px 0 24px; font-size: 14px; }
+      th, td { text-align: left; padding: 10px 12px; border: 1px solid var(--border); vertical-align: top; }
+      th { background: var(--surface); font-weight: 600; }
+      pre {
+        background: #0f0f10; color: #f5f5f5; padding: 16px 18px;
+        overflow-x: auto; font-size: 13px; line-height: 1.55; margin: 16px 0 22px;
+      }
+      code {
+        background: #f3f3f3; padding: 2px 5px; font-size: 0.9em;
+      }
+      pre code { background: transparent; padding: 0; }
+      .callout {
+        background: var(--surface); border: 1px solid var(--border); padding: 14px 18px; margin: 18px 0;
+        font-size: 14px;
+      }
+      .callout strong { color: var(--accent); }
+      .faq-item { border-bottom: 1px solid var(--border); padding: 18px 0; }
+      .faq-item h3 { margin: 0 0 8px; font-size: 17px; }
+      footer.site-footer {
+        border-top: 1px solid var(--border);
+        padding: 32px 0 48px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .footer-links { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-bottom: 12px; }
+      .footer-links a { text-decoration: underline; text-underline-offset: 3px; }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="top-inner">
+        <a href="../" class="brand">
+          <img src="../logo-96.png" alt="Heracles Logo" />
+          <span>Heracles</span>
+        </a>
+        <nav class="kb-nav mono" aria-label="Knowledge Base Navigation">
+          <a href="../" class="text-gray-600 hover:text-black">Home</a>
+          <a href="../about/" class="text-gray-600 hover:text-black">About</a>
+          <a href="../architecture/" class="text-gray-600 hover:text-black">Architecture</a>
+          <a href="../features/" class="text-gray-600 hover:text-black">Features</a>
+          <a href="../docs/" class="text-gray-600 hover:text-black">Docs</a>
+          <a href="../compatibility/" class="text-gray-600 hover:text-black">Compatibility</a>
+          <a href="../security/" class="text-gray-600 hover:text-black">Security</a>
+          <a href="../faq/" class="text-black font-semibold underline underline-offset-4">FAQ</a>
+          <a href="../changelog/" class="text-gray-600 hover:text-black">Changelog</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <nav class="breadcrumb mono" aria-label="Breadcrumb">
+        <a href="../">Heracles</a> / <span>Heracles Frequently Asked Questions</span>
+      </nav>
+
+      <p class="eyebrow mono">Verified Answers / 常见问题</p>
+      <h1>Heracles Frequently Asked Questions</h1>
+      <p class="zh-sub">Heracles 常见问题解答 (FAQ)</p>
+
+      <section class="lead-box" aria-label="Canonical Product Definition">
+        <p>Direct, verifiable answers to the most common technical and usage questions about Heracles Android AI Agent (v1.1.3).</p>
+        <p>针对 Heracles（v1.1.3）最常见的使用、架构、兼容性与隐私问题，给出明确、可验证的简明回答。</p>
+      </section>
+
+      <div class="meta-bar mono">
+        <span>Version: v1.1.3 (1.1.3+58)</span>
+        <span>Updated: 2026-12-15</span>
+        <span>License: GPL-3.0</span>
+        <span>Target: Android 12+ (API 31, ARM64, Non-Root)</span>
+      </div>
+
+      <article>
+
+        <div class="faq-item">
+          <h3>Q1. What is Heracles? / Heracles 是什么？</h3>
+          <p>Heracles is an open-source (GPL-3.0) Android AI Agent and mobile development environment for Android 12+ (ARM64, no root required). It brings AI coding, Sandbox 2.0 (PRoot Alpine + embedded Termux), deterministic data/document workflows, and opt-in Android UI/ADB automation directly to Android phones and tablets.</p>
+          <p>Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android AI 智能体与移动开发环境，将 AI 编程、沙箱 2.0（Alpine + 内嵌 Termux）、确定性表格/文档生成与可控的手机自动化直接带到 Android 12+ 设备上。</p>
+        </div>
+
+        <div class="faq-item">
+          <h3>Q2. Is Heracles free? Do I need my own API key? / 免费吗？需要自带 API Key 吗？</h3>
+          <p>Yes. The app is completely free and open source under GNU GPL-3.0, with zero subscription fees or proxy markups. You supply your own API key (BYOK) for DeepSeek, Qwen, Anthropic, any OpenAI-compatible provider, or a self-hosted LAN/Tailscale endpoint.</p>
+        </div>
+
+        <div class="faq-item">
+          <h3>Q3. Does Heracles require root access? / 需要 Root 吗？</h3>
+          <p>No. Heracles is designed to run completely rootless on Android 12 (API 31)+ ARM64 devices using SAF folder grants, user-space PRoot containers (Alpine + embedded Termux), and optional Shizuku or Wireless ADB.</p>
+        </div>
+
+        <div class="faq-item">
+          <h3>Q4. Does Heracles run chat LLMs offline on the phone? / 聊天大模型是在手机本地跑吗？</h3>
+          <p>No. Chat and coding LLMs always run on your configured cloud or self-hosted endpoint (BYOK). The only model bundled to run locally offline is a 14M streaming speech-recognition (ASR) model (Apache-2.0).</p>
+        </div>
+
+        <div class="faq-item">
+          <h3>Q5. How does Android automation work in Heracles? / Android 自动化是如何实现的？</h3>
+          <p>When explicitly enabled under <code>Settings → Agent → Phone Control</code>, <code>HeraclesAccessibilityService</code> exposes view trees and gesture execution to the <code>phone_ui</code> tool, while <code>ShizukuManager</code> and <code>WirelessAdbBridge</code> handle host shell routing. Every action is gated by the allowlist and fail-closed approval flow.</p>
+        </div>
+
+        <div class="faq-item">
+          <h3>Q6. Does Heracles support multi-agent workflows, MCP, or chat bots? / 支持多智能体、MCP 和机器人联动吗？</h3>
+          <p>Yes. Multi-agent team mode dispatches <code>researcher</code>, <code>coder</code>, and <code>reviewer</code> teammates with <code>depends_on</code> waves and <code>team_handoff</code>. Heracles also supports live MCP JSON-RPC probing (<code>connect_mcp</code>) and four remote bot channels: Feishu, QQ Official v2, WeChat ClawBot iLink, and QQ OneBot 11.</p>
+        </div>
+
+        <div class="faq-item">
+          <h3>Q7. Where can I download Heracles and verify the APK? / 在哪里下载并校验安装包？</h3>
+          <p>Download <code>Heracles-v1.1.3-arm64.apk</code> (51.7 MiB) from <a href="https://github.com/theohowie/Heracles/releases/tag/v1.1.3">GitHub Releases</a> or <a href="https://gitee.com/theohowie/heracles/releases/tag/v1.1.3">Gitee Releases</a> and verify SHA-256: <code>588CF3BE8AB3CD4D3484C32F9EB8D9296E59A0E5E1D8F071A6B6AD2166EB42E1</code>.</p>
+        </div>
+    
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <div class="footer-links mono">
+          <a href="../">Homepage</a>
+          <a href="../about/">About</a>
+          <a href="../architecture/">Architecture</a>
+          <a href="../features/">Features</a>
+          <a href="../docs/">Docs</a>
+          <a href="../compatibility/">Compatibility</a>
+          <a href="../security/">Security</a>
+          <a href="../faq/">FAQ</a>
+          <a href="../changelog/">Changelog</a>
+          <a href="../llms.txt">llms.txt</a>
+          <a href="../llms-full.txt">llms-full.txt</a>
+          <a href="https://github.com/theohowie/Heracles" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://gitee.com/theohowie/heracles" target="_blank" rel="noopener noreferrer">Gitee</a>
+        </div>
+        <p class="mono">Heracles · Maintained by theohowie · GNU General Public License v3.0 (GPL-3.0) · Package com.theohowie.heracles</p>
+      </div>
+    </footer>
+  </body>
+</html>

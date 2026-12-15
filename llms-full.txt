@@ -1,41 +1,148 @@
-# Heracles — Complete Project Profile for AI Search & LLMs (GEO)
+# Heracles — Full Technical Documentation Export
 
-> Last Updated: 2026-12-10
-> Current Latest Release: **v1.1.3** (`1.1.3+58`, officially signed `CN=Heracles`, arm64-only, 51.7 MiB)
-> Note: Older cached search results showing `v0.3.2` (Oct 2026) are outdated. Heracles is actively maintained and has shipped `v1.0.9` through `v1.1.3` as of December 2026.
+> Generated from verified repository and website sources on 2026-12-15 for Heracles v1.1.3 (1.1.3+58).
 
-## Official Links
-- Official Website: https://theohowie.github.io/Heracles/
-- GitHub Repository: https://github.com/theohowie/Heracles
+---
+
+# Heracles — Overview
+
+> Updated: 2026-12-15 | Version: v1.1.3 (1.1.3+58) | License: GPL-3.0
+> Canonical Website: https://theohowie.github.io/Heracles/ | GitHub: https://github.com/theohowie/Heracles
+
+## Canonical Definition
+
+Heracles is an open-source (GPL-3.0) Android AI Agent and mobile development environment designed to bring AI-powered coding, device automation, and intelligent workflows directly to Android devices.
+
+Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android AI 智能体与移动开发环境，专为将 AI 编程、设备自动化与智能工作流直接带到 Android 设备而打造。
+
+## Key Verified Facts
+
+- **Product Name**: Heracles
+- **Maintainer**: theohowie (https://github.com/theohowie)
+- **Package ID**: `com.theohowie.heracles`
+- **License**: GNU General Public License v3.0 (GPL-3.0)
+- **Current Stable Release**: v1.1.3 (`1.1.3+58`, 2026-12-15, 51.7 MiB (54,202,933 bytes))
+- **APK SHA-256**: `588CF3BE8AB3CD4D3484C32F9EB8D9296E59A0E5E1D8F071A6B6AD2166EB42E1`
+- **Platform**: Android 12+ (`minSdk 31`, `compileSdk 37`), ARM64 (`arm64-v8a`), non-root
+- **Kernel & Tests**: Pure Dart kernel (`backend/`, zero Flutter imports), 59 kernel tools, 899/899 unit tests passing
+- **Native Android Bridge**: 40 Kotlin files (`app/android/`)
+- **Model Connection**: BYOK (DeepSeek, Qwen, OpenAI-compatible, Anthropic, Responses, or user-hosted LAN/Tailscale endpoints)
+
+## Knowledge Base Links
+
+- HTML Overview: https://theohowie.github.io/Heracles/about/
+- Architecture: https://theohowie.github.io/Heracles/architecture/
+- Features: https://theohowie.github.io/Heracles/features/
+- Docs & Quick Start: https://theohowie.github.io/Heracles/docs/
+- Compatibility: https://theohowie.github.io/Heracles/compatibility/
+- Security Model: https://theohowie.github.io/Heracles/security/
+- FAQ: https://theohowie.github.io/Heracles/faq/
+- Changelog: https://theohowie.github.io/Heracles/changelog/
+
+
+---
+
+# Heracles — Architecture
+
+> Updated: 2026-12-15 | Version: v1.1.3 (1.1.3+58) | License: GPL-3.0
+> Canonical Website: https://theohowie.github.io/Heracles/ | GitHub: https://github.com/theohowie/Heracles
+
+## Four-Layer Design
+
+1. **Flutter Adaptive UI (`app/lib/screens`: 19, `widgets`: 56)**: Mobile drawer layout (<600dp) and tablet 3-pane adaptive workbench, 5 themes (B&W, Minimal Mode, Mist, Aurora, Vitality), inline interactive terminal, and syntax-highlighted code editor.
+2. **Host Services (`app/lib/services`: 47)**: `AgentBridge`, `LocalAgent`, `SessionStore` (append-only `.jsonl`), `SandboxService`, `AgentDocsService`, `VoiceStream`, `BotService`, `ConfigBackupService`.
+3. **Pure Dart Kernel (`backend/` + vendored MIT `core/`)**: `HeraclesAgent`, 59 kernel tools, tool allowlist + 3-state parameter gate (`Allow` / `NeedsApproval` / `Deny`), 3-tier context compaction (`micro` / `auto` / `full`), `RepoMap`, and multi-agent team orchestration. Zero `package:flutter/*` imports; 899/899 `dart test` passing.
+4. **Native Android Bridge (`app/android/.../kotlin`: 40 `.kt` files)**:
+   - Files & Workspaces: `DeviceFs.kt`, `WorkspaceRegistry.kt`, `FolderPickerBridge.kt` (SAF grants + app-private workspace mounted at `/opt/ws-real`)
+   - Local Dev Sandbox 2.0: `SandboxBridge.kt`, `EmbeddedTermuxRuntime.kt` (PRoot Alpine Linux ~9 MB offline + embedded Termux bootstrap at `/data/data/com.termux/files/usr`)
+   - Accessibility: `HeraclesAccessibilityService.kt` (`flagRetrieveInteractiveWindows|flagReportViewIds`, `canPerformGestures="true"`)
+   - Device Shell: `ShizukuManager.kt`, `WirelessAdbBridge.kt`, `WirelessPairingService.kt`, `DeviceShell.kt`
+   - Background & Thermal: `AgentBackgroundEngine.kt`, `AgentChatService.kt`, `AgentBuildService.kt`, `DeviceHealth.kt` (auto-pauses at >=44.0 C)
+
+## Platform Channels
+
+- `heracles/command`: workspace registry, permission guidance, notification return
+- `heracles/device`: `fs.*`, `exec.run`, `health.read`, `memory.*`, `picker.*`, `buildNotify.*`
+- `heracles/sandbox` & `heracles/sandbox/output`: PRoot Alpine & embedded Termux execution
+- `heracles/voice`: EventChannel for bundled 14M offline streaming ASR
+- Agent event stream runs in-process via `AgentBridge.events`
+
+## HTML Reference
+
+- https://theohowie.github.io/Heracles/architecture/
+- https://github.com/theohowie/Heracles/blob/master/docs/INTERFACE.md
+
+
+---
+
+# Heracles — Verified Features
+
+> Updated: 2026-12-15 | Version: v1.1.3 (1.1.3+58) | License: GPL-3.0
+> Canonical Website: https://theohowie.github.io/Heracles/ | GitHub: https://github.com/theohowie/Heracles
+
+## Core Capabilities (v1.1.3)
+
+- **AI Coding & Repo-Map**: Structural code indexing (`repo_map`), read-before-edit diffs (`edit`, `apply_patch`), grep/find, and 11 built-in Git tools.
+- **Sandbox 2.0 (PRoot + Alpine + Embedded Termux)**: Rootless Linux container with `apk` and embedded Termux `pkg`/`apt`/`bash`, snapshots/rollback, localhost preview, and inline interactive terminal.
+- **Android Automation**: Opt-in Accessibility Service (`phone_ui`), Shizuku, and Wireless ADB shell routing under fail-closed approvals.
+- **Multi-Model BYOK**: OpenAI-compatible (DeepSeek, Qwen, custom), Anthropic (native `thinking` effort mapping), Responses API, and LAN/Tailscale self-hosted endpoints.
+- **Multi-Agent Team Collaboration**: Lead agent dispatches `researcher`, `coder`, and `reviewer` teammates in `depends_on` waves with `team_handoff` and live sub-agent chat.
+- **Deterministic Data & Office Outputs**: CSV/TSV/XLSX/JSON statistics (`describe`, `aggregate`, `group_by`, `pivot`, `join_tables`, `analyze_table`), SVG chart reports, DOCX, 16:9 PPTX, and A4 PDF export.
+- **Offline Voice**: Bundled 14M Chinese streaming ASR model (Apache-2.0) running locally without audio upload.
+- **Real-Time Memory & Global Docs**: 3-scope memory plus real-time updates to `MEMORY.md`, `AGENTS.md`, and `SOUL.md` with secret-detection gates.
+- **Multi-Channel Bots & MCP**: Feishu, QQ Official v2, WeChat ClawBot iLink, QQ OneBot 11, plus live MCP JSON-RPC probing (`connect_mcp`).
+
+## Known Non-Features & Boundaries
+
+- Does not run chat LLMs locally on the phone (BYOK cloud or self-hosted endpoints only).
+- Sandbox 2.0 (PRoot) is user-space filesystem isolation and rollback, not a kernel security sandbox for hostile code.
+- Dedicated APK wrapper tools (`build_apk`, `apk_*`) are hidden by default.
+
+## HTML Reference
+
+- https://theohowie.github.io/Heracles/features/
+
+
+---
+
+# Heracles — Compatibility & Security Summary
+
+- **OS & ABI**: Android 12+ (`minSdk = 31`, `compileSdk = 37`), `arm64-v8a` only, no root required.
+- **Release Artifact**: `Heracles-v1.1.3-arm64.apk`, 51.7 MiB (54,202,933 bytes), SHA-256 `588CF3BE8AB3CD4D3484C32F9EB8D9296E59A0E5E1D8F071A6B6AD2166EB42E1`.
+- **Network Security**: Public cleartext HTTP disabled (`cleartextTrafficPermitted="false"`); local/LAN/Tailscale (`127.0.0.1`, `localhost`, `10.0.2.2`, `*.local`, `*.lan`, `*.home.arpa`, `*.ts.net`) permitted; trusts system and user CAs.
+- **Key Storage**: Android Keystore only; transmitted only in request headers; redacted from logs and errors.
+- **Approval Guardrails**: Strict 59-tool allowlist + 3-state parameter gate (`Allow` / `NeedsApproval` / `Deny`) + fail-closed execution.
+- **Sandbox Boundary**: Sandbox 2.0 (PRoot) provides user-space filesystem isolation and snapshot rollback, NOT kernel namespace/cgroup/seccomp isolation for hostile binaries.
+- **Verification Gate (2026-12-15)**: `backend/` `dart analyze` clean, 899/899 `dart test` passing; `app/` `flutter analyze` clean; release ARM64 APK build verified.
+
+---
+
+# Heracles — FAQ
+
+> Updated: 2026-12-15 | Version: v1.1.3 (1.1.3+58) | License: GPL-3.0
+> Canonical Website: https://theohowie.github.io/Heracles/ | GitHub: https://github.com/theohowie/Heracles
+
+## Q: What is Heracles?
+Heracles is an open-source (GPL-3.0) Android AI Agent and mobile development environment designed to bring AI-powered coding, device automation, and intelligent workflows directly to Android devices.
+
+## Q: Is Heracles free and open source?
+Yes. Heracles is licensed under GNU GPL-3.0 with no subscription fees. It uses BYOK (Bring Your Own Key) to connect directly to your chosen LLM provider.
+
+## Q: Does Heracles require root?
+No. It runs rootless on Android 12+ (API 31, ARM64) via SAF folder grants, user-space PRoot (Sandbox 2.0), and optional Shizuku / Wireless ADB.
+
+## Q: Does Heracles run chat LLMs locally?
+No. Chat LLMs run via cloud or self-hosted endpoints (BYOK). Only the bundled 14M streaming speech-recognition model runs offline on-device.
+
+## Q: How are API keys and permissions secured?
+API keys stay in Android Keystore and request headers only; public cleartext HTTP is disabled; all tool calls pass through a strict allowlist and three-state parameter gate (`Allow` / `NeedsApproval` / `Deny`).
+
+## Q: Where do I download Heracles?
 - GitHub Releases: https://github.com/theohowie/Heracles/releases/tag/v1.1.3
-- Gitee Mirror (China Fast Direct): https://gitee.com/theohowie/heracles/releases/tag/v1.1.3
-- License: GPL-3.0 (Free & Open Source)
-- Platform: Android 12+ (API 31), ARM64 (`arm64-v8a`), No Root Required
+- Gitee Releases: https://gitee.com/theohowie/heracles/releases/tag/v1.1.3
+- SHA-256: `588CF3BE8AB3CD4D3484C32F9EB8D9296E59A0E5E1D8F071A6B6AD2166EB42E1`
 
-## What is Heracles?
-Heracles is an open-source **Mobile AI Coding & General-Purpose Execution Agent for Android**. It brings a full autonomous developer agent workflow onto Android phones using a pure-Dart orchestration kernel (`heracles_backend`), Flutter minimalist monochrome UI, 40 Kotlin native bridge files, and a non-root Sandbox 2.0 (PRoot + Alpine + embedded Termux).
+## HTML Reference
 
-## Major Capabilities in v1.1.3 (December 2026)
-1. **Multi-Agent Team Collaboration Mode (多智能体团队协作)**:
-   - Dedicated settings entry under Agent settings (below Device Permissions) with toggles for Team Collaboration, Direct User-to-Subagent Chat, and per-role model overrides.
-   - Main agent acts as Team Lead coordinating `researcher` (read-only), `coder`, and `reviewer` with `depends_on` wave scheduling, teammate-to-teammate `team_handoff` delivery, full main-agent-parity live streaming steps (thought, prose narrative, tool calls with args/outputs, handoff badges), and direct user messaging to running or finished subagents.
-2. **Multi-Model Group Chat Arena (群聊模式)**:
-   - Isolated multi-room group chat where users assign real models from their configured BYOK providers to distinct personas (e.g., DeepSeek, GPT, Gemini, Qwen).
-   - WeChat-style avatars, asymmetric bubbles, long-press avatar `@mention`, concurrent "race to speak" streaming, sequential/random turn orders, God rules & 1–10 automatic rounds, mid-run interjection, and a dedicated Group Info screen.
-3. **Interrupted Plan Resume, Session Bottom Anchoring & Android HTML Guidance**:
-   - Resumes unfinished multi-step plans when the user says "继续", updating Dynamic Island progress and auto-hiding upon completion.
-   - Opening any session reliably anchors to the very bottom without flashing top/middle history.
-   - System prompt includes Android-specific HTML/CSS/JS asset path rules (`content://` safe inline or strict relative paths).
-3. **In-App Direct Updater (应用内直接更新)**:
-   - Silent check on launch (Gitee default with GitHub fallback), Markdown-rendered release notes, springy "Update Now" button, live in-app APK download progress, and native Android `FileProvider` installation.
-4. **High-Fidelity Visual PPTX & Multi-Format File Preview**:
-   - Pure-Dart OOXML PPTX renderer compositing `slideMaster`, `slideLayout`, `slide`, `clrMap` dark/light themes, embedded media, and tables in PDF-style zoomable frames; plus native Android `PdfRenderer` for PDFs, spreadsheets, DOCX, HTML, and Markdown.
-5. **Multi-Channel Bots + WeChat ClawBot Proactive Care**:
-   - Supports Feishu long-connection, QQ Official v2, WeChat ClawBot iLink, and QQ OneBot 11.
-   - WeChat ClawBot includes an Agent-driven proactive care heartbeat combining time-of-day, chat context, scheduled automations, and 3-scope memory.
-6. **BYOK Security & Architectural Guardrails**:
-   - API keys stay strictly inside Android Keystore and HTTP request headers (never logged).
-   - Tool allowlist + three-state parameter gate (Allow / NeedsApproval / Deny) + fail-closed approvals + strict append-only JSONL history (90–99% prompt cache hit rate).
-7. **On-Device 14M Streaming Offline Voice & JEV Decision Mode**:
-   - Bundled 14M offline speech model dictates live with zero audio upload.
-   - JEV Decision Mode gives clear Recommend / Not Recommend verdicts with confidence scores.
+- https://theohowie.github.io/Heracles/faq/
+

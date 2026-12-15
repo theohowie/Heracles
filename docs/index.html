@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Heracles Documentation &amp; Quick Start — Heracles | Heracles 快速开始、源码构建与官方文档索引</title>
+    <meta name="description" content="Installation guide, APK SHA-256 verification, BYOK setup, Sandbox 2.0 activation, source build commands, and links to Heracles official Markdown specifications." />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://theohowie.github.io/Heracles/docs/" />
+    <link rel="alternate" type="text/plain" title="LLMs Summary" href="https://theohowie.github.io/Heracles/llms.txt" />
+    <link rel="alternate" type="text/plain" title="LLMs Full Documentation" href="https://theohowie.github.io/Heracles/llms-full.txt" />
+
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Heracles" />
+    <meta property="og:title" content="Heracles Documentation &amp; Quick Start — Heracles" />
+    <meta property="og:description" content="Installation guide, APK SHA-256 verification, BYOK setup, Sandbox 2.0 activation, source build commands, and links to Heracles official Markdown specifications." />
+    <meta property="og:url" content="https://theohowie.github.io/Heracles/docs/" />
+    <meta property="og:image" content="https://theohowie.github.io/Heracles/logo.png" />
+
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Heracles Documentation &amp; Quick Start — Heracles" />
+    <meta name="twitter:description" content="Installation guide, APK SHA-256 verification, BYOK setup, Sandbox 2.0 activation, source build commands, and links to Heracles official Markdown specifications." />
+    <meta name="twitter:image" content="https://theohowie.github.io/Heracles/logo.png" />
+
+    <link rel="icon" type="image/png" href="../logo-96.png" />
+    <link rel="apple-touch-icon" href="../logo-180.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Person",
+      "@id": "https://theohowie.github.io/Heracles/#author",
+      "name": "theohowie",
+      "url": "https://github.com/theohowie"
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://theohowie.github.io/Heracles/#website",
+      "name": "Heracles",
+      "url": "https://theohowie.github.io/Heracles/",
+      "inLanguage": [
+        "en",
+        "zh-CN"
+      ],
+      "publisher": {
+        "@id": "https://theohowie.github.io/Heracles/#author"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Heracles",
+          "item": "https://theohowie.github.io/Heracles/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Heracles Documentation & Quick Start",
+          "item": "https://theohowie.github.io/Heracles/docs/"
+        }
+      ]
+    },
+    {
+      "@type": "TechArticle",
+      "@id": "https://theohowie.github.io/Heracles/docs/#article",
+      "headline": "Heracles Documentation — Installation, Configuration & Building from Source",
+      "description": "Official quick start, build instructions, and documentation directory for Heracles Android AI Agent v1.1.3.",
+      "url": "https://theohowie.github.io/Heracles/docs/",
+      "datePublished": "2026-12-15",
+      "dateModified": "2026-12-15",
+      "inLanguage": [
+        "en",
+        "zh-CN"
+      ],
+      "author": {
+        "@id": "https://theohowie.github.io/Heracles/#author"
+      },
+      "publisher": {
+        "@id": "https://theohowie.github.io/Heracles/#author"
+      },
+      "about": {
+        "@id": "https://theohowie.github.io/Heracles/#software"
+      }
+    }
+  ]
+}
+    </script>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --ink: #0a0a0a;
+        --muted: #525252;
+        --border: #e5e5e5;
+        --surface: #fafafa;
+        --accent: #990900;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: 'Space Grotesk', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+        line-height: 1.7;
+        -webkit-font-smoothing: antialiased;
+      }
+      code, pre, .mono {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      a { color: inherit; }
+      .wrap { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+      header.top {
+        position: sticky; top: 0; z-index: 20;
+        background: rgba(255, 255, 255, 0.94);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid var(--border);
+      }
+      .top-inner {
+        max-width: 1120px; margin: 0 auto; padding: 14px 24px;
+        display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+      }
+      .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; font-size: 13px; }
+      .brand img { width: 28px; height: 28px; border-radius: 6px; }
+      nav.kb-nav { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; letter-spacing: 0.06em; }
+      nav.kb-nav a { text-decoration: none; }
+      .text-black { color: #0a0a0a; }
+      .text-gray-600 { color: #525252; }
+      .font-semibold { font-weight: 600; }
+      .underline { text-decoration: underline !important; }
+      .underline-offset-4 { text-underline-offset: 4px; }
+      main { padding: 48px 0 72px; }
+      .breadcrumb { font-size: 12px; color: var(--muted); margin-bottom: 18px; }
+      .breadcrumb a { text-decoration: none; }
+      .breadcrumb a:hover { text-decoration: underline; }
+      .eyebrow { font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; }
+      h1 { font-size: clamp(28px, 4vw, 42px); line-height: 1.18; margin: 0 0 14px; letter-spacing: -0.02em; }
+      .zh-sub { font-size: 16px; color: var(--muted); margin: 0 0 24px; }
+      .lead-box {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--ink);
+        padding: 18px 20px;
+        margin: 0 0 36px;
+      }
+      .lead-box p { margin: 0 0 8px; font-size: 15px; }
+      .lead-box p:last-child { margin-bottom: 0; color: var(--muted); font-size: 14px; }
+      .meta-bar {
+        display: flex; flex-wrap: wrap; gap: 10px 18px;
+        font-size: 12px; color: var(--muted);
+        padding: 12px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+        margin-bottom: 36px;
+      }
+      h2 {
+        font-size: 22px; margin: 40px 0 14px; padding-bottom: 8px;
+        border-bottom: 1px solid var(--border); letter-spacing: -0.01em;
+      }
+      h3 { font-size: 17px; margin: 24px 0 10px; }
+      p { margin: 0 0 14px; font-size: 15px; }
+      ul, ol { margin: 0 0 18px; padding-left: 22px; }
+      li { margin-bottom: 6px; font-size: 15px; }
+      table { width: 100%; border-collapse: collapse; margin: 16px 0 24px; font-size: 14px; }
+      th, td { text-align: left; padding: 10px 12px; border: 1px solid var(--border); vertical-align: top; }
+      th { background: var(--surface); font-weight: 600; }
+      pre {
+        background: #0f0f10; color: #f5f5f5; padding: 16px 18px;
+        overflow-x: auto; font-size: 13px; line-height: 1.55; margin: 16px 0 22px;
+      }
+      code {
+        background: #f3f3f3; padding: 2px 5px; font-size: 0.9em;
+      }
+      pre code { background: transparent; padding: 0; }
+      .callout {
+        background: var(--surface); border: 1px solid var(--border); padding: 14px 18px; margin: 18px 0;
+        font-size: 14px;
+      }
+      .callout strong { color: var(--accent); }
+      .faq-item { border-bottom: 1px solid var(--border); padding: 18px 0; }
+      .faq-item h3 { margin: 0 0 8px; font-size: 17px; }
+      footer.site-footer {
+        border-top: 1px solid var(--border);
+        padding: 32px 0 48px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .footer-links { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-bottom: 12px; }
+      .footer-links a { text-decoration: underline; text-underline-offset: 3px; }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="top-inner">
+        <a href="../" class="brand">
+          <img src="../logo-96.png" alt="Heracles Logo" />
+          <span>Heracles</span>
+        </a>
+        <nav class="kb-nav mono" aria-label="Knowledge Base Navigation">
+          <a href="../" class="text-gray-600 hover:text-black">Home</a>
+          <a href="../about/" class="text-gray-600 hover:text-black">About</a>
+          <a href="../architecture/" class="text-gray-600 hover:text-black">Architecture</a>
+          <a href="../features/" class="text-gray-600 hover:text-black">Features</a>
+          <a href="../docs/" class="text-black font-semibold underline underline-offset-4">Docs</a>
+          <a href="../compatibility/" class="text-gray-600 hover:text-black">Compatibility</a>
+          <a href="../security/" class="text-gray-600 hover:text-black">Security</a>
+          <a href="../faq/" class="text-gray-600 hover:text-black">FAQ</a>
+          <a href="../changelog/" class="text-gray-600 hover:text-black">Changelog</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <nav class="breadcrumb mono" aria-label="Breadcrumb">
+        <a href="../">Heracles</a> / <span>Heracles Documentation &amp; Quick Start</span>
+      </nav>
+
+      <p class="eyebrow mono">Documentation Hub / 文档中心</p>
+      <h1>Heracles Documentation &amp; Quick Start</h1>
+      <p class="zh-sub">Heracles 快速开始、源码构建与官方文档索引</p>
+
+      <section class="lead-box" aria-label="Canonical Product Definition">
+        <p>Install Heracles v1.1.3 on Android 12+ (ARM64), verify the APK checksum, configure your own LLM API key (BYOK), activate Sandbox 2.0, or build and test the Dart kernel and Flutter app from source.</p>
+        <p>本页提供 Heracles v1.1.3 的安装与校验步骤、BYOK 模型与沙箱 2.0 配置流程、从源码构建与单测命令，以及全部官方规范与 Markdown 知识库索引。</p>
+      </section>
+
+      <div class="meta-bar mono">
+        <span>Version: v1.1.3 (1.1.3+58)</span>
+        <span>Updated: 2026-12-15</span>
+        <span>License: GPL-3.0</span>
+        <span>Target: Android 12+ (API 31, ARM64, Non-Root)</span>
+      </div>
+
+      <article>
+
+        <h2>1. Install Signed Release APK / 安装正式版 APK</h2>
+        <ul>
+          <li><strong>GitHub Releases</strong>: <a href="https://github.com/theohowie/Heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk">Heracles-v1.1.3-arm64.apk</a> (51.7 MiB (54,202,933 bytes))</li>
+          <li><strong>Gitee Mirror (China)</strong>: <a href="https://gitee.com/theohowie/heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk">Heracles-v1.1.3-arm64.apk</a></li>
+          <li><strong>SHA-256 Checksum</strong>: <code>588CF3BE8AB3CD4D3484C32F9EB8D9296E59A0E5E1D8F071A6B6AD2166EB42E1</code></li>
+          <li><strong>Signing Notice</strong>: Official release signing (<code>CN=Heracles</code>) began in v1.0.9. Uninstall earlier debug-signed builds before installing.</li>
+        </ul>
+
+        <h2>2. First-Run Setup (4 Steps) / 首次配置</h2>
+        <ol>
+          <li><strong>Configure Cloud Model (BYOK)</strong>: Open <code>Settings → Models → Add</code>, choose OpenAI-compatible (e.g. DeepSeek, Qwen), Anthropic, or Responses, and enter your API key (stored in Android Keystore).</li>
+          <li><strong>Authorize a Workspace</strong>: Use the built-in private workspace or grant a folder on <code>/sdcard</code> via Android Storage Access Framework (SAF).</li>
+          <li><strong>Activate Sandbox 2.0 (Optional)</strong>: Enable Developer Mode in General Settings, then activate Sandbox 2.0 under <code>Settings → Agent</code> to unpack Alpine Linux (~9 MB offline) and fetch the embedded Termux bootstrap.</li>
+          <li><strong>Enable Phone Control (Optional)</strong>: Under <code>Settings → Agent → Phone Control</code>, configure Accessibility Service, Overlay, Wireless ADB, or Shizuku if you want UI automation or host shell routing.</li>
+        </ol>
+
+        <h2>3. Building &amp; Testing from Source / 从源码构建与测试</h2>
+        <p><strong>Prerequisites</strong>: Flutter 3.47+ (Dart SDK <code>^3.12.2</code>), JDK 17, Android SDK (<code>compileSdk 37</code>, <code>minSdk 31</code>), and <code>adb</code>.</p>
+        <pre><code># 1. Pure Dart backend kernel (no Flutter or Android SDK needed)
+cd backend
+dart analyze
+dart test                      # 899/899 passing (verified 2026-12-15 on v1.1.3)
+
+# 2. Flutter app static analysis &amp; typography guard
+cd ../app
+flutter pub get
+flutter analyze                # Expected: No issues found!
+flutter test test/typography_no_small_text_test.dart
+
+# 3. Build arm64-v8a release APK
+flutter build apk --release --target-platform android-arm64
+adb install -r build/app/outputs/flutter-apk/app-release.apk</code></pre>
+
+        <h2>4. Official Specifications &amp; Markdown Mirrors / 官方规范与 Markdown 资源</h2>
+        <table>
+          <thead>
+            <tr><th>Document</th><th>Purpose</th><th>Link</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Interface Contract</strong></td><td>Authoritative frontend-backend API, events, AskGate, capabilities, and approval sequence</td><td><a href="https://github.com/theohowie/Heracles/blob/master/docs/INTERFACE.md">docs/INTERFACE.md</a></td></tr>
+            <tr><td><strong>Design System</strong></td><td>Two-tier typography, monochrome UI specification, and components</td><td><a href="https://github.com/theohowie/Heracles/blob/master/docs/DESIGN.md">docs/DESIGN.md</a></td></tr>
+            <tr><td><strong>Contributing Guide</strong></td><td>Dart, Flutter, and Kotlin style and PR requirements</td><td><a href="https://github.com/theohowie/Heracles/blob/master/docs/CONTRIBUTING.md">docs/CONTRIBUTING.md</a></td></tr>
+            <tr><td><strong>LLM Summary &amp; Full Index</strong></td><td>Machine-readable plain-text summaries for AI tools and developers</td><td><a href="../llms.txt">llms.txt</a> · <a href="../llms-full.txt">llms-full.txt</a></td></tr>
+            <tr><td><strong>Markdown Knowledge Files</strong></td><td>Standalone Markdown exports synchronized with this site</td><td><a href="./overview.md">overview.md</a> · <a href="./architecture.md">architecture.md</a> · <a href="./features.md">features.md</a> · <a href="./faq.md">faq.md</a></td></tr>
+          </tbody>
+        </table>
+    
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <div class="footer-links mono">
+          <a href="../">Homepage</a>
+          <a href="../about/">About</a>
+          <a href="../architecture/">Architecture</a>
+          <a href="../features/">Features</a>
+          <a href="../docs/">Docs</a>
+          <a href="../compatibility/">Compatibility</a>
+          <a href="../security/">Security</a>
+          <a href="../faq/">FAQ</a>
+          <a href="../changelog/">Changelog</a>
+          <a href="../llms.txt">llms.txt</a>
+          <a href="../llms-full.txt">llms-full.txt</a>
+          <a href="https://github.com/theohowie/Heracles" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://gitee.com/theohowie/heracles" target="_blank" rel="noopener noreferrer">Gitee</a>
+        </div>
+        <p class="mono">Heracles · Maintained by theohowie · GNU General Public License v3.0 (GPL-3.0) · Package com.theohowie.heracles</p>
+      </div>
+    </footer>
+  </body>
+</html>
