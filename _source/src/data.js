@@ -977,8 +977,8 @@ export const STATUS_RUNS = [
     date: '2026-12-15',
     tag: { zh: '构建', en: 'Build' },
     text: {
-      zh: 'v1.1.3 正式签包出包：54,224,522 B = 51.7 MiB，versionCode 58，CN=Heracles',
-      en: 'v1.1.3 signed release built: 54,224,522 B (51.7 MiB), versionCode 58, CN=Heracles',
+      zh: 'v1.1.3 正式签包出包：54,225,242 B = 51.7 MiB，versionCode 58，CN=Heracles',
+      en: 'v1.1.3 signed release built: 54,225,242 B (51.7 MiB), versionCode 58, CN=Heracles',
     },
   },
   {
