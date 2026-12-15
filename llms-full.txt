@@ -13,7 +13,7 @@
 - Platform: Android 12+ (API 31), ARM64 (`arm64-v8a`), No Root Required
 
 ## What is Heracles?
-Heracles is an open-source **Mobile AI Coding & General-Purpose Execution Agent for Android**. It brings a full autonomous developer agent workflow onto Android phones using a pure-Dart orchestration kernel (`heracles_backend`), Flutter minimalist monochrome UI, 21 Kotlin device bridge modules, and a non-root PRoot Alpine Linux sandbox.
+Heracles is an open-source **Mobile AI Coding & General-Purpose Execution Agent for Android**. It brings a full autonomous developer agent workflow onto Android phones using a pure-Dart orchestration kernel (`heracles_backend`), Flutter minimalist monochrome UI, 40 Kotlin native bridge files, and a non-root Sandbox 2.0 (PRoot + Alpine + embedded Termux).
 
 ## Major Capabilities in v1.1.3 (December 2026)
 1. **Multi-Agent Team Collaboration Mode (多智能体团队协作)**:

@@ -1,9 +1,9 @@
 # Heracles - Mobile AI Execution & Coding Agent for Android
 
-> Heracles is a free, open-source (GPL-3.0) general-purpose AI execution, coding, and multi-agent team collaboration app built natively for Android 12+ (ARM64, no root required). It combines a pure Dart agent kernel (891 unit tests), multi-agent team collaboration (Lead + researcher/coder/reviewer with live streaming steps, teammate handoffs, and direct user-to-subagent chat), a non-root PRoot + Alpine Linux sandbox, BYOK cloud LLM support (DeepSeek, Qwen, OpenAI-compatible, Anthropic, Responses), on-device offline streaming voice recognition (14M model), JEV structured decision mode, multi-channel bot control (Feishu, QQ Official v2, WeChat ClawBot iLink, QQ OneBot 11), real MCP JSON-RPC probing, and fail-closed approval guardrails.
+> Heracles is a free, open-source (GPL-3.0) general-purpose AI execution, coding, and multi-agent team collaboration app built natively for Android 12+ (ARM64, no root required). It combines a pure Dart agent kernel (899 unit tests), multi-agent team collaboration (Lead + researcher/coder/reviewer with live streaming steps, teammate handoffs, and direct user-to-subagent chat), a non-root Sandbox 2.0 (PRoot + Alpine + embedded Termux), BYOK cloud LLM support (DeepSeek, Qwen, OpenAI-compatible, Anthropic, Responses), on-device offline streaming voice recognition (14M model), JEV structured decision mode, multi-channel bot control (Feishu, QQ Official v2, WeChat ClawBot iLink, QQ OneBot 11), real MCP JSON-RPC probing, and fail-closed approval guardrails.
 
 ## Release Status
-- v1.1.3 (1.1.3+58, 2026-12-15) is the first stable (formal) release. All future versions are maintained from v1.1.3 onward.
+- v1.1.3 (1.1.3+58, 2026-12-15) is the latest stable release, adding Minimal Mode, Sandbox 2.0 with embedded Termux, inline interactive terminal, streaming/thinking performance optimizations, per-round tool grouping, and real-time self-updating global docs.
 
 ## Canonical Links
 - Official Website: https://theohowie.github.io/Heracles/
@@ -35,5 +35,5 @@
 ## Technical Specifications
 - Package ID: `com.theohowie.heracles`
 - Minimum OS: Android 12 (API 31), ARM64 (`arm64-v8a`), non-root
-- Architecture: Pure Dart kernel (`backend/`, 891 unit tests) + Flutter UI (`app/`) + 21 Kotlin device bridge modules + PRoot Alpine sandbox
+- Architecture: Pure Dart kernel (`backend/`, 899 unit tests) + Flutter UI (`app/`) + 40 Kotlin native bridge files + Sandbox 2.0 (Alpine + embedded Termux)
 - License: GNU General Public License v3.0 (GPL-3.0)

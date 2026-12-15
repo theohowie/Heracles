@@ -34,8 +34,8 @@ export const I18N = {
       ],
       paragraphs: [
         'Heracles 将完整的开发智能体工作流装进安卓手机。它采用纯 Dart 编写的独立内核，坚持严格 append-only 会话上下文与工具白名单架构，不靠提示词赌博，而是用工程门禁保证每一次代码修改与命令执行都清晰可控。',
-        '通过 BYOK 直连 DeepSeek、Qwen 及任意 OpenAI 兼容大模型，结合端侧 PRoot + Alpine Linux 沙箱、21 个 Kotlin 设备桥模块与内置 14M 离线中文流式语音模型，在手机上即可完成代码审阅、原地改文件与命令执行。',
-        'v1.1.3 是 Heracles 的首个正式版：完成上线前全量安全加固与 API Key 防泄露脱敏、开源许可声明核验、多智能体团队协作与自定义像素桌面宠物，并以 899 项纯 Dart 内核单测作为发布门禁，后续版本均从 v1.1.3 起持续维护。',
+        '通过 BYOK 直连 DeepSeek、Qwen 及任意 OpenAI 兼容大模型，结合端侧 沙箱 2.0（PRoot + Alpine + 内嵌 Termux）、40 个 Kotlin 原生桥接文件与内置 14M 离线中文流式语音模型，在手机上即可完成代码审阅、原地改文件与命令执行。',
+        'v1.1.3 带来全新「简洁模式」主题、沙箱 2.0 内嵌 Termux、大黑箱内联交互终端与自定义配色、长思考与高速流式渲染优化、精简模式按轮次聚合工具展示，以及 AI 实时主动更新全局记忆与人设，并以 899 项纯 Dart 内核单测作为发布门禁。',
       ],
       badges: ['v1.1.3+58', '51.7 MiB ARM64', '免 Root 沙箱', '899 项内核单测', 'BYOK 云端大模型'],
     },
@@ -47,7 +47,7 @@ export const I18N = {
       ctaEyebrow: 'HERACLES v1.1.3 正式版',
       ctaText: '准备好用手机写代码了吗？把自主开发智能体装进口袋。',
       ctaSub: '开源免费 · 支持 DeepSeek / Qwen / 任意 OpenAI 兼容接口 · 免 Root 即装即用',
-      downloadBtn: 'GitHub 下载 · 51.6 MB',
+      downloadBtn: 'GitHub 下载 · 51.7 MiB',
       giteeBtn: '码云 Gitee 下载（国内）',
       githubBtn: '访问 GitHub 仓库 ↗',
     },
@@ -59,7 +59,7 @@ export const I18N = {
       githubDesc: 'GitHub 官方源站',
     },
     toolkit: {
-      eyebrow: '33 个受控工具 · 白名单 + 三态门禁',
+      eyebrow: '59 个内核工具 · 白名单 + 三态门禁',
       title: '受控工具',
       hint: '所有工具均经过架构级参数校验，解析失败绝不猜',
     },
@@ -160,8 +160,8 @@ export const I18N = {
       ],
       paragraphs: [
         'Heracles brings a full AI coding agent workflow directly to Android. Powered by an independent pure Dart kernel, it enforces strict append-only session logs and a tool allowlist — guaranteeing predictable code edits and command execution through architecture rather than prompt luck.',
-        'Connect directly to DeepSeek, Qwen, or any OpenAI-compatible provider via BYOK. Paired with a non-root PRoot + Alpine Linux sandbox, 21 Kotlin device bridge modules, and a bundled 14M offline streaming speech model, you can review code, patch files, and run commands anywhere.',
-        'v1.1.3 is the first stable release of Heracles: full pre-launch security hardening and API-key redaction, verified open-source licenses, multi-agent team collaboration and a custom pixel desktop pet, gated by 891 passing pure Dart kernel tests. Every later version is maintained from v1.1.3 onward.',
+        'Connect directly to DeepSeek, Qwen, or any OpenAI-compatible provider via BYOK. Paired with a non-root Sandbox 2.0 (PRoot + Alpine + embedded Termux), 40 Kotlin native bridge files, and a bundled 14M offline streaming speech model, you can review code, patch files, and run commands anywhere.',
+        'v1.1.3 introduces the Minimal Mode theme, Sandbox 2.0 with embedded Termux, an inline interactive terminal with custom colors, smoother long-thinking & high-speed streaming, per-round tool grouping in minimal view, and real-time self-updating memory & persona — gated by 899 passing pure Dart kernel tests.',
       ],
       badges: ['v1.1.3+58', '51.7 MiB ARM64', 'Non-Root Sandbox', '899 Kernel Tests', 'BYOK Cloud API'],
     },
@@ -173,7 +173,7 @@ export const I18N = {
       ctaEyebrow: 'HERACLES RELEASE v1.1.3',
       ctaText: 'Ready to code from your phone? Put an autonomous agent in your pocket.',
       ctaSub: 'Free & open source · DeepSeek / Qwen / any OpenAI-compatible endpoint · Non-root ready',
-      downloadBtn: 'GitHub APK · 51.6 MB',
+      downloadBtn: 'GitHub APK · 51.7 MiB',
       giteeBtn: 'Gitee Mirror (CN)',
       githubBtn: 'View GitHub Repo ↗',
     },
@@ -185,7 +185,7 @@ export const I18N = {
       githubDesc: 'Official GitHub Releases',
     },
     toolkit: {
-      eyebrow: '33 CONTROLLED TOOLS · ALLOWLIST + 3-STATE GATE',
+      eyebrow: '59 KERNEL TOOLS · ALLOWLIST + 3-STATE GATE',
       title: 'TOOLKIT',
       hint: 'Every tool call is schema-validated — zero guessing on parse failure',
     },
@@ -459,9 +459,9 @@ export const BENTO_FEATURES = [
     title: { zh: '纯 Dart 内核 + Flutter 前端', en: 'Pure Dart Kernel + Flutter UI' },
     desc: {
       zh: 'backend/ 是纯 Dart 包，899 项单测不依赖 Flutter 与 Android；设备能力由 Kotlin 桥提供，界面层是 Flutter。',
-      en: 'backend/ is a pure Dart package running 891 unit tests without Flutter or Android; device bridges live in Kotlin and UI in Flutter.',
+      en: 'backend/ is a pure Dart package running 899 unit tests without Flutter or Android; device bridges live in Kotlin and UI in Flutter.',
     },
-    spec: { zh: 'backend/ 899 项 dart test', en: '891 Pure Dart Tests' },
+    spec: { zh: 'backend/ 899 项 dart test', en: '899 Pure Dart Tests' },
   },
   {
     span: 3,
@@ -678,9 +678,9 @@ export const TOOLKIT_CARDS = [
     cat: 'KERNEL',
     tone: 'dark',
     name: 'dart_tests',
-    sig: '891 passed · 0 warnings',
+    sig: '899 passed · 0 warnings',
     title: { zh: '纯 Dart 内核回归', en: 'Pure Dart Test Suite' },
-    desc: { zh: '无 Flutter 依赖，桌面端毫秒级验证', en: '891 unit tests decoupled from UI' },
+    desc: { zh: '无 Flutter 依赖，桌面端毫秒级验证', en: '899 unit tests decoupled from UI' },
   },
 ];
 
@@ -848,7 +848,7 @@ export const ARCHITECTURE_ROWS = [
       en: [
         'Strict append-only session logs maximize cloud prompt cache hit rates.',
         'Constrained tool schemas with zero-guessing parse failure handling.',
-        '891 pure Dart unit tests passing continuously with zero static analysis warnings.',
+        '899 pure Dart unit tests passing continuously with zero static analysis warnings.',
       ],
     },
     tech: ['Dart 3.12', 'dart_agent_core', 'Dio', 'Append-Only Context', 'Contract Constants'],
@@ -860,8 +860,8 @@ export const ARCHITECTURE_ROWS = [
     pill: { zh: '安卓 · KOTLIN 设备桥', en: 'ANDROID · KOTLIN BRIDGE' },
     title: { zh: 'PRoot 沙箱与设备桥', en: 'PRoot Sandbox & Device Bridge' },
     subtitle: {
-      zh: '21 个 Kotlin 设备桥模块 · 非 Root 容器运行',
-      en: '21 Kotlin bridge modules · Non-root sandbox execution',
+      zh: '40 个 Kotlin 原生桥接文件 · 非 Root 容器运行',
+      en: '40 Kotlin native files · Non-root sandbox execution',
     },
     summary: {
       zh: '通过 MethodChannel 与前台服务将安卓设备能力安全桥接给智能体：文件系统、Shell 执行、工作区注册、Shizuku 探测、健康度与温控保护一应俱全。',
