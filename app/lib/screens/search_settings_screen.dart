@@ -11,7 +11,6 @@
 //   假的禁用 API Key 输入框 —— 状态用状态行表达，规则由保存时的返回给。
 // · 当前版本仅支持免鉴权服务，所以本页只有一个 endpoint 输入框。
 
-import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:flutter/material.dart';
 
 import '../services/search_config_service.dart';

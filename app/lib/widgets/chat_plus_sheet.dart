@@ -13,10 +13,11 @@
 
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart'
-    show CupertinoActivityIndicator, CupertinoIcons;
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:heracles_backend/heracles_backend.dart' show McpServerConfig;
+
+import 'h_ui/h_skeleton.dart';
 
 import '../i18n/l10n.dart';
 import '../models/settings.dart';
@@ -542,7 +543,7 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
         if (_filesLoading)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 28),
-            child: Center(child: CupertinoActivityIndicator(color: h.accent)),
+            child: const HSkeletonDocument(padding: EdgeInsets.all(HSpace.md)),
           )
         else if (_filesError != null)
           Padding(
@@ -607,7 +608,7 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
         if (_skillsLoading)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 28),
-            child: Center(child: CupertinoActivityIndicator(color: h.accent)),
+            child: const HSkeletonDocument(padding: EdgeInsets.all(HSpace.md)),
           )
         else if (_skillsError != null && _skills.isEmpty)
           Padding(
@@ -665,7 +666,7 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
         if (_mcpsLoading)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 28),
-            child: Center(child: CupertinoActivityIndicator(color: h.accent)),
+            child: const HSkeletonDocument(padding: EdgeInsets.all(HSpace.md)),
           )
         else if (_mcpsError != null)
           Padding(

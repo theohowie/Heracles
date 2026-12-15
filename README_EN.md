@@ -166,9 +166,9 @@ flowchart TD
 
 Download the APK from [Gitee Releases (default in China)](https://gitee.com/theohowie/heracles/releases/tag/v1.1.3) or [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.1.3). The current version is **v1.1.3** (2026-12-15):
 
-- Gitee direct link: [`Heracles-v1.1.3-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk) · **51.7 MiB** (54,202,933 bytes) · `versionCode 58` · **arm64-v8a only**
+- Gitee direct link: [`Heracles-v1.1.3-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk) · **51.7 MiB** (54,224,522 bytes) · `versionCode 58` · **arm64-v8a only**
 - GitHub direct link: [`Heracles-v1.1.3-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk)
-- Checksum: `sha256 = 588CF3BE8AB3CD4D3484C32F9EB8D9296E59A0E5E1D8F071A6B6AD2166EB42E1`
+- Checksum: `sha256 = 1B7B93618762A8D44BA14039B5EB5F177AD08EFC76E57908AE0F8A34DFA0B717`
 - In-app updates: Go to `Settings → About Heracles` to open the website or check for updates; the app also checks Gitee on startup.
 
 Requires **Android 12 (API 31)+** and **ARM64 (`arm64-v8a`)**. Signed with the release key (`CN=Heracles`); uninstall early debug-signed builds before upgrading.
@@ -202,7 +202,7 @@ flutter build apk --release --target-platform android-arm64
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
-**v1.1.3 Release Gate (verified 2026-12-15)**: `backend` `dart analyze` clean, **899/899** tests passing; `app` `flutter analyze` **No issues found!**; `typography_no_small_text_test` 2/2 passing; `flutter build apk --release --target-platform android-arm64` (`1.1.3+58`) succeeded (54,202,933 B / 51.7 MiB).
+**v1.1.3 Release Gate (verified 2026-12-15)**: `backend` `dart analyze` clean, **899/899** tests passing; `app` `flutter analyze` **No issues found!**; `typography_no_small_text_test` 2/2 passing; `flutter build apk --release --target-platform android-arm64` (`1.1.3+58`) succeeded (54,224,522 B / 51.7 MiB).
 
 ---
 

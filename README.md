@@ -303,9 +303,9 @@ flowchart TD
 
 从 [码云 Gitee Releases（国内默认）](https://gitee.com/theohowie/heracles/releases/tag/v1.1.3) 或 [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.1.3) 下载 APK，当前版本 **v1.1.3**（2026-12-15）：
 
-- 码云直链：[`Heracles-v1.1.3-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk) · **51.7 MiB**（54,202,933 字节）· `versionCode 58` · **仅 arm64-v8a**
+- 码云直链：[`Heracles-v1.1.3-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk) · **51.7 MiB**（54,224,522 字节）· `versionCode 58` · **仅 arm64-v8a**
 - GitHub 直链：[`Heracles-v1.1.3-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk)
-- 校验：`sha256 = 588CF3BE8AB3CD4D3484C32F9EB8D9296E59A0E5E1D8F071A6B6AD2166EB42E1`
+- 校验：`sha256 = 1B7B93618762A8D44BA14039B5EB5F177AD08EFC76E57908AE0F8A34DFA0B717`
 - 应用内更新：安装后进入 `设置 → 关于 Heracles` 可一键直达项目官网或手动检查更新，启动时也会默认从 Gitee 自动检测新版本并弹窗展示更新日志。
 
 要求 **Android 12（API 31）及以上**、**arm64（arm64-v8a）** 设备。已使用正式密钥签名（`CN=Heracles`）；从早期 debug 签名旧版升级需先卸载再安装。
@@ -363,7 +363,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 > - 同一时刻只运行一个 `flutter` 进程（避免 `build` 与 `test` 争抢 `app/.dart_tool/`）。
 > - 修改 Kotlin 原生代码后，需执行 `flutter build apk --debug` 或 `--release` 验证编译（`flutter analyze` 仅检查 Dart）。
 
-**v1.1.3 发布门禁（2026-12-15 实跑）**：`backend` `dart analyze` 零问题、**899/899** 单测全绿；`app` `flutter analyze` **No issues found!**；`typography_no_small_text_test` 2/2 全绿；`flutter build apk --release --target-platform android-arm64`（`1.1.3+58`）成功产出正式签名包（54,202,933 B / 51.7 MiB）。
+**v1.1.3 发布门禁（2026-12-15 实跑）**：`backend` `dart analyze` 零问题、**899/899** 单测全绿；`app` `flutter analyze` **No issues found!**；`typography_no_small_text_test` 2/2 全绿；`flutter build apk --release --target-platform android-arm64`（`1.1.3+58`）成功产出正式签名包（54,224,522 B / 51.7 MiB）。
 
 ---
 

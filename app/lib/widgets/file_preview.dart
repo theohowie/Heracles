@@ -238,7 +238,7 @@ class _FilePreviewBottomSheetState extends State<_FilePreviewBottomSheet> {
           child: _loading || _data == null
               ? const Padding(
                   padding: EdgeInsets.symmetric(vertical: 32),
-                  child: const HSkeletonDocument(),
+                  child: HSkeletonDocument(),
                 )
               : FilePreviewBody(
                   data: _data!,
