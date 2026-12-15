@@ -371,18 +371,10 @@ class MessageRow extends StatelessWidget {
           if (files.length <= 4)
             for (final f in files) _changeFileRow(context, h, f, green, red)
           else
-            ConstrainedBox(
-              key: const Key('changes-card-scroll-box'),
-              constraints: const BoxConstraints(maxHeight: 136),
-              child: Scrollbar(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  padding: EdgeInsets.zero,
-                  itemCount: files.length,
-                  itemBuilder: (_, idx) =>
-                      _changeFileRow(context, h, files[idx], green, red),
-                ),
-              ),
+            _ChangesFileScrollList(
+              itemCount: files.length,
+              itemBuilder: (ctx, idx) =>
+                  _changeFileRow(ctx, h, files[idx], green, red),
             ),
         ],
       ),
@@ -1632,5 +1624,59 @@ List<_DiffLine> _extractDiffLines(HToolCall call) {
     }
   }
   return out;
+}
+
+/// 「已编辑 N 个文件」卡片内部的独立滚动列表（超出 4 项时启用）。
+///
+/// 拥有独立 [ScrollController] 并显式关闭 [primary]，同时拦截内部滚动通知，
+/// 防止冒泡到外层聊天列表导致误滚动回前面的会话。
+class _ChangesFileScrollList extends StatefulWidget {
+  const _ChangesFileScrollList({
+    required this.itemCount,
+    required this.itemBuilder,
+  });
+
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+
+  @override
+  State<_ChangesFileScrollList> createState() => _ChangesFileScrollListState();
+}
+
+class _ChangesFileScrollListState extends State<_ChangesFileScrollList> {
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      key: const Key('changes-card-scroll-box'),
+      constraints: const BoxConstraints(maxHeight: 136),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (_) => true,
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: (_) => true,
+          child: Scrollbar(
+            controller: _controller,
+            thumbVisibility: true,
+            child: ListView.builder(
+              controller: _controller,
+              primary: false,
+              shrinkWrap: true,
+              physics: const ClampingScrollPhysics(),
+              padding: EdgeInsets.zero,
+              itemCount: widget.itemCount,
+              itemBuilder: widget.itemBuilder,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 

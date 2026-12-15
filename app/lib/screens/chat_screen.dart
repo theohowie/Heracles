@@ -7781,6 +7781,10 @@ class _ChatScreenState extends State<ChatScreen> {
                                 child: NotificationListener<
                                     ScrollMetricsNotification>(
                                   onNotification: (n) {
+                                    // 只响应最外层会话列表自身的滚动尺寸变化；
+                                    // 忽略嵌套滚动容器（如「已编辑文件」卡片、代码块）冒泡上来的通知，
+                                    // 否则会把外层列表错误跳到嵌套容器的 maxScrollExtent（滚回前面会话）。
+                                    if (n.depth != 0) return false;
                                     // 图片/代码块异步撑高列表时，若用户处于贴底跟随态且未在拖动，
                                     // 自动补齐贴底，防止打开会话后视口偏离最底部。
                                     if (_stickToBottom &&
