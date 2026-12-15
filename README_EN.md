@@ -19,9 +19,9 @@ Language: English | [中文](README.md)
 
 ## Overview
 
-**Heracles** is an open-source (GPL-3.0), free, rootless general-purpose AI coding and execution agent for Android phones and tablets. Built on a **BYOK (Bring Your Own Key)** architecture connecting directly to cloud LLMs, it is designed for **reading and editing local codebases, running Sandbox 2.0 (Alpine + embedded Termux) and device shell commands, analyzing spreadsheets, generating DOCX/PPTX/PDF reports, automating phone UI, coordinating multi-agent teams, customizing pixel desktop pets, and connecting multi-channel bots (Feishu / WeChat ClawBot / QQ / OneBot).**
+**Heracles** is an open-source (GPL-3.0) Android AI Agent and mobile development environment designed to bring AI-powered coding, device automation, and intelligent workflows directly to Android devices (Android 12+, ARM64, no root required). Built on a **BYOK (Bring Your Own Key)** architecture connecting directly to cloud LLMs, it is designed for **reading and editing local codebases, running Sandbox 2.0 (Alpine + embedded Termux) and device shell commands, analyzing spreadsheets, generating DOCX/PPTX/PDF reports, automating phone UI, coordinating multi-agent teams, customizing pixel desktop pets, and connecting multi-channel bots (Feishu / WeChat ClawBot / QQ / OneBot).**
 
-> **Official Website**: https://theohowie.github.io/Heracles/ ｜ **AI Index (`llms.txt`)**: https://theohowie.github.io/Heracles/llms.txt
+> **Official Website**: https://theohowie.github.io/Heracles/ ｜ **Knowledge Base**: [About](https://theohowie.github.io/Heracles/about/) · [Architecture](https://theohowie.github.io/Heracles/architecture/) · [Features](https://theohowie.github.io/Heracles/features/) · [Docs](https://theohowie.github.io/Heracles/docs/) · [Compatibility](https://theohowie.github.io/Heracles/compatibility/) · [Security](https://theohowie.github.io/Heracles/security/) · [FAQ](https://theohowie.github.io/Heracles/faq/) · [Changelog](https://theohowie.github.io/Heracles/changelog/) ｜ **AI Index**: [`llms.txt`](https://theohowie.github.io/Heracles/llms.txt)
 >
 > **Latest Release**: **v1.1.3** (`1.1.3+58` · 2026-12-15 · `arm64-only` · Android 12+ · Phone/Tablet Adaptive · Minimal Mode · Sandbox 2.0 with embedded Termux)
 >

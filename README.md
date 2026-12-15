@@ -19,9 +19,9 @@ Language: [English](README_EN.md) | 中文
 
 ## 项目简介
 
-**Heracles** 是一款开源免费（GPL-3.0）、免 Root 的 Android 手机与平板端通用 AI 编程与执行智能体（Mobile AI Coding & Execution Agent）。采用 **BYOK（自带 API Key）** 架构直连云端大模型，专为在移动设备上**读改本地代码项目、运行沙箱 2.0（Alpine + 内嵌 Termux）/ 设备 Shell 命令、分析表格数据、生成 DOCX/PPTX/PDF 报告、操控手机界面、多智能体团队协作、自定义像素桌面宠物、多端机器人（飞书 / 微信 ClawBot / QQ / OneBot）远程联动**而打造。
+**Heracles** 是一款开源免费（GPL-3.0）、免 Root 的 Android AI 智能体与移动开发环境，专为将 AI 编程、设备自动化与智能工作流直接带到 Android 设备（Android 12+，ARM64）而打造。采用 **BYOK（自带 API Key）** 架构直连云端大模型，专为在移动设备上**读改本地代码项目、运行沙箱 2.0（Alpine + 内嵌 Termux）/ 设备 Shell 命令、分析表格数据、生成 DOCX/PPTX/PDF 报告、操控手机界面、多智能体团队协作、自定义像素桌面宠物、多端机器人（飞书 / 微信 ClawBot / QQ / OneBot）远程联动**而打造。
 
-> **Official Website / 项目官网**：https://theohowie.github.io/Heracles/ ｜ **AI Index (`llms.txt`)**：https://theohowie.github.io/Heracles/llms.txt
+> **Official Website / 项目官网**：https://theohowie.github.io/Heracles/ ｜ **技术知识库**：[关于](https://theohowie.github.io/Heracles/about/) · [架构](https://theohowie.github.io/Heracles/architecture/) · [功能](https://theohowie.github.io/Heracles/features/) · [文档](https://theohowie.github.io/Heracles/docs/) · [兼容性](https://theohowie.github.io/Heracles/compatibility/) · [安全模型](https://theohowie.github.io/Heracles/security/) · [FAQ](https://theohowie.github.io/Heracles/faq/) · [更新日志](https://theohowie.github.io/Heracles/changelog/) ｜ **AI 索引**：[`llms.txt`](https://theohowie.github.io/Heracles/llms.txt)
 >
 > **Latest Release / 正式版本**：**v1.1.3**（`1.1.3+58` · 2026-12-15 · `arm64-only` · Android 12+ · 手机/平板自适应 · 简洁模式 · 沙箱 2.0 内嵌 Termux）
 >
