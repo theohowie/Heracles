@@ -47,6 +47,7 @@ ToolRegistry workspaceTools(Capabilities caps, String workspace) {
       },
       level: write ? LockLevel.pathExclusive : LockLevel.none,
       sideEffect: write,
+      replacesFile: write,
       path: write ? (args) => p.join(workspace, _relative(args)) : null,
     );
   }
@@ -81,7 +82,7 @@ ToolRegistry workspaceTools(Capabilities caps, String workspace) {
       ], (a) => fs.list(_relative(a))),
       tool(
         'write_file',
-        '经用户允许后写入或覆盖工作区文件。',
+        '经用户允许后写入或覆盖工作区文件。审批期间其他子代理写入同一路径时需重新确认。',
         ['path', 'content'],
         (a) => fs.write(_relative(a), a['content'] as String),
         write: true,

@@ -544,6 +544,71 @@ void main() {
         );
       },
     );
+    for (final failed in [false, true]) {
+      test(
+        'TC-033 other session requests replacement during a write, failure=$failed',
+        () async {
+          final resource = ResourceLockManager.pathDigest('ws/result.txt');
+          final (writer, execution, waiting, request) = await db.transaction((
+            r,
+          ) {
+            final a = spawn(r, root, 'first');
+            r.transition(a, AgentStatus.running);
+            final step = r.recordStep(a, 'assistant', 'save');
+            final args = {'path': 'result.txt', 'content': 'a'};
+            final approval = r.requestApproval(
+              a,
+              'write_file',
+              args,
+              'replace',
+            );
+            r.resolveApproval('chat', approval, approved: true);
+            final started = r.beginTool(
+              a,
+              step,
+              'save',
+              'write_file',
+              args,
+              sideEffect: true,
+              approvalId: approval,
+              replacementKey: resource,
+            );
+            final b = spawn(r, _treeRoot(r), 'second');
+            r.transition(b, AgentStatus.running);
+            final pending = r.requestApproval(b, 'write_file', {
+              'path': 'result.txt',
+              'content': 'b',
+            }, 'replace');
+            return (a, started, b, pending);
+          });
+          final reopened = SubAgentStore(dir.path);
+          await reopened.transaction(
+            (r) => r.finishTool(
+              writer,
+              execution,
+              failed ? 'partial write' : 'saved',
+              failed: failed,
+              replacementKey: resource,
+            ),
+          );
+          final changed = await reopened.transaction(
+            (r) => (
+              r.replacementChanged(
+                waiting,
+                request,
+                ResourceLockManager.pathDigest('ws/./result.txt'),
+              ),
+              r.replacementChanged(
+                waiting,
+                request,
+                ResourceLockManager.pathDigest('other/result.txt'),
+              ),
+            ),
+          );
+          expect(changed, (true, false));
+        },
+      );
+    }
     test(
       'TC-035/036 ordered approvals are session scoped, exact and single use',
       () async {

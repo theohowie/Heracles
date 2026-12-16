@@ -93,6 +93,17 @@ class _Ticket {
 }
 
 class ResourceLockManager {
+  // Approval conflict tracking and the lock must agree on path aliases.
+  static String _pathKey(String path) {
+    final normalized = p.normalize(p.absolute(path));
+    return Platform.isAndroid || Platform.isWindows
+        ? normalized.toLowerCase()
+        : normalized;
+  }
+
+  static String pathDigest(String path) =>
+      sha256.convert(utf8.encode('tool:${_pathKey(path)}')).toString();
+
   final _queues = <String, List<_Ticket>>{};
   Future<T> protect<T>(
     LockLevel level,
@@ -110,14 +121,7 @@ class ResourceLockManager {
         (path == null || path.trim().isEmpty)) {
       throw ArgumentError('path required');
     }
-    final normalized = level == LockLevel.deviceExclusive
-        ? 'device'
-        : p.normalize(p.absolute(path!));
-    // Android shared storage and Windows may resolve case variants to
-    // the same file. Conservatively serialize those aliases.
-    final key = Platform.isAndroid || Platform.isWindows
-        ? normalized.toLowerCase()
-        : normalized;
+    final key = level == LockLevel.deviceExclusive ? 'device' : _pathKey(path!);
     if (store != null) {
       return _shared(
         store,

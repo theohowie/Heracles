@@ -227,6 +227,7 @@ extension AgentJournal on AgentRepository {
     Data args, {
     required bool sideEffect,
     String? approvalId,
+    String? replacementKey,
   }) {
     _requireRunning(id);
     checkScope(id, args);
@@ -264,7 +265,11 @@ extension AgentJournal on AgentRepository {
         _now(),
       ],
     );
-    event(id, 'TOOL_STARTED', {'name': name, 'execution': execution});
+    event(id, 'TOOL_STARTED', {
+      'name': name,
+      'execution': execution,
+      if (replacementKey != null) 'replacement_key': replacementKey,
+    });
     return execution;
   }
 
@@ -273,6 +278,7 @@ extension AgentJournal on AgentRepository {
     String execution,
     String result, {
     bool failed = false,
+    String? replacementKey,
   }) {
     _db.execute(
       "UPDATE tool_executions SET status=?,output_text=?,error_message=?,completed_at=? WHERE agent_id=? AND id=? AND status='RUNNING'",
@@ -286,7 +292,11 @@ extension AgentJournal on AgentRepository {
       ],
     );
     if (_db.updatedRows != 1) throw StateError('UNKNOWN_OR_FINISHED_CALL');
-    event(id, 'TOOL_FINISHED', {'execution': execution, 'failed': failed});
+    event(id, 'TOOL_FINISHED', {
+      'execution': execution,
+      'failed': failed,
+      if (replacementKey != null) 'replacement_key': replacementKey,
+    });
   }
 
   void updateTask(String parent, String id, String objective, String reason) {

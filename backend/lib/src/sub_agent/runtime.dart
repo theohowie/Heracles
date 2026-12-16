@@ -27,11 +27,14 @@ class RegisteredTool {
     required this.level,
     required this.sideEffect,
     this.path,
+    this.replacesFile = false,
   });
   final Tool definition;
   final Future<String> Function(Data, CancelToken) invoke;
   final LockLevel level;
   final bool sideEffect;
+  /// Replaces the entire file using content prepared before taking the lock.
+  final bool replacesFile;
   final String Function(Data)? path;
 }
 
@@ -41,6 +44,10 @@ class ToolRegistry {
         for (final t in tools) t.definition.name: t,
       }) {
     for (final entry in entries.values) {
+      if (entry.replacesFile &&
+          (entry.level != LockLevel.pathExclusive || !entry.sideEffect)) {
+        throw ArgumentError('File replacement requires a locked side effect');
+      }
       if (entry.level == LockLevel.pathExclusive && entry.path == null) {
         throw ArgumentError('Path resolver required');
       }

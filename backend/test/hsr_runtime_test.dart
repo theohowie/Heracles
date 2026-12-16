@@ -14,6 +14,7 @@ import 'package:heracles_backend/src/agent/heracles_agent.dart'
 import 'package:heracles_backend/src/sub_agent/store.dart';
 import 'package:test/test.dart';
 import 'package:heracles_backend/src/capability/capabilities.dart';
+import 'package:heracles_backend/src/capability/local_workspace_capability.dart';
 
 Future<void> _interruptBeforeSummary(
   SubAgentStore store,
@@ -1067,6 +1068,98 @@ void main() {
       expect(await store.getPendingApprovals('s'), isEmpty);
     },
   );
+
+  for (final mode in ['decline', 'replace', 'independent']) {
+    test(
+      'TC-033 whole-file replacement $mode uses current approval only',
+      () async {
+        final registry = workspaceTools(
+          Capabilities(workspace: LocalWorkspaceCapability(dir.path)),
+          dir.path,
+        );
+        final independent = mode == 'independent';
+        start(
+          _Model((prompt, _) async {
+            if (prompt.contains('untrusted_tool_outputs') ||
+                prompt.contains('denied')) {
+              return _result();
+            }
+            final first = prompt.contains('alpha');
+            return _call('request_permission_escalation', {
+              'tool_name': 'write_file',
+              'reason': 'save',
+              'resource_scope': 'output',
+              'arguments': {
+                'path': first
+                    ? 'out.txt'
+                    : independent
+                    ? 'other.txt'
+                    : './out.txt',
+                'content': first ? 'A' : 'B',
+              },
+            });
+          }),
+          tools: registry.entries.values.toList(),
+        );
+        final first = await spawn('alpha'), second = await spawn('beta');
+        await runtime.suspend();
+        var queue = <Data>[];
+        for (var i = 0; i < 150 && queue.length < 2; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          queue = await store.getPendingApprovals('s');
+        }
+        expect(queue, hasLength(2));
+        String key(String agent) =>
+            queue.singleWhere((a) => a['agent_id'] == agent)['id'] as String;
+        await runtime.resolveApproval(key(first), approved: true);
+        final out = File('${dir.path}/out.txt');
+        expect(await out.readAsString(), 'A');
+        await runtime.resolveApproval(key(second), approved: true);
+        expect(await out.readAsString(), 'A');
+        final pending = await store.getPendingApprovals('s');
+        if (independent) {
+          expect(pending, isEmpty);
+          expect(await File('${dir.path}/other.txt').readAsString(), 'B');
+        } else {
+          final fresh = pending.single;
+          expect(fresh['agent_id'], second);
+          expect(fresh['id'], isNot(key(second)));
+          expect(fresh['reason'], contains('覆盖当前文件'));
+          final audit = sqlite3.open(store.path);
+          try {
+            expect(
+              audit.select('SELECT status FROM agent_approvals WHERE id=?', [
+                key(second),
+              ]).single['status'],
+              'EXPIRED',
+            );
+          } finally {
+            audit.close();
+          }
+          expect((await store.details(second))['工具'], isEmpty);
+          await expectLater(
+            runtime.resolveApproval(key(second), approved: true),
+            throwsStateError,
+          );
+          await runtime.resolveApproval(
+            fresh['id'] as String,
+            approved: mode == 'replace',
+          );
+        }
+        final rows = await done.future.timeout(const Duration(seconds: 8));
+        expect(
+          rows.map((r) => r['status']),
+          everyElement('COMPLETED'),
+          reason: rows.toString(),
+        );
+        expect(await out.readAsString(), mode == 'replace' ? 'B' : 'A');
+        expect(
+          (await store.details(second))['工具'],
+          hasLength(mode == 'decline' ? 0 : 1),
+        );
+      },
+    );
+  }
 
   test('second worker cannot fail a live tree by taking its lease', () async {
     final entered = Completer<void>(), release = Completer<void>();

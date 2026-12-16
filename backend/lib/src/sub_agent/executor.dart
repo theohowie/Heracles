@@ -392,12 +392,16 @@ extension AgentExecutor on SubAgentRuntime {
       if (current['status'] != 'RUNNING' || current['version'] != version) {
         return;
       }
+      final path = entry.path?.call(args);
+      final replacementKey = entry.replacesFile
+          ? ResourceLockManager.pathDigest(path!)
+          : null;
       await SubAgentRuntime.locks.protect(
         entry.level,
         () async {
           _waitingForLock.remove(id);
           if (_closed || _pausing.contains(id) || token.isCancelled) return;
-          final execution = await store.begin(
+          final (execution, waitId) = await store.begin(
             id,
             step,
             call,
@@ -406,21 +410,24 @@ extension AgentExecutor on SubAgentRuntime {
             sideEffect,
             approval,
             version,
+            replacementKey,
+            timeout,
           );
+          if (waitId != null) _timeout(id, AgentStatus.waitingApproval, waitId);
           if (execution == null) return;
           String output;
           try {
             output = await entry.invoke(args, token);
           } catch (e) {
             final message = e.toString();
-            await store.finish(id, execution, message, true);
+            await store.finish(id, execution, message, true, replacementKey);
             return;
           }
-          await store.finish(id, execution, output, false);
+          await store.finish(id, execution, output, false, replacementKey);
         },
         store: store,
         priority: current['priority'] as int,
-        path: entry.path?.call(args),
+        path: path,
         cancel: token,
         onExpiry: () => token.cancel('lease expired'),
       );
@@ -448,7 +455,7 @@ extension _Commands on SubAgentStore {
   });
   Future<void> failTimeout(String id, AgentStatus status, String waitId) =>
       transaction((r) => r.expireWait(id, status, waitId));
-  Future<String?> begin(
+  Future<(String?, String?)> begin(
     String id,
     int step,
     String call,
@@ -457,9 +464,28 @@ extension _Commands on SubAgentStore {
     bool effect,
     String? approval,
     int version,
+    String? replacementKey,
+    Duration timeout,
   ) => transaction((r) {
-    if (r.agent(id)['version'] != version) return null;
-    return r.beginTool(
+    final agent = r.agent(id);
+    if (agent['version'] != version || agent['status'] != 'RUNNING') {
+      return (null, null);
+    }
+    if (replacementKey != null &&
+        approval != null &&
+        r.replacementChanged(id, approval, replacementKey)) {
+      r.consumeApproval(id, approval, name, args, superseded: true);
+      r.event(id, 'WRITE_CONFLICT', {'approval_id': approval});
+      r.requestApproval(
+        id,
+        name,
+        args,
+        '申请后已有子代理尝试写入同一路径。继续会覆盖当前文件，请核对最新内容后再决定。',
+        timeout: timeout,
+      );
+      return (null, r.activeWait(id));
+    }
+    final execution = r.beginTool(
       id,
       step,
       call,
@@ -467,12 +493,23 @@ extension _Commands on SubAgentStore {
       args,
       sideEffect: effect,
       approvalId: approval,
+      replacementKey: replacementKey,
     );
+    return (execution, null);
   });
   Future<void> finish(
     String id,
     String execution,
     String output,
     bool failed,
-  ) => transaction((r) => r.finishTool(id, execution, output, failed: failed));
+    String? replacementKey,
+  ) => transaction(
+    (r) => r.finishTool(
+      id,
+      execution,
+      output,
+      failed: failed,
+      replacementKey: replacementKey,
+    ),
+  );
 }

@@ -2,6 +2,26 @@ part of 'store.dart';
 
 /// Decisions are bound to immutable invocation details, never to a role.
 extension ApprovalQueueManager on AgentRepository {
+  // Called under the path lock, in the same transaction as beginTool.
+  // Tree-local sequence numbers cannot order writes from other sessions.
+  // Compare journal insertion order instead. Both edges matter when the
+  // approval was requested during a write or a write failed after touching disk.
+  bool replacementChanged(String id, String approvalId, String key) {
+    final requested = _rows(
+      """SELECT rowid AS position FROM agent_events
+         WHERE root_task_id=? AND agent_id=? AND event_type='APPROVAL_REQUESTED'
+         AND json_extract(payload,'\$.approval_id')=? ORDER BY sequence DESC LIMIT 1""",
+      [agent(id)['root_task_id'], id, approvalId],
+    ).firstOrNull;
+    if (requested == null) throw StateError('STALE_APPROVAL');
+    return _rows(
+      """SELECT 1 FROM agent_events WHERE rowid>?
+         AND event_type IN ('TOOL_STARTED','TOOL_FINISHED')
+         AND json_extract(payload,'\$.replacement_key')=? LIMIT 1""",
+      [requested['position'], key],
+    ).isNotEmpty;
+  }
+
   String requestApproval(
     String id,
     String tool,
@@ -77,10 +97,24 @@ extension ApprovalQueueManager on AgentRepository {
     );
   }
 
-  void consumeApproval(String id, String? key, String tool, Data args) {
+  void consumeApproval(
+    String id,
+    String? key,
+    String tool,
+    Data args, {
+    bool superseded = false,
+  }) {
     _db.execute(
-      """UPDATE agent_approvals SET status='CONSUMED' WHERE id=? AND agent_id=? AND status='APPROVED' AND task_version=? AND tool_name=? AND arguments_json=? AND expires_at>?""",
-      [key, id, agent(id)['version'], tool, jsonEncode(args), _now()],
+      """UPDATE agent_approvals SET status=? WHERE id=? AND agent_id=? AND status='APPROVED' AND task_version=? AND tool_name=? AND arguments_json=? AND expires_at>?""",
+      [
+        superseded ? 'EXPIRED' : 'CONSUMED',
+        key,
+        id,
+        agent(id)['version'],
+        tool,
+        jsonEncode(args),
+        _now(),
+      ],
     );
     if (_db.updatedRows != 1) throw StateError('APPROVAL_REQUIRED');
   }
