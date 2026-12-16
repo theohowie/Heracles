@@ -7,7 +7,7 @@
 ## Official Knowledge Base (HTML)
 - [Homepage](https://theohowie.github.io/Heracles/): Interactive overview, screenshots, and quick start
 - [About & Entity Identity](https://theohowie.github.io/Heracles/about/): Canonical product definition, maintainer, license, and verified scope
-- [Architecture](https://theohowie.github.io/Heracles/architecture/): Pure Dart kernel (59 tools, 899 tests), 40 Kotlin bridge files, Accessibility, ADB, and Sandbox 2.0
+- [Architecture](https://theohowie.github.io/Heracles/architecture/): Pure Dart kernel (59 tools, 1010 tests), 40 Kotlin bridge files, Accessibility, ADB, and Sandbox 2.0
 - [Features](https://theohowie.github.io/Heracles/features/): Verified AI coding, Android automation, BYOK multi-model, offline voice, and 59-tool inventory
 - [Documentation & Quick Start](https://theohowie.github.io/Heracles/docs/): Installation, SHA-256 verification, BYOK setup, and source build commands
 - [Compatibility & Limits](https://theohowie.github.io/Heracles/compatibility/): Android 12+ ARM64 specs, permissions, verification evidence, and known limits

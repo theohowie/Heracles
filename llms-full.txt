@@ -24,7 +24,7 @@ Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android AI 智能体�
 - **Current Stable Release**: v1.1.5 (`1.1.5+59`, 2026-12-16, 54.0 MiB (54,202,933 bytes))
 - **APK SHA-256**: `588CF3BE8AB3CD4D3484C32F9EB8D9296E59A0E5E1D8F071A6B6AD2166EB42E1`
 - **Platform**: Android 12+ (`minSdk 31`, `compileSdk 37`), ARM64 (`arm64-v8a`), non-root
-- **Kernel & Tests**: Pure Dart kernel (`backend/`, zero Flutter imports), 59 kernel tools, 899/899 unit tests passing
+- **Kernel & Tests**: Pure Dart kernel (`backend/`, zero Flutter imports), 59 kernel tools, 1010 项 unit tests passing
 - **Native Android Bridge**: 40 Kotlin files (`app/android/`)
 - **Model Connection**: BYOK (DeepSeek, Qwen, OpenAI-compatible, Anthropic, Responses, or user-hosted LAN/Tailscale endpoints)
 
@@ -51,7 +51,7 @@ Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android AI 智能体�
 
 1. **Flutter Adaptive UI (`app/lib/screens`: 19, `widgets`: 56)**: Mobile drawer layout (<600dp) and tablet 3-pane adaptive workbench, 5 themes (B&W, Minimal Mode, Mist, Aurora, Vitality), inline interactive terminal, and syntax-highlighted code editor.
 2. **Host Services (`app/lib/services`: 47)**: `AgentBridge`, `LocalAgent`, `SessionStore` (append-only `.jsonl`), `SandboxService`, `AgentDocsService`, `VoiceStream`, `BotService`, `ConfigBackupService`.
-3. **Pure Dart Kernel (`backend/` + vendored MIT `core/`)**: `HeraclesAgent`, 59 kernel tools, tool allowlist + 3-state parameter gate (`Allow` / `NeedsApproval` / `Deny`), 3-tier context compaction (`micro` / `auto` / `full`), `RepoMap`, and multi-agent team orchestration. Zero `package:flutter/*` imports; 899/899 `dart test` passing.
+3. **Pure Dart Kernel (`backend/` + vendored MIT `core/`)**: `HeraclesAgent`, 59 kernel tools, tool allowlist + 3-state parameter gate (`Allow` / `NeedsApproval` / `Deny`), 3-tier context compaction (`micro` / `auto` / `full`), `RepoMap`, and multi-agent team orchestration. Zero `package:flutter/*` imports; 1010 项 `dart test` passing.
 4. **Native Android Bridge (`app/android/.../kotlin`: 40 `.kt` files)**:
    - Files & Workspaces: `DeviceFs.kt`, `WorkspaceRegistry.kt`, `FolderPickerBridge.kt` (SAF grants + app-private workspace mounted at `/opt/ws-real`)
    - Local Dev Sandbox 2.0: `SandboxBridge.kt`, `EmbeddedTermuxRuntime.kt` (PRoot Alpine Linux ~9 MB offline + embedded Termux bootstrap at `/data/data/com.termux/files/usr`)
@@ -113,7 +113,7 @@ Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android AI 智能体�
 - **Key Storage**: Android Keystore only; transmitted only in request headers; redacted from logs and errors.
 - **Approval Guardrails**: Strict 59-tool allowlist + 3-state parameter gate (`Allow` / `NeedsApproval` / `Deny`) + fail-closed execution.
 - **Sandbox Boundary**: Sandbox 2.0 (PRoot) provides user-space filesystem isolation and snapshot rollback, NOT kernel namespace/cgroup/seccomp isolation for hostile binaries.
-- **Verification Gate (2026-12-16)**: `backend/` `dart analyze` clean, 899/899 `dart test` passing; `app/` `flutter analyze` clean; release ARM64 APK build verified.
+- **Verification Gate (2026-12-16)**: `backend/` `dart analyze` clean, 1010 项 `dart test` passing; `app/` `flutter analyze` clean; release ARM64 APK build verified.
 
 ---
 
