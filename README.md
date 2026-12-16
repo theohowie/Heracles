@@ -46,7 +46,7 @@ Tip：我们鼓励贡献者为稳定性高的代码提交 PR，而不是仅将�
 | 维度 / Field | 说明 / Fact |
 |---|---|
 | **定位 / Category** | 开源 Android 移动端 AI 编程与通用执行智能体（手机/平板版 Codex / Claude Code 替代方案） |
-| **核心架构 / Architecture** | 纯 Dart 智能体内核（`backend/`，**899 项单测全绿**，**59 个内核工具**）+ Flutter 自适应 UI（19 页面 / 56 组件 / 47 宿主服务）+ **40 个 Kotlin 原生桥接文件**（33 bridge + 6 后台 agent + MainActivity）+ **沙箱 2.0（PRoot + Alpine + 内嵌 Termux）** |
+| **核心架构 / Architecture** | 纯 Dart 智能体内核（`backend/`，**1010 项单测全绿**，**59 个内核工具**）+ Flutter 自适应 UI（19 页面 / 56 组件 / 47 宿主服务）+ **40 个 Kotlin 原生桥接文件**（33 bridge + 6 后台 agent + MainActivity）+ **沙箱 2.0（PRoot + Alpine + 内嵌 Termux）** |
 | **模型接入 / LLM Support** | BYOK 自带密钥直连 DeepSeek、通义千问 Qwen、OpenAI 兼容、Anthropic（原生 `thinking` 思考档位映射）与 Responses 协议，支持内网 / Tailscale 自建服务与自签证书开关 |
 | **安全护栏 / Guardrails** | 工具白名单 + 三态参数门禁（放行 / 需确认 / 拒绝）+ fail-closed 审批 + API Key 仅存 Android Keystore + 本地敏感信息双向脱敏/还原开关 + 全链路错误/日志凭据脱敏 |
 | **特色能力 / Highlights** | **全新「简洁模式」主题**（单行悬浮输入聚焦展开 + 精简顶栏）、**沙箱 2.0 内嵌 Termux**（一键激活同时就绪 Alpine + Termux `pkg`/`apt`）、**沉浸式箱内交互终端**（自定义背景/字体颜色 + `color`/`clear`/`help` 命令）、**长思考与高速流式渲染优化**、**精简模式按轮次聚合工具调用**、**AI 实时主动维护全局记忆/`AGENTS.md`/`SOUL.md`**、**平板自适应三栏工作台**、**多智能体团队协作**、**多模型群聊**、**大项目 Repo-Map 索引**与**批量文件夹作业审阅汇总**、LaTeX 公式渲染、代码高亮手改保存、16:9 主题 PPTX / DOCX / A4 PDF 导出、自定义像素桌面宠物、14M 离线中文流式语音、四通道机器人联动与独立「手机操控」设置页 |
@@ -346,7 +346,7 @@ flowchart TD
 # 1) 后端纯 Dart 内核测试
 cd backend
 dart analyze
-dart test                      # 899/899（v1.1.3 实跑全绿）
+dart test                      # 1010 项（v1.1.5 实跑）
 
 # 2) App 静态分析与字号守卫测试
 cd ../app
@@ -363,7 +363,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 > - 同一时刻只运行一个 `flutter` 进程（避免 `build` 与 `test` 争抢 `app/.dart_tool/`）。
 > - 修改 Kotlin 原生代码后，需执行 `flutter build apk --debug` 或 `--release` 验证编译（`flutter analyze` 仅检查 Dart）。
 
-**v1.1.3 发布门禁（2026-12-15 实跑）**：`backend` `dart analyze` 零问题、**899/899** 单测全绿；`app` `flutter analyze` **No issues found!**；`typography_no_small_text_test` 2/2 全绿；`flutter build apk --release --target-platform android-arm64`（`1.1.3+58`）成功产出正式签名包（54,225,242 B / 51.7 MiB）。
+**v1.1.5 发布门禁（2026-12-16 实跑）**：`backend` `dart analyze` 零问题、**1010 项** 单测全绿；`app` `flutter analyze` **No issues found!**；`typography_no_small_text_test` 2/2 全绿；`flutter build apk --release --target-platform android-arm64`（`1.1.5+59`）成功产出正式签名包（56,657,988 B / 54.0 MiB）。
 
 ---
 
@@ -380,7 +380,7 @@ Heracles/
 │   ├── lib/src/guard/      护栏：Shell 禁令、SSRF、隐私脱敏、密钥拦截
 │   ├── lib/src/prompt/     系统提示词、内置技能、记忆渲染
 │   ├── lib/src/rag/        Repo-Map 代码索引与工作区词法检索
-│   ├── test/               899 项纯 Dart 单测
+│   ├── test/               1010 项纯 Dart 单测
 │   └── tool/               Headless CLI 与评测脚本
 ├── app/                    Flutter 应用（手机 + 平板自适应）
 │   ├── lib/screens/        19 个业务页面（会话/群聊/设置/沙箱 2.0/语音/自动化/MCP/技能…）
@@ -422,7 +422,7 @@ Heracles/
 | 5 | **流式语音复杂场景评测** | 内置 14M 中文流式模型满足日常断网听写；强噪声、长句或方言场景可按需下载 SenseVoice 整段模型 |
 | 6 | **APK 专用构建/逆向工具默认隐藏** | `build_apk`/`apk_*` 专用封装工具默认隐藏；沙箱 T2 提供完整编译环境，可通过 shell 命令执行构建与签名 |
 | 7 | **中英文界面覆盖度** | 已支持设置页中/英文实时切换，少量长说明文案仍在持续补齐英文翻译 |
-| 8 | **历史 UI 测试收敛中** | GitHub Actions CI 覆盖 899 项后端纯 Dart 单测 + `flutter analyze` + APK 构建；部分早期依赖旧布局假设的 UI widget 测试仍在陆续适配 |
+| 8 | **历史 UI 测试收敛中** | GitHub Actions CI 覆盖 1010 项后端纯 Dart 单测 + `flutter analyze` + APK 构建；部分早期依赖旧布局假设的 UI widget 测试仍在陆续适配 |
 
 ---
 

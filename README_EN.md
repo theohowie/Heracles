@@ -46,7 +46,7 @@ Issues and Pull Requests are welcome. Before submitting code, please make sure:
 | Field | Fact |
 |---|---|
 | **Category** | Open-source mobile AI coding & general execution agent for Android (a phone/tablet Codex / Claude Code alternative) |
-| **Architecture** | Pure Dart agent kernel (`backend/`, **899 unit tests passing**, **59 kernel tools**) + Flutter adaptive UI (19 screens / 56 widgets / 47 host services) + **40 Kotlin native files** (33 bridge + 6 background agent + MainActivity) + **Sandbox 2.0 (PRoot + Alpine + embedded Termux)** |
+| **Architecture** | Pure Dart agent kernel (`backend/`, **1010 unit tests passing**, **59 kernel tools**) + Flutter adaptive UI (19 screens / 56 widgets / 47 host services) + **40 Kotlin native files** (33 bridge + 6 background agent + MainActivity) + **Sandbox 2.0 (PRoot + Alpine + embedded Termux)** |
 | **LLM Support** | BYOK direct connection to DeepSeek, Qwen, OpenAI-compatible, Anthropic (native `thinking` effort mapping), and Responses protocols; supports LAN / Tailscale self-hosted endpoints and self-signed cert toggle |
 | **Guardrails** | Tool allowlist + three-state parameter gate (allow / needs approval / deny) + fail-closed approval + API keys stored only in Android Keystore + local reversible privacy redaction + full-pipeline credential redaction |
 | **Highlights** | **New Minimal Mode theme** (single-line floating input expanding on focus + clean top bar), **Sandbox 2.0 with embedded Termux** (one-tap activation for Alpine + built-in Termux `pkg`/`apt`), **inline interactive terminal** (custom background/font colors + `color`/`clear`/`help`), **smoother long-thinking & fast streaming**, **per-round tool grouping in minimal view**, **real-time self-updating `MEMORY.md` / `AGENTS.md` / `SOUL.md`**, **tablet 3-pane adaptive workbench**, **multi-agent team collaboration**, **Group Chat Arena**, **Repo-Map code index** & **batch folder review**, native LaTeX math, syntax-highlighted inline code editor, 16:9 themed PPTX / DOCX / A4 PDF export, custom pixel desktop pet, bundled 14M offline Chinese streaming ASR, 4-channel bots, and dedicated Phone Control settings |
@@ -133,7 +133,7 @@ Heracles puts a general-purpose execution agent on your Android phone or tablet:
 
 - **UI Layer (`app/lib/screens` · 19, `widgets` · 56, `theme`)**: Adaptive mobile/tablet views, themes, inline terminal, code editor, workbench.
 - **Host Services (`app/lib/services` · 47)**: `AgentBridge`, `LocalAgent`, `SessionStore`, `SandboxService`, `AgentDocsService`, `VoiceStream`, `BotService`, `ConfigBackupService`.
-- **Pure Dart Kernel (`backend/`)**: `HeraclesAgent`, 59 tools, 3-tier compaction, `RepoMap`, guardrails, `Contract` constants — zero Flutter/Android dependencies, 899 unit tests passing.
+- **Pure Dart Kernel (`backend/`)**: `HeraclesAgent`, 59 tools, 3-tier compaction, `RepoMap`, guardrails, `Contract` constants — zero Flutter/Android dependencies, 1010 unit tests passing.
 - **Native Android Layer (`app/android/.../kotlin` · 40 `.kt` files)**: 33 bridge modules (including `SandboxBridge` + `EmbeddedTermuxRuntime`, `HeraclesAccessibilityService`, `DeviceFs`, `DeviceShell`, `ShizukuManager`, `WirelessAdbBridge`), 6 background agent modules, and `MainActivity`.
 
 ---
@@ -189,7 +189,7 @@ Requires **Android 12 (API 31)+** and **ARM64 (`arm64-v8a`)**. Signed with the r
 # 1) Pure Dart backend kernel
 cd backend
 dart analyze
-dart test                      # 899/899 passing (verified on v1.1.3)
+dart test                      # 1010 项 passing (verified on v1.1.5)
 
 # 2) Flutter app checks
 cd ../app
@@ -202,7 +202,7 @@ flutter build apk --release --target-platform android-arm64
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
-**v1.1.3 Release Gate (verified 2026-12-15)**: `backend` `dart analyze` clean, **899/899** tests passing; `app` `flutter analyze` **No issues found!**; `typography_no_small_text_test` 2/2 passing; `flutter build apk --release --target-platform android-arm64` (`1.1.3+58`) succeeded (54,225,242 B / 51.7 MiB).
+**v1.1.5 Release Gate (verified 2026-12-16)**: `backend` `dart analyze` clean, **1010 项** tests passing; `app` `flutter analyze` **No issues found!**; `typography_no_small_text_test` 2/2 passing; `flutter build apk --release --target-platform android-arm64` (`1.1.5+59`) succeeded (56,657,988 B / 54.0 MiB).
 
 ---
 
@@ -210,7 +210,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 
 ```
 Heracles/
-├── backend/                Pure Dart kernel (no Flutter/Android deps; 59 tools, 899 tests)
+├── backend/                Pure Dart kernel (no Flutter/Android deps; 59 tools, 1010 tests)
 ├── app/                    Flutter app (19 screens, 56 widgets, 47 services, 40 Kotlin files)
 ├── sandbox/                On-device PRoot + Alpine sandbox runtime
 ├── core/                   Vendored orchestration framework (MIT)
@@ -243,7 +243,7 @@ Heracles/
 | 5 | **Streaming ASR benchmarks** | Bundled 14M Chinese streaming model works offline; optional SenseVoice is recommended for noisy or long-form speech |
 | 6 | **Dedicated APK tools hidden** | `build_apk`/`apk_*` wrapper tools are hidden by default; manual shell build/sign works in Sandbox T2 |
 | 7 | **English UI coverage** | Live ZH/EN switching is supported; a few long descriptions are still being translated |
-| 8 | **Legacy UI tests** | GitHub Actions CI covers all 899 backend tests + `flutter analyze` + APK build; older widget tests are being converged |
+| 8 | **Legacy UI tests** | GitHub Actions CI covers all 1010 backend tests + `flutter analyze` + APK build; older widget tests are being converged |
 
 ---
 
