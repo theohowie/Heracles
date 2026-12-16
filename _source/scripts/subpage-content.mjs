@@ -29,7 +29,7 @@ export function buildAllSubpages() {
         'Explore Heracles features: Android AI coding, Accessibility & ADB automation, non-root PRoot + embedded Termux Sandbox 2.0, local file patching, BYOK multi-model support, offline 14M voice, and multi-agent teams.',
       eyebrow: 'CAPABILITIES · 59 VERIFIED KERNEL TOOLS',
       h1: 'Android AI Automation & Mobile Coding Features',
-      lead: 'Every capability listed below is backed by real code in Heracles v1.1.3 — from repo-wide code indexing and surgical diff patching to rootless PRoot + Termux execution and Android Accessibility / ADB automation.',
+      lead: 'Every capability listed below is backed by real code in Heracles v1.1.5 — from repo-wide code indexing and surgical diff patching to rootless PRoot + Termux execution and Android Accessibility / ADB automation.',
       breadcrumbs: [
         { name: 'Home', url: '/en/' },
         { name: 'Features', url: '/features/' },
@@ -174,10 +174,10 @@ export function buildAllSubpages() {
       navKey: 'features',
       title: '功能详解 - Heracles Android AI 自动化与移动端开发能力',
       description:
-        '全面了解 Heracles v1.1.3 真实落地功能：移动端 AI 编程、无障碍与无线 ADB 手机操控、免 Root 沙箱 2.0（PRoot + Alpine + 内嵌 Termux）、BYOK 多模型直连、14M 离线语音与多智能体团队协作。',
+        '全面了解 Heracles v1.1.5 真实落地功能：移动端 AI 编程、无障碍与无线 ADB 手机操控、免 Root 沙箱 2.0（PRoot + Alpine + 内嵌 Termux）、BYOK 多模型直连、14M 离线语音与多智能体团队协作。',
       eyebrow: '核心能力 · 59 个内核工具实测落地',
       h1: 'Android AI 编程、手机自动化与本地开发环境',
-      lead: '本页列出的每一项能力均对应 Heracles v1.1.3 仓库中的真实实现与验证记录，不写尚未落地的规划项。',
+      lead: '本页列出的每一项能力均对应 Heracles v1.1.5 仓库中的真实实现与验证记录，不写尚未落地的规划项。',
       breadcrumbs: [
         { name: '首页', url: '/' },
         { name: '功能详解', url: '/zh-cn/features/' },
@@ -522,7 +522,7 @@ export function buildAllSubpages() {
       navKey: 'getting-started',
       title: 'Installation & Getting Started - Heracles Android AI Agent',
       description:
-        'Step-by-step guide to install Heracles v1.1.3 ARM64 APK on Android 12+ (non-root), verify SHA-256 checksum, configure BYOK LLM API keys, activate Sandbox 2.0, and troubleshoot common issues.',
+        'Step-by-step guide to install Heracles v1.1.5 ARM64 APK on Android 12+ (non-root), verify SHA-256 checksum, configure BYOK LLM API keys, activate Sandbox 2.0, and troubleshoot common issues.',
       eyebrow: `DOCUMENTATION · RELEASE ${VERSION} (${RELEASE_DATE})`,
       h1: 'Install & Get Started with Heracles',
       lead: 'Go from APK download to your first verified code edit or Android automation workflow in minutes. No root access or subscription required.',
@@ -609,7 +609,7 @@ export function buildAllSubpages() {
       navKey: 'getting-started',
       title: '安装与快速上手 - Heracles Android AI 智能体指南',
       description:
-        'Heracles v1.1.3 完整安装与上手教程：Android 12+ ARM64 免 Root 下载、SHA-256 校验、BYOK 模型配置、沙箱 2.0（Alpine + 内嵌 Termux）激活与常见故障排查。',
+        'Heracles v1.1.5 完整安装与上手教程：Android 12+ ARM64 免 Root 下载、SHA-256 校验、BYOK 模型配置、沙箱 2.0（Alpine + 内嵌 Termux）激活与常见故障排查。',
       eyebrow: `使用文档 · 当前版本 ${VERSION}（${RELEASE_DATE}）`,
       h1: '安装与快速上手指南',
       lead: '几分钟内在 Android 手机或平板上完成 Heracles 安装、模型密钥配置、沙箱 2.0 激活与首次代码修改。',
@@ -861,9 +861,9 @@ export function buildAllSubpages() {
     (() => {
       const releases = [
         {
-          ver: 'v1.1.3',
-          code: '1.1.3+58',
-          date: '2026-12-15',
+          ver: 'v1.1.5',
+          code: '1.1.5+59',
+          date: '2026-12-16',
           enTitle: 'Minimal Mode, Sandbox 2.0 Embedded Termux & Streaming Performance',
           zhTitle: '简洁模式主题、沙箱 2.0 内嵌 Termux 与流式性能优化',
           enAdded: [
@@ -890,19 +890,19 @@ export function buildAllSubpages() {
             '修复关闭决策模式后左上角入口残留及侧滑返回误退应用问题。',
             '通过 899 项纯 Dart 内核单测及真 Key Anthropic 思考档位 wire 验证。',
           ],
-          compatEn: 'ARM64-only signed release (CN=Heracles, 51.7 MiB). Dedicated APK repack tools hidden by default (manual shell build remains available).',
-          compatZh: '仅限 ARM64 正式签名包（CN=Heracles，51.7 MiB）。APK 逆向五件套默认隐藏（沙箱内仍可用命令构建签名）。',
+          compatEn: 'ARM64-only signed release (CN=Heracles, 54.0 MiB). Dedicated APK repack tools hidden by default (manual shell build remains available).',
+          compatZh: '仅限 ARM64 正式签名包（CN=Heracles，54.0 MiB）。APK 逆向五件套默认隐藏（沙箱内仍可用命令构建签名）。',
         },
         {
           ver: 'v1.1.2',
           code: '1.1.2+57',
-          date: '2026-12-15',
+          date: '2026-12-16',
           enTitle: 'Release Maintenance & Documentation Sync',
           zhTitle: '版本维护与文档同步',
           enAdded: ['Synchronized bilingual README and release manifest for v1.1.x line.'],
           zhAdded: ['同步中英文 README 与 v1.1.x 发布元数据。'],
-          enFixes: ['Stability refinements ahead of v1.1.3 Sandbox 2.0 rollout.'],
-          zhFixes: ['v1.1.3 沙箱 2.0 发布前的稳定性收敛。'],
+          enFixes: ['Stability refinements ahead of v1.1.5 Sandbox 2.0 rollout.'],
+          zhFixes: ['v1.1.5 沙箱 2.0 发布前的稳定性收敛。'],
           compatEn: 'Compatible upgrade from v1.1.0+ release-signed builds.',
           compatZh: '支持从 v1.1.0+ 正式签名包直接覆盖升级。',
         },
@@ -1017,7 +1017,7 @@ export function buildAllSubpages() {
           navKey: 'changelog',
           title: 'Changelog - Heracles Android AI Agent Release History',
           description:
-            'Official release changelog for Heracles Android AI Agent synced with GitHub Releases, from v1.1.3 (Sandbox 2.0 + Minimal Mode) to v1.0.9.',
+            'Official release changelog for Heracles Android AI Agent synced with GitHub Releases, from v1.1.5 (Sandbox 2.0 + Minimal Mode) to v1.0.9.',
           eyebrow: 'RELEASE HISTORY · SYNCED WITH GITHUB RELEASES',
           h1: 'Heracles Changelog',
           lead: 'Verified release notes from GitHub Releases covering new features, bug fixes, and compatibility changes for each version.',
@@ -1059,7 +1059,7 @@ export function buildAllSubpages() {
           navKey: 'changelog',
           title: '更新日志 - Heracles 版本发布记录',
           description:
-            'Heracles Android AI 智能体官方版本更新日志，与 GitHub / Gitee Releases 同步，完整记录 v1.1.3 至 v1.0.9 的新增功能、修复与兼容性变化。',
+            'Heracles Android AI 智能体官方版本更新日志，与 GitHub / Gitee Releases 同步，完整记录 v1.1.5 至 v1.0.9 的新增功能、修复与兼容性变化。',
           eyebrow: '版本发布记录 · 与 GITHUB RELEASES 同步',
           h1: 'Heracles 版本更新日志',
           lead: '每个版本均基于真实 Git 标签与发布包整理，注明版本号、发布时间、新增能力、问题修复与兼容性说明。',

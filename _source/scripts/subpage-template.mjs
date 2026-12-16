@@ -1,8 +1,8 @@
 export const SITE_ORIGIN = 'https://theohowie.github.io/Heracles';
-export const VERSION = 'v1.1.3';
+export const VERSION = 'v1.1.5';
 export const VERSION_CODE = '58';
-export const RELEASE_DATE = '2026-12-15';
-export const APK_SIZE = '51.7 MiB';
+export const RELEASE_DATE = '2026-12-16';
+export const APK_SIZE = '54.0 MiB';
 export const APK_SHA256 = '588CF3BE8AB3CD4D3484C32F9EB8D9296E59A0E5E1D8F071A6B6AD2166EB42E1';
 export const GITHUB_REPO = 'https://github.com/theohowie/Heracles';
 export const GITEE_REPO = 'https://gitee.com/theohowie/heracles';

@@ -64,7 +64,7 @@ function generateEnglishHomeSource() {
           applicationCategory: 'DeveloperApplication',
           applicationSubCategory: 'Mobile AI Coding & Execution Agent',
           operatingSystem: 'Android 12+ (API 31, ARM64, Non-Root)',
-          softwareVersion: '1.1.3',
+          softwareVersion: '1.1.5',
           datePublished: RELEASE_DATE,
           dateModified: RELEASE_DATE,
           inLanguage: ['en', 'zh-CN'],
