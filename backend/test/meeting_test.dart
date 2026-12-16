@@ -53,6 +53,48 @@ class Fixture {
 }
 
 void main() {
+  test('member IDs alone are not consensus or recommendations', () async {
+    final f = Fixture();
+    Stream<String> call(MeetingRequest r) async* {
+      if (r.kind == 'minutes') {
+        yield '【纪要】a1、a2【共识】a1、a2【决议建议】a0';
+        return;
+      }
+      yield* f.call(r);
+    }
+
+    final e = MeetingOrchestrator(config(3), call, sink);
+    await e.resume();
+    final text = e.messages.last['text'] as String;
+    expect(text, contains('未确认共识'));
+    expect(text, contains('尚无明确建议'));
+    expect(text, contains('同事0'));
+  });
+  test('translated JSON keys and percentage confidence are accepted', () {
+    final opinion = parseOpinion(
+      '{"结论":"延期","依据":"需两天","风险":["导出失败"],"置信度":"90%"}',
+    )!;
+    expect(opinion['conclusion'], '延期');
+    expect(opinion['risks'], '导出失败');
+    expect(opinion['confidence'], .9);
+  });
+  test('plain headings produce unique minutes sections', () async {
+    final fixture = Fixture();
+    Stream<String> plain(MeetingRequest r) async* {
+      if (r.kind == 'minutes') {
+        yield '纪要：发布评审\n共识：需回归\n决议建议：延期';
+        return;
+      }
+      yield* fixture.call(r);
+    }
+
+    final e = MeetingOrchestrator(config(3), plain, sink);
+    await e.resume();
+    final minutes = e.messages.last['text'] as String;
+    expect(minutes, contains('【共识】需回归'));
+    expect(minutes, contains('【决议建议】延期'));
+    expect(minutes, isNot(contains('未确认共识')));
+  });
   for (final n in [3, 5, 10]) {
     test('$n agents isolated, bounded and serial', () async {
       final f = Fixture();

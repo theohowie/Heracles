@@ -93,6 +93,17 @@ void main() {
       await e.clearChat();
       final archived = await db.load(id);
       expect(archived['status'], 'REJECTED');
+      await expectLater(db.saveDraft(id, '不能派发'), throwsStateError);
+      await db.db.update(
+        'meetings',
+        {'status': 'APPROVED'},
+        where: 'id=?',
+        whereArgs: [id],
+      );
+      await db.saveDraft(id, '检查风险');
+      await db.saveDraft(id, '检查导出风险');
+      expect(await db.draft(id), '检查导出风险');
+      expect((await db.db.query('tasks')).single['status'], 'DRAFT');
       expect(archived['messages'], hasLength(2));
       expect(archived['opinions'], hasLength(4));
       expect((await db.list()).single['minutes'], contains('延后'));

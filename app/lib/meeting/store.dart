@@ -67,6 +67,49 @@ class MeetingStore {
   """);
   Future<List<MeetingRow>> organizations() =>
       db.query('organizations', orderBy: 'updated_at DESC');
+
+  // One editable draft per decision. Dispatch and execution are separate features.
+  Future<String?> draft(String id) async {
+    final rows = await db.query(
+      'tasks',
+      columns: ['description'],
+      where: "id=? AND status='DRAFT'",
+      whereArgs: ['decision:$id'],
+    );
+    return rows.firstOrNull?['description'] as String?;
+  }
+
+  Future<void> saveDraft(String id, String text) => db.transaction((tx) async {
+    final rows = await tx.query(
+      'meetings',
+      columns: ['title'],
+      where: "id=? AND status IN ('APPROVED','COMPLETED')",
+      whereArgs: [id],
+    );
+    if (rows.isEmpty || text.trim().isEmpty) {
+      throw StateError('只能从已确认的决议生成任务草稿');
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final values = {'description': text.trim(), 'updated_at': now};
+    final key = 'decision:$id';
+    final updated = await tx.update(
+      'tasks',
+      values,
+      where: "id=? AND status='DRAFT'",
+      whereArgs: [key],
+    );
+    if (updated == 0) {
+      await tx.insert('tasks', {
+        'id': key,
+        'meeting_id': id,
+        'title': rows.single['title'],
+        'assigner_id': 'local',
+        'status': 'DRAFT',
+        'created_at': now,
+        ...values,
+      });
+    }
+  });
   Future<List<MeetingRow>> departments(String org) =>
       db.query('departments', where: 'organization_id=?', whereArgs: [org]);
   Future<List<MeetingRow>> staff(String org) => db.rawQuery(

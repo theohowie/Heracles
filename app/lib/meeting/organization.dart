@@ -196,8 +196,9 @@ class _Organizations extends State<OrganizationPage> {
       await refresh();
     } on ArgumentError catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error.message)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
       }
     }
   }

@@ -482,6 +482,45 @@ class _Room extends State<MeetingRoom> {
     unawaited(engine.intervene(text, change: change));
   }
 
+  Future<void> editDraft(String minutes) async {
+    final id = widget.data['id'] as String;
+    var value =
+        await widget.store.draft(id) ?? minutes.split('【建议任务】').last.trim();
+    if (!mounted) return;
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('决议任务草稿'),
+        content: TextFormField(
+          initialValue: value,
+          minLines: 3,
+          maxLines: 6,
+          onChanged: (text) => value = text.trim(),
+          decoration: const InputDecoration(helperText: '仅保存到本次会议，不派发'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (value.isNotEmpty) Navigator.pop(ctx, true);
+            },
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (save != true || !mounted) return;
+    await widget.store.saveDraft(id, value);
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('已保存到本次会议')));
+    }
+  }
+
   Widget bubble(String title, Widget body, {bool mine = false}) => Align(
     alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
     child: Card(
@@ -550,14 +589,7 @@ class _Room extends State<MeetingRoom> {
                 TextButton.icon(
                   icon: const Icon(Icons.playlist_add),
                   label: const Text('转为任务草稿'),
-                  onPressed: () async {
-                    await Clipboard.setData(ClipboardData(text: text));
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('已复制决议，可粘贴到任务草稿')),
-                      );
-                    }
-                  },
+                  onPressed: () => editDraft(text),
                 ),
             ],
           ),

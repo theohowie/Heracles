@@ -5,7 +5,6 @@ import android.app.*
 import android.content.Intent
 import android.os.IBinder
 import android.os.PowerManager
-import com.theohowie.heracles.MainActivity
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
@@ -15,7 +14,7 @@ class MeetingService : Service() {
         private const val ID = 41760
         private var bridge: MethodChannel? = null
 
-        fun bind(activity: MainActivity, messenger: BinaryMessenger) {
+        fun bind(activity: Activity, messenger: BinaryMessenger) {
             val app = activity.applicationContext
             bridge = MethodChannel(messenger, CHANNEL).apply {
                 setMethodCallHandler { call, result ->
@@ -47,7 +46,7 @@ class MeetingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        val manager = getSystemService(NotificationManager::class.java)
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(NotificationChannel(
             CHANNEL, "会议进度", NotificationManager.IMPORTANCE_LOW
         ))
@@ -57,8 +56,9 @@ class MeetingService : Service() {
                 this, ID, Intent(this, MeetingService::class.java).setAction(name), mode
             )
         ).build()
-        val open = PendingIntent.getActivity(this, ID,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), mode)
+        val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
+            PendingIntent.getActivity(this, ID, it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), mode)
+        }
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Heracles · 会议进行中")
@@ -67,7 +67,7 @@ class MeetingService : Service() {
             .addAction(action("pause", "暂停")).addAction(action("stop", "停止")).build()
         startForeground(ID, notification)
         if (wake?.isHeld != true) {
-            wake = getSystemService(PowerManager::class.java)
+            wake = (getSystemService(POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Heracles:Meeting")
                 .apply { acquire(60 * 60 * 1000L) }
         }
