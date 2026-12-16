@@ -22,6 +22,15 @@ String spawn(
   contextSummary: 'public',
 );
 
+String _treeRoot(AgentRepository r) => r.createRoot(
+  session: 's',
+  objective: 'tree',
+  provider: 'p',
+  model: 'm',
+  allowedTools: ['read'],
+  maxDepth: 3,
+);
+
 void main() {
   test('state matrix and activity counts', () {
     const matrix = [
@@ -165,9 +174,175 @@ void main() {
         ),
       );
     });
+    test(
+      'depth and path restrictions survive nesting and cancellation preserves terminal work',
+      () async {
+        final keys = await db.transaction((r) {
+          final tree = _treeRoot(r);
+          final a = r.spawnDelegatedTask(
+            parentAgentId: tree,
+            objective: 'a',
+            profile: 'coder',
+            allowedTools: ['read'],
+            contextSummary: '',
+            targetScope: ['safe'],
+          );
+          r.transition(a, AgentStatus.running);
+          final b = spawn(r, a, 'b');
+          r.transition(b, AgentStatus.running);
+          final c = spawn(r, b, 'c');
+          r.transition(c, AgentStatus.running);
+          final other = spawn(r, b, 'done');
+          r.transition(other, AgentStatus.running);
+          r.transition(other, AgentStatus.completed);
+          return [a, b, c, other];
+        });
+        await expectLater(
+          db.transaction((r) => spawn(r, keys[2], 'overflow')),
+          throwsStateError,
+        );
+        await expectLater(
+          db.transaction(
+            (r) => r.spawnDelegatedTask(
+              parentAgentId: keys[1],
+              objective: 'outside',
+              profile: 'researcher',
+              allowedTools: [],
+              contextSummary: '',
+              targetScope: ['elsewhere'],
+            ),
+          ),
+          throwsStateError,
+        );
+        await expectLater(
+          db.transaction(
+            (r) => r.requestApproval(keys[2], 'run_shell_command', {
+              'command': 'echo hello',
+            }, 'test'),
+          ),
+          throwsStateError,
+        );
+        expect(await db.transaction((r) => r.snapshot(keys[2])['scope']), [
+          'safe',
+        ]);
+        await db.transaction(
+          (r) => r.transition(keys.first, AgentStatus.cancelled),
+        );
+        expect(
+          await db.transaction(
+            (r) => keys.map((id) => r.agent(id)['status']).toList(),
+          ),
+          ['CANCELLED', 'CANCELLED', 'CANCELLED', 'COMPLETED'],
+        );
+      },
+    );
+    test(
+      'tree limits count paused workers only against lifetime cap',
+      () async {
+        final ids = await db.transaction((r) {
+          final tree = _treeRoot(r);
+          final nodes = [for (var i = 0; i < 3; i++) spawn(r, tree, 'lead$i')];
+          for (final id in nodes) {
+            r.transition(id, AgentStatus.running);
+          }
+          for (var i = 0; i < 5; i++) {
+            spawn(r, nodes[i ~/ 3], 'worker$i');
+          }
+          return nodes;
+        });
+        await expectLater(
+          db.transaction((r) => spawn(r, ids.last, 'ninth')),
+          throwsStateError,
+        );
+        final worker = await db.transaction((r) {
+          for (final id in ids) {
+            for (final c in r.children(id)) {
+              r.transition(c['id'] as String, AgentStatus.paused);
+            }
+          }
+          final worker = spawn(r, ids[1], 'sixth');
+          r.transition(worker, AgentStatus.running);
+          for (var i = 0; i < 3; i++) {
+            spawn(r, ids.last, 'extra$i');
+          }
+          return worker;
+        });
+        await expectLater(
+          db.transaction((r) => spawn(r, worker, 'thirteenth')),
+          throwsStateError,
+        );
+      },
+    );
+    test(
+      'host pricing debits both ledgers and stops over-budget output',
+      () async {
+        final ids = await db.transaction((r) {
+          final tree = r.createRoot(
+            session: 'charged',
+            objective: 'bill',
+            provider: 'p',
+            model: 'm',
+            allowedTools: ['read'],
+            pricingJson: '{"root_usd":0.05,"worker_usd":0.02,"p/m":[1,2]}',
+          );
+          final id = spawn(r, tree, 'a');
+          r.transition(id, AgentStatus.running);
+          r.reserveModelCall(id);
+          r.recordResponse(id, 1, 'unused', [], 10000, 10000, 1);
+          return [tree, id];
+        });
+        expect((await db.getAgent(ids.last))['status'], 'FAILED');
+        for (final key in ids) {
+          final ledger = (await db.details(key))['资源消耗'] as List;
+          expect(ledger.single['估算费用 USD'], closeTo(.03, .00001));
+        }
+      },
+    );
     tearDown(() async {
       await dir.delete(recursive: true);
     });
+    test(
+      'plain worker response includes a durable correction only for its own next turn',
+      () async {
+        final ids = await db.transaction((r) {
+          final a = spawn(r, root, 'first'), b = spawn(r, root, 'second');
+          r.transition(a, AgentStatus.running);
+          r.reserveModelCall(a);
+          r.recordResponse(
+            a,
+            r.agent(a)['version'] as int,
+            'plain reply',
+            [],
+            5,
+            2,
+            10,
+          );
+          r.reserveModelCall(root);
+          r.recordResponse(
+            root,
+            r.agent(root)['version'] as int,
+            'parent summary',
+            [],
+            5,
+            2,
+            10,
+          );
+          return [a, b];
+        });
+        final reopened = SubAgentStore(dir.path);
+        final frames = await reopened.transaction(
+          (r) => [for (final id in ids) jsonEncode(r.buildContext(id))],
+        );
+        expect(frames.first, contains('上一条纯文本尚未提交'));
+        expect(
+          frames.first.indexOf('plain reply'),
+          lessThan(frames.first.indexOf('上一条纯文本尚未提交')),
+        );
+        expect(frames.last, isNot(contains('上一条纯文本尚未提交')));
+        expect((await reopened.details(root))['步骤'], hasLength(1));
+      },
+    );
+
     test(
       'total-only usage overrun is persisted before blocking side effects',
       () async {

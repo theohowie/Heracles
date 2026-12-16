@@ -101,8 +101,26 @@ class SubAgentRuntime {
   final _questions = <String>{};
   late final progress = events.EventBus(store, onError: onError);
 
-  Future<Data> handle(String name, Data args) async {
-    final parent = root;
+  Future<Data> handle(String name, Data args) => _handle(root, name, args);
+
+  Future<Data> intervene(String id, String name, Data args) async {
+    final a = await store.getAgent(id);
+    if (a['root_agent_id'] != root || id == root) {
+      throw StateError('INVALID_TASK');
+    }
+    if (name == 'send_agent_message' && args['target_agent_id'] == id ||
+        name == 'update_subtask' && args['task_id'] == a['task_id']) {
+      return _handle(a['parent_agent_id'] as String, name, args);
+    }
+    throw StateError('INVALID_TASK');
+  }
+
+  Future<Data> _handle(
+    String parent,
+    String name,
+    Data args, {
+    int? version,
+  }) async {
     final policies = {
       for (final entry in registry.entries.entries)
         entry.key: entry.value.sideEffect,
@@ -133,11 +151,27 @@ class SubAgentRuntime {
         final provider = selected?.config.provider.name,
             model = selected?.config.modelName,
             identity = selected?.identity ?? defaultIdentity;
+        final priority = args['priority'] as int? ?? 0,
+            policy = args['failure_policy'] as String? ?? 'SKIP_DOWNSTREAM';
         final deps = strings('dependencies'),
             criteria = strings('acceptance_criteria'),
             scope = strings('target_scope');
         return store.transaction((r) {
+          if (version != null && r.agent(parent)['version'] != version) {
+            throw StateError('STALE_VERSION');
+          }
+          final siblings = r.children(parent, creationOrder: true);
+          final resolved = deps.map((dep) {
+            if (!dep.startsWith('@')) return dep;
+            final i = int.tryParse(dep.substring(1));
+            if (i == null || i < 1 || i > siblings.length) {
+              throw StateError('INVALID_TASK');
+            }
+            return siblings[i - 1]['task_id'] as String;
+          }).toList();
           final id = r.spawnDelegatedTask(
+            priority: priority,
+            failurePolicy: policy,
             parentAgentId: parent,
             objective: objective,
             profile: profile,
@@ -146,7 +180,7 @@ class SubAgentRuntime {
             modelIdentity: identity,
             allowedTools: tools,
             contextSummary: summary,
-            dependencies: deps,
+            dependencies: resolved,
             acceptanceCriteria: criteria,
             targetScope: scope,
           );
@@ -161,14 +195,21 @@ class SubAgentRuntime {
       case 'update_subtask':
         final id = target('task_id')['id'] as String;
         final objective = field('new_objective'), reason = field('reason');
-        await store.transaction(
-          (r) => r.updateTask(parent, id, objective, reason),
-        );
+        final deps = args.containsKey('dependencies')
+            ? strings('dependencies')
+            : null;
+        await store.transaction((r) {
+          if (deps != null) r.setDependencies(parent, id, deps);
+          r.updateTask(parent, id, objective, reason);
+        });
         if (await _isRunning(id)) _start(id);
       case 'send_agent_message':
         final id = field('target_agent_id'),
             type = field('message_type'),
             content = field('content');
+        if (!targets.any((a) => a['id'] == id)) {
+          throw StateError('UNRELATED_AGENT');
+        }
         final resumed = await store.transaction((r) {
           final waiting = r.agent(id)['status'] == 'WAITING_INPUT';
           r.sendMessage(parent, id, type, content);
@@ -181,7 +222,12 @@ class SubAgentRuntime {
         }
       case 'control_agent':
         final id = target('agent_id')['id'] as String;
-        await control(id, field('action'), reason: args['reason'] as String?);
+        await control(
+          id,
+          field('action'),
+          reason: args['reason'] as String?,
+          cascade: args['cascade'] != false,
+        );
       default:
         throw StateError('TOOL_DENIED');
     }
@@ -203,7 +249,7 @@ class SubAgentRuntime {
   Future<void> _renew() async {
     final parent = root, owner = _owner;
     await store.transaction((r) {
-      final children = r.children(parent);
+      final children = r.descendants(parent);
       if (!r.claimTree(parent, owner, children)) return;
       for (final child in children) {
         if (AgentStatus.parse(child['status'] as String).active) {
@@ -222,16 +268,38 @@ class SubAgentRuntime {
     _checking = true;
     try {
       final parent = root, owner = _owner;
-      final children = await store.transaction((r) {
-        final rows = r.scheduleChildren(parent);
+      final asked = _questions;
+      final (tree, failures) = await store.transaction((r) {
+        final rows = r.scheduleTree(parent);
         r.claimTree(parent, owner, rows);
-        return rows;
+        final failed = <String>{
+          for (final id in [
+            parent,
+            for (final row in rows) row['id'] as String,
+          ])
+            if (r.needsFailureWake(id)) id,
+        };
+        if (failed.contains(parent)) r.event(parent, 'FAILURE_HANDLED');
+        return (rows, failed);
       });
+      final children = tree
+          .where((a) => a['parent_agent_id'] == parent)
+          .toList();
       if (children.isEmpty) return;
-      for (final child in children) {
-        if (child['status'] == 'QUEUED' &&
-            child['waiting_dependencies'] != true) {
-          _start(child['id'] as String);
+      for (final child in tree) {
+        final id = child['id'] as String;
+        final sub = tree.where((a) => a['parent_agent_id'] == id).toList();
+        final ready = sub.every(
+          (a) => AgentStatus.parse(a['status'] as String).terminal,
+        );
+        final asking = sub.any(
+          (a) => a['status'] == 'WAITING_INPUT' && !asked.contains(a['id']),
+        );
+        if (child['waiting_dependencies'] != true &&
+            (ready || asking || failures.contains(id)) &&
+            (child['status'] == 'QUEUED' ||
+                (child['status'] == 'RUNNING' && sub.isNotEmpty))) {
+          _start(id);
         }
       }
       final done = children.every(
@@ -240,13 +308,13 @@ class SubAgentRuntime {
       // Cancellation can be immediate while an atomic write is still draining.
       // Its final journal entry must land before publishing a summary.
       if (done && _actions.isNotEmpty) return;
-      final asked = _questions;
+
       final questions = children
           .where(
             (a) => a['status'] == 'WAITING_INPUT' && !asked.contains(a['id']),
           )
           .toList();
-      if (!done && questions.isEmpty) return;
+      if (!done && questions.isEmpty && !failures.contains(parent)) return;
       for (final child in questions) {
         _questions.add(child['id'] as String);
       }
@@ -294,7 +362,7 @@ class SubAgentRuntime {
     final parent = root;
     final ids = await store.transaction((r) {
       final ids = <String>[];
-      for (final child in r.children(parent)) {
+      for (final child in r.descendants(parent).reversed) {
         final state = AgentStatus.parse(child['status'] as String);
         if (state.terminal || (!cancel && !state.active)) continue;
         final id = child['id'] as String;
@@ -328,10 +396,17 @@ class SubAgentRuntime {
     await _schedule();
   }
 
-  Future<void> control(String id, String action, {String? reason}) async {
-    final parent = root;
-    final a = await store.transaction((r) => r.agent(id));
-    if (a['parent_agent_id'] != parent) throw StateError('INVALID_TASK');
+  Future<void> control(
+    String id,
+    String action, {
+    String? reason,
+    bool cascade = true,
+  }) async {
+    final a = await store.getAgent(id);
+    if (a['root_agent_id'] != root || id == root) {
+      throw StateError('INVALID_TASK');
+    }
+    final parent = a['parent_agent_id'] as String;
     switch (action) {
       case 'pause':
         _pausing.add(id);
@@ -349,16 +424,29 @@ class SubAgentRuntime {
       case 'resume':
         await store.transaction((r) => r.transition(id, AgentStatus.queued));
       case 'cancel':
-        await store.transaction((r) {
+        final ids = await store.transaction((r) {
+          if (!cascade &&
+              r
+                  .children(id)
+                  .any(
+                    (a) => !AgentStatus.parse(a['status'] as String).terminal,
+                  )) {
+            throw StateError('CHILDREN_PENDING');
+          }
+          final ids = r.descendants(id).map((a) => a['id'] as String).toList();
           if (!AgentStatus.parse(r.agent(id)['status'] as String).terminal) {
             r.transition(id, AgentStatus.cancelled);
           }
+          return [...ids, id];
         });
-        _models[id]?.cancel('cancelled');
-        _actions[id]?.cancel('cancelled');
+        for (final key in ids) {
+          _timeouts.remove(key)?.cancel();
+          _models[key]?.cancel('cancelled');
+          _actions[key]?.cancel('cancelled');
+        }
       case 'rework':
         await store.transaction((r) => r.rework(parent, id, reason ?? ''));
-        await suspend();
+        if (parent == root) await suspend();
       default:
         throw StateError('INVALID_ACTION');
     }

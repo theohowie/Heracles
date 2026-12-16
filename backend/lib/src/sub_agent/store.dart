@@ -119,8 +119,13 @@ class SubAgentStore {
         model_call_used AS "模型调用次数",model_call_limit AS "模型调用上限",
         tool_call_used AS "工具调用次数",tool_call_limit AS "工具调用上限",
         elapsed_time_ms AS "模型耗时（毫秒）",time_limit_ms AS "耗时上限（毫秒）"
-        FROM agent_budgets WHERE root_task_id=? AND (agent_id=? OR (agent_id IS NULL AND ?=0))''',
-        [a['root_task_id'], id, a['depth']],
+         ,CASE WHEN ? THEN cost_used_usd END AS "估算费用 USD",cost_limit_usd AS "费用上限 USD" FROM agent_budgets WHERE root_task_id=? AND (agent_id=? OR (agent_id IS NULL AND ?=0))''',
+        [
+          r.snapshot(id)['rates'] != null ? 1 : 0,
+          a['root_task_id'],
+          id,
+          a['depth'],
+        ],
       ),
       '版本': r._rows(
         'SELECT version,objective,reason FROM task_versions WHERE task_id=? ORDER BY version',
@@ -187,22 +192,69 @@ class AgentRepository {
       _db.select(sql, args).map((r) => Data.of(r)).toList();
   Data agent(String id) {
     final rows = _rows(
-      'SELECT a.*, t.root_task_id,t.objective,t.version,t.result_summary FROM agent_instances a JOIN agent_tasks t ON t.id=a.task_id WHERE a.id=?',
+      'SELECT a.*, t.priority,t.root_task_id,t.objective,t.version,t.result_summary FROM agent_instances a JOIN agent_tasks t ON t.id=a.task_id WHERE a.id=?',
       [id],
     );
     if (rows.isEmpty) throw StateError('PARENT_NOT_FOUND');
     return rows.single;
   }
 
-  List<Data> children(String parent) => _rows(
-    '''SELECT a.id,a.status,a.task_id,t.objective,t.version,t.result_summary,
+  List<Data> children(String parent, {bool creationOrder = false}) => _rows(
+    '''SELECT a.id,a.parent_agent_id,a.depth,t.failure_policy,t.priority,a.status,a.task_id,t.objective,t.version,t.result_summary,
        t.acceptance_criteria,t.rework_count,t.max_rework_count FROM agent_instances a
-       JOIN agent_tasks t ON t.assigned_agent_id=a.id WHERE a.parent_agent_id=? ORDER BY a.rowid''',
+       JOIN agent_tasks t ON t.assigned_agent_id=a.id WHERE a.parent_agent_id=? ORDER BY ${creationOrder ? '' : 't.priority DESC,'}a.rowid''',
     [parent],
   );
 
-  /// In single-level mode dependencies can only refer to siblings that
-  /// already exist. A waiting sibling consumes no model request.
+  List<Data> descendants(String parent) => [
+    for (final a in children(parent)) ...[a, ...descendants(a['id'] as String)],
+  ];
+  void setDependencies(String parent, String id, List<String> deps) {
+    final current = children(parent).singleWhere((a) => a['id'] == id);
+    if (current['status'] != 'QUEUED') throw StateError('INVALID_TASK');
+    final task = current['task_id'];
+    for (final dep in deps) {
+      if (!children(parent).any((a) => a['task_id'] == dep)) {
+        throw StateError('INVALID_TASK');
+      }
+      if (_rows(
+        '''WITH RECURSIVE upstream(id) AS (SELECT ? UNION SELECT d.depends_on_task_id FROM task_dependencies d JOIN upstream u ON d.task_id=u.id) SELECT id FROM upstream WHERE id=?''',
+        [dep, task],
+      ).isNotEmpty) {
+        throw StateError('CYCLIC_DEPENDENCY');
+      }
+    }
+    _db.execute('DELETE FROM task_dependencies WHERE task_id=?', [task]);
+    for (final dep in deps.toSet()) {
+      _db.execute('INSERT INTO task_dependencies VALUES(?,?,?)', [
+        task,
+        dep,
+        _now(),
+      ]);
+    }
+    event(id, 'DEPENDENCIES_UPDATED', {'dependencies': deps});
+  }
+
+  List<Data> scheduleTree(String parent) {
+    final direct = scheduleChildren(parent);
+    return [
+      for (final a in direct) ...[
+        a,
+        if (!AgentStatus.parse(a['status'] as String).terminal)
+          ...scheduleTree(a['id'] as String),
+      ],
+    ];
+  }
+
+  bool needsFailureWake(String id) =>
+      _rows(
+        """
+    SELECT event_type FROM agent_events WHERE agent_id=? AND event_type IN ('FAIL_FAST','FAILURE_HANDLED') ORDER BY sequence DESC LIMIT 1
+  """,
+        [id],
+      ).firstOrNull?['event_type'] ==
+      'FAIL_FAST';
+
   List<Data> scheduleChildren(String parent) {
     final candidates = children(parent);
     final ready = <Data>[];
@@ -216,20 +268,22 @@ class AgentRepository {
         JOIN agent_tasks t ON t.id=d.depends_on_task_id WHERE d.task_id=?''',
         [child['task_id']],
       );
-      if (deps.any(
-        (d) => d['status'] == 'FAILED' || d['status'] == 'CANCELLED',
-      )) {
+      if (child['failure_policy'] != 'PASS_PARTIAL' &&
+          deps.any(
+            (d) => d['status'] == 'FAILED' || d['status'] == 'CANCELLED',
+          )) {
         transition(
           child['id'] as String,
           AgentStatus.cancelled,
           summary: '前置任务未成功',
         );
-        ready.add({
-          ...child,
-          'status': 'CANCELLED',
-          'result_summary': '前置任务未成功',
-        });
-      } else if (deps.every((d) => d['status'] == 'COMPLETED')) {
+        if (child['failure_policy'] == 'FAIL_FAST') {
+          event(parent, 'FAIL_FAST', {'task_id': child['task_id']});
+        }
+        return scheduleChildren(parent);
+      } else if (deps.every(
+        (d) => AgentStatus.parse(d['status'] as String).terminal,
+      )) {
         ready.add(child);
       } else {
         ready.add({...child, 'waiting_dependencies': true});
@@ -325,7 +379,13 @@ class AgentRepository {
     required String model,
     required List<String> allowedTools,
     String? modelIdentity,
+    int maxDepth = 1,
+    String pricingJson = const String.fromEnvironment(
+      'HERACLES_HSR_PRICING',
+      defaultValue: '{}',
+    ),
   }) {
+    if (maxDepth < 1 || maxDepth > 3) throw StateError('MAX_DEPTH_EXCEEDED');
     return _create(
       session,
       objective,
@@ -339,6 +399,10 @@ class AgentRepository {
       '',
       null,
       modelIdentity,
+      maxDepth,
+      0,
+      'SKIP_DOWNSTREAM',
+      jsonDecode(pricingJson) as Data,
     );
   }
 
@@ -354,9 +418,35 @@ class AgentRepository {
     String? provider,
     String? model,
     String? modelIdentity,
+    int priority = 0,
+    String failurePolicy = 'SKIP_DOWNSTREAM',
   }) {
     final parent = agent(parentAgentId);
-    if (parent['depth'] != 0) throw StateError('MAX_DEPTH_EXCEEDED');
+    final prefix = snapshot(parentAgentId);
+    final maxDepth = prefix['max_depth'] as int? ?? 1;
+    final inherited = (prefix['scope'] as List).cast<String>();
+    if (inherited.isNotEmpty) {
+      if (targetScope.isEmpty) targetScope = inherited;
+      if (targetScope
+          .map(workspacePath)
+          .any(
+            (path) => !inherited.any(
+              (base) => base == path || p.posix.isWithin(base, path),
+            ),
+          )) {
+        throw StateError('DELEGATION_NOT_ALLOWED');
+      }
+    }
+    if (!const {
+      'SKIP_DOWNSTREAM',
+      'PASS_PARTIAL',
+      'FAIL_FAST',
+    }.contains(failurePolicy)) {
+      throw StateError('INVALID_POLICY');
+    }
+    if ((parent['depth'] as int) >= maxDepth) {
+      throw StateError('MAX_DEPTH_EXCEEDED');
+    }
     if (parent['can_delegate'] != 1 || parent['status'] != 'RUNNING') {
       throw StateError('DELEGATION_NOT_ALLOWED');
     }
@@ -393,6 +483,9 @@ class AgentRepository {
       contextSummary,
       parent,
       modelIdentity,
+      maxDepth,
+      priority,
+      failurePolicy,
     );
   }
 
@@ -419,7 +512,28 @@ class AgentRepository {
     String context,
     Data? parent,
     String? modelIdentity,
-  ) {
+    int maxDepth, [
+    int priority = 0,
+    String failurePolicy = 'SKIP_DOWNSTREAM',
+    Data pricing = const {},
+  ]) {
+    if (parent != null) {
+      pricing =
+          snapshot(parent['root_agent_id'] as String)['pricing'] as Data? ??
+          const {};
+    }
+    final rates = pricing['$provider/$model'] as List?;
+    final limit = pricing[parent == null ? 'root_usd' : 'worker_usd'] as num?;
+    if ((rates != null &&
+            (rates.length != 2 ||
+                rates.any((v) => v is! num || !v.isFinite || v < 0))) ||
+        (limit != null && (!limit.isFinite || limit < 0))) {
+      throw StateError('INVALID_PRICING');
+    }
+    if (rates == null && (limit != null || pricing['root_usd'] != null)) {
+      throw StateError('MISSING_PRICING');
+    }
+    final depth = parent == null ? 0 : (parent['depth'] as int) + 1;
     if ([
       session,
       objective,
@@ -471,17 +585,21 @@ class AgentRepository {
       [
         id,
         parent?['id'],
-        parent?['id'] ?? id,
+        parent?['root_agent_id'] ?? id,
         session,
         task,
-        parent == null ? 0 : 1,
+        depth,
         profile,
         provider,
         model,
-        parent == null ? 1 : 0,
+        depth < maxDepth ? 1 : 0,
         now,
         now,
       ],
+    );
+    _db.execute(
+      'UPDATE agent_tasks SET priority=?,failure_policy=? WHERE id=?',
+      [priority, failurePolicy, task],
     );
     for (final dep in dependencies.toSet()) {
       _db.execute('INSERT INTO task_dependencies VALUES(?,?,?)', [
@@ -498,11 +616,14 @@ class AgentRepository {
       _id(),
       id,
       jsonEncode({
+        'max_depth': maxDepth,
+        if (parent == null && pricing.isNotEmpty) 'pricing': pricing,
+        if (rates != null) 'rates': rates,
         if (modelIdentity != null) 'model_identity': modelIdentity,
         if (parent != null) ...{
           'system_prompt': _rolePrompt(profile),
-          'permission_policy': const {
-            'can_delegate': false,
+          'permission_policy': {
+            'can_delegate': depth < maxDepth,
             'side_effects': 'user_approval_per_call',
             'escalation': 'user_approval_per_call',
           },
@@ -522,8 +643,8 @@ class AgentRepository {
       now,
     ]);
     _db.execute(
-      '''INSERT INTO agent_budgets(id,root_task_id,agent_id,token_limit,model_call_limit,tool_call_limit,time_limit_ms,created_at,updated_at)
- VALUES(?,?,?,?,?,?,?,?,?)''',
+      '''INSERT INTO agent_budgets(id,root_task_id,agent_id,token_limit,model_call_limit,tool_call_limit,time_limit_ms,cost_limit_usd,created_at,updated_at)
+ VALUES(?,?,?,?,?,?,?,?,?,?)''',
       [
         _id(),
         root,
@@ -532,6 +653,7 @@ class AgentRepository {
         modelLimit,
         toolLimit,
         timeLimitMs,
+        limit,
         now,
         now,
       ],
@@ -549,6 +671,17 @@ class AgentRepository {
     String? summary,
   }) {
     final a = agent(id);
+    if (next.terminal) {
+      for (final c in children(id)) {
+        if (!AgentStatus.parse(c['status'] as String).terminal) {
+          transition(
+            c['id'] as String,
+            AgentStatus.cancelled,
+            summary: '父任务结束',
+          );
+        }
+      }
+    }
     final old = AgentStatus.parse(a['status'] as String);
     if (!AgentManager.allows(old, next, explicitRetry: explicitRetry)) {
       throw StateError('ILLEGAL_TRANSITION: $old -> $next');

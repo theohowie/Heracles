@@ -41,11 +41,24 @@ extension AgentExecutor on SubAgentRuntime {
     cancel: token,
   );
   Future<void> _execute(String id) async {
-    final owner = _owner, parent = root, approvalTimeout = timeout;
+    final owner = _owner, tree = root, approvalTimeout = timeout;
     try {
       final info = await store.transaction((r) {
         final a = r.agent(id);
-        if (a['parent_agent_id'] != parent) throw StateError('INVALID_TASK');
+        if (a['root_agent_id'] != tree || id == tree) {
+          throw StateError('INVALID_TASK');
+        }
+        if (a['status'] == 'QUEUED' &&
+            r
+                .scheduleChildren(a['parent_agent_id'] as String)
+                .any(
+                  (c) =>
+                      c['id'] == id &&
+                      (c['waiting_dependencies'] == true ||
+                          c['status'] != 'QUEUED'),
+                )) {
+          return null;
+        }
         if (!['QUEUED', 'RUNNING'].contains(a['status'])) return null;
         r.renewLease(id, owner);
         if (a['status'] == 'QUEUED') r.transition(id, AgentStatus.running);
@@ -55,10 +68,12 @@ extension AgentExecutor on SubAgentRuntime {
           (prefix['tools'] as List).cast<String>(),
           a['profile_id'] as String,
           prefix['model_identity'] as String?,
+          a['parent_agent_id'] as String,
+          a['can_delegate'] == 1,
         );
       });
       if (info == null) return;
-      final (provider, allowed, profile, identity) = info;
+      final (provider, allowed, profile, identity, parent, canDelegate) = info;
       final selected = identity == null ? null : roleModels[profile];
       if (identity != null &&
           identity != (selected?.identity ?? defaultIdentity)) {
@@ -68,6 +83,7 @@ extension AgentExecutor on SubAgentRuntime {
         for (final t in allowed) registry.entries[t]!.definition,
         ...metaTools(
           root: false,
+          canDelegate: canDelegate,
           handle: (_, _) async =>
               throw StateError('Use authenticated dispatcher'),
         ),
@@ -78,6 +94,17 @@ extension AgentExecutor on SubAgentRuntime {
           if (r.agent(id)['status'] != 'RUNNING') return null;
           if (r.uncertainWrites(id).isNotEmpty) {
             r.transition(id, AgentStatus.interrupted);
+            return null;
+          }
+          final sub = r.children(id);
+          final failFast = r.needsFailureWake(id);
+          if (failFast) r.event(id, 'FAILURE_HANDLED');
+          if (sub.any(
+                (c) => !AgentStatus.parse(c['status'] as String).terminal,
+              ) &&
+              !failFast &&
+              !sub.any((c) => c['status'] == 'WAITING_INPUT')) {
+            r.event(id, 'WAITING_SUBAGENTS');
             return null;
           }
           final remaining = r.reserveModelCall(id);
@@ -126,12 +153,7 @@ extension AgentExecutor on SubAgentRuntime {
           ),
         );
         if (step == null) continue;
-        if (calls.isEmpty) {
-          await store.transaction(
-            (r) => r.recordStep(id, 'user', '请调用 submit_task_result 提交结构化结果。'),
-          );
-          continue;
-        }
+        if (calls.isEmpty) continue;
         for (final call in response.functionCalls) {
           if (_closed || _pausing.contains(id)) return;
           final current = await store.transaction((r) => r.agent(id));
@@ -143,7 +165,26 @@ extension AgentExecutor on SubAgentRuntime {
             throw StateError('TOOL_DENIED');
           }
           switch (name) {
+            case 'delegate_task':
+            case 'control_agent':
+            case 'update_subtask':
+            case 'query_subtask_status':
+              try {
+                await _handle(id, name, args, version: version);
+              } on StateError catch (e) {
+                if (e.message == 'STALE_VERSION') break;
+                rethrow;
+              }
             case 'submit_task_result':
+              if (await store.transaction(
+                (r) => r
+                    .children(id)
+                    .any(
+                      (c) => !AgentStatus.parse(c['status'] as String).terminal,
+                    ),
+              )) {
+                return;
+              }
               if (await store.transaction(
                 (r) =>
                     r.applyCurrent(id, version, () => r.submitResult(id, args)),
@@ -169,7 +210,9 @@ extension AgentExecutor on SubAgentRuntime {
               }
             case 'send_agent_message':
               if (args['target_agent_id'] != parent) {
-                throw StateError('UNRELATED_AGENT');
+                if (!canDelegate) throw StateError('UNRELATED_AGENT');
+                await _handle(id, name, args, version: version);
+                break;
               }
               await store.transaction(
                 (r) => r.applyCurrent(
@@ -246,12 +289,19 @@ extension AgentExecutor on SubAgentRuntime {
           .pendingApprovals(sid)
           .singleWhere((a) => a['id'] == key);
       final id = request['agent_id'] as String;
-      if (r.agent(id)['parent_agent_id'] != parent) {
+      if (r.agent(id)['root_agent_id'] != parent || id == parent) {
         throw StateError('UNRELATED_AGENT');
       }
       r.resolveApproval(sid, key, approved: approved);
       if (r.agent(id)['status'] != 'RUNNING') return null;
-      if (!approved) r.sendMessage(parent, id, 'denied', '用户已拒绝操作，不得重试该操作。');
+      if (!approved) {
+        r.sendMessage(
+          r.agent(id)['parent_agent_id'] as String,
+          id,
+          'denied',
+          '用户已拒绝操作，不得重试该操作。',
+        );
+      }
       return (id, request, r.steps(id).last['step_index'] as int);
     });
     if (info == null) {
@@ -327,6 +377,7 @@ extension AgentExecutor on SubAgentRuntime {
           }
           await store.finish(id, execution, output, false);
         },
+        priority: (await store.getAgent(id))['priority'] as int,
         path: entry.path?.call(args),
         cancel: token,
         onExpiry: () => token.cancel('lease expired'),

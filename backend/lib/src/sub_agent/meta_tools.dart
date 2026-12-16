@@ -12,7 +12,11 @@ const _strings = {'type': 'array', 'items': _text};
 
 /// The caller binds the authenticated agent. No identity, policy or budget is
 /// taken from model-supplied arguments.
-List<Tool> metaTools({required bool root, required MetaHandler handle}) {
+List<Tool> metaTools({
+  required bool root,
+  bool canDelegate = false,
+  required MetaHandler handle,
+}) {
   Tool define(
     String name,
     String description,
@@ -46,12 +50,12 @@ List<Tool> metaTools({required bool root, required MetaHandler handle}) {
     },
   );
   return [
-    if (root) ...[
+    if (root || canDelegate) ...[
       define(
         'delegate_task',
         '创建独立子任务。同轮可并行派发最多三个，派发后自动挂起，完成后自动唤醒。'
-            '可授权 read_file、list_files、web_search，coder 还可申请 write_file（用户逐次确认）。'
-            'target_scope 限定可访问的工作区相对路径。dependencies 只接受已有同级任务 ID。',
+            '可授权 read_file、list_files、web_search，coder 还可申请 write_file 或宿主提供的 run_shell_command（用户逐次确认，有路径限制时禁用终端）。'
+            'target_scope 限定可访问的工作区相对路径。dependencies 填已有同级任务 ID，同轮可用 @1 表示第一个创建的同级任务。',
         {
           'objective': _text,
           'profile_id': {
@@ -59,6 +63,11 @@ List<Tool> metaTools({required bool root, required MetaHandler handle}) {
             'enum': ['researcher', 'coder', 'reviewer'],
           },
           'dependencies': _strings,
+          'priority': {'type': 'integer'},
+          'failure_policy': {
+            'type': 'string',
+            'enum': ['SKIP_DOWNSTREAM', 'FAIL_FAST', 'PASS_PARTIAL'],
+          },
           'acceptance_criteria': _strings,
           'allowed_tools': _strings,
           'context_summary': const {
@@ -72,7 +81,12 @@ List<Tool> metaTools({required bool root, required MetaHandler handle}) {
       define(
         'update_subtask',
         '修改直接子任务的目标，在下个检查点生效。',
-        {'task_id': _text, 'new_objective': _text, 'reason': _text},
+        {
+          'task_id': _text,
+          'dependencies': _strings,
+          'new_objective': _text,
+          'reason': _text,
+        },
         ['task_id', 'new_objective', 'reason'],
       ),
       define(

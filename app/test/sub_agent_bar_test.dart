@@ -24,6 +24,50 @@ class _Controller extends SubAgentController {
 }
 
 void main() {
+  testWidgets('nested nodes collapse and failed node remains reachable', (
+    tester,
+  ) async {
+    final controller = _Controller();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SubAgentBar(
+            session: 's',
+            controller: controller,
+            onResult: (_) {},
+          ),
+        ),
+      ),
+    );
+    controller.frames.add({
+      'agents': [
+        for (var i = 1; i <= 3; i++)
+          {
+            'depth': i,
+            'root_agent_id': 'node0',
+            'parent_agent_id': 'node${i - 1}',
+            'id': 'node$i',
+            'profile_id': 'coder',
+            'objective': 'job$i',
+            'status': i == 3 ? 'FAILED' : 'RUNNING',
+            'steps': 1,
+            'token_used': 2,
+          },
+      ],
+      'approvals': <Data>[],
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('子任务'));
+    await tester.pumpAndSettle();
+    expect(find.text('coder · job3'), findsOneWidget);
+    final toggle = find.textContaining('第 2 层');
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('coder · job3'), findsNothing);
+    expect(find.text('查看失败节点 · job3'), findsOneWidget);
+    await controller.frames.close();
+  });
   testWidgets(
     'inline approval queue, real step label and one result per root',
     (tester) async {

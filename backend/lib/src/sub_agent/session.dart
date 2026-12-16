@@ -4,6 +4,8 @@ import 'package:dart_agent_core/dart_agent_core.dart';
 import 'package:path/path.dart' as p;
 
 import '../agent/heracles_agent.dart';
+import '../agent/tools/shell_tools.dart';
+import '../tools/tool_factory.dart';
 import '../capability/capabilities.dart';
 import 'agent_manager.dart';
 import 'models.dart';
@@ -49,7 +51,27 @@ ToolRegistry workspaceTools(Capabilities caps, String workspace) {
     );
   }
 
+  final shell = (caps.shell == null && caps.sandbox == null)
+      ? null
+      : buildShellTools(
+          ToolFactory(caps),
+          caps,
+        ).firstWhere((t) => t.name == 'run_shell_command');
   return ToolRegistry([
+    if (shell != null)
+      RegisteredTool(
+        shell,
+        (args, token) async {
+          if (token.isCancelled) throw token.cancelError!;
+          final output = await Function.apply(shell.executable!, [args]);
+          if (shell.resultIsError?.call(output) == true) {
+            throw StateError(output.toString());
+          }
+          return output.toString();
+        },
+        level: LockLevel.deviceExclusive,
+        sideEffect: true,
+      ),
     if (fs != null) ...[
       tool('read_file', '读取工作区相对路径的文件。', [
         'path',
@@ -72,6 +94,8 @@ ToolRegistry workspaceTools(Capabilities caps, String workspace) {
   ]);
 }
 
+Future<int> _depth(SubAgentStore db, String id) =>
+    db.transaction((r) => r.snapshot(id)['max_depth'] as int? ?? 1);
 Future<String> _createRoot(
   SubAgentStore db,
   String sid,
@@ -82,6 +106,7 @@ Future<String> _createRoot(
   String workspace,
   String providerKey,
   String identity,
+  int maxDepth,
 ) => db.transaction((r) {
   final id = r.createRoot(
     session: sid,
@@ -90,6 +115,7 @@ Future<String> _createRoot(
     model: model,
     allowedTools: tools,
     modelIdentity: identity,
+    maxDepth: maxDepth,
   );
   r.bindRoot(id, workspace, providerKey);
   return id;
@@ -138,6 +164,7 @@ class DelegationSession {
     required this.append,
     required this.onError,
     this.workspace = '',
+    this.maxDepth = const bool.fromEnvironment('HERACLES_HSR_ADVANCED') ? 3 : 1,
     this.providerKey = '',
     Map<String, RoleModel> roleModels = const {},
     LLMClient? model,
@@ -147,6 +174,7 @@ class DelegationSession {
   late final String _identity = RoleModel(_quotaKey, config).identity;
   final SubAgentStore store;
   final String sid, goal;
+  final int maxDepth;
   final String workspace, providerKey;
   final BackendConfig config;
   final ToolRegistry registry;
@@ -177,6 +205,7 @@ class DelegationSession {
       workspace,
       providerKey,
       _identity,
+      maxDepth,
     );
     return _attach(id);
   }
@@ -186,6 +215,9 @@ class DelegationSession {
     String child, {
     bool acknowledge = false,
   }) async {
+    if (maxDepth < await _depth(store, root)) {
+      throw StateError('ADVANCED_MODE_REQUIRED');
+    }
     await store.recover(
       root,
       child,
@@ -254,8 +286,15 @@ class DelegationSession {
           )
           .map((a) => a['id'] as String)
           .toList();
-      final canRework = !question && candidates.isNotEmpty;
-      final prompt = question
+      final interim =
+          !question &&
+          children.any(
+            (a) => !AgentStatus.parse(a['status'] as String).terminal,
+          );
+      final canRework = !question && !interim && candidates.isNotEmpty;
+      final prompt = interim
+          ? '前置任务失败，相关下游已停止。评估影响，记录待核实事项，等待独立分支完成。不要提前输出最终汇总。'
+          : question
           ? '基于原目标简短回答指定子任务的提问。不要授予权限。'
           : '核对任务结果、验收条件、证据和目标。向用户汇总，明确指出失败、取消、证据不足与未完成项。'
                 '若存在可修复的问题且有返工工具，可调用一次 control_agent 说明具体缺陷。不得借返工重试被拒绝的操作。';
@@ -329,6 +368,7 @@ class DelegationSession {
             ? '信息不足，请说明限制并返回部分结果。'
             : '汇总模型暂时不可用。\n${children.map((a) => "${a['objective']} · ${a['status']}\n${a['result_summary'] ?? ''}").join('\n')}';
       }
+      if (interim) return;
       if (question) {
         await current!.handle('send_agent_message', {
           'target_agent_id': child['id'],

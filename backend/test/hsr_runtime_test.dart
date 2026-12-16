@@ -12,10 +12,24 @@ import 'package:heracles_backend/src/agent/heracles_agent.dart'
     show BackendConfig;
 import 'package:heracles_backend/src/sub_agent/store.dart';
 import 'package:test/test.dart';
+import 'package:heracles_backend/src/capability/capabilities.dart';
+
+class _Shell implements ShellCapability {
+  final ran = <String>[];
+  @override
+  Future<CapabilityResult> run(
+    String command, {
+    Duration timeout = const Duration(minutes: 5),
+    void Function(String chunk)? onOutput,
+  }) async {
+    ran.add(command);
+    return const CapabilitySuccess('ok');
+  }
+}
 
 class _Model implements LLMClient {
-  _Model(this.respond, {this.reject = false});
-  final bool reject;
+  _Model(this.respond, {this.reject = false, this.advanced = false});
+  final bool reject, advanced;
   final Future<FunctionCall> Function(String, CancelToken) respond;
   @override
   Future<ModelMessage> generate(
@@ -51,7 +65,7 @@ class _Model implements LLMClient {
         ),
       );
     }
-    if (tools.any((t) => t.name == 'delegate_task')) {
+    if (!advanced && tools.any((t) => t.name == 'delegate_task')) {
       throw StateError('recursive tools leaked');
     }
     return ModelMessage(
@@ -154,6 +168,164 @@ void main() {
     return result['agent_id'] as String;
   }
 
+  test(
+    'depth three delegates and resumes bottom up, root sees only direct output',
+    () async {
+      root = await store.transaction(
+        (r) => r.createRoot(
+          session: 's',
+          objective: 'recursive',
+          provider: 'p',
+          model: 'm',
+          allowedTools: [],
+          maxDepth: 3,
+        ),
+      );
+      final turns = <String>[];
+      start(
+        _Model((text, _) async {
+          turns.add(text);
+          if (turns.length <= 2) {
+            return _call('delegate_task', {
+              'objective': 'nested-${turns.length}',
+              'context_summary': 'isolated',
+              'profile_id': 'researcher',
+              'allowed_tools': [],
+            });
+          }
+          return _result();
+        }, advanced: true),
+      );
+      await spawn('lead');
+      await runtime.suspend();
+      final direct = await done.future.timeout(const Duration(seconds: 8));
+      expect(direct.single['status'], 'COMPLETED', reason: direct.toString());
+      expect(turns.length, 5);
+      expect(turns[3], contains('verified'));
+      expect(turns[4], contains('verified'));
+      final key = root;
+      final rows = await _tree(store, key);
+      expect(rows.map((a) => a['depth']), [1, 2, 3]);
+      expect(rows.map((a) => a['status']), everyElement('COMPLETED'));
+    },
+  );
+  test(
+    'queued dependency edits reject cycles and partial policy retains failure reason',
+    () async {
+      start(_Model((text, _) async => _result()));
+      final a = await spawn('first');
+      final b = await spawn('second');
+      final key = root;
+      final result = await _dependencies(store, key, a, b);
+      expect(result.$1, 'CYCLIC_DEPENDENCY');
+      expect(result.$2, isNot(true));
+      expect(result.$3, 'CANCELLED');
+      expect(result.$4, contains('missing document'));
+    },
+  );
+  test(
+    'FAIL_FAST wakes once before slow sibling and once for final aggregation',
+    () async {
+      final slow = Completer<void>();
+      final wakes = <List<String>>[];
+      start(
+        _Model((text, _) async {
+          if (text.contains('upstream')) throw StateError('failed');
+          await slow.future.timeout(const Duration(seconds: 5));
+          return _result();
+        }),
+        wake: (_, _, children, _) async {
+          wakes.add(children.map((a) => a['status'] as String).toList());
+          if (!slow.isCompleted) {
+            slow.complete();
+          } else {
+            done.complete(children);
+          }
+        },
+      );
+      await spawn('upstream');
+      await runtime.handle('delegate_task', {
+        'objective': 'dependent',
+        'profile_id': 'researcher',
+        'allowed_tools': [],
+        'context_summary': '',
+        'failure_policy': 'FAIL_FAST',
+        'dependencies': ['@1'],
+      });
+      await spawn('slow');
+      await runtime.suspend();
+      await done.future.timeout(const Duration(seconds: 9));
+      expect(wakes, hasLength(2));
+      expect(wakes.first.take(2), ['FAILED', 'CANCELLED']);
+      expect(wakes.last.last, 'COMPLETED');
+    },
+  );
+  test(
+    'terminal uses host tool validation and device lock classification',
+    () async {
+      start(_Model((_, _) async => _result()));
+      final shell = _Shell();
+      final entry = workspaceTools(
+        Capabilities(shell: shell),
+        dir.path,
+      ).entries['run_shell_command']!;
+      expect(entry.sideEffect, isTrue);
+      expect(entry.level, LockLevel.deviceExclusive);
+      await entry.invoke({'command': 'echo hello'}, CancelToken());
+      await expectLater(
+        entry.invoke({
+          'command': 'echo blocked',
+          'timeout_seconds': 0,
+        }, CancelToken()),
+        throwsStateError,
+      );
+      expect(shell.ran, ['echo hello']);
+    },
+  );
+  test(
+    'notification cancel all stops nested stream once and releases every node',
+    () async {
+      root = await store.transaction(
+        (r) => r.createRoot(
+          session: 's',
+          objective: 'recursive',
+          provider: 'p',
+          model: 'm',
+          allowedTools: [],
+          maxDepth: 3,
+        ),
+      );
+      final running = Completer<void>(), cancelled = Completer<void>();
+      var turn = 0;
+      start(
+        _Model((text, token) async {
+          if (++turn < 3) {
+            return _call('delegate_task', {
+              'objective': 'child-$turn',
+              'profile_id': 'researcher',
+              'context_summary': '',
+              'allowed_tools': [],
+            });
+          }
+          running.complete();
+          await token.whenCancel;
+          cancelled.complete();
+          return _result();
+        }, advanced: true),
+      );
+      await spawn('lead');
+      await runtime.suspend();
+      await running.future.timeout(const Duration(seconds: 6));
+      await runtime.controlAll(cancel: true);
+      await cancelled.future.timeout(const Duration(seconds: 6));
+      await done.future.timeout(const Duration(seconds: 6));
+      expect((await _tree(store, root)).map((a) => a['status']), [
+        'CANCELLED',
+        'CANCELLED',
+        'CANCELLED',
+      ]);
+    },
+  );
   test(
     'failed prerequisite cancels its dependent and leaves unrelated work running',
     () async {
@@ -751,3 +923,39 @@ Future<void> _interrupt(SubAgentStore db, String root, String id) =>
       );
       r.interruptExpired(DateTime.now().add(const Duration(hours: 1)));
     });
+
+Future<List<Data>> _tree(SubAgentStore store, String key) =>
+    store.transaction((r) => r.descendants(key));
+Future<(String?, Object?, Object?, String)> _dependencies(
+  SubAgentStore store,
+  String key,
+  String a,
+  String b,
+) => store.transaction((r) {
+  final task = r.agent(a)['task_id'] as String;
+  r.setDependencies(key, b, [task]);
+  String? cycle;
+  try {
+    r.setDependencies(key, a, [r.agent(b)['task_id'] as String]);
+  } on StateError catch (e) {
+    cycle = e.message;
+  }
+  final part = r.spawnDelegatedTask(
+    parentAgentId: key,
+    objective: 'partial',
+    profile: 'researcher',
+    allowedTools: [],
+    contextSummary: '',
+    dependencies: [task],
+    failurePolicy: 'PASS_PARTIAL',
+  );
+  r.transition(a, AgentStatus.running);
+  r.transition(a, AgentStatus.failed, summary: 'missing document');
+  final deps = r.scheduleChildren(key);
+  return (
+    cycle,
+    deps.last['waiting_dependencies'],
+    r.agent(b)['status'],
+    jsonEncode(r.buildContext(part)),
+  );
+});

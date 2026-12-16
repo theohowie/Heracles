@@ -9,11 +9,13 @@ extension RecoveryManager on SubAgentStore {
     String sid,
     String? workspace,
     String action,
-    String? text,
-  ) => transaction((r) {
+    String? text, {
+    String reason = '用户修改',
+  }) => transaction((r) {
     final parent = r.agent(root), task = r.agent(child);
     if (parent['session_id'] != sid ||
-        task['parent_agent_id'] != root ||
+        task['root_agent_id'] != root ||
+        child == root ||
         !const {'PAUSED', 'INTERRUPTED'}.contains(task['status']) ||
         r._rows(
           'SELECT 1 FROM root_sessions WHERE root_agent_id=? AND workspace=?',
@@ -30,10 +32,15 @@ extension RecoveryManager on SubAgentStore {
           r.transition(root, AgentStatus.cancelled);
         }
       case 'update':
-        r.updateTask(root, child, text ?? '', '用户修改');
+        r.updateTask(
+          task['parent_agent_id'] as String,
+          child,
+          text ?? '',
+          reason,
+        );
       case 'message':
         if (text == null || text.trim().isEmpty) throw ArgumentError('消息不能为空');
-        r.sendMessage(root, child, 'reply', text);
+        r.sendMessage(task['parent_agent_id'] as String, child, 'reply', text);
       default:
         throw ArgumentError('未知操作');
     }
@@ -66,7 +73,8 @@ extension RecoveryManager on SubAgentStore {
     final a = r.agent(root), b = r.agent(child);
     if (a['session_id'] != sid ||
         a['model_id'] != model ||
-        b['parent_agent_id'] != root ||
+        b['root_agent_id'] != root ||
+        child == root ||
         r._rows(
           'SELECT root_agent_id FROM root_sessions WHERE root_agent_id=? AND workspace=? AND provider_key=?',
           [root, workspace, providerKey],
@@ -96,6 +104,14 @@ extension RecoveryManager on SubAgentStore {
       r.transition(root, AgentStatus.running);
     } else if (a['status'] != 'RUNNING') {
       throw StateError('ROOT_CLOSED');
+    }
+    var ancestor = b['parent_agent_id'] as String;
+    while (ancestor != root) {
+      final node = r.agent(ancestor);
+      if (node['status'] != 'RUNNING' && node['status'] != 'QUEUED') {
+        throw StateError('RESUME_PARENT_FIRST');
+      }
+      ancestor = node['parent_agent_id'] as String;
     }
     r.transition(child, AgentStatus.queued);
   });

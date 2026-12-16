@@ -212,7 +212,7 @@ class _SubAgentBarState extends State<SubAgentBar> {
     final failedRoots = agents.where(
       (a) => a['depth'] == 0 && a['status'] == 'FAILED',
     );
-    final rows = agents.where((a) => a['depth'] == 1).toList();
+    final rows = agents.where((a) => (a['depth'] as int) > 0).toList();
     if (rows.isEmpty) return const SizedBox.shrink();
     final queue = (data['approvals'] as List).cast<hsr.Data>();
     final count = rows
@@ -356,7 +356,43 @@ class _SubAgentBarState extends State<SubAgentBar> {
           value: done / agents.length,
           semanticsLabel: '已完成 $done / ${agents.length}',
         ),
-        for (final a in agents) _card(a),
+        for (final failed in agents.where((a) => a['status'] == 'FAILED'))
+          TextButton.icon(
+            onPressed: () => details(failed),
+            icon: const Icon(Icons.error_outline),
+            label: Text(
+              "查看失败节点 · ${failed['objective']}",
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        for (final a in agents.where(
+          (a) =>
+              a['depth'] == 1 ||
+              !agents.any((b) => b['id'] == a['parent_agent_id']),
+        ))
+          _node(a, agents),
+      ],
+    );
+  }
+
+  Widget _node(hsr.Data a, List<hsr.Data> agents) {
+    final children = agents
+        .where((b) => b['parent_agent_id'] == a['id'])
+        .toList();
+    if (children.isEmpty) return _card(a);
+    return Column(
+      children: [
+        _card(a),
+        ExpansionTile(
+          key: PageStorageKey(a['id']),
+          initiallyExpanded: true,
+          title: Text(
+            "第 ${(a['depth'] as int) + 1} 层 · ${children.length} 个子任务",
+          ),
+          childrenPadding: const EdgeInsets.only(left: 16),
+          children: [for (final c in children) _node(c, agents)],
+        ),
       ],
     );
   }

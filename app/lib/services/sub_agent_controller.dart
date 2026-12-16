@@ -183,7 +183,8 @@ class SubAgentHost {
       active += agents
           .where(
             (a) =>
-                a['parent_agent_id'] == runtime.root &&
+                a['root_agent_id'] == runtime.root &&
+                a['id'] != runtime.root &&
                 hsr.AgentStatus.parse(a['status'] as String).active,
           )
           .length;
@@ -319,20 +320,20 @@ class SubAgentHost {
           case 'deny':
             await runtime.resolveApproval(id, approved: action == 'approve');
           case 'message':
-            await runtime.handle('send_agent_message', {
+            await runtime.intervene(id, 'send_agent_message', {
               'target_agent_id': id,
               'message_type': 'reply',
               'content': args['text'],
             });
           case 'update':
             final agent = await session.store.getAgent(id);
-            if (agent['parent_agent_id'] != runtime.root) {
+            if (agent['root_agent_id'] != runtime.root) {
               throw StateError('INVALID_TASK');
             }
-            await runtime.handle('update_subtask', {
+            await runtime.intervene(id, 'update_subtask', {
               'task_id': agent['task_id'],
               'new_objective': args['text'],
-              'reason': '用户修改',
+              'reason': args['reason'] ?? '用户修改',
             });
           case 'pause':
           case 'resume':
@@ -376,30 +377,155 @@ class SubAgentController {
     );
   }
 
-  Future<void> command(
+  Future<void> command(String root, String action, String id, [String? text]) =>
+      _send(root, action, id, text);
+  Future<void> _send(
     String root,
     String action,
-    String id, [
-    String? text,
-  ]) async {
-    final response = await _channel.invokeMapMethod<String, dynamic>(
-      'subAgent.command',
-      {
-        'session': session,
-        'root': root,
-        'action': action,
-        'id': id,
-        'text': text,
-      },
-    );
+    String id,
+    String? text, {
+    String reason = '用户修改',
+  }) async {
+    final response = await _channel
+        .invokeMapMethod<String, dynamic>('subAgent.command', {
+          'session': session,
+          'root': root,
+          'action': action,
+          'id': id,
+          'text': text,
+          'reason': reason,
+        });
     if (response?['offline'] == true &&
         const {'cancel', 'message', 'update'}.contains(action)) {
-      await store.editStoppedTask(root, id, session, workspace, action, text);
+      await store.editStoppedTask(
+        root,
+        id,
+        session,
+        workspace,
+        action,
+        text,
+        reason: reason,
+      );
       return;
     }
     if (response?['ok'] != true) {
       throw StateError(response?['error']?.toString() ?? '操作失败');
     }
+  }
+
+  Future<List<hsr.Data>> _rows(String sid, String key) async {
+    if (sid != session) throw StateError('INVALID_SESSION');
+    return ((await store.dashboard(session, workspace: workspace))[key] as List)
+        .cast<hsr.Data>();
+  }
+
+  Future<List<hsr.Data>> getAgents(String sid) => _rows(sid, 'agents');
+  Future<List<hsr.Data>> getPendingApprovals(String sid) =>
+      _rows(sid, 'approvals');
+  Future<List<hsr.Data>> getTaskTreesBySession(String sid) async {
+    final all = await getAgents(sid);
+    return [
+      for (final root in all.where((a) => a['depth'] == 0))
+        {
+          ...root,
+          'children': all
+              .where((a) => a['root_agent_id'] == root['id'] && a['depth'] != 0)
+              .toList(),
+        },
+    ];
+  }
+
+  Future<hsr.Data> getTaskTree(String rootTaskId) async =>
+      (await getTaskTreesBySession(
+        session,
+      )).singleWhere((a) => a['root_task_id'] == rootTaskId);
+  Stream<hsr.AgentEvent> get events async* {
+    final cursors = <String, int>{};
+    await for (final frame in store.watchDashboard(
+      session,
+      workspace: workspace,
+    )) {
+      for (final row in (frame['agents'] as List).cast<hsr.Data>().where(
+        (a) => a['depth'] == 0,
+      )) {
+        final key = row['root_task_id'] as String;
+        final after = cursors[key] ?? 0;
+        for (final data in await _readEvents(store, key, after)) {
+          final event = hsr.AgentEvent.fromRow(data);
+          cursors[key] = event.sequence;
+          yield event;
+        }
+      }
+    }
+  }
+
+  static Future<List<hsr.Data>> _readEvents(
+    hsr.SubAgentStore db,
+    String key,
+    int after,
+  ) => db.transaction((r) => r.events(key, after: after));
+  Future<String> _root(String id) async =>
+      (await getAgents(
+            session,
+          )).singleWhere((a) => a['id'] == id)['root_agent_id']
+          as String;
+  Future<void> resolveApproval(String id, {required bool approved}) async {
+    final a = (await getPendingApprovals(
+      session,
+    )).singleWhere((a) => a['id'] == id);
+    await command(
+      await _root(a['agent_id'] as String),
+      approved ? 'approve' : 'deny',
+      id,
+    );
+  }
+
+  Future<void> sendMessage(String id, String content) async =>
+      command(await _root(id), 'message', id, content);
+  Future<void> updateTask(
+    String taskId,
+    String objective,
+    String reason,
+  ) async {
+    final agent = (await getAgents(
+      session,
+    )).singleWhere((a) => a['task_id'] == taskId);
+    await _send(
+      agent['root_agent_id'] as String,
+      'update',
+      agent['id'] as String,
+      objective,
+      reason: reason,
+    );
+  }
+
+  Future<void> recoverInterruptedTask(String rootTaskId) async {
+    final tree = await getTaskTree(rootTaskId);
+    final nodes =
+        (tree['children'] as List)
+            .cast<hsr.Data>()
+            .where((a) => a['status'] == 'INTERRUPTED')
+            .toList()
+          ..sort((a, b) => (a['depth'] as int).compareTo(b['depth'] as int));
+    for (final node in nodes) {
+      await resumeAgent(node['id'] as String);
+    }
+  }
+
+  Future<void> pauseAgent(String id) async =>
+      command(await _root(id), 'pause', id);
+  Future<void> resumeAgent(String id) async =>
+      command(await _root(id), 'resume', id);
+  Future<void> cancelAgent(String id, {bool cascade = true}) async {
+    if (!cascade &&
+        (await getAgents(session)).any(
+          (a) =>
+              a['parent_agent_id'] == id &&
+              !hsr.AgentStatus.parse(a['status'] as String).terminal,
+        )) {
+      throw StateError('CHILDREN_PENDING');
+    }
+    await command(await _root(id), 'cancel', id);
   }
 
   Stream<hsr.Data> watch() => store

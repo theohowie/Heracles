@@ -116,7 +116,22 @@ extension AgentJournal on AgentRepository {
     }
     // A provider may report only total_tokens. A reply already received is
     // billable even when it overshot the limit or the objective has changed.
+    final rates = snapshot(id)['rates'] as List?;
+    double cost = 0;
+    if (rates != null) {
+      final prompt = rates[0] as num, completion = rates[1] as num;
+      final extra = totalTokens - input - output;
+      cost =
+          (input * prompt +
+              output * completion +
+              (extra > 0
+                  ? extra * (prompt > completion ? prompt : completion)
+                  : 0)) /
+          1000000;
+      if (input + output + totalTokens == 0) event(id, 'MISSING_USAGE');
+    }
     final withinBudget = _charge(
+      cost: cost,
       id,
       tokens: totalTokens > input + output ? totalTokens : input + output,
       elapsedMs: elapsedMs,
@@ -136,7 +151,21 @@ extension AgentJournal on AgentRepository {
       event(id, 'STALE_RESPONSE_DISCARDED', {'version': version});
       return null;
     }
-    return _insertStep(id, 'assistant', content, calls, input, output);
+    final step = _insertStep(id, 'assistant', content, calls, input, output);
+    if (current['depth'] != 0 && calls.isEmpty) {
+      // Keep this instruction in the same checkpoint as the plain reply.
+      // A restart between turns must not silently drop the correction.
+      _insertStep(
+        id,
+        'user',
+        '上一条纯文本尚未提交。请调用 submit_task_result 提交结构化结果，'
+            '填写 status、summary、evidence 和 artifacts。没有交付物时 artifacts 用空数组。',
+        null,
+        0,
+        0,
+      );
+    }
+    return step;
   }
 
   int recordStep(

@@ -11,6 +11,10 @@ extension ApprovalQueueManager on AgentRepository {
   }) {
     final a = agent(id);
     checkScope(id, args);
+    if (tool == 'run_shell_command' &&
+        (snapshot(id)['scope'] as List).isNotEmpty) {
+      throw StateError('OUTSIDE_TARGET_SCOPE');
+    }
     if (a['status'] != 'RUNNING' ||
         tool.trim().isEmpty ||
         timeout <= Duration.zero) {
