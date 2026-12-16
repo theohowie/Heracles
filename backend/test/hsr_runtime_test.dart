@@ -107,6 +107,16 @@ FunctionCall _result() => _call('submit_task_result', {
   'evidence': ['test'],
 });
 
+Future<String> _newRoot(SubAgentStore store, String sid) => store.transaction(
+  (r) => r.createRoot(
+    session: sid,
+    objective: 'goal',
+    provider: 'p',
+    model: 'm',
+    allowedTools: [],
+  ),
+);
+
 void main() {
   late Directory dir;
   late SubAgentStore store;
@@ -458,6 +468,59 @@ void main() {
   );
 
   test(
+    'cancelled chat batch never starts queued workers or writes a summary',
+    () async {
+      final session = DelegationSession(
+        store: store,
+        sid: 'abort',
+        goal: 'abort',
+        config: const BackendConfig(apiKey: '', modelName: 'm'),
+        registry: ToolRegistry([]),
+        model: _Model((_, _) async => throw StateError('must not run')),
+        onError: (e, st) => errors.add(e),
+        append: (_, _) async => errors.add('unexpected summary'),
+      );
+      await session.handle('delegate_task', {
+        'profile_id': 'researcher',
+        'objective': 'pending',
+        'allowed_tools': [],
+        'context_summary': 'brief',
+      });
+      runtime = session.current!;
+      await session.afterTurn(cancelled: true);
+      expect(session.finished, isTrue);
+      expect((await store.getAgents('abort')).map((row) => row['status']), [
+        'CANCELLED',
+        'CANCELLED',
+      ]);
+    },
+  );
+  test('invalid dispatch does not leak a running root', () async {
+    final session = DelegationSession(
+      store: store,
+      sid: 'invalid',
+      goal: 'invalid',
+      config: const BackendConfig(apiKey: '', modelName: 'm'),
+      registry: ToolRegistry([]),
+      model: _Model((_, _) async => throw StateError('must not run')),
+      onError: (e, st) => errors.add(e),
+      append: (_, _) async => errors.add('unexpected summary'),
+    );
+    await expectLater(
+      session.handle('delegate_task', {
+        'profile_id': 'unknown',
+        'objective': 'pending',
+        'allowed_tools': [],
+        'context_summary': 'brief',
+      }),
+      throwsStateError,
+    );
+    runtime = session.current!;
+    await session.afterTurn();
+    expect(session.finished, isTrue);
+    expect((await store.getAgents('invalid')).single['status'], 'CANCELLED');
+  });
+  test(
     'summary review can rework twice and publishes a single answer',
     () async {
       var calls = 0;
@@ -661,6 +724,115 @@ void main() {
       },
     );
   }
+
+  test(
+    'misaddressed progress can be corrected without disclosing output',
+    () async {
+      final prompts = <String>[];
+      start(
+        _Model((text, _) async {
+          prompts.add(text);
+          if (prompts.length == 1) {
+            return _call('send_agent_message', {
+              'target_agent_id': 'agent_1',
+              'message_type': 'reply',
+              'content': 'not a result',
+            });
+          }
+          return _result();
+        }),
+      );
+      final id = await spawn('isolated task');
+      await runtime.suspend();
+      final completed = await done.future.timeout(const Duration(seconds: 6));
+      expect(completed.single['status'], 'COMPLETED');
+      expect(prompts.first, contains(root));
+      expect(prompts.last, contains('消息未发送'));
+      final messages = await store.getMessages(id);
+      expect(messages.single['message_type'], 'result');
+      expect(messages.single['to_agent_id'], root);
+    },
+  );
+
+  test(
+    'eight workers across sessions share provider lanes and reject a ninth',
+    () async {
+      final saturated = Completer<void>(), release = Completer<void>();
+      final allDone = Completer<void>();
+      final finished = <String>{};
+      var active = 0, peak = 0, calls = 0;
+      final model = _Model((_, _) async {
+        active++;
+        calls++;
+        if (active > peak) peak = active;
+        if (active == 2 && !saturated.isCompleted) saturated.complete();
+        try {
+          await release.future.timeout(const Duration(seconds: 10));
+          return _result();
+        } finally {
+          active--;
+        }
+      });
+      Future<void> wake(
+        String sid,
+        String id,
+        List<Data> rows,
+        List<Data> messages,
+      ) async {
+        if (!finished.add(sid)) errors.add('duplicate wake');
+        if (rows.any((a) => a['status'] != 'COMPLETED')) errors.add(rows);
+        if (finished.length == 3) allDone.complete();
+      }
+
+      start(model, wake: wake);
+      final trees = [runtime];
+      try {
+        for (final sid in ['second', 'third']) {
+          final db = SubAgentStore(dir.path);
+          trees.add(
+            SubAgentRuntime(
+              store: db,
+              root: await _newRoot(db, sid),
+              session: sid,
+              client: model,
+              config: ModelConfig(model: 'm'),
+              registry: ToolRegistry([]),
+              onWake: wake,
+              onError: (e, _) => errors.add(e),
+            ),
+          );
+        }
+        Future<Data> add(SubAgentRuntime tree, int index) =>
+            tree.handle('delegate_task', {
+              'profile_id': 'researcher',
+              'objective': 'task $index',
+              'allowed_tools': [],
+              'context_summary': 'public',
+            });
+        await Future.wait([for (var i = 0; i < 8; i++) add(trees[i ~/ 3], i)]);
+        await Future.wait(trees.map((t) => t.suspend()));
+        await saturated.future.timeout(const Duration(seconds: 6));
+        await expectLater(
+          add(trees.last, 8),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'limit',
+              'AGENT_LIMIT_EXCEEDED',
+            ),
+          ),
+        );
+        release.complete();
+        await allDone.future.timeout(const Duration(seconds: 10));
+        expect(calls, 8);
+        expect(peak, 2);
+        expect(finished, {'s', 'second', 'third'});
+      } finally {
+        if (!release.isCompleted) release.complete();
+        await Future.wait(trees.skip(1).map((t) => t.close()));
+      }
+    },
+  );
 
   test('second worker cannot fail a live tree by taking its lease', () async {
     final entered = Completer<void>(), release = Completer<void>();

@@ -1845,10 +1845,10 @@ class LocalAgentExecutor {
       contextBlock: turnContextBlock,
       cancelToken: cancelToken,
     ).then((result) async {
-      if (delegation != null && !result.cancelled) {
-        await SubAgentHost.afterTurn(delegation);
+      if (delegation != null) {
+        await SubAgentHost.afterTurn(delegation, cancelled: result.cancelled);
       }
-      if (remote != null && !result.cancelled) await remote.afterTurn();
+      if (remote != null) await remote.afterTurn(cancelled: result.cancelled);
       return result;
     });
 

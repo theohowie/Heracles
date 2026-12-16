@@ -50,6 +50,32 @@ List<Tool> metaTools({
     },
   );
   return [
+    if (!root)
+      define(
+        'submit_task_result',
+        '提交最终结果和证据，结束当前任务。',
+        {
+          'status': {
+            'type': 'string',
+            'enum': ['completed', 'partial', 'failed'],
+          },
+          'summary': _text,
+          'evidence': _strings,
+          'artifacts': {
+            'type': 'array',
+            'items': {
+              'type': 'object',
+              'properties': {
+                'title': _text,
+                'artifact_type': _text,
+                'uri_or_content': _text,
+              },
+              'required': ['title', 'artifact_type', 'uri_or_content'],
+            },
+          },
+        },
+        ['status', 'summary', 'evidence', 'artifacts'],
+      ),
     if (root || canDelegate) ...[
       define(
         'delegate_task',
@@ -112,7 +138,7 @@ List<Tool> metaTools({
     ],
     define(
       'send_agent_message',
-      '向直接关联的代理发送指令、进度或回复。回答提问时 message_type 使用 reply。',
+      '仅用于发送指令、进度或回复。严格使用已提供的关联代理 ID，禁止编造。回答提问时 message_type 使用 reply。',
       {'target_agent_id': _text, 'message_type': _text, 'content': _text},
       ['target_agent_id', 'message_type', 'content'],
     ),
@@ -133,31 +159,6 @@ List<Tool> metaTools({
           'arguments': {'type': 'object'},
         },
         ['tool_name', 'reason', 'resource_scope', 'arguments'],
-      ),
-      define(
-        'submit_task_result',
-        '提交最终结果和证据，结束当前任务。',
-        {
-          'status': {
-            'type': 'string',
-            'enum': ['completed', 'partial', 'failed'],
-          },
-          'summary': _text,
-          'evidence': _strings,
-          'artifacts': {
-            'type': 'array',
-            'items': {
-              'type': 'object',
-              'properties': {
-                'title': _text,
-                'artifact_type': _text,
-                'uri_or_content': _text,
-              },
-              'required': ['title', 'artifact_type', 'uri_or_content'],
-            },
-          },
-        },
-        ['status', 'summary', 'evidence', 'artifacts'],
       ),
     ],
   ];

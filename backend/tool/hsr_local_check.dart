@@ -4,6 +4,37 @@ import 'dart:io';
 import 'package:heracles_backend/heracles_backend.dart';
 import 'package:heracles_backend/sub_agent.dart';
 
+// Test-only allowlist for the two synthetic, capability-free tasks below.
+// No permission to approve file, network, shell or device operations.
+class _ArithmeticGate implements AskGate {
+  @override
+  Future<String?> askUser(List<AskQuestion> questions) async => null;
+  @override
+  Future<bool> requestApproval({
+    required String callId,
+    required String toolName,
+    required Map<String, String> args,
+    required String risk,
+    required String detail,
+    required bool workspaceInside,
+  }) async {
+    final objective = (args['objective'] ?? '').replaceAll(RegExp(r'\s+'), '');
+    final allowed =
+        toolName == 'delegate_task' &&
+        args['profile_id'] == 'researcher' &&
+        args['allowed_tools'] == '[]' &&
+        RegExp(r'^(计算)?(17[+＋]25|9[×x*]8)[。]?$').hasMatch(objective);
+    stdout.writeln(
+      jsonEncode({
+        'approval': toolName,
+        'allowed': allowed,
+        'objective': objective,
+      }),
+    );
+    return allowed;
+  }
+}
+
 Future<void> main(List<String> args) async {
   if (args.length != 2 ||
       int.tryParse(args.first) == null ||
@@ -45,6 +76,7 @@ Future<void> main(List<String> args) async {
   );
   final agent = HeraclesAgent(
     capabilities: const Capabilities(),
+    askGate: _ArithmeticGate(),
     config: config,
     options: RunOptions(
       maxTurns: 3,
@@ -61,7 +93,25 @@ Future<void> main(List<String> args) async {
         '第一个任务目标是“计算 17 + 25”，第二个是“计算 9 × 8”。'
         '每个任务的 allowed_tools 传空数组，context_summary 说明只需要算式和结果。'
         '请直接调用工具，不要自己作答。';
-    final events = await agent.run(request).toList();
+    final events = await agent.run(request).map((event) {
+      if (event is HeraclesToolRequested) {
+        stdout.writeln(
+          jsonEncode({
+            'requested': event.toolName,
+            if (event.toolName == 'delegate_task') 'arguments': event.arguments,
+          }),
+        );
+      } else if (event is HeraclesToolFinished) {
+        stdout.writeln(
+          jsonEncode({
+            'tool': event.toolName,
+            'failed': event.isError,
+            if (event.isError) 'error': event.output,
+          }),
+        );
+      }
+      return event;
+    }).toList();
     final failure = events.whereType<HeraclesFailed>().firstOrNull;
     final first = events.whereType<HeraclesFinished>().firstOrNull;
     if (failure != null || first == null) {
@@ -81,9 +131,15 @@ Future<void> main(List<String> args) async {
     if (runtime == null || !session.dispatched) {
       throw StateError('No model-initiated delegation');
     }
+    // Cold CPU prompt processing can exceed the entire worker budget.
+    // Start the deadline only once the parent has actually delegated.
+    final workers = Stopwatch()..start();
     await session.afterTurn();
-    while (!session.finished && timer.elapsed < const Duration(minutes: 4)) {
+    while (!session.finished && workers.elapsed < const Duration(minutes: 10)) {
       await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    if (!session.finished) {
+      stderr.writeln('子任务或汇总超时，以下为截止时的状态。');
     }
     final rows = (await store.dashboard(sid))['agents'] as List;
     final children = rows.where((a) => a['depth'] == 1).toList();
@@ -95,13 +151,17 @@ Future<void> main(List<String> args) async {
     };
     bool hasAnswer(String text, String number) =>
         RegExp('(?<![0-9])$number(?![0-9])').hasMatch(text);
-    bool correct(String number) => children.any((a) {
+    bool correct(Data a, String number) {
+      final objective = a['objective'] as String;
+      final operands = number == '42' ? ['17', '25'] : ['9', '8'];
+      if (!operands.every((n) => hasAnswer(objective, n))) return false;
       final result = results[a['id']];
       if (result == null || result['status'] != 'completed') return false;
       final evidence = result['evidence'] as List;
       return evidence.isNotEmpty &&
           hasAnswer(result['summary'] as String, number);
-    });
+    }
+
     stdout.writeln(
       jsonEncode({
         'elapsed_ms': timer.elapsedMilliseconds,
@@ -128,7 +188,9 @@ Future<void> main(List<String> args) async {
         published.length != 1 ||
         trees.single != root['task_id'] ||
         root['result_summary'] != published.single ||
-        !answers.every((v) => correct(v) && hasAnswer(published.single, v))) {
+        !(correct(children.first, '42') && correct(children.last, '72') ||
+            correct(children.first, '72') && correct(children.last, '42')) ||
+        !answers.every((v) => hasAnswer(published.single, v))) {
       throw StateError(
         'Expected two completed workers and a single summary containing both answers',
       );

@@ -87,7 +87,9 @@ class _SubAgentBarState extends State<SubAgentBar> {
       if (action == 'resume' && a['status'] == 'INTERRUPTED') {
         final records = await controller.details(a['id'] as String);
         final unknown = (records['工具'] as List).where(
-          (t) => t['status'] == 'RUNNING' || t['status'] == 'PENDING',
+          (t) =>
+              t['is_side_effect'] == 1 &&
+              (t['status'] == 'RUNNING' || t['status'] == 'PENDING'),
         );
         if (unknown.isNotEmpty) {
           if (!mounted) return;
@@ -171,9 +173,14 @@ class _SubAgentBarState extends State<SubAgentBar> {
       return;
     }
     if (!mounted) return;
-    await showModalBottomSheet<void>(
+    final status = hsr.AgentStatus.parse(a['status'] as String);
+    final command = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * .85,
+      ),
       builder: (context) => SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -182,7 +189,24 @@ class _SubAgentBarState extends State<SubAgentBar> {
               '${a['profile_id']} · ${a['model_id']}',
               style: Theme.of(context).textTheme.titleMedium,
             ),
+            Text("${a['status']} · 第 ${a['depth']} 层 · v${a['version'] ?? 1}"),
             SelectableText('${a['objective']}\n${a['result_summary'] ?? ''}'),
+            if (!status.terminal)
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final item in [
+                    ('message', '发送指令'),
+                    ('update', '修改目标'),
+                    if (status.active) ('pause', '暂停') else ('resume', '恢复'),
+                    ('cancel', '取消任务'),
+                  ])
+                    OutlinedButton(
+                      onPressed: () => Navigator.pop(context, item.$1),
+                      child: Text(item.$2),
+                    ),
+                ],
+              ),
             for (final group in data.entries)
               ExpansionTile(
                 title: Text(group.key),
@@ -202,6 +226,7 @@ class _SubAgentBarState extends State<SubAgentBar> {
         ),
       ),
     );
+    if (mounted && command != null) await act(a, command);
   }
 
   @override

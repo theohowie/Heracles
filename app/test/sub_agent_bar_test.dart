@@ -13,6 +13,8 @@ class _Controller extends SubAgentController {
   @override
   Stream<Data> watch() => frames.stream;
   @override
+  Future<Data> details(String id) async => {'版本': <Data>[], '工具': <Data>[]};
+  @override
   Future<void> command(
     String root,
     String action,
@@ -60,6 +62,14 @@ void main() {
     await tester.tap(find.textContaining('子任务'));
     await tester.pumpAndSettle();
     expect(find.text('coder · job3'), findsOneWidget);
+    final lead = find.text('coder · job1');
+    await tester.ensureVisible(lead);
+    await tester.tap(lead);
+    await tester.pumpAndSettle();
+    expect(find.text('RUNNING · 第 1 层 · v1'), findsOneWidget);
+    await tester.tap(find.text('暂停'));
+    await tester.pumpAndSettle();
+    expect(controller.commands, ['node0 pause node1']);
     final toggle = find.textContaining('第 2 层');
     await tester.ensureVisible(toggle);
     await tester.tap(toggle);

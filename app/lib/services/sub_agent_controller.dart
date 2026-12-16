@@ -59,7 +59,7 @@ Map<SubAgentRole, hsr.RoleModel> resolveRoleModels(AppSettings settings) {
 class RemoteDelegation {
   RemoteDelegation(this.sid, this.workspace, this.goal);
   final String sid, workspace, goal;
-  bool dispatched = false;
+  bool _attempted = false;
   static const _channel = MethodChannel('heracles/command');
   Future<String?> activeContext() async {
     final directory = await _channel.invokeMethod<String>('subAgent.directory');
@@ -68,6 +68,7 @@ class RemoteDelegation {
   }
 
   Future<hsr.Data> handle(String name, hsr.Data arguments) async {
+    if (name == 'delegate_task') _attempted = true;
     final result = await _channel
         .invokeMapMethod<String, dynamic>('subAgent.command', {
           'action': 'meta',
@@ -80,16 +81,18 @@ class RemoteDelegation {
     if (result?['ok'] != true) {
       throw StateError(result?['error']?.toString() ?? '子代理服务未就绪');
     }
-    if (name == 'delegate_task') dispatched = true;
     return result!;
   }
 
-  Future<void> afterTurn() async {
-    if (!dispatched) return;
-    final result = await _channel.invokeMapMethod<String, dynamic>(
-      'subAgent.command',
-      {'action': 'suspend', 'workspace': workspace, 'session': sid},
-    );
+  Future<void> afterTurn({bool cancelled = false}) async {
+    if (!_attempted) return;
+    final result = await _channel
+        .invokeMapMethod<String, dynamic>('subAgent.command', {
+          'action': 'suspend',
+          'workspace': workspace,
+          'session': sid,
+          'cancelled': cancelled,
+        });
     if (result?['ok'] != true) {
       throw StateError(result?['error']?.toString() ?? '子任务派发失败');
     }
@@ -149,12 +152,22 @@ class SubAgentHost {
     return session;
   }
 
-  static Future<void> afterTurn(hsr.DelegationSession session) async {
+  static Future<void> afterTurn(
+    hsr.DelegationSession session, {
+    bool cancelled = false,
+  }) async {
     if (session.current == null) {
       _sessions.removeWhere((_, value) => identical(value, session));
       return;
     }
-    if (!session.dispatched) return;
+    if (cancelled || !session.dispatched) {
+      await session.afterTurn(cancelled: cancelled);
+      if (session.finished) {
+        _sessions.removeWhere((_, value) => identical(value, session));
+      }
+      await _notify();
+      return;
+    }
     await _notify();
     await session.afterTurn();
     _ticker ??= Timer.periodic(
@@ -273,7 +286,10 @@ class SubAgentHost {
       if (action == 'meta' || action == 'suspend') {
         final key = (args['workspace'] as String, args['session'] as String);
         if (action == 'suspend') {
-          await afterTurn(_sessions[key]!);
+          final active = _sessions[key];
+          if (active != null) {
+            await afterTurn(active, cancelled: args['cancelled'] == true);
+          }
           return {'ok': true};
         }
         final session = await (_opening[key] ??=
@@ -420,6 +436,31 @@ class SubAgentController {
   }
 
   Future<List<hsr.Data>> getAgents(String sid) => _rows(sid, 'agents');
+  Future<hsr.Data> getAgent(String id) async =>
+      (await getAgents(session)).singleWhere((a) => a['id'] == id);
+  Future<List<hsr.Data>> getMessages(String id, {int limit = 50}) async {
+    if (limit < 0) throw RangeError.value(limit);
+    await getAgent(id);
+    final all = await store.getMessages(id);
+    return all.length <= limit ? all : all.sublist(all.length - limit);
+  }
+
+  Stream<hsr.AgentEvent> watchTaskTree(
+    String rootTaskId, {
+    int after = 0,
+  }) async* {
+    await getTaskTree(rootTaskId);
+    final bus = hsr.EventBus(
+      store,
+      onError: (error, stack) => debugPrint('任务事件读取失败 ${error.runtimeType}'),
+    );
+    try {
+      yield* bus.watchTaskTree(rootTaskId, after: after);
+    } finally {
+      await bus.close();
+    }
+  }
+
   Future<List<hsr.Data>> getPendingApprovals(String sid) =>
       _rows(sid, 'approvals');
   Future<List<hsr.Data>> getTaskTreesBySession(String sid) async {

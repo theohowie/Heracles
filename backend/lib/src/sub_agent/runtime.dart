@@ -95,6 +95,53 @@ class SubAgentRuntime {
   final _timeouts = <String, Timer>{};
   Timer? _heartbeat;
   bool _waiting = false;
+  final _staged = <String>{};
+  int _dispatching = 0;
+
+  /// Hold a new chat batch until the parent has committed its tool results.
+  /// Older siblings may still finish while a new batch is being prepared.
+  Future<Data> stageDelegation(Data args) async {
+    if (_closed || (_checking && !_waiting)) throw StateError('ROOT_CLOSED');
+    _dispatching++;
+    try {
+      final result = await handle('delegate_task', args);
+      _staged.add(result['agent_id'] as String);
+      return result;
+    } finally {
+      _dispatching--;
+      if (_dispatching == 0 && _staged.isEmpty && _waiting) await _schedule();
+    }
+  }
+
+  Future<bool> abortDispatch() async {
+    final parent = root, ids = _staged.toSet();
+    final closed = await store.transaction((r) {
+      final children = r.children(parent);
+      for (final a in children) {
+        if (ids.contains(a['id']) &&
+            !AgentStatus.parse(a['status'] as String).terminal) {
+          r.transition(
+            a['id'] as String,
+            AgentStatus.cancelled,
+            summary: '派发轮次取消',
+          );
+        }
+      }
+      if (children.any((a) => !ids.contains(a['id']))) return false;
+      if (r.agent(parent)['status'] == 'RUNNING') {
+        r.transition(parent, AgentStatus.cancelled);
+      }
+      return true;
+    });
+    _staged.removeAll(ids);
+    if (closed) {
+      await close();
+    } else {
+      await _schedule();
+    }
+    return closed;
+  }
+
   bool _checking = false;
   bool _dirty = false;
   bool _closed = false;
@@ -199,6 +246,7 @@ class SubAgentRuntime {
             ? strings('dependencies')
             : null;
         await store.transaction((r) {
+          if (version != null && r.agent(parent)['version'] != version) return;
           if (deps != null) r.setDependencies(parent, id, deps);
           r.updateTask(parent, id, objective, reason);
         });
@@ -212,7 +260,15 @@ class SubAgentRuntime {
         }
         final resumed = await store.transaction((r) {
           final waiting = r.agent(id)['status'] == 'WAITING_INPUT';
-          r.sendMessage(parent, id, type, content);
+          if (version != null && r.agent(parent)['version'] != version) {
+            return false;
+          }
+          r.sendAgentMessage(
+            fromAgentId: parent,
+            toAgentId: id,
+            type: type,
+            content: content,
+          );
           return waiting && type == 'reply';
         });
         if (resumed) {
@@ -238,6 +294,7 @@ class SubAgentRuntime {
   Future<void> suspend() async {
     final parent = root;
     await store.waitForChildren(parent, _owner);
+    _staged.clear();
     _waiting = true;
     _heartbeat ??= Timer.periodic(
       const Duration(seconds: 30),
@@ -282,12 +339,14 @@ class SubAgentRuntime {
         if (failed.contains(parent)) r.event(parent, 'FAILURE_HANDLED');
         return (rows, failed);
       });
+      if (_dispatching > 0) return;
       final children = tree
           .where((a) => a['parent_agent_id'] == parent)
           .toList();
       if (children.isEmpty) return;
       for (final child in tree) {
         final id = child['id'] as String;
+        if (_staged.contains(id)) continue;
         final sub = tree.where((a) => a['parent_agent_id'] == id).toList();
         final ready = sub.every(
           (a) => AgentStatus.parse(a['status'] as String).terminal,
@@ -307,7 +366,7 @@ class SubAgentRuntime {
       );
       // Cancellation can be immediate while an atomic write is still draining.
       // Its final journal entry must land before publishing a summary.
-      if (done && _actions.isNotEmpty) return;
+      if (done && (_actions.isNotEmpty || _staged.isNotEmpty)) return;
 
       final questions = children
           .where(

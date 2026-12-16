@@ -333,6 +333,27 @@ extension AgentJournal on AgentRepository {
     [id, id],
   );
 
+  void sendAgentMessage({
+    required String fromAgentId,
+    required String toAgentId,
+    required String type,
+    required String content,
+    String? messageId,
+  }) {
+    // Reserved records can only originate in their corresponding state transitions.
+    if (const {
+          'result',
+          'denied',
+          'rework',
+          'previous_result',
+        }.contains(type.trim().toLowerCase()) ||
+        content.trim().isEmpty ||
+        type.trim().isEmpty) {
+      throw StateError('INVALID_MESSAGE');
+    }
+    sendMessage(fromAgentId, toAgentId, type, content, messageId: messageId);
+  }
+
   void sendMessage(
     String from,
     String to,
@@ -357,7 +378,9 @@ extension AgentJournal on AgentRepository {
       [key, root, from, to, type, content, now, now, root],
     );
     event(to, 'MESSAGE', {'message_id': key});
-    if (type == 'reply' && receiver['status'] == 'WAITING_INPUT') {
+    if (type == 'reply' &&
+        receiver['parent_agent_id'] == from &&
+        receiver['status'] == 'WAITING_INPUT') {
       transition(to, AgentStatus.running);
     }
   }

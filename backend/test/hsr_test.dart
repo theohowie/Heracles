@@ -400,6 +400,10 @@ void main() {
             9,
           );
         });
+        final rows = ((await db.dashboard('chat'))['agents'] as List)
+            .cast<Data>();
+        expect(rows.singleWhere((a) => a['id'] == root)['token_used'], 300000);
+        expect(rows.singleWhere((a) => a['id'] == child)['token_used'], 9);
         final exceeded = throwsA(
           isA<StateError>().having(
             (e) => e.message,
@@ -680,6 +684,71 @@ void main() {
         );
       },
     );
+    test(
+      'updated objective keeps the original and delivers the latest reason after reopen',
+      () async {
+        final id = await db.transaction((r) {
+          final id = spawn(r, root, 'initial objective');
+          r.updateTask(root, id, 'replacement', 'superseded reason');
+          r.updateTask(root, id, 'final target', 'focus on section B');
+          return id;
+        });
+        final reopened = SubAgentStore(dir.path);
+        final rows = (await reopened.details(id))['版本'] as List;
+        expect(rows.map((v) => v['objective']), [
+          'initial objective',
+          'replacement',
+          'final target',
+        ]);
+        expect(rows.map((v) => v['version']), [1, 2, 3]);
+        final prompt = await reopened.transaction(
+          (r) => jsonEncode(r.buildContext(id)),
+        );
+        expect(prompt, contains('focus on section B'));
+        expect(prompt, isNot(contains('superseded reason')));
+      },
+    );
+
+    test(
+      'child messages cannot synthesize results or resume their own parent',
+      () async {
+        final ids = await db.transaction((r) {
+          final tree = _treeRoot(r);
+          final lead = spawn(r, tree, 'lead');
+          r.transition(lead, AgentStatus.running);
+          final child = spawn(r, lead, 'child');
+          r.transition(child, AgentStatus.running);
+          r.transition(lead, AgentStatus.waitingInput);
+          r.sendAgentMessage(
+            fromAgentId: child,
+            toAgentId: lead,
+            type: 'reply',
+            content: 'progress',
+          );
+          return [lead, child];
+        });
+        expect((await db.getAgent(ids.first))['status'], 'WAITING_INPUT');
+        for (final reserved in [
+          'result',
+          'previous_result',
+          'rework',
+          'denied',
+        ]) {
+          await expectLater(
+            db.transaction(
+              (r) => r.sendAgentMessage(
+                fromAgentId: ids.last,
+                toAgentId: ids.first,
+                type: reserved,
+                content: 'invalid',
+              ),
+            ),
+            throwsStateError,
+          );
+        }
+        expect(await db.getMessages(ids.first), hasLength(1));
+      },
+    );
     test('TC-037 preserve original completion and cap rework at two', () async {
       final ids = await db.transaction((r) {
         var child = spawn(r, root, 'verify');
@@ -688,8 +757,9 @@ void main() {
           if (i > 0) child = r.rework(root, child, 'try again');
           ids.add(child);
           r.transition(child, AgentStatus.running);
+          r.recordStep(child, 'assistant', 'internal-$i');
           r.submitResult(child, {
-            'summary': 'done',
+            'summary': 'done-$i',
             'status': 'completed',
             'artifacts': [],
             'evidence': ['test'],
@@ -697,6 +767,20 @@ void main() {
         }
         return ids;
       });
+      for (var i = 0; i < ids.length; i++) {
+        final instance = await db.getAgent(ids[i]);
+        expect(instance['version'], i + 1);
+        expect(instance['result_summary'], 'done-$i');
+      }
+      final last = ids.last;
+      final prompt = await db.transaction(
+        (r) => jsonEncode(r.buildContext(last)),
+      );
+      expect(prompt, contains('done-1'));
+      expect(prompt, isNot(contains('internal-1')));
+      final history = (await db.details(last))['历史执行'] as List;
+      expect(history, hasLength(3));
+      expect(history.first['submitted_result'], contains('done-0'));
       await expectLater(
         db.transaction((r) => r.rework(root, ids.last, 'again')),
         throwsA(

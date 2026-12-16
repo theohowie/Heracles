@@ -10,6 +10,12 @@ String _rolePrompt(String role) => switch (role) {
 extension ContextBuilder on AgentRepository {
   List<LLMMessage> buildContext(String id) {
     final a = agent(id), prefix = snapshot(id);
+    final revision = (a['version'] as int) > 1
+        ? _rows(
+            'SELECT reason FROM task_versions WHERE task_id=? AND version=?',
+            [a['task_id'], a['version']],
+          ).firstOrNull
+        : null;
     final deps = _rows(
       '''SELECT t.id,t.status,t.result_summary FROM task_dependencies d JOIN agent_tasks t ON d.depends_on_task_id=t.id WHERE d.task_id=? ORDER BY t.id''',
       [a['task_id']],
@@ -73,8 +79,12 @@ extension ContextBuilder on AgentRepository {
         UserMessage.text(jsonEncode({'parent_messages': inbound})),
       UserMessage.text(
         jsonEncode({
+          'parent_agent_id': a['parent_agent_id'],
           'current_objective': a['objective'],
+          if (revision != null) 'parent_revision_reason': revision['reason'],
           'version': a['version'],
+          'completion_protocol':
+              '已具备作答信息时，直接调用 submit_task_result。填 status、summary、evidence（字符串数组，列出依据或计算过程）、artifacts（无文件填 []）。不要使用 send_agent_message 提交答案，不需要为提交结果申请权限。',
         }),
       ),
     ];
@@ -188,6 +198,13 @@ extension ResultAggregator on AgentRepository {
     );
     event(id, 'CREATED', {'previous': previous});
     transition(id, AgentStatus.queued);
+    final prior = _rows(
+      """SELECT content FROM agent_messages WHERE from_agent_id=? AND to_agent_id=? AND message_type='result' ORDER BY sequence DESC LIMIT 1""",
+      [previous, parent],
+    ).firstOrNull;
+    if (prior != null) {
+      sendMessage(parent, id, 'previous_result', prior['content'] as String);
+    }
     sendMessage(parent, id, 'rework', reason);
     return id;
   }

@@ -210,7 +210,23 @@ extension AgentExecutor on SubAgentRuntime {
               }
             case 'send_agent_message':
               if (args['target_agent_id'] != parent) {
-                if (!canDelegate) throw StateError('UNRELATED_AGENT');
+                if (!canDelegate) {
+                  // Preserve the address check. A mistaken target receives
+                  // nothing, and the model gets a bounded chance to correct.
+                  await store.transaction(
+                    (r) => r.applyCurrent(id, version, () {
+                      r.event(id, 'MESSAGE_REJECTED', {
+                        'reason': 'UNRELATED_AGENT',
+                      });
+                      r.recordStep(
+                        id,
+                        'user',
+                        '消息未发送：目标不是直接父代理。提交任务结果请调用 submit_task_result，不要猜测代理 ID。',
+                      );
+                    }),
+                  );
+                  break;
+                }
                 await _handle(id, name, args, version: version);
                 break;
               }
@@ -218,11 +234,11 @@ extension AgentExecutor on SubAgentRuntime {
                 (r) => r.applyCurrent(
                   id,
                   version,
-                  () => r.sendMessage(
-                    id,
-                    parent,
-                    args['message_type'] as String,
-                    args['content'] as String,
+                  () => r.sendAgentMessage(
+                    fromAgentId: id,
+                    toAgentId: parent,
+                    type: args['message_type'] as String,
+                    content: args['content'] as String,
                   ),
                 ),
               );

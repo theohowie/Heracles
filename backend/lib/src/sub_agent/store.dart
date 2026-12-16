@@ -68,7 +68,7 @@ class SubAgentStore {
       (SELECT COUNT(*) FROM agent_steps s WHERE s.agent_id=a.id AND s.role='assistant') AS steps,
       (SELECT tool_name FROM tool_executions x WHERE x.agent_id=a.id AND x.status='RUNNING' LIMIT 1) AS action
       FROM agent_instances a JOIN agent_tasks t ON a.task_id=t.id
-      LEFT JOIN agent_budgets b ON b.agent_id=a.id
+      LEFT JOIN agent_budgets b ON b.root_task_id=t.root_task_id AND (b.agent_id=a.id OR (a.depth=0 AND b.agent_id IS NULL))
       LEFT JOIN root_sessions rs ON rs.root_agent_id=a.root_agent_id
       WHERE a.session_id=? AND (? IS NULL OR rs.workspace=?)
       AND t.assigned_agent_id=a.id ORDER BY a.rowid DESC""",
@@ -127,14 +127,21 @@ class SubAgentStore {
           a['depth'],
         ],
       ),
-      '版本': r._rows(
-        'SELECT version,objective,reason FROM task_versions WHERE task_id=? ORDER BY version',
+      '版本': r.versions(a['task_id'] as String),
+      '历史执行': r._rows(
+        """SELECT a.id,a.status,a.created_at,a.completed_at,
+        (SELECT m.content FROM agent_messages m WHERE m.from_agent_id=a.id AND m.message_type='result' ORDER BY sequence DESC LIMIT 1) AS submitted_result
+        FROM agent_instances a WHERE a.task_id=? ORDER BY a.rowid""",
+        [a['task_id']],
+      ),
+      '前置任务': r._rows(
+        '''SELECT t.id,t.objective,t.status,t.result_summary FROM task_dependencies d JOIN agent_tasks t ON d.depends_on_task_id=t.id WHERE d.task_id=? ORDER BY d.rowid''',
         [a['task_id']],
       ),
       '步骤': r.steps(id),
       '消息': r.messages(id),
       '工具': r._rows(
-        'SELECT tool_name,status,arguments_json,output_text,error_message FROM tool_executions WHERE agent_id=? ORDER BY rowid',
+        'SELECT tool_name,status,is_side_effect,arguments_json,output_text,error_message FROM tool_executions WHERE agent_id=? ORDER BY rowid',
         [id],
       ),
       '交付物': r._rows(
@@ -192,11 +199,62 @@ class AgentRepository {
       _db.select(sql, args).map((r) => Data.of(r)).toList();
   Data agent(String id) {
     final rows = _rows(
-      'SELECT a.*, t.priority,t.root_task_id,t.objective,t.version,t.result_summary FROM agent_instances a JOIN agent_tasks t ON t.id=a.task_id WHERE a.id=?',
+      'SELECT a.*,t.assigned_agent_id,t.priority,t.root_task_id,t.objective,t.version,t.result_summary FROM agent_instances a JOIN agent_tasks t ON t.id=a.task_id WHERE a.id=?',
       [id],
     );
     if (rows.isEmpty) throw StateError('PARENT_NOT_FOUND');
-    return rows.single;
+    final row = rows.single;
+    if (row.remove('assigned_agent_id') != id) {
+      // A rework rebinds the shared task. The replaced instance must still
+      // report the version and summary that it actually finished with.
+      final event = _rows(
+        'SELECT payload FROM agent_events WHERE agent_id=? AND event_type=? ORDER BY sequence DESC LIMIT 1',
+        [id, row['status']],
+      ).firstOrNull;
+      final terminal = event == null
+          ? const <String, Object?>{}
+          : jsonDecode(event['payload'] as String) as Data;
+      final revision = terminal['version'] == null
+          ? _rows(
+              'SELECT version,objective FROM task_versions WHERE task_id=? AND created_at<=? ORDER BY version DESC LIMIT 1',
+              [row['task_id'], row['completed_at']],
+            ).firstOrNull
+          : null;
+      row['version'] = terminal['version'] ?? revision?['version'] ?? 1;
+      row['objective'] =
+          terminal['objective'] ??
+          revision?['objective'] ??
+          versions(row['task_id'] as String).firstOrNull?['objective'];
+      row['result_summary'] = terminal['summary'];
+    }
+    return row;
+  }
+
+  List<Data> versions(String task) {
+    final versions = _rows(
+      'SELECT version,objective,reason,created_at FROM task_versions WHERE task_id=? ORDER BY version',
+      [task],
+    );
+    // Early v1 databases only wrote revisions on the first edit. Preserve
+    // that original objective from the first immutable context snapshot.
+    if (versions.firstOrNull?['version'] != 1) {
+      final initial = _rows(
+        '''SELECT s.dynamic_context_json,a.created_at FROM agent_context_snapshots s
+        JOIN agent_instances a ON a.id=s.agent_id WHERE a.task_id=? ORDER BY a.rowid,s.rowid LIMIT 1''',
+        [task],
+      ).firstOrNull;
+      if (initial != null) {
+        final original =
+            jsonDecode(initial['dynamic_context_json'] as String) as Data;
+        versions.insert(0, {
+          'version': 1,
+          'objective': original['objective'],
+          'reason': '创建任务',
+          'created_at': initial['created_at'],
+        });
+      }
+    }
+    return versions;
   }
 
   List<Data> children(String parent, {bool creationOrder = false}) => _rows(
@@ -658,6 +716,15 @@ class AgentRepository {
         now,
       ],
     );
+    _db.execute('INSERT INTO task_versions VALUES(?,?,?,?,?,?,?)', [
+      _id(),
+      task,
+      1,
+      objective,
+      '创建任务',
+      parent?['id'] ?? id,
+      now,
+    ]);
     event(id, 'CREATED');
     transition(id, AgentStatus.queued);
     if (parent == null) transition(id, AgentStatus.running);
@@ -715,7 +782,13 @@ class AgentRepository {
       ]);
       expireApprovals(id);
     }
-    event(id, next.sql, {'summary': summary});
+    event(id, next.sql, {
+      'summary': summary,
+      if (next.terminal) ...{
+        'version': a['version'],
+        'objective': a['objective'],
+      },
+    });
   }
 
   List<String> interruptExpired(DateTime now) {

@@ -80,6 +80,28 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
   test(
+    'remote dispatch forwards cancellation even after a rejected call',
+    () async {
+      final commands = <Map>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        commands.add(call.arguments as Map);
+        return {'ok': commands.last['action'] != 'meta'};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final remote = RemoteDelegation('session', 'work', 'goal');
+      await remote.afterTurn();
+      expect(commands, isEmpty);
+      await expectLater(remote.handle('delegate_task', {}), throwsStateError);
+      await remote.afterTurn(cancelled: true);
+      expect(commands.last, {
+        'action': 'suspend',
+        'session': 'session',
+        'workspace': 'work',
+        'cancelled': true,
+      });
+    },
+  );
+  test(
     'offline commands are scoped to the exact paused task and workspace',
     () async {
       final dir = await Directory.systemTemp.createTemp('hsr-ui');
@@ -113,6 +135,11 @@ void main() {
       });
       await expectLater(ui.command(root, 'cancel', child), throwsStateError);
       await _pause(ui.store, child);
+      final tree = (await ui.getAgent(child))['root_task_id'] as String;
+      final first = await ui.watchTaskTree(tree).first;
+      final second = await ui.watchTaskTree(tree, after: first.sequence).first;
+      expect(first.id, isNot(second.id));
+      expect(second.sequence, first.sequence + 1);
       final budget = ((await ui.details(child))['资源消耗'] as List).single;
       expect(budget['模型调用次数'], 0);
       expect(budget['模型调用上限'], 12);
@@ -121,6 +148,8 @@ void main() {
         await SubAgentController.open('other', workspace: 'work'),
       ]) {
         await expectLater(other.details(child), throwsStateError);
+        await expectLater(other.watchTaskTree(tree).first, throwsStateError);
+        await expectLater(other.getMessages(child), throwsStateError);
         await expectLater(
           other.command(root, 'cancel', child),
           throwsStateError,
@@ -130,6 +159,8 @@ void main() {
       await ui.command(root, 'message', child, 'note');
       expect((await ui.store.getAgent(child))['objective'], 'new objective');
       expect(await _message(ui.store, child), 'note');
+      expect((await ui.getMessages(child, limit: 1)).single['content'], 'note');
+      expect(await ui.getMessages(child, limit: 0), isEmpty);
       await ui.command(root, 'cancel', child);
       expect((await ui.store.getAgent(child))['status'], 'CANCELLED');
       expect((await ui.store.getAgent(root))['status'], 'CANCELLED');

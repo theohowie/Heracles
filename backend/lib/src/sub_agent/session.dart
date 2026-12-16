@@ -256,13 +256,20 @@ class DelegationSession {
       throw StateError('INVALID_TASK');
     }
     final runtime = await (_pending ??= _open());
-    final result = await runtime.handle(name, args);
+    final result = name == 'delegate_task'
+        ? await runtime.stageDelegation(args)
+        : await runtime.handle(name, args);
     if (name == 'delegate_task') dispatched = true;
     return result;
   }
 
-  Future<void> afterTurn() async {
-    if (!dispatched) return;
+  Future<void> afterTurn({bool cancelled = false}) async {
+    if (current == null) return;
+    if (cancelled || !dispatched) {
+      if (await current!.abortDispatch()) finished = true;
+      dispatched = false;
+      return;
+    }
     dispatched = false;
     await current!.suspend();
   }
