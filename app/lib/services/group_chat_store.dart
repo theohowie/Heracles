@@ -222,12 +222,18 @@ Stream<String> invokeGroupMemberModel({
   if (meeting != null) {
     if (provider.protocol == ProviderProtocol.openaiResponses) {
       payload['max_output_tokens'] = meeting.limit;
-      if (meeting.jsonMode) payload['text'] = {'format': {'type': 'json_object'}};
+      if (meeting.jsonMode) {
+        payload['text'] = {'format': {'type': 'json_object'}};
+      }
     } else {
       payload['max_tokens'] = meeting.limit;
       if (provider.protocol != ProviderProtocol.anthropic) {
-        if (meeting.jsonMode) payload['response_format'] = {'type':'json_object'};
-        if (meeting.jsonMode) payload['stream_options'] = {'include_usage': true};
+        if (meeting.jsonMode) {
+          payload['response_format'] = {'type': 'json_object'};
+        }
+        if (meeting.includeUsage) {
+          payload['stream_options'] = {'include_usage': true};
+        }
       }
     }
   }

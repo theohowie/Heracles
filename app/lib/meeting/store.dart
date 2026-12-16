@@ -90,16 +90,18 @@ class MeetingStore {
     final parents = {for (final r in rows) r['agent_id']: r['manager_id']};
     final seen = <Object>{agent};
     for (Object? p = manager; p != null; p = parents[p]) {
-      if (!parents.containsKey(p) || !seen.add(p))
+      if (!parents.containsKey(p) || !seen.add(p)) {
         throw ArgumentError('上级不存在或汇报关系形成循环');
+      }
     }
     if (![1, 2].contains(level) ||
         (await tx.query(
           'departments',
           where: 'id=? AND organization_id=?',
           whereArgs: [department, org],
-        )).isEmpty)
+        )).isEmpty) {
       throw ArgumentError('职位或部门无效');
+    }
     final existing = rows.where((r) => r['agent_id'] == agent).firstOrNull;
     await tx.insert('organization_members', {
       'id': existing?['id'] ?? meetingId(),
@@ -178,12 +180,13 @@ class MeetingStore {
             'last_spoken_at': spoken.lastOrNull?['time'],
           }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
-        if (event['type'] == 'meeting.cleared')
+        if (event['type'] == 'meeting.cleared') {
           batch.delete(
             'meeting_messages',
             where: "meeting_id=? AND message_type NOT IN ('summary','minutes')",
             whereArgs: [id],
           );
+        }
         for (final m in messages.where((m) => m['id'] == event['message_id'])) {
           batch.insert('meeting_messages', {
             'id': m['id'],

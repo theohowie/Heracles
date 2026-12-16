@@ -180,4 +180,98 @@ void main() {
     expect(restored.opinions.length, 6);
     expect(restored.status, 'WAITING_APPROVAL');
   });
+  test('new topic cancels every pending private request', () async {
+    final f = Fixture();
+    final ready = Completer<void>(), gate = Completer<void>();
+    final old = <MeetingRequest>[];
+    Stream<String> call(MeetingRequest r) async* {
+      if (r.kind == 'private' && r.system.contains('议题0')) {
+        old.add(r);
+        if (old.length == 3) ready.complete();
+        await gate.future;
+        yield '【结论】过期';
+      } else {
+        yield* f.call(r);
+      }
+    }
+
+    final e = MeetingOrchestrator(config(3), call, sink);
+    final first = e.resume();
+    await ready.future;
+    final second = e.intervene('替换议题', change: true);
+    gate.complete();
+    await Future.wait([first, second]);
+    expect(old.every((r) => r.token.isCancelled), isTrue);
+    expect(e.opinions.length, 6);
+    expect(jsonEncode(e.opinions), isNot(contains('过期')));
+    expect(f.requests.every((r) => r.system.contains('替换议题')), isTrue);
+  });
+  test('direct response bypasses routing and duplicate converges', () async {
+    final f = Fixture();
+    final speakers = <String>[];
+    Stream<String> call(MeetingRequest r) async* {
+      if (r.kind == 'speech') {
+        speakers.add(r.member.id);
+        yield '@同事2 请量化交付风险';
+      } else {
+        yield* f.call(r);
+      }
+    }
+
+    final e = MeetingOrchestrator(config(3), call, sink);
+    await e.resume();
+    expect(f.routes, 1);
+    expect(speakers, ['a0', 'a2']);
+    expect(e.messages.where((m) => m['kind'] == 'speech'), hasLength(1));
+  });
+  test('retry twice then advance past failed member', () async {
+    final f = Fixture();
+    var attempts = 0;
+    Stream<String> call(MeetingRequest r) async* {
+      if (r.kind == 'private' && r.member.id == 'a1') {
+        attempts++;
+        throw TimeoutException('model');
+      }
+      yield* f.call(r);
+    }
+
+    final e = MeetingOrchestrator(config(3), call, sink);
+    await e.resume();
+    expect(attempts, 3);
+    expect(e.opinions.where((o) => o['failed'] == true), hasLength(1));
+    expect(e.status, 'WAITING_APPROVAL');
+  });
+  test('late owner comment restarts minutes and preserves dissent', () async {
+    final f = Fixture();
+    final gate = Completer<void>(), ready = Completer<void>();
+    var count = 0;
+    String prompt = '';
+    Stream<String> call(MeetingRequest r) async* {
+      if (r.kind == 'minutes') {
+        count++;
+        if (count == 1) {
+          yield '草稿';
+          ready.complete();
+          await gate.future;
+          yield '废弃';
+        } else {
+          prompt = r.prompt;
+          yield '【决议建议】延后';
+        }
+      } else {
+        yield* f.call(r);
+      }
+    }
+
+    final e = MeetingOrchestrator(config(3), call, sink);
+    final first = e.resume();
+    await ready.future;
+    final second = e.intervene('补充：需要人工复核');
+    gate.complete();
+    await Future.wait([first, second]);
+    expect(prompt, contains('需要人工复核'));
+    expect(e.messages.last['text'], contains('未确认共识'));
+    expect(e.messages.last['text'], contains('分歧与少数意见'));
+    expect(jsonEncode(e.messages), isNot(contains('废弃')));
+  });
 }

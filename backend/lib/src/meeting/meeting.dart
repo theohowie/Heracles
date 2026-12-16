@@ -38,13 +38,15 @@ class MeetingRequest {
     this.kind,
     this.limit,
     this.token,
-    this.jsonMode,
-  );
+    this.jsonMode, {
+    this.includeUsage = true,
+  });
   final GroupMember member;
   final String system, prompt, kind;
   final int limit;
   final GroupCancelToken token;
   final bool jsonMode;
+  final bool includeUsage;
   int? usage;
 }
 
@@ -103,19 +105,28 @@ class SpeakingScheduler {
   SpeakingScheduler(this.members);
   final List<GroupMember> members;
   String? target(String text) {
+    final explicit = _object(text)?['target_agent_id'];
+    if (members.any((m) => m.id == explicit)) return explicit;
     for (final m
         in members.toList()
           ..sort((a, b) => b.name.length.compareTo(a.name.length))) {
       if (text.contains('@${m.name}') ||
           text.contains('@${m.id}') ||
           RegExp(
-            '(?:target_agent_id|回复|质疑)["+ ：:]*${RegExp.escape(m.id)}',
+            '(?:target_agent_id|回复|质疑)["+ ：:]*(?:${RegExp.escape(m.id)}|${RegExp.escape(m.name)})',
           ).hasMatch(text)) {
         return m.id;
       }
     }
     return null;
   }
+
+  int priority(String reason) => switch (reason) {
+    'DIRECT' => 0,
+    'RISK_ALERT' || 'CORRECTION' => 1,
+    'REBUTTAL' || 'RESPONSIBILITY' => 2,
+    _ => 3,
+  };
 
   static bool duplicate(String text, Iterable<String> past) {
     Set<String> grams(String s) {
@@ -322,6 +333,7 @@ class MeetingOrchestrator {
       t.cancel();
     }
     _held.clear();
+    state.remove('scheduled');
     thinking.clear();
     if (live.isNotEmpty && speaker.isNotEmpty) {
       _message('speech', '$live [已打断]', agent: speaker, interrupted: true);
@@ -464,6 +476,7 @@ class MeetingOrchestrator {
         amount,
         token,
         json && attempt == 0,
+        includeUsage: attempt == 0,
       );
       calls[kind] = (calls[kind] ?? 0) + 1;
       final done = Completer<void>();
@@ -491,8 +504,9 @@ class MeetingOrchestrator {
                 'delta': chunk,
               });
             }
-            if (!done.isCompleted && _estimate(result) >= amount)
+            if (!done.isCompleted && _estimate(result) >= amount) {
               done.complete();
+            }
           },
           onError: (Object err) {
             if (!done.isCompleted) done.completeError(err);
@@ -531,10 +545,11 @@ class MeetingOrchestrator {
       if (attempt < 2 && kind != 'repair') {
         await Future<void>.delayed(Duration(milliseconds: 250 << attempt));
       }
-      if (_valid(e))
+      if (_valid(e)) {
         state['failed'][id] = failure is TimeoutException
             ? 'TIMEOUT'
             : 'FAILED';
+      }
     }
     return null;
   }
@@ -648,6 +663,7 @@ class MeetingOrchestrator {
 
   void _phase(int p) {
     state['phase'] = p;
+    state.remove('scheduled');
     _message('phase', '进入${phaseLabels[p]}');
     _event('meeting.phase_changed');
   }
@@ -733,11 +749,16 @@ class MeetingOrchestrator {
       return;
     }
     final last = _history
-        .where((m) => ['speech', 'owner', 'alert'].contains(m['kind']))
+        .where(
+          (m) =>
+              !m['interrupted'] &&
+              ['initial', 'speech', 'owner', 'alert'].contains(m['kind']),
+        )
         .lastOrNull;
     String? id =
         forced ?? (last == null ? null : scheduler.target(last['text']));
     String focus = '直接回应点名';
+    String reason = 'DIRECT';
     if (!eligible.any((m) => m.id == id)) {
       final recent = _history
           .where((m) => m['kind'] != 'phase')
@@ -751,13 +772,18 @@ class MeetingOrchestrator {
         host,
         'route',
         '已讨论要点：${recent.map((m) => _clip(m["text"], 120)).join("\n")}\n候选及配额：${eligible.map((m) => "${m.id} ${m.name} ${q[m.id]}").join(",")}。'
-            '按风险纠错、职责、补充优先级选择一位。${state["style"] == "DEBATE" ? "优先反驳" : "鼓励不同角度"}。无新增分歧则 NONE。输出 JSON next_speaker_id,reason,focus_question。',
+            '按风险纠错、职责、补充优先级选择一位。${switch (state["style"]) {
+              "DEBATE" => "优先反驳",
+              "FREE_DISCUSSION" => "鼓励不同角度",
+              _ => "按职责推动收敛",
+            }}。无新增分歧则 NONE。输出 JSON next_speaker_id,reason (RISK_ALERT/CORRECTION/RESPONSIBILITY/REBUTTAL/ADDITION),focus_question。',
         limit: 128,
       );
       if (!_valid(e)) return;
       final decision = _object(route ?? '');
       id = decision?['next_speaker_id']?.toString();
-      focus = '${decision?["reason"]} ${decision?["focus_question"]}';
+      reason = decision?['reason']?.toString() ?? 'ADDITION';
+      focus = '$reason ${decision?["focus_question"] ?? "请补充新证据或指出尚未解决的分歧"}';
       if (id == 'NONE' || route == 'NONE' || route == null) {
         _phase(3);
         return;
@@ -766,7 +792,16 @@ class MeetingOrchestrator {
     final next =
         eligible.where((m) => m.id == id).firstOrNull ?? eligible.first;
     state['round']++;
+    state['priority'] = scheduler.priority(reason);
+    state['focus'] = focus;
+    state['scheduled'] = next.id;
+    _event('meeting.scheduled', {
+      'actor': next.id,
+      'priority': state['priority'],
+      'reason': reason,
+    });
     await _speak(e, next, focus);
+    if (_valid(e)) state.remove('scheduled');
   }
 
   String _record() => [
@@ -813,10 +848,15 @@ class MeetingOrchestrator {
         } else if (pending.isEmpty) {
           _phase(2);
         } else {
-          final m = pending.first;
+          final m =
+              pending.where((a) => a.id != state['last']).firstOrNull ??
+              pending.first;
           final o = _initial.firstWhere((o) => o['agent'] == m.id);
           final text = opinionText(o);
-          if (state['polish'] == true && !o['failed']) {
+          if (state['polish'] == true &&
+              !o['failed'] &&
+              quotas[m.id]! > 0 &&
+              m.id != state['last']) {
             await _speak(e, m, text, kind: 'initial', detail: o);
           } else {
             _message('initial', text, agent: m.id, detail: o);
@@ -828,6 +868,7 @@ class MeetingOrchestrator {
                 .where(
                   (a) =>
                       a.id != m.id &&
+                      (pending.length != 2 || pending.last.id != a.id) &&
                       quotas[a.id]! > 1 &&
                       RegExp('测试|风险|QA').hasMatch(a.persona + a.name),
                 )

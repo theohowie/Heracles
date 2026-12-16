@@ -29,12 +29,13 @@ class _Organizations extends State<OrganizationPage> {
         ? <MeetingRow>[]
         : await db.departments(selected);
     final people = selected == null ? <MeetingRow>[] : await db.staff(selected);
-    if (mounted && org == selected)
+    if (mounted && org == selected) {
       setState(() {
         orgs = rows;
         departments = teams;
         staff = people;
       });
+    }
   }
 
   Future<void> add({
@@ -194,9 +195,10 @@ class _Organizations extends State<OrganizationPage> {
       );
       await refresh();
     } on ArgumentError catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(error.message)));
+      }
     }
   }
 

@@ -398,7 +398,9 @@ class MeetingRoom extends StatefulWidget {
     this.store, {
     super.key,
     this.start = false,
+    this.model,
   });
+  final MeetingModel? model;
   final SettingsController settings;
   final MeetingRow data;
   final MeetingStore store;
@@ -436,14 +438,15 @@ class _Room extends State<MeetingRoom> {
     super.initState();
     engine = MeetingOrchestrator(
       widget.data,
-      (r) => invokeGroupMemberModel(
-        settings: widget.settings.value,
-        member: r.member,
-        systemPrompt: r.system,
-        messages: [GroupTurnPromptMessage(role: 'user', content: r.prompt)],
-        cancelToken: r.token,
-        meeting: r,
-      ),
+      widget.model ??
+          (r) => invokeGroupMemberModel(
+            settings: widget.settings.value,
+            member: r.member,
+            systemPrompt: r.system,
+            messages: [GroupTurnPromptMessage(role: 'user', content: r.prompt)],
+            cancelToken: r.token,
+            meeting: r,
+          ),
       widget.store.save,
       notify: (v) {
         if (!mounted) return;
@@ -549,10 +552,11 @@ class _Room extends State<MeetingRoom> {
                   label: const Text('转为任务草稿'),
                   onPressed: () async {
                     await Clipboard.setData(ClipboardData(text: text));
-                    if (mounted)
+                    if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('已复制决议，可粘贴到任务草稿')),
                       );
+                    }
                   },
                 ),
             ],
@@ -592,7 +596,11 @@ class _Room extends State<MeetingRoom> {
               ListTile(
                 title: Text(_statuses[e.status]!),
                 subtitle: Text(
-                  '下一位：${s["forced"] == null ? "动态调度" : name(s["forced"])}',
+                  s["forced"] != null
+                      ? 'P0 · ${name(s["forced"])}'
+                      : e.running && s["scheduled"] != null
+                      ? 'P${s["priority"]} · ${name(s["scheduled"])}\n${s["focus"]}'
+                      : '下一位：动态调度',
                 ),
               ),
               for (final m in e.members)
@@ -673,7 +681,7 @@ class _Room extends State<MeetingRoom> {
                 padding: const EdgeInsets.all(12),
                 itemCount: e.messages.length + (active ? 1 : 0),
                 itemBuilder: (_, i) {
-                  if (active && i == 0)
+                  if (active && i == 0) {
                     return bubble(
                       name(e.speaker),
                       ValueListenableBuilder<String>(
@@ -682,6 +690,7 @@ class _Room extends State<MeetingRoom> {
                             Text(text.isEmpty ? '…' : text),
                       ),
                     );
+                  }
                   return card(
                     e.messages[e.messages.length - 1 - i + (active ? 1 : 0)],
                   );
