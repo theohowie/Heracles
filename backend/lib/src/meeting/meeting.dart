@@ -246,6 +246,13 @@ class MeetingOrchestrator {
   late final SpeakingScheduler scheduler;
   final _tokens = <GroupCancelToken>{};
   final _held = <String, int>{};
+  Completer<void>? _budgetReleased;
+
+  void _releaseBudgetWaiters() {
+    _budgetReleased?.complete();
+    _budgetReleased = null;
+  }
+
   final thinking = <String>{};
   Future<void> _writes = Future.value();
   Timer? _timer;
@@ -321,6 +328,7 @@ class MeetingOrchestrator {
       'reply_to': _history.lastOrNull?['id'],
     };
     messages.add(msg);
+    if (kind == 'speech') state.remove('scheduled');
     if (agent != null) state['last'] = agent;
     _event('agent.message_committed', {
       'message_id': msg['id'],
@@ -343,6 +351,7 @@ class MeetingOrchestrator {
       t.cancel();
     }
     _held.clear();
+    _releaseBudgetWaiters();
     state.remove('scheduled');
     thinking.clear();
     if (live.isNotEmpty && speaker.isNotEmpty) {
@@ -465,6 +474,12 @@ class MeetingOrchestrator {
     final cap = max(512, (soft * 2 / members.length).ceil());
     for (int attempt = 0; attempt <= (kind == 'repair' ? 0 : 2); attempt++) {
       if (!_valid(e)) return null;
+      // Other workers reserve their maximum output, but often use much less.
+      // Do not fail a queued participant just because those calls are pending.
+      while (!summary && _held.isNotEmpty && _remaining < input + 24) {
+        await (_budgetReleased ??= Completer<void>()).future;
+        if (!_valid(e)) return null;
+      }
       final available = summary
           ? budget - usage
           : min(_remaining, cap - ((costs[id] ?? 0) as int));
@@ -491,6 +506,7 @@ class MeetingOrchestrator {
       calls[kind] = (calls[kind] ?? 0) + 1;
       final done = Completer<void>();
       String result = '';
+      var remainingBytes = (amount * 2.5).floor();
       token.addListener(() {
         if (!done.isCompleted) done.complete();
       });
@@ -505,16 +521,29 @@ class MeetingOrchestrator {
                 public && turn != state['turn']) {
               return;
             }
-            result += chunk;
+            // A server can ignore max_tokens or deliver its whole response in
+            // one SSE frame. Bound the text before publishing any of it.
+            final bytes = utf8.encode(chunk);
+            final clipped = bytes.length > remainingBytes;
+            var accepted = chunk;
+            if (clipped) {
+              var end = remainingBytes;
+              while (end > 0 && (bytes[end] & 0xc0) == 0x80) {
+                end--;
+              }
+              accepted = utf8.decode(bytes.sublist(0, end));
+            }
+            remainingBytes -= bytes.length;
+            result += accepted;
             if (public) {
               live = result;
               notify?.call({
                 'type': 'agent.token_delta',
                 'turn_id': turn,
-                'delta': chunk,
+                'delta': accepted,
               });
             }
-            if (!done.isCompleted && _estimate(result) >= amount) {
+            if (!done.isCompleted && remainingBytes <= 0) {
               done.complete();
             }
           },
@@ -535,6 +564,7 @@ class MeetingOrchestrator {
         unawaited(sub?.cancel());
         if (_valid(e)) {
           _held.remove(id);
+          _releaseBudgetWaiters();
           final spend = req.usage ?? (input + _estimate(result));
           if (req.usage == null) state['estimated'] = true;
           state['usage'] += spend;
@@ -647,6 +677,7 @@ class MeetingOrchestrator {
           'index': index,
           'revision': state['revision'],
           'version': version,
+          'topic': topic,
           'time': _now,
           ...?parsed,
           if (parsed == null) 'conclusion': raw ?? '未获得观点',
@@ -749,6 +780,13 @@ class MeetingOrchestrator {
   Future<void> _discussion(int e) async {
     final forced = state.remove('forced');
     final q = quotas;
+    final scheduled = state['scheduled'];
+    if (forced == null && scheduled != null && (q[scheduled] ?? 0) > 0) {
+      final member = members.firstWhere((m) => m.id == scheduled);
+      await _speak(e, member, state['focus']);
+      if (_valid(e)) state.remove('scheduled');
+      return;
+    }
     final eligible = members
         .where((m) => q[m.id]! > 0 && (m.id != state['last'] || m.id == forced))
         .toList();
@@ -805,11 +843,12 @@ class MeetingOrchestrator {
     state['priority'] = scheduler.priority(reason);
     state['focus'] = focus;
     state['scheduled'] = next.id;
-    _event('meeting.scheduled', {
+    await _event('meeting.scheduled', {
       'actor': next.id,
       'priority': state['priority'],
       'reason': reason,
     });
+    if (!_valid(e)) return;
     await _speak(e, next, focus);
     if (_valid(e)) state.remove('scheduled');
   }
@@ -894,14 +933,16 @@ class MeetingOrchestrator {
         await _collect(e);
         if (!_valid(e)) return;
         if (state['land'] == true || usage >= soft) return;
-        final summary = await _report(
-          e,
-          'summary',
-          '${_record()}\n概括本议程的共识、分歧、观点变化和风险。',
-          300,
-        );
-        if (!_valid(e)) return;
-        _message('summary', summary ?? _record(), agent: host.id);
+        if (_history.lastOrNull?['kind'] != 'summary') {
+          final summary = await _report(
+            e,
+            'summary',
+            '${_record()}\n概括本议程的共识、分歧、观点变化和风险。',
+            300,
+          );
+          if (!_valid(e)) return;
+          _message('summary', summary ?? _record(), agent: host.id);
+        }
         if (state['land'] == true || usage >= soft) return;
         if (index + 1 < state['agenda'].length) {
           state['index']++;

@@ -254,38 +254,42 @@ Stream<String> invokeGroupMemberModel({
   final stream = resp.data?.stream;
   if (stream == null) return;
 
-  final lineBuffer = StringBuffer();
-  await for (final chunk in stream.cast<List<int>>().transform(utf8.decoder)) {
+  // Providers may close immediately after the usage event without a newline.
+  final lines = stream.cast<List<int>>()
+      .transform(utf8.decoder)
+      .transform(const LineSplitter());
+  int? inputTokens;
+  await for (final rawLine in lines) {
     if (cancelToken.isCancelled) return;
-    lineBuffer.write(chunk);
-    final raw = lineBuffer.toString();
-    final parts = raw.split('\n');
-    lineBuffer
-      ..clear()
-      ..write(parts.removeLast());
-
-    for (final rawLine in parts) {
-      final line = rawLine.trim();
-      if (!line.startsWith('data:')) continue;
-      final data = line.substring(5).trim();
-      if (data.isEmpty || data == '[DONE]') continue;
-      try {
-        final obj = jsonDecode(data);
-        if (obj is! Map) continue;
-        if (meeting != null) {
-          final envelope = obj['response'] ?? obj['message'];
-          final usage = obj['usage'] ?? (envelope is Map ? envelope['usage'] : null);
-          if (usage is Map) {
-            meeting.usage = usage['total_tokens'] ??
-                (usage['input_tokens'] ?? meeting.usage ?? 0) + (usage['output_tokens'] ?? 0);
-          }
-        }
-        final delta = _extractStreamDelta(obj, provider.protocol);
-        if (delta != null && delta.isNotEmpty) {
-          yield delta;
-        }
-      } catch (_) {}
+    final line = rawLine.trim();
+    if (!line.startsWith('data:')) continue;
+    final data = line.substring(5).trim();
+    if (data.isEmpty || data == '[DONE]') continue;
+    final dynamic obj;
+    try {
+      obj = jsonDecode(data);
+    } on FormatException {
+      continue;
     }
+    if (obj is! Map) continue;
+    if (meeting != null) {
+      final envelope = obj['response'] ?? obj['message'];
+      final usage = obj['usage'] ?? (envelope is Map ? envelope['usage'] : null);
+      if (usage is Map) {
+        final total = usage['total_tokens'];
+        final input = usage['input_tokens'];
+        final output = usage['output_tokens'];
+        if (input is int && input >= 0) inputTokens = input;
+        if (total is int && total > 0) {
+          meeting.usage = total;
+        } else if (inputTokens != null && output is int && output > 0) {
+          // Anthropic sends cumulative output counts in message_delta.
+          meeting.usage = inputTokens + output;
+        }
+      }
+    }
+    final delta = _extractStreamDelta(obj, provider.protocol);
+    if (delta != null && delta.isNotEmpty) yield delta;
   }
 }
 

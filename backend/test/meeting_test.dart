@@ -53,6 +53,105 @@ class Fixture {
 }
 
 void main() {
+  test(
+    'resume a granted turn without rerouting or skipping the final round',
+    () async {
+      final f = Fixture();
+      MeetingRow? granted, spoken, summarized;
+      final initial = MeetingOrchestrator(config(3)..['rounds'] = 1, f.call, (
+        s,
+        event,
+      ) async {
+        if (event['type'] == 'meeting.scheduled') granted = s;
+        if (event['type'] == 'agent.message_committed') {
+          final kind = s['messages'].last['kind'];
+          if (kind == 'speech') spoken = s;
+          if (kind == 'summary') summarized = s;
+        }
+      });
+      await initial.resume();
+      for (final checkpoint in [granted!, spoken!, summarized!]) {
+        final models = Fixture();
+        final recovered = MeetingOrchestrator(
+          checkpoint..['status'] = 'PAUSED',
+          models.call,
+          sink,
+        );
+        await recovered.resume();
+        expect(models.routes, 0);
+        expect(models.public, identical(checkpoint, granted) ? 1 : 0);
+        expect(
+          models.requests.where((r) => r.kind == 'summary'),
+          hasLength(identical(checkpoint, summarized) ? 0 : 1),
+        );
+        expect(
+          recovered.messages.where((m) => m['kind'] == 'speech'),
+          hasLength(1),
+        );
+        expect(
+          recovered.messages.where((m) => m['kind'] == 'summary'),
+          hasLength(1),
+        );
+        expect(recovered.status, 'WAITING_APPROVAL');
+      }
+    },
+  );
+  test(
+    'a single oversized stream frame is bounded before UI and storage',
+    () async {
+      final f = Fixture();
+      final deltas = StringBuffer();
+      int limit = 0;
+      Stream<String> call(MeetingRequest r) async* {
+        if (r.kind == 'speech') {
+          limit = r.limit;
+          yield '审议🌿' * 4096;
+          return;
+        }
+        yield* f.call(r);
+      }
+
+      late MeetingOrchestrator engine;
+      engine = MeetingOrchestrator(
+        config(3)..['rounds'] = 1,
+        call,
+        sink,
+        notify: (event) {
+          if (event['type'] == 'agent.token_delta' && engine.phase == 2) {
+            deltas.write(event['delta']);
+          }
+        },
+      );
+      await engine.resume();
+      final speech =
+          engine.messages.singleWhere((m) => m['kind'] == 'speech')['text']
+              as String;
+      expect(speech, isNotEmpty);
+      expect(deltas.toString(), speech);
+      expect(speech, isNot(contains('�')));
+      expect(utf8.encode(speech).length, lessThanOrEqualTo(limit * 2.5));
+    },
+  );
+  test(
+    'pending output reservations do not drop affordable private calls',
+    () async {
+      final f = Fixture();
+      Stream<String> cheap(MeetingRequest r) async* {
+        await for (final chunk in f.call(r)) {
+          r.usage = 70;
+          yield chunk;
+        }
+      }
+
+      final engine = MeetingOrchestrator(config(4, budget: 1800), cheap, sink);
+      await engine.resume();
+      expect(f.requests.where((r) => r.kind == 'private'), hasLength(4));
+      expect(
+        engine.opinions.where((o) => o['phase'] == 0 && o['failed'] == true),
+        isEmpty,
+      );
+    },
+  );
   test('member IDs alone are not consensus or recommendations', () async {
     final f = Fixture();
     Stream<String> call(MeetingRequest r) async* {

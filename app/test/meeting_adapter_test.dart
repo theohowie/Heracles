@@ -70,7 +70,7 @@ void main() {
                 ProviderProtocol.anthropic => [
                   {
                     'message': {
-                      'usage': {'input_tokens': 20, 'output_tokens': 0},
+                      'usage': {'input_tokens': 20, 'output_tokens': 1},
                     },
                   },
                   {
@@ -83,7 +83,7 @@ void main() {
                 ],
               };
               final bytes = utf8.encode(
-                chunks.map((c) => 'data: ${jsonEncode(c)}\n\n').join(),
+                chunks.map((c) => 'data: ${jsonEncode(c)}').join('\r\n\r\n'),
               );
               handler.resolve(
                 Response<ResponseBody>(

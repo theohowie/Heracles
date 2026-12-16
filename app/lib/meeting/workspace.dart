@@ -219,6 +219,7 @@ class _SetupState extends State<_Setup> {
     String label, {
     String initial = '',
     int? minimum,
+    int? maximum,
     bool required = false,
     int lines = 1,
   }) => TextFormField(
@@ -228,6 +229,17 @@ class _SetupState extends State<_Setup> {
     keyboardType: minimum == null ? null : TextInputType.number,
     validator: (s) => minimum != null && (int.tryParse(s ?? '') ?? 0) < minimum
         ? '最小值 $minimum'
+        : maximum != null && (int.tryParse(s ?? '') ?? 0) > maximum
+        ? '最大值 $maximum'
+        : key == 'agenda' &&
+              (s ?? '')
+                  .split('\n')
+                  .any(
+                    (line) =>
+                        line.trim().isNotEmpty &&
+                        line.split(RegExp('[|｜]')).first.trim().isEmpty,
+                  )
+        ? '每条议程都需要标题'
         : required && (s ?? '').trim().isEmpty
         ? '请填写$label'
         : null,
@@ -328,6 +340,13 @@ class _SetupState extends State<_Setup> {
               ),
               field('rounds', '每项讨论轮次', initial: '5', minimum: 1),
               field('budget', '总 Token 预算', initial: '30000', minimum: 500),
+              field(
+                'reserve',
+                '总结预留比例（%）',
+                initial: '15',
+                minimum: 1,
+                maximum: 99,
+              ),
               field('timeout', '会议时限（秒）', initial: '1800', minimum: 1),
               SwitchListTile(
                 title: const Text('决议需我审批'),
@@ -374,6 +393,7 @@ class _SetupState extends State<_Setup> {
                       style: style,
                       rounds: int.parse(values['rounds']!),
                       budget: int.parse(values['budget']!),
+                      reserve: int.parse(values['reserve']!) / 100,
                       timeout: int.parse(values['timeout']!),
                       approval: approval,
                       polish: polish,
@@ -666,16 +686,44 @@ class _Room extends State<MeetingRoom> {
                     e.clearChat();
                   },
                 ),
-              for (final o in e.opinions.where((o) => o['phase'] == 3))
+              for (final o in e.opinions.where(
+                (o) =>
+                    o['phase'] == 0 &&
+                    (o['index'] != e.index ||
+                        e.phase != 0 ||
+                        e.status == 'TERMINATED'),
+              ))
                 ExpansionTile(
-                  title: Text('${name(o["agent"])} · 议程 ${o["index"] + 1} 复审'),
+                  title: Text(
+                    '${name(o["agent"])} · 议程 ${o["index"] + 1} 观点演变',
+                  ),
+                  subtitle: Text(
+                    o['topic'] ?? '议程记录',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   children: [
                     ListTile(
-                      title: Text(e.opinionText(o)),
-                      subtitle: Text(
-                        '${o["change_reason"] ?? ""} ${o["weak_justification"] ? "依据不足" : ""}\n异议：${o["disagreements"] ?? "—"}\n风险：${o["risks"] ?? "—"}',
-                      ),
+                      title: const Text('初始观点'),
+                      subtitle: SelectableText(e.opinionText(o)),
                     ),
+                    for (final review in e.opinions.where(
+                      (r) =>
+                          r['phase'] == 3 &&
+                          r['agent'] == o['agent'] &&
+                          r['index'] == o['index'] &&
+                          r['revision'] == o['revision'],
+                    ))
+                      ListTile(
+                        title: Text(
+                          '复审 ${review["version"] + 1} · ${review["failed"] == true
+                              ? "未取得结果"
+                              : review["opinion_changed"] == true
+                              ? "立场已修改"
+                              : "未声明修改"}',
+                        ),
+                        subtitle: SelectableText(e.opinionText(review)),
+                      ),
                   ],
                 ),
             ],
