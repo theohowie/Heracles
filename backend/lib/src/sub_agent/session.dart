@@ -378,6 +378,7 @@ class DelegationSession {
                   ]
                 : null,
           ),
+          store: store,
         );
         if (!await _recordWake(store, id, reply, watch.elapsedMilliseconds)) {
           throw StateError('BUDGET_EXCEEDED');

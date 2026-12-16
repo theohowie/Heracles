@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:dart_agent_core/dart_agent_core.dart';
 import 'package:heracles_backend/heracles_backend.dart';
 import 'package:heracles_backend/src/sub_agent/resources.dart';
+import 'package:heracles_backend/src/sub_agent/store.dart';
+import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -12,6 +14,18 @@ void main() {
       test(
         'TC-034 ${provider.name} stream=$streaming propagates 429 and 503 headers',
         () async {
+          final dir = await Directory.systemTemp.createTemp('hsr-retry-');
+          addTearDown(() => dir.delete(recursive: true));
+          final store = SubAgentStore(dir.path);
+          void checkReleased() {
+            final db = sqlite3.open(store.path);
+            try {
+              expect(db.select('SELECT * FROM runtime_tickets'), isEmpty);
+            } finally {
+              db.close();
+            }
+          }
+
           final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
           addTearDown(() => server.close(force: true));
           var requests = 0;
@@ -40,6 +54,7 @@ void main() {
           final delays = <Duration>[];
           final limiter = ProviderRateLimiter(
             sleep: (delay) async {
+              checkReleased();
               delays.add(delay);
             },
           );
@@ -56,7 +71,7 @@ void main() {
               } else {
                 await client.generate(messages, modelConfig: model);
               }
-            }),
+            }, store: store),
             throwsA(
               isA<TransientModelError>().having(
                 (e) => e.status,
@@ -65,6 +80,7 @@ void main() {
               ),
             ),
           );
+          checkReleased();
           expect(requests, 4);
           expect(delays.map((d) => d.inSeconds), [2, 3, 4]);
         },

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:dart_agent_core/dart_agent_core.dart';
 import 'package:dio/dio.dart';
+import 'package:sqlite3/sqlite3.dart';
 import 'package:heracles_backend/src/sub_agent/runtime.dart';
 import 'package:heracles_backend/src/sub_agent/resources.dart';
 import 'package:heracles_backend/src/sub_agent/agent_manager.dart';
@@ -918,84 +919,141 @@ void main() {
     );
   });
 
-  test(
-    'TC-033 two approved workers serialize read-modify-write on disk',
-    () async {
-      final file = File('${dir.path}/shared.txt');
-      await file.writeAsString('');
-      var active = 0, peak = 0;
-      final entered = Completer<void>(), release = Completer<void>();
-      start(
-        _Model((prompt, _) async {
-          if (prompt.contains('committed')) return _result();
-          final mark = prompt.contains('alpha') ? 'A' : 'B';
-          return _call('request_permission_escalation', {
-            'tool_name': 'write_file',
-            'reason': 'save',
-            'resource_scope': 'shared.txt',
-            'arguments': {'path': 'shared.txt', 'content': mark},
-          });
-        }),
-        tools: [
-          RegisteredTool(
-            Tool(name: 'write_file', description: 'save', parameters: {}),
-            (args, token) async {
-              active++;
-              if (active > peak) peak = active;
-              try {
-                final before = await file.readAsString();
-                if (!entered.isCompleted) entered.complete();
-                await release.future;
-                await file.writeAsString(
-                  '$before${args['content']}',
-                  flush: true,
-                );
-                return 'committed';
-              } finally {
-                active--;
-              }
-            },
-            level: LockLevel.pathExclusive,
-            sideEffect: true,
-            path: (args) => file.path,
-          ),
-        ],
-      );
-      final a = await spawn('alpha'), b = await spawn('beta');
-      await runtime.suspend();
-      var pending = <Data>[];
-      for (var i = 0; i < 150 && pending.length < 2; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        pending = await store.getPendingApprovals('s');
-      }
-      expect(pending, hasLength(2));
-      Future<void> approve(String id) => runtime.resolveApproval(
-        pending.singleWhere((row) => row['agent_id'] == id)['id'] as String,
-        approved: true,
-      );
-      final first = approve(a);
-      await entered.future.timeout(const Duration(seconds: 5));
-      final second = approve(b);
-      try {
-        for (
-          var i = 0;
-          i < 100 && (await store.getAgent(b))['status'] == 'WAITING_APPROVAL';
-          i++
-        ) {
+  for (final mode in ['serialize', 'pauseWaiter', 'pauseAll']) {
+    final pauseWaiter = mode != 'serialize';
+    final pauseAll = mode == 'pauseAll';
+    test(
+      pauseAll
+          ? 'TC-033 pause all removes waiters while draining the active write'
+          : pauseWaiter
+          ? 'TC-033 pause removes a queued writer before the holder returns'
+          : 'TC-033 two approved workers serialize read-modify-write on disk',
+      () async {
+        final file = File('${dir.path}/shared.txt');
+        await file.writeAsString('');
+        var active = 0, peak = 0;
+        final entered = Completer<void>(), release = Completer<void>();
+        start(
+          _Model((prompt, _) async {
+            if (prompt.contains('committed')) return _result();
+            final mark = prompt.contains('alpha') ? 'A' : 'B';
+            return _call('request_permission_escalation', {
+              'tool_name': 'write_file',
+              'reason': 'save',
+              'resource_scope': 'shared.txt',
+              'arguments': {'path': 'shared.txt', 'content': mark},
+            });
+          }),
+          tools: [
+            RegisteredTool(
+              Tool(name: 'write_file', description: 'save', parameters: {}),
+              (args, token) async {
+                active++;
+                if (active > peak) peak = active;
+                try {
+                  final before = await file.readAsString();
+                  if (!entered.isCompleted) entered.complete();
+                  await release.future;
+                  expect(token.isCancelled, isFalse);
+                  await file.writeAsString(
+                    '$before${args['content']}',
+                    flush: true,
+                  );
+                  return 'committed';
+                } finally {
+                  active--;
+                }
+              },
+              level: LockLevel.pathExclusive,
+              sideEffect: true,
+              path: (args) => file.path,
+            ),
+          ],
+        );
+        final a = await spawn('alpha'), b = await spawn('beta');
+        await runtime.suspend();
+        var pending = <Data>[];
+        for (var i = 0; i < 150 && pending.length < 2; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 20));
+          pending = await store.getPendingApprovals('s');
         }
-        expect((await store.getAgent(b))['status'], 'RUNNING');
-        expect(((await store.details(b))['工具'] as List), isEmpty);
-      } finally {
-        release.complete();
-        await Future.wait([first, second]);
-      }
-      final children = await done.future.timeout(const Duration(seconds: 8));
-      expect(children.map((a) => a['status']), everyElement('COMPLETED'));
-      expect(peak, 1);
-      expect(await file.readAsString(), 'AB');
-    },
-  );
+        expect(pending, hasLength(2));
+        Future<void> approve(String id) => runtime.resolveApproval(
+          pending.singleWhere((row) => row['agent_id'] == id)['id'] as String,
+          approved: true,
+        );
+        final first = approve(a);
+        await entered.future.timeout(const Duration(seconds: 5));
+        final second = approve(b);
+        try {
+          for (
+            var i = 0;
+            i < 100 &&
+                (await store.getAgent(b))['status'] == 'WAITING_APPROVAL';
+            i++
+          ) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+          expect((await store.getAgent(b))['status'], 'RUNNING');
+          expect(((await store.details(b))['工具'] as List), isEmpty);
+          if (pauseWaiter) {
+            final db = sqlite3.open(store.path);
+            try {
+              bool queued() => db
+                  .select('SELECT ticket FROM runtime_tickets WHERE granted=0')
+                  .isNotEmpty;
+              for (var n = 0; n < 100 && !queued(); n++) {
+                await Future<void>.delayed(const Duration(milliseconds: 20));
+              }
+              expect(queued(), isTrue);
+              if (pauseAll) {
+                final paused = runtime.controlAll(cancel: false);
+                await second.timeout(const Duration(seconds: 3));
+                expect(queued(), isFalse);
+                expect((await store.getAgent(a))['status'], 'RUNNING');
+                expect(active, 1);
+                release.complete();
+                await paused.timeout(const Duration(seconds: 3));
+                expect((await store.getAgent(a))['status'], 'PAUSED');
+                expect((await store.getAgent(b))['status'], 'PAUSED');
+                expect(
+                  ((await store.details(a))['工具'] as List)
+                      .single['output_text'],
+                  'committed',
+                );
+                expect(((await store.details(b))['工具'] as List), isEmpty);
+                expect(await file.readAsString(), 'A');
+                expect(db.select('SELECT * FROM runtime_tickets'), isEmpty);
+                return;
+              }
+              await runtime
+                  .control(b, 'pause')
+                  .timeout(const Duration(seconds: 3));
+              expect(queued(), isFalse);
+              expect((await store.getAgent(b))['status'], 'PAUSED');
+              expect(((await store.details(b))['工具'] as List), isEmpty);
+              await runtime.control(b, 'cancel');
+            } finally {
+              db.close();
+            }
+          }
+        } finally {
+          if (!release.isCompleted) release.complete();
+          await Future.wait([first, second]);
+        }
+        final children = await done.future.timeout(const Duration(seconds: 8));
+        expect(
+          children.map((a) => a['status']),
+          unorderedEquals([
+            'COMPLETED',
+            pauseWaiter ? 'CANCELLED' : 'COMPLETED',
+          ]),
+        );
+        expect(peak, 1);
+        expect(await file.readAsString(), pauseWaiter ? 'A' : 'AB');
+      },
+    );
+  }
 
   test(
     'cancel while approved write drains journals before final wake',

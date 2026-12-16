@@ -91,6 +91,9 @@ class SubAgentRuntime {
   final _approvedActions = <String, Future<void>>{};
   final _models = <String, CancelToken>{};
   final _actions = <String, CancelToken>{};
+  // Waiting for exclusive access is interruptible. Once a tool starts, pause
+  // waits for the atomic operation and its journal entry to finish together.
+  final _waitingForLock = <String>{};
   final _pausing = <String>{};
   final _timeouts = <String, Timer>{};
   Timer? _heartbeat;
@@ -436,7 +439,9 @@ class SubAgentRuntime {
         _timeouts.remove(id)?.cancel();
         _questions.remove(id);
         _models[id]?.cancel(cancel ? 'cancelled' : 'paused');
-        if (cancel) _actions[id]?.cancel('cancelled');
+        if (cancel || _waitingForLock.contains(id)) {
+          _actions[id]?.cancel(cancel ? 'cancelled' : 'paused');
+        }
       }
       if (!cancel) {
         await Future.wait<void>([
@@ -469,7 +474,9 @@ class SubAgentRuntime {
     switch (action) {
       case 'pause':
         _pausing.add(id);
+        _questions.remove(id);
         _models[id]?.cancel('paused');
+        if (_waitingForLock.contains(id)) _actions[id]?.cancel('paused');
         try {
           await _loops[id];
           await _approvedActions[id];

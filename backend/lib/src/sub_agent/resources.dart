@@ -1,13 +1,90 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:dart_agent_core/dart_agent_core.dart'
     show TransientModelError, ModelMessage;
 import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
+
+import 'store.dart';
 
 enum LockLevel { none, pathExclusive, deviceExclusive }
+
+Future<T> _shared<T>(
+  SubAgentStore store,
+  String key,
+  Future<T> Function() action, {
+  required CancelToken? cancel,
+  int priority = 0,
+  int parallel = 1,
+  int rpm = 0,
+  int tpm = 0,
+  int reserve = 0,
+  Duration? lease,
+  void Function()? onExpiry,
+}) async {
+  final ticket = const Uuid().v4();
+  final resource = sha256.convert(utf8.encode(key)).toString();
+  Timer? heartbeat, expiry;
+  var refund = 0;
+  var finished = false;
+  var renewing = false;
+  try {
+    var waitMs = 100;
+    while (true) {
+      cancel?.throwIfStopped();
+      if (await store.tryAcquireTicket(
+        ticket,
+        resource,
+        priority: priority,
+        parallel: parallel,
+        rpm: rpm,
+        tpm: tpm,
+        reserve: reserve,
+      )) {
+        break;
+      }
+      // Keep cancellation subscriptions bounded even for a long quota wait.
+      await Future<void>.delayed(Duration(milliseconds: waitMs));
+      if (rpm > 0) waitMs = min(500, waitMs + 50);
+    }
+    cancel?.throwIfStopped();
+    heartbeat = Timer.periodic(const Duration(seconds: 25), (_) async {
+      if (renewing) return;
+      renewing = true;
+      try {
+        if (!await store.renewTicket(ticket) && !finished) {
+          cancel?.cancel('resource lease lost');
+        }
+      } catch (e) {
+        if (!finished) cancel?.cancel(e);
+      } finally {
+        renewing = false;
+      }
+    });
+    // A timed-out atomic write retains its slot until the actual return.
+    if (lease != null && onExpiry != null) expiry = Timer(lease, onExpiry);
+    final result = await action();
+    if (rpm > 0 && result is ModelMessage && result.usage != null) {
+      final usage = result.usage!;
+      final used = max(
+        usage.totalTokens,
+        usage.promptTokens + usage.completionTokens,
+      );
+      if (used > 0) refund = reserve - used;
+    }
+    return result;
+  } finally {
+    finished = true;
+    heartbeat?.cancel();
+    expiry?.cancel();
+    await store.releaseTicket(ticket, refund: refund, tpm: tpm);
+  }
+}
 
 class _Ticket {
   _Ticket(this.priority);
@@ -20,6 +97,7 @@ class ResourceLockManager {
   Future<T> protect<T>(
     LockLevel level,
     Future<T> Function() action, {
+    SubAgentStore? store,
     String? path,
     int priority = 0,
     Duration lease = const Duration(seconds: 60),
@@ -40,6 +118,17 @@ class ResourceLockManager {
     final key = Platform.isAndroid || Platform.isWindows
         ? normalized.toLowerCase()
         : normalized;
+    if (store != null) {
+      return _shared(
+        store,
+        'tool:$key',
+        action,
+        cancel: cancel,
+        priority: priority,
+        lease: lease,
+        onExpiry: onExpiry,
+      );
+    }
     final queue = _queues.putIfAbsent(key, () => []);
     final ticket = _Ticket(priority);
     if (queue.isEmpty) {
@@ -100,16 +189,29 @@ class ProviderRateLimiter {
     String provider,
     int tokens,
     Future<T> Function() request, {
+    SubAgentStore? store,
     CancelToken? cancel,
   }) async {
     if (tokens < 0 || tokens > tpm) throw StateError('BUDGET_EXCEEDED');
-    final bucket = _buckets.putIfAbsent(
-      provider,
-      () => _Bucket(rpm.toDouble(), tpm.toDouble()),
-    );
     for (var attempt = 0; ; attempt++) {
       cancel?.throwIfStopped();
       try {
+        if (store != null) {
+          return await _shared(
+            store,
+            'model:$provider',
+            request,
+            cancel: cancel,
+            parallel: parallel,
+            rpm: rpm,
+            tpm: tpm,
+            reserve: tokens,
+          );
+        }
+        final bucket = _buckets.putIfAbsent(
+          provider,
+          () => _Bucket(rpm.toDouble(), tpm.toDouble()),
+        );
         // Choose the least occupied lane, retaining FIFO order within it.
         final lanes = bucket.lanes ??= List.filled(parallel, 0);
         final lane = lanes.indexOf(lanes.reduce(min));

@@ -5,7 +5,7 @@
 ## 1. 工作电脑准备与自动回归
 
 - [ ] 在空目录运行下列 PowerShell 命令。记录提交、操作系统、JDK、Flutter、Dart、SDK、Gradle、依赖源和锁文件差异。不要覆盖已有工作区。参考本地 Flutter 3.50.3、Dart 3.14.4、JDK 17。Android 需 platform 37（另备 36 供子项目使用）、对应 Build Tools、platform-tools、项目指定 NDK（本次 Flutter 对应 28.2.13676358） 和 Gradle 9.1.0。依赖镜像应可访问。
-- [ ] 先跑专项，再全量。脚本执行 pub get，可能刷新锁文件。核对 git status 和 git diff，避免把依赖漂移当作代码回归。核对 SQLite 原生库随 APK 打包。脚本不安装、不强停、不操作手机界面。
+- [ ] 先跑专项，再全量。脚本执行 pub get，可能刷新锁文件。核对 git status 和 git diff，避免把依赖漂移当作代码回归。核对 SQLite 原生库随 APK 打包。脚本不安装、不强停、不操作手机界面。首次解析成功后，如需沿用已有依赖，可在再次执行时指定 -SkipPubGet。切换分支或依赖清单变更后先重新解析。
 
 ~~~powershell
 git clone --branch codex/hsr-v1-1 https://github.com/theohowie/Heracles.git Heracles-HSR-check
@@ -26,7 +26,8 @@ Get-Content ../hsr-full.log -Tail 30
 
 ~~~powershell
 llama-server.exe -m "D:\models\tools.gguf" --host 127.0.0.1 --port 18573 --alias local-qwen -c 65536 --parallel 2 --jinja --reasoning off --no-webui --api-key local-only
-# 另开终端，在仓库根目录执行
+# 另开终端，在仓库根目录执行。等待模型完成加载，health 返回 ok 后再派发
+Invoke-RestMethod http://127.0.0.1:18573/health
 ./backend/tool/verify_hsr.ps1 -Model local-qwen -Port 18573
 ~~~
 
@@ -39,13 +40,19 @@ llama-server.exe -m "D:\models\tools.gguf" --host 127.0.0.1 --port 18573 --alias
 ~~~powershell
 adb devices -l
 adb install -r app/build/app/outputs/flutter-apk/app-debug.apk
-./backend/tool/verify_hsr.ps1 -Device
+# 仅读取设备状态、SDK、ABI 和已安装包
+./backend/tool/check_hsr_device.ps1
+# 同时复跑专项并获取服务信息
+./backend/tool/verify_hsr.ps1 -Device -SkipPubGet
 adb shell dumpsys activity services com.theohowie.heracles
 adb shell dumpsys meminfo com.theohowie.heracles
 ~~~
 
 - [ ] 打开应用，检查通知权限、服务通知及电池策略。配置可用真实模型，开启多代理，确认普通聊天正常。测试设备若需访问电脑回环服务，执行 adb reverse tcp:18573 tcp:18573，应用端用 http://127.0.0.1:18573/v1 和相同模型别名。结束后 adb reverse --remove tcp:18573。不要将生产密钥写入日志。
-- [ ] 检查首次建库、旧版升级、反复打开、UI 和后台同时读写、进程重建。检查 heracles_sub_agent.db 的 user_version=1、13 张业务表、WAL、外键、索引、事件顺序，旧聊天不丢失。仅对调试包用 Android Studio Database Inspector 或离线一致性副本，勿改运行中的库。
+- [ ] 检查首次建库、旧版升级、反复打开、UI 和后台同时读写、进程重建。检查 heracles_sub_agent.db 的 user_version=2、原 13 张表及新增的 runtime_tickets 和 provider_buckets、WAL、外键、索引、事件顺序，旧聊天不丢失。仅对调试包用 Android Studio Database Inspector 或离线一致性副本，勿改运行中的库。
+
+- [ ] 另备旧包（提交 b0ebe76）建库并完成一个委派，记下会话和结果。使用相同签名覆盖安装新版，核查旧记录仍可查看、外键检查为空、完整性为 ok。新版库无法直接用旧包打开，回退需恢复升级前的测试副本。
+- [ ] 两个会话同时运行 TC-033 和 TC-034。观察同一数据库内同路径写及设备操作分别只有一个持有者，同一提供商最多两个并发，其他提供商可独立运行。触发 429 退避、排队取消、原子工具超时，分别检查释放名额、移除等待者、工具返回前不交出锁。所有任务停止后 runtime_tickets 应为空，provider_buckets 保留余额。另在测试数据上强停，超过 120 秒后重新申请，检查过期票号被清除、未知写入未重放。长时间熄屏后留意旧执行器与新执行器是否存在重叠写入。
 
 ## 3. V1.1 逐例实测
 
@@ -55,7 +62,7 @@ adb shell dumpsys meminfo com.theohowie.heracles
 | --- | --- |
 | [ ] TC-031 | 输入“同轮委派两个 researcher 分别算 17+25 和 9×8，给出算式证据后汇总”。主循环挂起，两个子任务并行，主代理自动唤醒，原会话末尾恰好一条带任务树引用的汇总。重开无重复。 |
 | [ ] TC-032 | A、B 运行时插话“把 A 改为 18+25，B 继续”，再问无关问题。聊天立即可用，新版本在检查点生效，旧响应不能落工具，最终按 43 汇总。切换会话不串写。 |
-| [ ] TC-033 | 两个 coder 对同一临时路径分别申请 write_file，逐次核对参数并批准。比对 TOOL_STARTED/FINISHED 时间，区间不能重叠，文件无损坏。覆盖写仅保留最后批准的内容。另测不同路径并发、等待取消、锁超时和两个手机命令互斥。 |
+| [ ] TC-033 | 两个 coder 对同一临时路径分别申请 write_file，逐次核对参数并批准。比对 TOOL_STARTED/FINISHED 时间，区间不能重叠，文件无损坏。覆盖写仅保留最后执行的内容。另让 B 获批后在 A 后面排队，单独暂停 B 应立即退出等待，A 不受影响。重新建任务再测全部暂停，A 落盘并记账后暂停，B 不得写入。另测不同路径并发、等待取消、锁超时和两个手机命令互斥。 |
 | [ ] TC-034 | 用测试服务对 A 先返回 429 和 Retry-After，再成功，B 正常。检查等待时间和只有 A 重试。再测无响应头、5xx、连续失败、取消退避、跨提供商互不阻塞，无重复执行。 |
 | [ ] TC-035 | 在已启用终端能力的隔离环境让 A/B/C 分别申请 run_shell_command 输出 echo A、echo B、echo C。仅展示队首和总数 3。依次批准、拒绝、超时。确认拒绝和过期项未执行，刷新不重复。高风险审批流程只用无害命令。 |
 | [ ] TC-036 | 只读角色用 request_permission_escalation 申请一次写入临时文件，获批后再次写入必须重新申请。变更参数、任务版本、会话、目录或重复提交旧审批均不能复用。 |

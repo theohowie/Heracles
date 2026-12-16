@@ -38,6 +38,7 @@ extension AgentExecutor on SubAgentRuntime {
       if (buffer.isEmptyResponse) throw StateError('EMPTY_RESPONSE');
       return buffer.toModelMessage(requestConfig.model);
     },
+    store: store,
     cancel: token,
   );
   Future<void> _execute(String id) async {
@@ -366,11 +367,14 @@ extension AgentExecutor on SubAgentRuntime {
   }) async {
     final entry = registry.entries[name]!;
     final sideEffect = entry.sideEffect;
+    if (_closed || _pausing.contains(id)) return;
     final token = _actions[id] = CancelToken();
+    _waitingForLock.add(id);
     try {
       await SubAgentRuntime.locks.protect(
         entry.level,
         () async {
+          _waitingForLock.remove(id);
           if (_closed || _pausing.contains(id) || token.isCancelled) return;
           final execution = await store.begin(
             id,
@@ -393,12 +397,16 @@ extension AgentExecutor on SubAgentRuntime {
           }
           await store.finish(id, execution, output, false);
         },
+        store: store,
         priority: (await store.getAgent(id))['priority'] as int,
         path: entry.path?.call(args),
         cancel: token,
         onExpiry: () => token.cancel('lease expired'),
       );
+    } on DioException catch (error) {
+      if (!_pausing.contains(id) || !CancelToken.isCancel(error)) rethrow;
     } finally {
+      _waitingForLock.remove(id);
       _actions.remove(id);
     }
   }

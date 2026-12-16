@@ -182,3 +182,22 @@ CREATE TABLE root_sessions (
 );
 PRAGMA user_version = 1;
 ''';
+
+// Ephemeral coordination shared by all engines using this application DB.
+const schemaV2 = r'''
+CREATE TABLE runtime_tickets (
+  ticket TEXT PRIMARY KEY,
+  resource TEXT NOT NULL,
+  priority INTEGER NOT NULL,
+  granted INTEGER NOT NULL DEFAULT 0,
+  expires_ms INTEGER NOT NULL
+);
+CREATE INDEX idx_ticket_resource ON runtime_tickets(resource, granted, priority DESC);
+CREATE TABLE provider_buckets (
+  resource TEXT PRIMARY KEY,
+  requests REAL NOT NULL,
+  tokens REAL NOT NULL,
+  updated_ms INTEGER NOT NULL
+);
+PRAGMA user_version = 2;
+''';

@@ -16,6 +16,7 @@ part 'context.dart';
 part 'approvals.dart';
 part 'recovery.dart';
 part 'watch.dart';
+part 'coordination.dart';
 
 typedef Data = Map<String, Object?>;
 
@@ -173,9 +174,10 @@ class SubAgentStore {
       db.execute('BEGIN IMMEDIATE');
       try {
         final version = db.userVersion;
-        if (version == 0) {
-          db.execute(schemaV1);
-        } else if (version != 1) {
+        if (version == 0) db.execute(schemaV1);
+        if (version <= 1) {
+          db.execute(schemaV2);
+        } else if (version != 2) {
           throw StateError('Unsupported schema $version');
         }
         final result = action(AgentRepository._(db));

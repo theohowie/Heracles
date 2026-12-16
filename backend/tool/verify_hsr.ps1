@@ -4,6 +4,7 @@ param(
     [switch]$Build,
     [switch]$Advanced,
     [switch]$Device,
+    [switch]$SkipPubGet,
     [string]$Model,
     [ValidateRange(1,65535)][int]$Port = 18573
 )
@@ -25,6 +26,13 @@ Invoke-HsrCheck '.' git @('rev-parse','HEAD')
 Invoke-HsrCheck '.' flutter @('--version')
 Invoke-HsrCheck '.' dart @('--version')
 foreach ($project in @('core','backend','app')) {
+    if ($SkipPubGet) {
+        if ($project -eq 'core' -and !$Full) { continue }
+        if (!(Test-Path -LiteralPath (Join-Path $root "$project/.dart_tool/package_config.json"))) {
+            throw "Missing resolved dependencies for $project. Run without -SkipPubGet first."
+        }
+        continue
+    }
     $runner = if ($project -eq 'app') { 'flutter' } else { 'dart' }
     Invoke-HsrCheck $project $runner @('pub','get')
 }
@@ -42,7 +50,7 @@ if ($Full) {
 }
 if ($Model) { Invoke-HsrCheck backend dart @('run','tool/hsr_local_check.dart',"$Port",$Model) }
 if ($Build -or $Advanced) {
-    $options = @('build','apk','--debug','--target-platform','android-arm64')
+    $options = @('build','apk','--debug','--no-pub','--target-platform','android-arm64')
     if ($Advanced) { $options += '--dart-define=HERACLES_HSR_ADVANCED=true' }
     Invoke-HsrCheck app flutter $options
     $gradle = if (Test-Path -LiteralPath (Join-Path $root 'app/android/gradlew.bat')) { './gradlew.bat' } else { 'gradle' }
@@ -50,9 +58,7 @@ if ($Build -or $Advanced) {
 }
 if ($Device) {
     Invoke-HsrCheck '.' adb @('devices','-l')
-    Invoke-HsrCheck '.' adb @('get-state')
-    Invoke-HsrCheck '.' adb @('shell','getprop','ro.build.version.sdk')
-    Invoke-HsrCheck '.' adb @('shell','getprop','ro.product.cpu.abi')
+    & (Join-Path $PSScriptRoot 'check_hsr_device.ps1')
     Invoke-HsrCheck '.' adb @('shell','dumpsys','activity','services','com.theohowie.heracles')
 }
 Invoke-HsrCheck '.' git @('status','--short')

@@ -28,12 +28,18 @@
 | 入口 | 本次落地范围 |
 | --- | --- |
 | backend/lib/sub_agent.dart 和 lib/src/sub_agent/ | 状态机、任务版本、隔离上下文、消息、限流、资源锁、执行检查点、审批、同级依赖、返工和汇总 |
-| lib/src/sub_agent/schema.dart 与 store.dart | 首次打开私有 heracles_sub_agent.db 时执行 v1 SQL，包含 11 张基础表及审批和根会话绑定表。启用 WAL、外键和 5 秒忙等待。聊天文件无需迁移 |
+| lib/src/sub_agent/schema.dart 与 store.dart | 私有 heracles_sub_agent.db 首次打开依次执行 v1 和 v2 SQL。旧 v1 库保留原有 13 张表，在同一事务中增加 runtime_tickets 和 provider_buckets，user_version 升至 2。启用 WAL、外键和 5 秒忙等待。聊天文件无需迁移 |
 | app/lib/services/sub_agent_controller.dart | 连接 UI 和服务引擎，按会话和工作区读取变更，离线干预仅允许暂停或中断的任务 |
 | app/lib/widgets/sub_agent_bar.dart | 聊天内任务条、真实步骤、详情、控制、顺序审批和不确定写入确认 |
 | Android MainActivity、AgentBackgroundEngine、AgentChatService | 复用现有前台服务，转发命令和活动计数，提供通知操作。服务和引擎已局部编译，完整应用及真机待验 |
 
 工作区按能力注册 read_file、list_files、write_file、web_search。文件写入需要单次批准，锁按路径串行执行。资源锁保证调用顺序，无法阻止后一次已批准的覆盖写入。宿主提供 shell 或沙箱时注册 run_shell_command，复用原有终端校验与执行面路由，使用设备互斥锁并逐次审批。限定路径的任务禁止申请终端。手机实际执行面和 ADB 互斥仍需真机检查。
+
+### 跨执行环境的互斥与配额
+
+原有应用通过服务引擎集中执行。同一应用数据库还可能被不同 Dart isolate 打开。子任务工具、子模型和根汇总现使用 SQLite 共享调度，工具键按规范化路径或设备区分，提供商键按配置 ID 区分。协调表只保存随机票号、资源标识摘要、优先级、租约和额度，不保存路径、凭据或提示词。数据库只在申请、续约和释放时持有写事务。
+
+工具按优先级、同优先级按入队顺序取得锁。工具默认 60 秒请求取消，原子操作返回前继续持锁。持有者每 25 秒续约，120 秒未续约的记录在下一次申请时回收。等待中的票号也会过期。排队时每隔至少 25 秒才写入一次续期，防止每次轮询都刷新界面。使用独立读连接核对 PRAGMA data_version，短时轮询不改变版本，模拟等待 30 秒后会正常续期。跨进程同时冻结超过租约时需真机核查恢复行为。提供商默认并行 2、每分钟 60 次和 120000 tokens。请求前按最大输出预留，成功后按实际用量调整，退避不占并发名额。额度跨会话和进程重启保留。不同数据库之间不共享调度。
 
 ### 角色模型与预算
 
@@ -63,18 +69,20 @@ Windows，Dart 3.14.4，Flutter 3.50.3。核心库用当前源码副本和锁定
 | 范围 | 命令或方法 | 结果 |
 | --- | --- | --- |
 | core | dart test -j 2 -r expanded | 414 通过 |
-| backend | dart test -j 1 -r expanded | 独立分支从 0c39a1b 建立，961 项通过。此前包含群聊开发提交的工作区为 959 项通过。运行时、主代理改动和相关测试的静态分析通过 |
+| backend | dart test -j 1 -r expanded | 独立分支从 0c39a1b 建立，969 项通过。此前包含群聊开发提交的工作区为 959 项通过。运行时、主代理改动和相关测试的静态分析通过 |
 | Android 服务计数 | JUnitCore com.theohowie.heracles.bridge.AgentServiceWorkTest | 5 项通过，覆盖聊天与子任务交错结束、恢复、重复回调、服务重建和多次停止 |
 | Android 会话扫描 | JUnitCore AgentSummaryHistoryTest | 3 项通过，覆盖长会话、无匹配、截断末行及错误编码。另编译 DeviceFs、WorkspaceRegistry 和扫描器，未运行 Android 文件提供器 |
-| app 分支全量对照 | flutter test --no-pub -j 4 -r expanded | 基线 0c39a1b 为 1400 通过、144 失败。分支 1408 通过、144 失败。基线副本临时对齐共有依赖的解析版本，按文件及用例名对比无增减。[50 个文件的失败分布](evidence/flutter-20261216.md)一致，未逐条确认错误原因相同 |
+| app 分支全量对照（b0ebe76） | flutter test --no-pub -j 4 -r expanded | 基线 0c39a1b 为 1400 通过、144 失败。分支 1408 通过、144 失败。基线副本临时对齐共有依赖的解析版本，按文件及用例名对比无增减。[50 个文件的失败分布](evidence/flutter-20261216.md)一致，未逐条确认错误原因相同 |
 | app 最后增量 | flutter test --no-pub test/sub_agent_bar_test.dart test/sub_agent_controller_test.dart | 独立分支 8 项通过，覆盖角色配置、无密钥本地端点、离线控制和任务条。服务层静态分析通过，组件分析有 Flutter 导入弃用提示 |
 
 ### 测试与压力覆盖
 
+工作电脑脚本在本机使用 `./backend/tool/verify_hsr.ps1 -SkipPubGet` 实测，沿用离线依赖，后端专项 69 项、Flutter 专项 8 项通过。独立设备脚本使用模拟 ADB 输出分别验证符合条件、离线、低于 API 31、缺少 arm64-v8a、未检测到安装包五条分支。未连接 Android 设备，无法据此确认 APK 可用。
+
 局部编译采用 Microsoft OpenJDK 17、Kotlin 2.3.20、Flutter SDK 的 flutter.jar 及 Robolectric android-all API 35。编译源含实际 AgentChatService、AgentBackgroundEngine、AgentServiceWork、任务存储、解锁监听与看门狗。MainActivity、GeneratedPluginRegistrant 和 BackgroundBridgeRegistrar 使用最小接口替身。仅验证服务相关 Kotlin 类型与 JVM 计数逻辑，未验证插件注册、真实通知、唤醒锁和 Android 系统回收。编译提示通知 addAction 旧重载已弃用。
 
 - TC-031、032 在 hsr_runtime_test.dart 和 sub_agent_test.dart 用受控模型验证两路并行、一次唤醒、父循环释放、下一话题和任务更新。未覆盖 Android 两引擎的真实时序。
-- TC-033 在 hsr_test.dart 验证同路径互斥、优先级、独立路径并行和等待取消。hsr_runtime_test.dart 让两名获批的子代理对同一临时文件执行读改写，实测临界区峰值为 1，最终内容为 AB。另测原子写入中取消，汇总在日志提交后发布。
+- TC-033 在 hsr_test.dart 验证同路径互斥、优先级、独立路径并行和等待取消。hsr_runtime_test.dart 让两名获批的子代理对同一临时文件执行读改写，实测临界区峰值为 1，最终内容为 AB。另测原子写入中取消，汇总在日志提交后发布。增加两项排队暂停测试。逐个暂停时，等待者在持锁者返回前退出。全部暂停时，未开始的写入不执行，已开始的写入正常完成并记账后才进入 PAUSED。
 - TC-034 在 hsr_provider_test.dart 用回环 HTTP 服务验证三种协议的流式和非流式错误及 Retry-After 传递。hsr_http_test.dart 使用实际 OpenAI 兼容客户端访问本地测试服务。第一个任务收到 429 后重试成功，第二个任务只请求一次。两个任务的分片 SSE 工具参数经客户端解析后提交，汇总只发布一次。响应内容由测试服务生成。
 - TC-035、036 以写文件申请验证三条审批排序、单次授权、参数和会话隔离，组件测试检查只展示队首操作。
 - TC-037 验证两次返工上限和旧版本保留。已检查旧代理的版本和摘要不会被新一次返工覆盖。TC-038 的 hsr_crash_test.dart 启动独立 Dart 进程，实际追加文件并刷盘，在工具结束记账前强制终止该进程。测试进程重新打开 SQLite，用推进三分钟的时间参数触发租约失效，检查拒绝无确认恢复、确认后跳过未知写入、禁止二次恢复及文件内容仅一份。hsr_summary_recovery_test.dart 另在汇总写入聊天前、刷盘后分别终止独立进程，重开后验证只有一份结果。第三项覆盖历史读取失败或子任务尚未结束时拒绝恢复。hsr_runtime_test.dart 另模拟汇总生成前中断，确认恢复时仅重新汇总，子任务不重跑。未做 Android 强杀实验。
@@ -104,6 +112,8 @@ Windows，Dart 3.14.4，Flutter 3.50.3。核心库用当前源码副本和锁定
 | HSR-16 | 普通消息可能混入系统结果，错误方向的回复可能解除等待 | 保留结果、拒绝、返工消息类型，只有直接上级回复才能解除等待。相关隔离测试通过 |
 | HSR-17 | 派发过程中取消聊天或首个委派无效可能遗留运行中的空任务 | 暂存当轮代理，取消时关闭该批。先前轮次的工作保持独立。新增取消、无效委派、跨引擎回传测试 |
 | HSR-18 | 子任务全部结束后进程退出，根任务无法单独恢复或重复发送汇总 | 增加“恢复汇总”。写聊天前持久化 SUMMARY_PREPARED，恢复时按原会话、助手角色、任务树 ID 核对完整历史。存在则仅补记完成，未写则复用已准备的文本。查不到文件、无权读取或末行不完整时拒绝继续。Android 流式读取限制单行 8 Mi 个字符，匹配记录合计 1 Mi 个字符 |
+| HSR-19 | 不同 isolate 的内存锁和模型限额各自独立 | 增加 v2 共享队列和令牌桶。6 项新增测试覆盖并发升级、5 个独立 isolate 争用同一路径或单并发提供商、优先级及同级顺序、超时和取消、过期回收与用量对账。回环 429 和 503 测试在每次退避时验证票号已经释放 |
+| HSR-20 | 暂停已批准但排队中的写入可能一直等到前一个工具返回 | 单独跟踪等待锁的调用。暂停时取消排队，不打断已进入临界区的原子工具。单项和全部暂停的集成测试均通过 |
 | ENV-01 | 本地真实模型服务上下文不足 | Qwen3-1.7B-Q8_0 首次请求估计 19464 tokens，服务每槽仅 8192，推理前被拒。扩大上下文并修正测试宿主和结果提交提示后复跑通过 |
 | BASE-01 | Flutter 全量测试 144 项失败，包括审批弹层和文件界面用例 | 基线可复现，未处理。不能据此认定整应用回归通过 |
 
