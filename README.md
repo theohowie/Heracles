@@ -417,7 +417,7 @@ Heracles/
 |---|---|---|
 | 1 | **旧版 debug 签名包迁移** | v1.0.9 起使用正式密钥签名（`CN=Heracles`）；早期 debug 签名旧版需卸载后安装，正式签名版本可直接覆盖升级 |
 | 2 | **JEV 本地推理已下线隐藏** | JEV 决策模式当前默认走云端模型；未接线的本地下载入口已隐藏 |
-| 3 | **Anthropic / Responses 轨** | OpenAI 兼容轨已完成完整真 Key 实测；Anthropic 原生 `thinking` 映射已通过中转站真 Key 验证，原生官方 Claude 端点与 Responses 轨缓存命中仍待原生 Key 复核 |
+| 3 | **OpenAI Responses 轨缓存复核** | OpenAI 兼容轨与 Anthropic Messages 轨（含新一代 Claude 4.6+/5.x Adaptive Thinking 多轮思考块与签名回传）均已完成真 Key 实测；OpenAI Responses 轨原生端点缓存命中待原生 Key 复核 |
 | 4 | **沙箱 2.0 内嵌 Termux 首次联网激活** | Alpine rootfs 支持离线解包；内嵌 Termux bootstrap 首次激活需联网从 GitHub `termux/termux-packages` 下载，离线状态下 Alpine 仍可独立正常使用 |
 | 5 | **流式语音复杂场景评测** | 内置 14M 中文流式模型满足日常断网听写；强噪声、长句或方言场景可按需下载 SenseVoice 整段模型 |
 | 6 | **APK 专用构建/逆向工具默认隐藏** | `build_apk`/`apk_*` 专用封装工具默认隐藏；沙箱 T2 提供完整编译环境，可通过 shell 命令执行构建与签名 |

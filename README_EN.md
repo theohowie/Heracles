@@ -238,7 +238,7 @@ Heracles/
 |---|---|---|
 | 1 | **Legacy debug-build migration** | Official release signing (`CN=Heracles`) started in v1.0.9; uninstall early debug builds before installing |
 | 2 | **JEV local inference hidden** | JEV decision mode runs on cloud endpoints; unwired local download entries are hidden |
-| 3 | **Anthropic / Responses tracks** | OpenAI-compatible track is fully live-key verified; Anthropic `thinking` mapping verified via relay key; native Claude & Responses cache-hit audits pending native keys |
+| 3 | **OpenAI Responses cache audit** | OpenAI-compatible and Anthropic Messages tracks (including Claude 4.6+/5.x Adaptive Thinking multi-turn thought + signature roundtrip) are live-key verified; native OpenAI Responses prompt-cache audit pending native key |
 | 4 | **Embedded Termux first activation** | Alpine unpacks offline; embedded Termux bootstrap requires network access to GitHub `termux/termux-packages` on first activation (Alpine remains usable offline) |
 | 5 | **Streaming ASR benchmarks** | Bundled 14M Chinese streaming model works offline; optional SenseVoice is recommended for noisy or long-form speech |
 | 6 | **Dedicated APK tools hidden** | `build_apk`/`apk_*` wrapper tools are hidden by default; manual shell build/sign works in Sandbox T2 |
