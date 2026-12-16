@@ -329,6 +329,15 @@ class GroupSpeakerFinishedEvent extends GroupChatEvent {
   final GroupMessage message;
 }
 
+class GroupSpeakerSkippedEvent extends GroupChatEvent {
+  const GroupSpeakerSkippedEvent({
+    required this.messageId,
+    required this.memberId,
+  });
+  final String messageId;
+  final String memberId;
+}
+
 class GroupRunCompletedEvent extends GroupChatEvent {
   const GroupRunCompletedEvent({required this.cancelled});
   final bool cancelled;

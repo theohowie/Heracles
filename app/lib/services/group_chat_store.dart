@@ -299,8 +299,9 @@ Stream<String> invokeGroupMemberModel({
                         count(usage['cache_creation_input_tokens'])
                   : 0);
         }
-        if (output is int && output >= 0 && obj['type'] != 'message_start')
+        if (output is int && output >= 0 && obj['type'] != 'message_start') {
           meeting.outputTokens = output;
+        }
         if (total is int && total > 0) {
           meeting.usage = total;
         } else if (meeting.inputTokens != null &&

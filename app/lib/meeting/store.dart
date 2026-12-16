@@ -152,8 +152,9 @@ class MeetingStore {
     final parents = {for (final row in rows) row['id']: row['parent_id']};
     final seen = <Object>{id};
     for (Object? p = parent; p != null; p = parents[p]) {
-      if (!parents.containsKey(p) || !seen.add(p))
+      if (!parents.containsKey(p) || !seen.add(p)) {
         throw ArgumentError('上级部门无效或形成循环');
+      }
     }
     final values = {
       'name': name,

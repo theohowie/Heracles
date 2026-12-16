@@ -17,8 +17,11 @@ import '../theme/app_theme.dart';
 import 'h_ui/h_ui.dart';
 import 'tool_call_card.dart' show MarkdownLite;
 
-/// 从 `spawn_agents` 工具结果 JSON 解析历史子代理列表（用于重开历史会话后仍可点进查看）。
-List<SubAgentRunItem> parseSubAgentsFromToolResult(String? rawResult) {
+/// 从 `spawn_agents` / `delegate_task` 工具结果 JSON 解析历史子代理列表（用于重开历史会话后仍可点进查看）。
+List<SubAgentRunItem> parseSubAgentsFromToolResult(
+  String? rawResult, {
+  Map<String, dynamic>? args,
+}) {
   if (rawResult == null || rawResult.trim().isEmpty) {
     return const <SubAgentRunItem>[];
   }
@@ -26,7 +29,34 @@ List<SubAgentRunItem> parseSubAgentsFromToolResult(String? rawResult) {
     final decoded = jsonDecode(rawResult);
     if (decoded is! Map) return const <SubAgentRunItem>[];
     final results = decoded['results'];
-    if (results is! List) return const <SubAgentRunItem>[];
+    if (results is! List) {
+      // 兼容 HSR v1.1 的 `delegate_task` 单条派发结果（`{"ok":true,"agent_id":...,"task_id":...}`）
+      final agentId = (decoded['agent_id'] ?? '').toString().trim();
+      if (agentId.isEmpty) return const <SubAgentRunItem>[];
+      final role =
+          (decoded['profile_id'] ?? args?['profile_id'] ?? 'researcher')
+              .toString()
+              .trim();
+      final title = (decoded['objective'] ?? args?['objective'] ?? '子任务')
+          .toString()
+          .trim();
+      final model = (decoded['model_id'] ?? decoded['model'] ?? '').toString();
+      final ok = decoded['ok'] != false;
+      final summary = (decoded['result_summary'] ?? decoded['summary'] ?? '')
+          .toString();
+      return <SubAgentRunItem>[
+        SubAgentRunItem(
+          id: agentId,
+          role: role.isEmpty ? 'researcher' : role,
+          title: title.isEmpty ? role : title,
+          model: model,
+          running: false,
+          ok: ok,
+          currentAction: ok ? tr('点击查看子智能体会话') : tr('执行失败'),
+          summary: summary,
+        ),
+      ];
+    }
     final handoffs = decoded['handoffs'] is List
         ? (decoded['handoffs'] as List).whereType<Map>().toList()
         : const <Map>[];
@@ -629,41 +659,51 @@ class SubAgentDelegationCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: h.surfaceAlt,
-                  borderRadius: BorderRadius.circular(HRadius.sm),
-                  border: Border.all(color: h.border),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: items.isNotEmpty ? () => onOpenSubAgent(items.first) : null,
+            child: Row(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: h.surfaceAlt,
+                    borderRadius: BorderRadius.circular(HRadius.sm),
+                    border: Border.all(color: h.border),
+                  ),
+                  child: Icon(Icons.hub_outlined, size: 16, color: h.text),
                 ),
-                child: Icon(Icons.hub_outlined, size: 16, color: h.text),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  statusTitle,
-                  style: TextStyle(
-                    fontSize: kBodySize,
-                    fontWeight: FontWeight.w600,
-                    color: h.text,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    statusTitle,
+                    style: TextStyle(
+                      fontSize: kBodySize,
+                      fontWeight: FontWeight.w600,
+                      color: h.text,
+                    ),
                   ),
                 ),
-              ),
-              if (running)
-                SizedBox(
-                  width: 15,
-                  height: 15,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
+                if (running)
+                  SizedBox(
+                    width: 15,
+                    height: 15,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: h.textDim,
+                    ),
+                  )
+                else
+                  Icon(
+                    items.isNotEmpty
+                        ? Icons.chevron_right_rounded
+                        : Icons.check_rounded,
+                    size: 18,
                     color: h.textDim,
                   ),
-                )
-              else
-                Icon(Icons.check_rounded, size: 18, color: h.textDim),
-            ],
+              ],
+            ),
           ),
           if (items.isNotEmpty) ...[
             const SizedBox(height: HSpace.sm),

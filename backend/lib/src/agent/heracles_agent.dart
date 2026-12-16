@@ -652,41 +652,74 @@ class HeraclesAgent {
   ///
   /// #09 真 Key 验证补齐：
   /// · OpenAI 兼容 / Responses 轨：`extra['reasoning_effort']`；
-  /// · Anthropic Messages 轨：`ClaudeClient` 只认 `extra['thinking']`
-  ///   （`{'type': 'enabled', 'budget_tokens': ...}`），且开启扩展思考时必须省略
-  ///   `temperature` 并保证 `maxTokens > budget_tokens`。
+  /// · Anthropic Messages 轨：
+  ///   - Claude 3.7 / 4.0 / 4.1 / 4.5 等旧代：`thinking: {'type': 'enabled', 'budget_tokens': ...}`；
+  ///   - Claude 4.6+ / 5.x / `claude-fable-*` 等新代：按实测 400 要求走 adaptive thinking
+  ///     （`thinking: {'type': 'adaptive'}` + `output_config: {'effort': ...}`）；
+  ///   - 开启扩展思考时省略 `temperature`；关闭（`off`/`none`）时省略 `thinking`。
+  static final RegExp _legacyAnthropicThinkingModel = RegExp(
+    r'claude-(?:3[.-]\d+|(?:sonnet|opus|haiku)-4(?:[.-][015])?(?:-20\d{6}|$))',
+  );
+
   ModelConfig _modelConfig({String? model}) {
+    final targetModel = model ?? _config.modelName;
     final effort = _config.reasoningEffort?.trim().toLowerCase();
-    if (_config.provider == BackendProvider.anthropic &&
-        effort != null &&
-        effort.isNotEmpty &&
-        effort != 'none' &&
-        effort != 'off') {
-      final rawBudget = switch (effort) {
-        'low' => 2048,
-        'medium' => 6144,
-        'xhigh' => 16384,
-        _ => 10240, // high / default
+    if (_config.provider == BackendProvider.anthropic) {
+      if (effort == null ||
+          effort.isEmpty ||
+          effort == 'none' ||
+          effort == 'off') {
+        return ModelConfig(
+          model: targetModel,
+          maxTokens: _config.maxOutputTokens,
+          temperature: _config.temperature,
+        );
+      }
+      final isLegacy = _legacyAnthropicThinkingModel.hasMatch(
+        targetModel.toLowerCase(),
+      );
+      if (isLegacy) {
+        final rawBudget = switch (effort) {
+          'low' => 2048,
+          'medium' => 6144,
+          'xhigh' => 16384,
+          _ => 10240, // high / default
+        };
+        final configuredMax = _config.maxOutputTokens;
+        final effectiveMax = configuredMax > rawBudget + 512
+            ? configuredMax
+            : rawBudget + 2048;
+        return ModelConfig(
+          model: targetModel,
+          maxTokens: effectiveMax,
+          // Anthropic 扩展思考要求不传非 1.0 temperature
+          temperature: null,
+          extra: <String, dynamic>{
+            'thinking': <String, dynamic>{
+              'type': 'enabled',
+              'budget_tokens': rawBudget,
+            },
+          },
+        );
+      }
+      final adaptiveEffort = switch (effort) {
+        'low' => 'low',
+        'medium' => 'medium',
+        'xhigh' || 'max' => 'max',
+        _ => 'high',
       };
-      final configuredMax = _config.maxOutputTokens;
-      final effectiveMax = configuredMax > rawBudget + 512
-          ? configuredMax
-          : rawBudget + 2048;
       return ModelConfig(
-        model: model ?? _config.modelName,
-        maxTokens: effectiveMax,
-        // Anthropic 扩展思考要求不传非 1.0 temperature
+        model: targetModel,
+        maxTokens: _config.maxOutputTokens,
         temperature: null,
         extra: <String, dynamic>{
-          'thinking': <String, dynamic>{
-            'type': 'enabled',
-            'budget_tokens': rawBudget,
-          },
+          'thinking': <String, dynamic>{'type': 'adaptive'},
+          'output_config': <String, dynamic>{'effort': adaptiveEffort},
         },
       );
     }
     return ModelConfig(
-      model: model ?? _config.modelName,
+      model: targetModel,
       maxTokens: _config.maxOutputTokens,
       temperature: _config.temperature,
       extra: _config.reasoningEffort == null

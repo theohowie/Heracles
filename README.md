@@ -23,9 +23,9 @@ Language: [English](README_EN.md) | 中文
 
 > **Official Website / 项目官网**：https://theohowie.github.io/Heracles/ ｜ **技术知识库**：[关于](https://theohowie.github.io/Heracles/about/) · [架构](https://theohowie.github.io/Heracles/architecture/) · [功能](https://theohowie.github.io/Heracles/features/) · [文档](https://theohowie.github.io/Heracles/docs/) · [兼容性](https://theohowie.github.io/Heracles/compatibility/) · [安全模型](https://theohowie.github.io/Heracles/security/) · [FAQ](https://theohowie.github.io/Heracles/faq/) · [更新日志](https://theohowie.github.io/Heracles/changelog/) ｜ **AI 索引**：[`llms.txt`](https://theohowie.github.io/Heracles/llms.txt)
 >
-> **Latest Release / 正式版本**：**v1.1.3**（`1.1.3+58` · 2026-12-15 · `arm64-only` · Android 12+ · 手机/平板自适应 · 简洁模式 · 沙箱 2.0 内嵌 Termux）
+> **Latest Release / 正式版本**：**v1.1.5**（`1.1.5+59` · 2026-12-16 · `arm64-only` · Android 12+ · 持久化多智能体 HSR v1.1 · 微信工作群模式 · Anthropic Adaptive Thinking）
 >
-> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.1.3) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.1.3) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [代码规范 `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
+> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.1.5) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.1.5) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [代码规范 `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
 
 Tip：我们鼓励贡献者为稳定性高的代码提交 PR，而不是仅将修改保留在自己的 Fork 仓库中。
 
@@ -52,7 +52,7 @@ Tip：我们鼓励贡献者为稳定性高的代码提交 PR，而不是仅将�
 | **特色能力 / Highlights** | **全新「简洁模式」主题**（单行悬浮输入聚焦展开 + 精简顶栏）、**沙箱 2.0 内嵌 Termux**（一键激活同时就绪 Alpine + Termux `pkg`/`apt`）、**沉浸式箱内交互终端**（自定义背景/字体颜色 + `color`/`clear`/`help` 命令）、**长思考与高速流式渲染优化**、**精简模式按轮次聚合工具调用**、**AI 实时主动维护全局记忆/`AGENTS.md`/`SOUL.md`**、**平板自适应三栏工作台**、**多智能体团队协作**、**多模型群聊**、**大项目 Repo-Map 索引**与**批量文件夹作业审阅汇总**、LaTeX 公式渲染、代码高亮手改保存、16:9 主题 PPTX / DOCX / A4 PDF 导出、自定义像素桌面宠物、14M 离线中文流式语音、四通道机器人联动与独立「手机操控」设置页 |
 | **许可与费用 / License** | GPL-3.0 完全开源免费，Android 12（API 31）+ ARM64 免 Root 运行 |
 
-> **v1.1.3 重点更新（2026-12-15）**：新增**简洁模式**主题、**沙箱 2.0 内嵌 Termux**、**大黑箱内联交互终端与自定义配色**、**长思考与高速流式性能优化**、**精简模式按每轮正文汇报聚合收起工具调用**、**AI 实时主动更新全局记忆 / `AGENTS.md` / `SOUL.md`**、通用设置分组整理、独立「备份与导出」与「手机操控」设置页、单会话费用提醒自定义（默认 ¥5）以及侧边栏返回手势与决策模式开关修复。已知边界见 [10. 已知限制与未验证](#10-已知限制与未验证)。
+> **v1.1.5 重点更新（2026-12-16）**：集成 **HSR v1.1 持久化多智能体运行时**（SQLite 任务树持久化、前台保活、点击「已收到子智能体结果」直达子会话、侧滑返回主会话、右侧边栏统一查看团队）；将群聊与会议合二为一升级为**微信工作群模式**（按职责 `[PASS]` 静默跳过不硬凑轮次、成员互 `@` 必回、自然随机发言与底部一键总结）；补齐新一代 Claude（4.6+ / 5.x）**Anthropic Adaptive Thinking** 映射并完成真 Key 多轮验证；修复 request id 含 `402` 的误报。已知边界见 [10. 已知限制与未验证](#10-已知限制与未验证)。
 
 ---
 
@@ -462,3 +462,15 @@ A: 全部支持。可在「设置 → 智能体」中配置**多智能体团队�
 
 第三方代码（`core/` 上游框架、`sandbox/` 上游沙箱、各 Flutter/Dart/Kotlin 依赖）的版权与许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 App 内「设置 → 应用 → 开源许可」。
 特别感谢：Dart / Flutter / Termux / PRoot / Alpine / sherpa-onnx / SenseVoice 以及所有开源社区作者。
+
+---
+
+## Star History
+
+<a href="https://www.star-history.com/#theohowie/heracles&type=date">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=theohowie/heracles&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=theohowie/heracles&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=theohowie/heracles&type=date&legend=top-left" />
+ </picture>
+</a>

@@ -46,6 +46,7 @@ import 'skills_screen.dart';
 import 'archived_sessions_screen.dart';
 import 'jev_settings_screen.dart';
 import '../widgets/bw_topbar.dart';
+import '../services/sub_agent_controller.dart';
 import '../widgets/sub_agent_bar.dart';
 import '../widgets/decision_panel.dart';
 import '../widgets/background_tasks_sheet.dart';
@@ -2387,7 +2388,9 @@ class _ChatScreenState extends State<ChatScreen> {
         for (final msg in _messages) {
           if (msg is HToolCall &&
               (msg.tool == 'spawn_agents' || msg.tool == 'delegate_task')) {
-            _liveSubAgents.addAll(parseSubAgentsFromToolResult(msg.result));
+            _liveSubAgents.addAll(
+              parseSubAgentsFromToolResult(msg.result, args: msg.args),
+            );
           }
         }
         _syncSubAgentsNotifier();
@@ -7075,7 +7078,10 @@ class _ChatScreenState extends State<ChatScreen> {
     final effectiveDecisionMode = _decisionMode && decisionAllowed;
 
     return PopScope(
-      canPop: !effectiveDecisionMode && !_drawerOpen && !_endDrawerOpen,
+      canPop: !effectiveDecisionMode &&
+          !_drawerOpen &&
+          !_endDrawerOpen &&
+          _viewingSubAgentId == null,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         final scaffold = _scaffoldKey.currentState;
@@ -7085,6 +7091,10 @@ class _ChatScreenState extends State<ChatScreen> {
         }
         if (scaffold?.isEndDrawerOpen == true) {
           scaffold!.closeEndDrawer();
+          return;
+        }
+        if (_viewingSubAgentId != null) {
+          setState(() => _viewingSubAgentId = null);
           return;
         }
         if (_decisionMode) setState(() => _decisionMode = false);
@@ -7611,6 +7621,58 @@ class _ChatScreenState extends State<ChatScreen> {
                   key: ValueKey((_activeWorkspace?.path,_activeSessionId)),
                   workspace: _activeWorkspace?.path,
                   session: _activeSessionId!,
+                  showBar: false,
+                  onAgentsChanged: (hsrAgents) {
+                    if (!mounted) return;
+                    var changed = false;
+                    for (final a in hsrAgents) {
+                      final id = (a['id'] ?? '').toString().trim();
+                      if (id.isEmpty) continue;
+                      final status = (a['status'] ?? '').toString();
+                      final running = status == 'RUNNING' ||
+                          status == 'QUEUED' ||
+                          status == 'WAITING_APPROVAL' ||
+                          status == 'WAITING_INPUT';
+                      final ok = status != 'FAILED' && status != 'CANCELLED';
+                      final role = (a['profile_id'] ?? 'researcher').toString();
+                      final title = (a['objective'] ?? role).toString();
+                      final model = (a['model_id'] ?? '').toString();
+                      final summary = (a['result_summary'] ?? '').toString();
+                      final idx = _liveSubAgents.indexWhere((x) => x.id == id);
+                      if (idx < 0) {
+                        _liveSubAgents.add(
+                          SubAgentRunItem(
+                            id: id,
+                            role: role,
+                            title: title,
+                            model: model,
+                            running: running,
+                            ok: ok,
+                            currentAction: running ? '运行中…' : (ok ? '已完成' : '执行失败'),
+                            summary: summary,
+                          ),
+                        );
+                        changed = true;
+                      } else {
+                        final prev = _liveSubAgents[idx];
+                        if (prev.running != running ||
+                            prev.ok != ok ||
+                            (summary.isNotEmpty && prev.summary != summary)) {
+                          _liveSubAgents[idx] = prev.copyWith(
+                            running: running,
+                            ok: ok,
+                            currentAction:
+                                running ? '运行中…' : (ok ? '已完成' : '执行失败'),
+                            summary: summary.isNotEmpty ? summary : prev.summary,
+                          );
+                          changed = true;
+                        }
+                      }
+                    }
+                    if (changed) {
+                      setState(_syncSubAgentsNotifier);
+                    }
+                  },
                   onResult: (text) {
                     if (!mounted) return;
                     setState(() => _messages.add(HAssistantMessage(id: _nextId(), text: text)));
@@ -8296,6 +8358,68 @@ class _ChatScreenState extends State<ChatScreen> {
       _viewingSubAgentId = item.id;
     });
     _scrollToBottom(force: true, settle: true);
+    if (item.summary.isEmpty &&
+        item.steps.isEmpty &&
+        item.streamText.isEmpty) {
+      unawaited(_hydrateHsrSubAgent(item.id));
+    }
+  }
+
+  /// 从 HSR 本地持久化库回填子智能体的真实步骤、消息与提交结果。
+  Future<void> _hydrateHsrSubAgent(String agentId) async {
+    final sid = _activeSessionId;
+    if (sid == null || sid.isEmpty) return;
+    try {
+      final ctrl = await SubAgentController.open(
+        sid,
+        workspace: _activeWorkspace?.path,
+      );
+      final details = await ctrl.details(agentId);
+      final toolsRaw = (details['工具'] as List? ?? const <Object?>[]);
+      final steps = <SubAgentStepLog>[
+        for (final row in toolsRaw.whereType<Map>())
+          SubAgentStepLog(
+            status: (row['status'] ?? 'done').toString(),
+            tool: (row['tool_name'] ?? '').toString(),
+            detail: (row['arguments_json'] ?? '').toString(),
+            result: (row['output_text'] ?? row['error_message'])?.toString(),
+          ),
+      ];
+      final historyRows = (details['历史执行'] as List? ?? const <Object?>[])
+          .whereType<Map>()
+          .toList();
+      final submitted = historyRows
+          .map((r) => (r['submitted_result'] ?? '').toString().trim())
+          .where((s) => s.isNotEmpty)
+          .lastOrNull;
+      final messagesRaw = (details['消息'] as List? ?? const <Object?>[])
+          .whereType<Map>()
+          .toList();
+      final msgText = messagesRaw
+          .map((r) => (r['content'] ?? '').toString().trim())
+          .where((s) => s.isNotEmpty)
+          .join('\n\n');
+      final finalSummary = (submitted != null && submitted.isNotEmpty)
+          ? submitted
+          : msgText;
+      if (!mounted) return;
+      final idx = _liveSubAgents.indexWhere((x) => x.id == agentId);
+      if (idx < 0) return;
+      final prev = _liveSubAgents[idx];
+      setState(() {
+        _liveSubAgents[idx] = prev.copyWith(
+          steps: steps.isNotEmpty ? steps : prev.steps,
+          toolCalls: steps.length,
+          summary: finalSummary.isNotEmpty ? finalSummary : prev.summary,
+          currentAction: finalSummary.isNotEmpty
+              ? '已完成 · ${steps.length} 次工具'
+              : prev.currentAction,
+        );
+        _syncSubAgentsNotifier();
+      });
+    } catch (_) {
+      // 非 HSR 子代理或本地库未就绪时保持现状
+    }
   }
 
   /// 当前视口应展示的消息源：主会话用 `_messages`，切进子智能体后把该子智能体的
@@ -8424,7 +8548,10 @@ class _ChatScreenState extends State<ChatScreen> {
     if (m is HToolCall &&
         (m.tool == 'spawn_agents' || m.tool == 'delegate_task')) {
       final isRunning = m.status == ToolStatus.running;
-      final parsedFromResult = parseSubAgentsFromToolResult(m.result);
+      final parsedFromResult = parseSubAgentsFromToolResult(
+        m.result,
+        args: m.args,
+      );
       // 优先展示实时流式快照（含思考/正文/全部步骤），历史会话回退用工具结果 JSON 解析。
       final items = isRunning
           ? _liveSubAgents

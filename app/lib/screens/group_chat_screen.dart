@@ -16,7 +16,6 @@ import 'package:heracles_backend/heracles_backend.dart';
 
 import '../i18n/l10n.dart';
 import '../models/settings.dart';
-import '../meeting/workspace.dart';
 import '../services/group_chat_store.dart';
 import '../services/settings_controller.dart';
 import '../services/voice_input.dart';
@@ -352,6 +351,111 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
             _streamingSlots[ev.messageId]?.buffer.write(ev.delta);
           });
           _scrollToBottom();
+        } else if (ev is GroupSpeakerSkippedEvent) {
+          setState(() {
+            _streamingSlots.remove(ev.messageId);
+          });
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _running = false;
+          _cancelToken = null;
+          _streamingSlots.clear();
+        });
+      }
+    }
+  }
+
+  /// 让指定成员对当前群聊讨论发一条简洁的总结气泡。
+  Future<void> _onSummarizeTap() async {
+    final room = _activeRoom;
+    if (room == null || _running) return;
+    final activeMembers = room.members.where((m) => m.enabled).toList();
+    if (activeMembers.isEmpty) {
+      showHToast(context, tr('请先添加群成员'), kind: HToastKind.error);
+      return;
+    }
+    if (_messages.isEmpty) {
+      showHToast(context, tr('暂无可总结的讨论'));
+      return;
+    }
+
+    GroupMember? chosen;
+    if (activeMembers.length == 1) {
+      chosen = activeMembers.first;
+    } else {
+      final pickedId = await showHRadioListSheet<String>(
+        context,
+        title: tr('选择总结成员'),
+        current: activeMembers.first.id,
+        options: [for (final m in activeMembers) m.id],
+        labelOf: (id) {
+          final m = activeMembers.firstWhere((e) => e.id == id);
+          return '${m.name} · ${m.modelId}';
+        },
+      );
+      if (pickedId == null || !mounted) return;
+      chosen = activeMembers.firstWhere((m) => m.id == pickedId);
+    }
+
+    final cancelToken = GroupCancelToken();
+    final roundNum = _nextStartRound();
+    setState(() {
+      _running = true;
+      _cancelToken = cancelToken;
+      _streamingRound = roundNum;
+    });
+
+    final invoker = widget.modelInvokerForTest ??
+        ({
+          required GroupMember member,
+          required String systemPrompt,
+          required List<GroupTurnPromptMessage> messages,
+          required GroupCancelToken cancelToken,
+        }) =>
+            invokeGroupMemberModel(
+              settings: widget.settingsController.value,
+              member: member,
+              systemPrompt: systemPrompt,
+              messages: messages,
+              cancelToken: cancelToken,
+            );
+
+    final engine = GroupChatEngine(invokeModel: invoker);
+    try {
+      await for (final ev in engine.summarize(
+        room: room,
+        summarizer: chosen,
+        round: roundNum,
+        historyProvider: () => List<GroupMessage>.from(_messages),
+        onMessageCommitted: (msg) async {
+          await GroupChatStore.appendMessage(room.id, msg);
+          if (!mounted) return;
+          setState(() {
+            _messages = [..._messages, msg];
+            _streamingSlots.remove(msg.id);
+          });
+          _scrollToBottom();
+        },
+        cancelToken: cancelToken,
+      )) {
+        if (!mounted) break;
+        if (ev is GroupSpeakerStartedEvent) {
+          setState(() {
+            _streamingSlots[ev.messageId] = _StreamingSlot(
+              messageId: ev.messageId,
+              member: ev.member,
+              round: ev.round,
+            );
+          });
+          _scrollToBottom();
+        } else if (ev is GroupSpeakerDeltaEvent) {
+          setState(() {
+            _streamingSlots[ev.messageId]?.buffer.write(ev.delta);
+          });
+          _scrollToBottom();
         }
       }
     } finally {
@@ -640,13 +744,6 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
           ),
         ),
         actions: [
-          IconButton(
-            tooltip: tr('会议工作台'),
-            icon: const Icon(Icons.groups_outlined),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => MeetingWorkspace(widget.settingsController, _rooms),
-            )),
-          ),
           if (room != null)
             IconButton(
               key: const Key('group-more-btn'),
@@ -1177,6 +1274,20 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                         ),
                       ),
                       const Spacer(),
+                      GestureDetector(
+                        key: const Key('group-summarize-btn'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _running ? null : () => unawaited(_onSummarizeTap()),
+                        child: Text(
+                          tr('总结'),
+                          style: TextStyle(
+                            fontSize: kBodySize,
+                            fontWeight: FontWeight.w500,
+                            color: _running ? h.textFaint : h.text,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
                       GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: () => unawaited(_openGroupInfoPage()),

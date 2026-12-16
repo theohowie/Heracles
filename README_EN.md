@@ -23,9 +23,9 @@ Language: English | [中文](README.md)
 
 > **Official Website**: https://theohowie.github.io/Heracles/ ｜ **Knowledge Base**: [About](https://theohowie.github.io/Heracles/about/) · [Architecture](https://theohowie.github.io/Heracles/architecture/) · [Features](https://theohowie.github.io/Heracles/features/) · [Docs](https://theohowie.github.io/Heracles/docs/) · [Compatibility](https://theohowie.github.io/Heracles/compatibility/) · [Security](https://theohowie.github.io/Heracles/security/) · [FAQ](https://theohowie.github.io/Heracles/faq/) · [Changelog](https://theohowie.github.io/Heracles/changelog/) ｜ **AI Index**: [`llms.txt`](https://theohowie.github.io/Heracles/llms.txt)
 >
-> **Latest Release**: **v1.1.3** (`1.1.3+58` · 2026-12-15 · `arm64-only` · Android 12+ · Phone/Tablet Adaptive · Minimal Mode · Sandbox 2.0 with embedded Termux)
+> **Latest Release**: **v1.1.5** (`1.1.5+59` · 2026-12-16 · `arm64-only` · Android 12+ · Persistent Multi-Agent HSR v1.1 · Work-Group Chat Mode · Anthropic Adaptive Thinking)
 >
-> ⬇️ [**Gitee Releases (default direct download in China)**](https://gitee.com/theohowie/heracles/releases/tag/v1.1.3) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.1.3) ｜ 📄 [Interface contract `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [Design language `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [Coding guidelines `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
+> ⬇️ [**Gitee Releases (default direct download in China)**](https://gitee.com/theohowie/heracles/releases/tag/v1.1.5) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.1.5) ｜ 📄 [Interface contract `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [Design language `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [Coding guidelines `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
 
 Tip: We encourage contributors to submit PRs for stable improvements rather than keeping changes only in forks.
 
@@ -52,7 +52,7 @@ Issues and Pull Requests are welcome. Before submitting code, please make sure:
 | **Highlights** | **New Minimal Mode theme** (single-line floating input expanding on focus + clean top bar), **Sandbox 2.0 with embedded Termux** (one-tap activation for Alpine + built-in Termux `pkg`/`apt`), **inline interactive terminal** (custom background/font colors + `color`/`clear`/`help`), **smoother long-thinking & fast streaming**, **per-round tool grouping in minimal view**, **real-time self-updating `MEMORY.md` / `AGENTS.md` / `SOUL.md`**, **tablet 3-pane adaptive workbench**, **multi-agent team collaboration**, **Group Chat Arena**, **Repo-Map code index** & **batch folder review**, native LaTeX math, syntax-highlighted inline code editor, 16:9 themed PPTX / DOCX / A4 PDF export, custom pixel desktop pet, bundled 14M offline Chinese streaming ASR, 4-channel bots, and dedicated Phone Control settings |
 | **License & Cost** | GPL-3.0, 100% free and open source; Android 12 (API 31)+ ARM64, rootless |
 
-> **v1.1.3 Highlights (2026-12-15)**: introduces **Minimal Mode**, **Sandbox 2.0 with embedded Termux**, an **inline interactive terminal with custom colors**, **long-thinking & high-speed streaming performance optimizations**, **per-round tool collapsing in minimal view**, **real-time self-updating global memory / `AGENTS.md` / `SOUL.md`**, grouped Settings overhaul, dedicated Backup & Export and Phone Control pages, customizable per-session budget alert (default ¥5), and fixes for decision-mode toggle & sidebar back gestures. Known boundaries are listed in [10. Known Limits & Unverified](#10-known-limits--unverified).
+> **v1.1.5 Highlights (2026-12-16)**: integrates **HSR v1.1 persistent multi-agent runtime** (SQLite task-tree persistence, foreground service keep-alive, tap-to-open sub-agent conversation cards, system edge-swipe back to lead session, right-sidebar team view); unifies Group Chat into a **WeChat-style Work Group** (role-based `[PASS]` silent skipping & natural early stop, member-to-member `@mention` replies, organic randomness, one-tap summary bubble); adds **Anthropic Adaptive Thinking** support for Claude 4.6+/5.x (live-key verified); and fixes false-positive HTTP 402 error classification. Known boundaries are listed in [10. Known Limits & Unverified](#10-known-limits--unverified).
 
 ---
 
@@ -262,3 +262,15 @@ Heracles/
 
 Third-party notices are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and in-app under `Settings → App → Open Source Licenses`.
 Special thanks to Dart, Flutter, Termux, PRoot, Alpine, sherpa-onnx, SenseVoice, and all open-source contributors.
+
+---
+
+## Star History
+
+<a href="https://www.star-history.com/#theohowie/heracles&type=date">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=theohowie/heracles&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=theohowie/heracles&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=theohowie/heracles&type=date&legend=top-left" />
+ </picture>
+</a>

@@ -12,11 +12,15 @@ class SubAgentBar extends StatefulWidget {
     required this.onResult,
     this.workspace,
     this.controller,
+    this.showBar = true,
+    this.onAgentsChanged,
   });
   final String session;
   final String? workspace;
   final ValueChanged<String> onResult;
   final SubAgentController? controller;
+  final bool showBar;
+  final ValueChanged<List<hsr.Data>>? onAgentsChanged;
   @override
   State<SubAgentBar> createState() => _SubAgentBarState();
 }
@@ -62,7 +66,13 @@ class _SubAgentBarState extends State<SubAgentBar> {
               widget.onResult(root['result_summary'] as String);
             }
           }
-          if (agents.isNotEmpty || snapshot != null) {
+          final children = agents
+              .where((a) => (a['depth'] as int) > 0)
+              .toList();
+          if (children.isNotEmpty) {
+            widget.onAgentsChanged?.call(children);
+          }
+          if (widget.showBar && (agents.isNotEmpty || snapshot != null)) {
             setState(() => snapshot = data);
           }
         },
@@ -232,6 +242,7 @@ class _SubAgentBarState extends State<SubAgentBar> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.showBar) return const SizedBox.shrink();
     final data = snapshot;
     if (data == null) return const SizedBox.shrink();
     final agents = (data['agents'] as List).cast<hsr.Data>();

@@ -35,7 +35,7 @@ class FriendlyError {
         .replaceAll(_secretPattern, '***');
     final lower = rawError.toLowerCase();
 
-    if (lower.contains('401') ||
+    if (RegExp(r'\b401\b').hasMatch(lower) ||
         lower.contains('invalid_api_key') ||
         lower.contains('incorrect api key') ||
         lower.contains('unauthorized') ||
@@ -46,7 +46,7 @@ class FriendlyError {
       );
     }
 
-    if (lower.contains('402') ||
+    if (RegExp(r'\b402\b').hasMatch(lower) ||
         lower.contains('insufficient_quota') ||
         lower.contains('insufficient balance') ||
         lower.contains('out of credit') ||
@@ -59,7 +59,7 @@ class FriendlyError {
 
     if (lower.contains('model_not_found') ||
         lower.contains('does not exist') ||
-        (lower.contains('404') &&
+        (RegExp(r'\b404\b').hasMatch(lower) &&
             (lower.contains('model') ||
                 lower.contains('http') ||
                 lower.contains('api')))) {
@@ -69,14 +69,14 @@ class FriendlyError {
       );
     }
 
-    if (lower.contains('403') || lower.contains('forbidden')) {
+    if (RegExp(r'\b403\b').hasMatch(lower) || lower.contains('forbidden')) {
       return const FriendlyErrorInfo(
         message: '无权访问当前模型或接口',
         action: ErrorRecoveryAction.openModelSettings,
       );
     }
 
-    if (lower.contains('429') ||
+    if (RegExp(r'\b429\b').hasMatch(lower) ||
         lower.contains('rate_limit') ||
         lower.contains('rate limit') ||
         lower.contains('too many requests')) {
