@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'i18n/l10n.dart';
+import 'meeting/workspace.dart';
 import 'models/settings.dart';
 import 'background/agent_background_entry.dart'
     show runAgentBackgroundMain;
@@ -144,6 +145,10 @@ class _HeraclesAppState extends State<HeraclesApp> {
   void initState() {
     super.initState();
     BotService.instance.pendingApproval.addListener(_onBotApprovalChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final nav = _navigatorKey.currentState;
+      if (nav != null) unawaited(recoverMeetings(nav, widget.settings));
+    });
     if (!_autoUpdateCheckedThisSession) {
       _autoUpdateCheckedThisSession = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -17,10 +17,7 @@ import '../models/settings.dart';
 
 /// 已配置服务商中的一个可选真实模型项。
 class ConfiguredModelOption {
-  const ConfiguredModelOption({
-    required this.provider,
-    required this.modelId,
-  });
+  const ConfiguredModelOption({required this.provider, required this.modelId});
 
   final ModelProviderConfig provider;
   final String modelId;
@@ -34,6 +31,7 @@ class GroupChatStore {
   GroupChatStore._();
 
   static const String _kRoomIndexKey = 'heracles.group.rooms.index.v1';
+
   /// 生成指定房间配置在存储中的键名。
   static String _roomKey(String roomId) => 'heracles.group.room.$roomId.v1';
 
@@ -122,8 +120,9 @@ class GroupChatStore {
   /// 严格 append-only 追加一条消息到指定房间。
   static Future<void> appendMessage(String roomId, GroupMessage msg) async {
     final prefs = await SharedPreferences.getInstance();
-    final existing =
-        List<String>.from(prefs.getStringList(_msgKey(roomId)) ?? const []);
+    final existing = List<String>.from(
+      prefs.getStringList(_msgKey(roomId)) ?? const [],
+    );
     existing.add(jsonEncode(msg.toJson()));
     await prefs.setStringList(_msgKey(roomId), existing);
   }
@@ -143,6 +142,7 @@ Stream<String> invokeGroupMemberModel({
   required List<GroupTurnPromptMessage> messages,
   required GroupCancelToken cancelToken,
   Dio? dioOverride,
+  MeetingRequest? meeting,
 }) async* {
   final provider = settings.providers
       .where((p) => p.id == member.providerId && p.isConfigured)
@@ -156,7 +156,8 @@ Stream<String> invokeGroupMemberModel({
     if (!dioCancel.isCancelled) dioCancel.cancel('group_cancelled');
   });
 
-  final dio = dioOverride ??
+  final dio =
+      dioOverride ??
       Dio(
         BaseOptions(
           connectTimeout: const Duration(seconds: 20),
@@ -218,6 +219,26 @@ Stream<String> invokeGroupMemberModel({
     };
   }
 
+  if (meeting != null) {
+    if (provider.protocol == ProviderProtocol.openaiResponses) {
+      payload['max_output_tokens'] = meeting.limit;
+      if (meeting.jsonMode) {
+        payload['text'] = {
+          'format': {'type': 'json_object'},
+        };
+      }
+    } else {
+      payload['max_tokens'] = meeting.limit;
+      if (provider.protocol != ProviderProtocol.anthropic) {
+        if (meeting.jsonMode) {
+          payload['response_format'] = {'type': 'json_object'};
+        }
+        if (meeting.includeUsage) {
+          payload['stream_options'] = {'include_usage': true};
+        }
+      }
+    }
+  }
   final Response<ResponseBody> resp;
   try {
     resp = await dio.post<ResponseBody>(
@@ -235,30 +256,62 @@ Stream<String> invokeGroupMemberModel({
   final stream = resp.data?.stream;
   if (stream == null) return;
 
-  final lineBuffer = StringBuffer();
-  await for (final chunk in stream.cast<List<int>>().transform(utf8.decoder)) {
+  // Providers may close immediately after the usage event without a newline.
+  final lines = stream
+      .cast<List<int>>()
+      .transform(utf8.decoder)
+      .transform(const LineSplitter());
+  await for (final rawLine in lines) {
     if (cancelToken.isCancelled) return;
-    lineBuffer.write(chunk);
-    final raw = lineBuffer.toString();
-    final parts = raw.split('\n');
-    lineBuffer
-      ..clear()
-      ..write(parts.removeLast());
-
-    for (final rawLine in parts) {
-      final line = rawLine.trim();
-      if (!line.startsWith('data:')) continue;
-      final data = line.substring(5).trim();
-      if (data.isEmpty || data == '[DONE]') continue;
-      try {
-        final obj = jsonDecode(data);
-        if (obj is! Map) continue;
-        final delta = _extractStreamDelta(obj, provider.protocol);
-        if (delta != null && delta.isNotEmpty) {
-          yield delta;
-        }
-      } catch (_) {}
+    final line = rawLine.trim();
+    if (!line.startsWith('data:')) continue;
+    final data = line.substring(5).trim();
+    if (data.isEmpty || data == '[DONE]') continue;
+    final dynamic obj;
+    try {
+      obj = jsonDecode(data);
+    } on FormatException {
+      continue;
     }
+    if (obj is! Map) continue;
+    if (meeting != null) {
+      final envelope = obj['response'] ?? obj['message'];
+      final usage =
+          obj['usage'] ?? (envelope is Map ? envelope['usage'] : null);
+      if (usage is Map) {
+        final total = usage['total_tokens'];
+        final input = usage['input_tokens'] ?? usage['prompt_tokens'];
+        final output = usage['output_tokens'] ?? usage['completion_tokens'];
+        int count(dynamic n) => n is int && n > 0 ? n : 0;
+        final details =
+            usage['input_tokens_details'] ?? usage['prompt_tokens_details'];
+        if (input is int && input >= 0) {
+          final anthropic = provider.protocol == ProviderProtocol.anthropic;
+          meeting.cachedTokens = anthropic
+              ? count(usage['cache_read_input_tokens'])
+              : details is Map
+              ? count(details['cached_tokens'])
+              : 0;
+          meeting.inputTokens =
+              input +
+              (anthropic
+                  ? meeting.cachedTokens +
+                        count(usage['cache_creation_input_tokens'])
+                  : 0);
+        }
+        if (output is int && output >= 0 && obj['type'] != 'message_start')
+          meeting.outputTokens = output;
+        if (total is int && total > 0) {
+          meeting.usage = total;
+        } else if (meeting.inputTokens != null &&
+            meeting.outputTokens != null &&
+            meeting.inputTokens! + meeting.outputTokens! > 0) {
+          meeting.usage = meeting.inputTokens! + meeting.outputTokens!;
+        }
+      }
+    }
+    final delta = _extractStreamDelta(obj, provider.protocol);
+    if (delta != null && delta.isNotEmpty) yield delta;
   }
 }
 
