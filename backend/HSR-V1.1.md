@@ -84,7 +84,9 @@ Windows，Dart 3.14.4，Flutter 3.50.3。核心库用当前源码副本和锁定
 
 ### 构建和设备检查的范围
 
-本机 PowerShell 7.7.0 执行 `./backend/tool/verify_hsr.ps1 -SkipPubGet -Kernel`，沿用本机已解析的离线依赖。后端专项 77 项、Flutter 默认模式 9 项和高级模式深度测试 1 项通过。两个内核各 104710560 字节，单层 SHA256 为 `428D2ADACF1337FBDD75786B0C1201F66CC79393AFDB273B48AFEC064E1A7803`，高级模式 SHA256 为 `F220B6937DCF8934E526125CF02E7B432EC8872DE25507FFDE2DE3460EB13FBF`。通过 Flutter assemble 的 kernel_snapshot_program 单独编译 Android ARM64 调试内核，检查编译输入中的主入口、后台入口、子代理控制器、状态条和后端会话代码。工作电脑可用 `./backend/tool/verify_hsr.ps1 -Kernel` 复查。内核摘要仅标识当次输出，不用于推断运行时深度或对比不同电脑的构建。尝试 `flutter build bundle --debug --target-platform android-arm64 --no-pub` 时，原生依赖构建阶段 build_hooks 报 Android SDK could not be found。未完成 APK 构建。
+覆盖冲突修复前，本机 PowerShell 7.7.0 执行 `./backend/tool/verify_hsr.ps1 -SkipPubGet -Kernel`，沿用本机已解析的离线依赖。后端专项 77 项、Flutter 默认模式 9 项和高级模式深度测试 1 项通过。两个内核各 104710560 字节，单层 SHA256 为 `428D2ADACF1337FBDD75786B0C1201F66CC79393AFDB273B48AFEC064E1A7803`，高级模式 SHA256 为 `F220B6937DCF8934E526125CF02E7B432EC8872DE25507FFDE2DE3460EB13FBF`。通过 Flutter assemble 的 kernel_snapshot_program 单独编译 Android ARM64 调试内核，检查编译输入中的主入口、后台入口、子代理控制器、状态条和后端会话代码。工作电脑可用 `./backend/tool/verify_hsr.ps1 -Kernel` 复查。内核摘要仅标识当次输出，不用于推断运行时深度或对比不同电脑的构建。尝试 `flutter build bundle --debug --target-platform android-arm64 --no-pub` 时，原生依赖构建阶段 build_hooks 报 Android SDK could not be found。未完成 APK 构建。
+
+提交 ec2cc94 上重新执行后端全量 982 项、TC-033 专项 10 项、Flutter 默认模式专项 9 项均通过。复编两种 Android ARM64 调试内核，输入清单均含本次变更的 6 个运行时源文件。两个 app.dill 分别为 104695152 字节，单层 SHA256 为 `EF0F4063519ADA5CC956FB4C563C781298018E57F57385C67A985CDAB726AEAD`，高级模式为 `B5611781AD15407BC4DB34CA39627C44823C174F4E84B93FC15A03C2D6124B32`。flutter doctor -v 显示 Android SDK 未找到，仅列出 Windows、Chrome 和 Edge。APK 和真机项目维持未验收。
 
 `backend/test/hsr_artifacts_test.ps1` 使用临时 ZIP 及模拟 ADB 输出，8 项检查通过。覆盖必要文件齐全，SQLite 库缺失、重复、空文件、架构不符，安装包摘要一致、不一致及拆分包拒绝。真实 APK 内容、签名、安装及设备端 SHA256 仍需工作电脑验证。
 
