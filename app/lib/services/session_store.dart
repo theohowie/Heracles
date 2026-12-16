@@ -169,6 +169,37 @@ class SessionStore {
   final String _root;
   final DeviceChannelClient _ch;
 
+  /// Check the entire journal before recovering a root whose process died
+  /// between writing the assistant message and confirming it in SQLite.
+  Future<String?> findPublishedSummary(String sessionId, String tree) async {
+    final result = await _ch.call('fs.summaryCandidates', <String, Object?>{
+      'path': messagesPath(sessionId),
+      'tree': tree,
+    });
+    final error = errorOf(result);
+    if (error != null || result['lines'] is! List) {
+      throw StateError(error ?? '无法确认汇总是否已写入');
+    }
+    final lines = (result['lines'] as List).cast<String>().toList();
+    return compute(_summaryText, (tree, lines));
+  }
+
+  static String? _summaryText((String, List<String>) input) {
+    final (tree, lines) = input;
+    for (final line in lines.reversed) {
+      final entry = jsonDecode(line);
+      if (entry is! Map ||
+          entry['role'] != 'assistant' ||
+          entry['root_task_id'] != tree) {
+        continue;
+      }
+      final text = entry['text'];
+      if (text is String && text.isNotEmpty) return text;
+      throw StateError('原汇总内容损坏，请核查聊天记录');
+    }
+    return null;
+  }
+
   /// 索引相对工作区的位置（与旧实现同款）。
   static const String _indexRel = '.heracles/sessions.json';
 

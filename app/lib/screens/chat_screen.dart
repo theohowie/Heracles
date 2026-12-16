@@ -46,6 +46,7 @@ import 'skills_screen.dart';
 import 'archived_sessions_screen.dart';
 import 'jev_settings_screen.dart';
 import '../widgets/bw_topbar.dart';
+import '../widgets/sub_agent_bar.dart';
 import '../widgets/decision_panel.dart';
 import '../widgets/background_tasks_sheet.dart';
 import '../widgets/bw_usage_sheet.dart';
@@ -7605,6 +7606,17 @@ class _ChatScreenState extends State<ChatScreen> {
           final Widget bottomInputArea = Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (widget.settings.value.multiAgentEnabled && _activeSessionId != null)
+                SubAgentBar(
+                  key: ValueKey((_activeWorkspace?.path,_activeSessionId)),
+                  workspace: _activeWorkspace?.path,
+                  session: _activeSessionId!,
+                  onResult: (text) {
+                    if (!mounted) return;
+                    setState(() => _messages.add(HAssistantMessage(id: _nextId(), text: text)));
+                    _followBottomIfNeeded();
+                  },
+                ),
               if (_pendingAsk != null && !_askSheetOpen)
                 _AskPendingBubble(
                   h: h,

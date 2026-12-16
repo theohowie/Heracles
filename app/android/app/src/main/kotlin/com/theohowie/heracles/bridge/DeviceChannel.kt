@@ -198,6 +198,14 @@ class DeviceChannel(
                 scope.launch { reply(result, fs.agentRoot()) }
             }
 
+            "fs.summaryCandidates" -> {
+                val path = call.stringArg("path")
+                    ?: return reply(result, failure("缺少会话路径"))
+                val tree = call.stringArg("tree")
+                    ?: return reply(result, failure("缺少任务树 ID"))
+                scope.launch { reply(result, fs.summaryCandidates(path, tree)) }
+            }
+
             "fs.readText" -> {
                 val path = call.stringArg("path")
                     ?: return reply(result, failure("fs.readText 缺少参数 path"))

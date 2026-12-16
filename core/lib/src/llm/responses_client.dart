@@ -131,6 +131,7 @@ class ResponsesClient extends LLMClient {
               continue;
             }
           }
+          if (maxRetries == 0) TransientModelError.check(response);
           throw Exception(
             'Failed to generate from OpenAI Responses API: ${response.statusCode} ${response.statusMessage} ${redactErrorText(response.data, apiKey: _apiKey)}',
           );
@@ -274,6 +275,7 @@ class ResponsesClient extends LLMClient {
             final responseBody = await utf8.decodeStream(
               (response.data.stream as Stream).cast<List<int>>(),
             );
+            if (maxRetries == 0) TransientModelError.check(response);
             throw Exception(
               'Failed to stream from OpenAI Responses API: ${response.statusCode} ${response.statusMessage} $responseBody',
             );

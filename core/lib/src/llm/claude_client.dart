@@ -136,6 +136,7 @@ class ClaudeClient extends LLMClient {
           }
         }
 
+        if (maxRetries == 0) TransientModelError.check(response);
         throw Exception(
           'Claude API Error: ${response.statusCode} ${redactErrorText(response.data, apiKey: _apiKey)}',
         );
@@ -222,6 +223,7 @@ class ClaudeClient extends LLMClient {
         final errorBody = await utf8.decodeStream(
           (response.data.stream as Stream).cast<List<int>>(),
         );
+        if (maxRetries == 0) TransientModelError.check(response);
         throw Exception(
           'Claude Stream API Error: ${response.statusCode} $errorBody',
         );

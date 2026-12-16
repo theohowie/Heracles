@@ -40,6 +40,10 @@ dependencies:
 
   # 用于工具参数的 JSON 处理（stdlib 的 dart:convert 够用，但保留显式意图）
   meta: ^1.18.0
+  crypto: ^3.0.7
+  uuid: ^4.5.2
+  sqlite3: ^3.1.0
+  path: ^1.9.0
 
 dev_dependencies:
   test: ^1.25.0

@@ -117,7 +117,8 @@ class _ToolCallPhase {
   });
 }
 
-class _ModelMessageAccumulator {
+/// Shared by the normal agent loop and isolated delegated model calls.
+class ModelMessageAccumulator {
   final StringBuffer _text = StringBuffer();
   final StringBuffer _thought = StringBuffer();
   final List<Map<String, dynamic>> _contentBlocks = [];
@@ -1057,7 +1058,7 @@ class StatefulAgent {
         // a reply is committed past empty/hook retries (maxTurns budget).
         state.totalLoopCount++;
 
-        final aggregation = _ModelMessageAccumulator();
+        final aggregation = ModelMessageAccumulator();
 
         if (syntheticModelResponse != null) {
           final chunk = await _applyModelChunkPhase(

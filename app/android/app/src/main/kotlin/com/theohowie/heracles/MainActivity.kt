@@ -736,6 +736,28 @@ class MainActivity : FlutterActivity() {
             //   `status`  —— 服务/引擎是否就绪（排障 + UI 显示）
             //   `startTask` —— 把任务交给后台 Engine 的真实执行器
             //   `cancel`  —— 取消后台任务
+            "subAgent.directory" -> result.success(filesDir.absolutePath)
+            "subAgent.command" -> {
+                val action = call.argument<String>("action")
+                if ((action == "meta" || action == "resume" || action == "acknowledge") && !AgentChatService.backgroundEngineReady()) {
+                    val sid = call.argument<String>("session").orEmpty()
+                    if (!AgentChatService.isRunning() && !AgentChatService.start(this, sid)) {
+                        result.success(mapOf("ok" to false, "error" to "无法启动前台服务"))
+                    } else {
+                        processScope.launch {
+                            val deadline = SystemClock.elapsedRealtime() + 8_000L
+                            while (!AgentChatService.backgroundEngineReady() && SystemClock.elapsedRealtime() < deadline) {
+                                delay(50)
+                            }
+                            AgentChatService.subAgentCommand(call.arguments) { response ->
+                                result.success(response)
+                            }
+                        }
+                    }
+                } else {
+                    AgentChatService.subAgentCommand(call.arguments) { result.success(it) }
+                }
+            }
             "agentBg.status" -> {
                 result.success(
                     mapOf(
@@ -829,7 +851,7 @@ class MainActivity : FlutterActivity() {
                 if (sessionId.isEmpty()) {
                     result.success(mapOf("ok" to false, "error" to "缺少 sessionId"))
                 } else {
-                    val accepted = AgentChatService.start(this, sessionId)
+                    val accepted = AgentChatService.startUiRun(this, sessionId)
                     if (!accepted) {
                         result.success(mapOf("ok" to false, "error" to "Android 拒绝启动聊天前台服务"))
                     } else {
@@ -840,7 +862,7 @@ class MainActivity : FlutterActivity() {
                                 delay(25)
                             }
                             val running = AgentChatService.isRunning()
-                            if (!running) AgentChatService.stop(this@MainActivity)
+                            if (!running) AgentChatService.finishUiRun(this@MainActivity)
                             result.success(
                                 mapOf(
                                     "ok" to running,
@@ -856,7 +878,7 @@ class MainActivity : FlutterActivity() {
                 result.success(mapOf("ok" to AgentChatService.update(this, text)))
             }
             "chatRun.stop" -> {
-                AgentChatService.stop(this)
+                AgentChatService.finishUiRun(this)
                 result.success(mapOf("ok" to true))
             }
             "peekForegroundServiceTimeout" -> {
