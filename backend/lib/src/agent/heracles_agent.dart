@@ -43,6 +43,7 @@ import 'package:meta/meta.dart';
 import 'package:dio/dio.dart';
 
 import '../capability/capabilities.dart' hide PlanStep;
+import '../sub_agent/meta_tools.dart';
 import 'subagent_roles.dart';
 import '../contract/contract.dart';
 import '../context/compaction/compaction_config.dart';
@@ -161,6 +162,7 @@ class RunOptions {
     this.memoryNote,
     this.approvalMode = ApprovalMode.fullAccess,
     this.enableSubAgents = false,
+    this.delegationHandler,
     this.subAgentConfigs = const <SubAgentRole, BackendConfig>{},
     this.maxSubAgentDepth = ContractAgent.maxSubAgentDepth,
     this.maxParallelSubAgents = ContractAgent.maxParallelSubAgents,
@@ -294,6 +296,8 @@ class RunOptions {
   ///   预算"）；
   /// · worker 禁止再派生（`disableSubAgents`）—— 深度恒为 1。
   final bool enableSubAgents;
+  /// A session-bound runtime replaces both synchronous delegation tools.
+  final MetaHandler? delegationHandler;
 
   /// 可选的专职子代理独立模型配置（`researcher` / `coder` / `reviewer`）。
   /// 未配置的角色默认跟随主控模型。
@@ -617,23 +621,26 @@ class HeraclesAgent {
   }
 
   /// 按 [BackendConfig] 建 client（静态：/compact 的摘要调用也用它）。
-  static LLMClient buildClientFor(BackendConfig config) {
+  static LLMClient buildClientFor(BackendConfig config, {int maxRetries = 3}) {
     // ★ 2026-11-04：请求墙钟上限显式给足（框架默认 300 s 对推理模型太紧，
     //   真机上把"首个 chunk 之前的长时间思考"误判成网络故障）。
     final requestTimeout =
         Duration(seconds: ContractModel.requestTimeoutSeconds);
     return switch (config.provider) {
       BackendProvider.openAiCompatible => OpenAIClient(
+          maxRetries: maxRetries,
           apiKey: config.apiKey,
           baseUrl: config.baseUrl,
           timeout: requestTimeout,
         ),
       BackendProvider.anthropic => ClaudeClient(
+          maxRetries: maxRetries,
           apiKey: config.apiKey,
           baseUrl: config.baseUrl,
           timeout: requestTimeout,
         ),
       BackendProvider.openAiResponses => ResponsesClient(
+          maxRetries: maxRetries,
           apiKey: config.apiKey,
           baseUrl: config.baseUrl,
           timeout: requestTimeout,
@@ -1119,7 +1126,11 @@ class HeraclesAgent {
   List<String> _buildSystemPrompts({String task = ''}) {
     final prompts = <String>[
       defaultSystemPrompt(_caps),
-      if (_options.enableSubAgents)
+      if (_options.enableSubAgents && _options.delegationHandler != null)
+        '可在同一轮调用 delegate_task 派发最多三个独立任务。'
+        '只传必要背景和工具权限。派发后自动挂起，收到结果后验证证据并汇总。'
+        '用户可随时插话。需要时调用 update_subtask、send_agent_message 或 control_agent。'
+      else if (_options.enableSubAgents)
         '## 多智能体团队协作（Lead 模式）\n'
             '- 你是团队 **Lead（主控智能体）**，直接与用户对话并协调团队成员（`researcher` 只读调研员、`coder` 实现员、`reviewer` 审查员）。\n'
             '- 遇到多模块调研、实现+审查流水线、或可拆分并行的复杂任务时，优先调用 `spawn_agents` 组建团队协作。\n'
@@ -1781,9 +1792,19 @@ class HeraclesAgent {
       outboundAuthorizedByCommand: outboundAuthorizedByCommand,
       onImageLoaded: pendingViewedImages.add,
     );
+    final delegation = _options.enableSubAgents ? _options.delegationHandler : null;
+    var waitingForChildren = false;
     final agentTools = <Tool>[
       ...baseTools,
-      if (_options.enableSubAgents)
+      if (delegation != null)
+        ...metaTools(root: true, handle: (name, args) async {
+          final result = await delegation(name, args);
+          if (name == 'delegate_task' && result['ok'] == true) {
+            waitingForChildren = true;
+          }
+          return result;
+        })
+      else if (_options.enableSubAgents)
         _buildSpawnAgentsTool(
           parentTools: baseTools,
           parentClient: client,
@@ -1837,7 +1858,7 @@ class HeraclesAgent {
       //   工具与系统提示（列出来源见 buildSubAgentSystemPrompt）。
       // ★ disableSubAgents 才是真正的开关（框架在 !disableSubAgents 时
       //   无条件追加 delegate_task，不看 subAgents 是否为空）。
-      subAgents: _options.enableSubAgents
+      subAgents: _options.enableSubAgents && delegation == null
           ? [
               _roleSubAgent(SubAgentRole.researcher, emit),
               _roleSubAgent(SubAgentRole.coder, emit),
@@ -1850,7 +1871,7 @@ class HeraclesAgent {
       skills: _options.enableSkills
           ? [...builtinSkills(), for (final s in _options.userSkills) s.toFrameworkSkill()]
           : null,
-      disableSubAgents: !_options.enableSubAgents,
+      disableSubAgents: !_options.enableSubAgents || delegation != null,
       // 框架自带循环检测（相同调用重复 + 周期性 LLM 诊断）。
       // 旧实现只有"相同调用重复"且阈值 2；这里用 [ContractRunContinue.identicalCallThreshold]，
       // 因为云端模型有自愈能力，2 太激进。
@@ -1928,7 +1949,7 @@ class HeraclesAgent {
       }
       // ★ M5（2026-10-25）：autoExtract 开启 ⇒ 收尾提炼事实入长期记忆。
       //   失败静默（锦上添花不搞崩主链路）；无记忆能力跳过。
-      if (_options.autoExtract && _caps.memory != null) {
+      if (!waitingForChildren && _options.autoExtract && _caps.memory != null) {
         try {
           final transcript = StringBuffer();
           for (final m in _state!.history.messages) {
@@ -1981,12 +2002,16 @@ class HeraclesAgent {
             s.status == HeraclesPlanStatus.done ||
             s.status == HeraclesPlanStatus.cancelled,
       );
-      emitPlanClosed(
-        reachedGoal: allPlanStepsClosed,
-        reason: allPlanStepsClosed ? null : '任务已结束，但计划里还有未完成的步骤',
-      );
+      if (!waitingForChildren) {
+        emitPlanClosed(
+          reachedGoal: allPlanStepsClosed,
+          reason: allPlanStepsClosed ? null : '任务已结束，但计划里还有未完成的步骤',
+        );
+      }
       emit(HeraclesFinished(
-        finalText: _lastText(agent, turnStartIndex, captured: lastTurnText),
+        finalText: waitingForChildren
+            ? '已开始并行处理，完成后会在本会话汇总。'
+            : _lastText(agent, turnStartIndex, captured: lastTurnText),
         turns: _state!.totalLoopCount,
         totalToolCalls: totalToolCalls,
         wallClockMs: wallClock.elapsedMilliseconds,

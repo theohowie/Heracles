@@ -18,6 +18,26 @@ import 'package:test/test.dart';
 /// 教材的 H6 = "子任务有独立上下文，互不污染；主上下文只收结论"。
 /// 断言 ②③④ 合起来恰好就是这条标准的三半。
 void main() {
+  test('HSR dispatch ends the parent loop and leaves the next turn available', () async {
+    final client = _SeqClient([null, '新话题回复'], runtime: true);
+    final dispatched = <String>[];
+    final agent = HeraclesAgent(
+      config: const BackendConfig(apiKey: 'k', modelName: 'm'),
+      capabilities: const Capabilities(),
+      client: client,
+      options: RunOptions(enableSubAgents: true, delegationHandler: (name, args) async {
+        dispatched.add(name);
+        return {'ok': true, 'task_id': 'child'};
+      }),
+    );
+    final events = await agent.run('委派').toList();
+    expect(dispatched, ['delegate_task']);
+    expect(client.calls, 1);
+    expect(events.whereType<HeraclesFinished>().single.finalText, contains('已开始并行处理'));
+    final next = await agent.run('新话题').toList();
+    expect(next.whereType<HeraclesFinished>().single.finalText, '新话题回复');
+    expect(client.calls, 2);
+  });
   test('★★★ 派生 → worker 干净上下文执行 → 结论回主线程 → 过程事件隔离',
       () async {
     final client = _SeqClient([
@@ -93,7 +113,8 @@ String _userText(UserMessage m) =>
 /// 按调用序号回脚本的 client：第 0 次发 delegate_task 调用，其余回纯文本。
 /// 记录每次收到的 messages（隔离断言用）。
 class _SeqClient implements LLMClient {
-  _SeqClient(this.texts);
+  _SeqClient(this.texts, {this.runtime = false});
+  final bool runtime;
 
   /// null = 该次调用发 delegate_task；字符串 = 该次回的正文。
   final List<String?> texts;
@@ -146,7 +167,9 @@ class _SeqClient implements LLMClient {
           FunctionCall(
             id: 'd1',
             name: 'delegate_task',
-            arguments:
+            arguments: runtime
+                ? '{"objective":"check","profile_id":"researcher","allowed_tools":[],"context_summary":"brief"}'
+                :
                 '{"assignee":"worker","task_description":"子任务内容：数一数 README 里有几行。"}',
           ),
         ],

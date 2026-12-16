@@ -1,0 +1,612 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:heracles_backend/src/sub_agent/agent_manager.dart';
+import 'package:heracles_backend/src/sub_agent/events.dart';
+import 'package:heracles_backend/src/sub_agent/resources.dart';
+import 'package:heracles_backend/src/sub_agent/store.dart';
+import 'package:test/test.dart';
+
+String spawn(
+  AgentRepository repo,
+  String parent,
+  String objective, {
+  List<String> tools = const ['read'],
+}) => repo.spawnDelegatedTask(
+  parentAgentId: parent,
+  objective: objective,
+  profile: 'researcher',
+  allowedTools: tools,
+  contextSummary: 'public',
+);
+
+void main() {
+  test('state matrix and activity counts', () {
+    const matrix = [
+      [1, 9],
+      [2, 5, 9, 6],
+      [3, 4, 5, 7, 8, 9, 6],
+      [2, 5, 8, 9, 6],
+      [2, 5, 8, 9, 6],
+      [1, 9],
+      [1, 9, 8],
+      <int>[],
+      <int>[],
+      <int>[],
+    ];
+    for (final s in AgentStatus.values) {
+      expect(AgentStatus.parse(s.sql), s);
+      expect(s.active, [1, 2, 3, 4].contains(s.index));
+      for (final t in AgentStatus.values) {
+        expect(
+          AgentManager.allows(s, t),
+          matrix[s.index].contains(t.index),
+          reason: '$s -> $t',
+        );
+      }
+    }
+    expect(
+      AgentManager.allows(
+        AgentStatus.failed,
+        AgentStatus.queued,
+        explicitRetry: true,
+      ),
+      isTrue,
+    );
+  });
+
+  test(
+    'TC-033 same path serialized by priority, independent paths proceed',
+    () async {
+      final manager = ResourceLockManager();
+      final gate = Completer<void>();
+      final order = <int>[];
+      Future<void> write(int i, String path, {int priority = 0}) =>
+          manager.protect(
+            LockLevel.pathExclusive,
+            () async {
+              order.add(i);
+              if (i == 1) await gate.future;
+            },
+            path: path,
+            priority: priority,
+          );
+      final writes = [
+        write(1, 'a'),
+        write(2, './a'),
+        write(3, 'a', priority: 2),
+        write(4, 'a', priority: 2),
+      ];
+      await write(5, 'b');
+      expect(order, [1, 5]);
+      gate.complete();
+      await Future.wait(writes);
+      expect(order, [1, 5, 3, 4, 2]);
+    },
+  );
+
+  test('cancel queued device invocation and release after error', () async {
+    final manager = ResourceLockManager();
+    final gate = Completer<void>();
+    final token = CancelToken();
+    final first = manager.protect(LockLevel.deviceExclusive, () => gate.future);
+    final second = manager.protect(
+      LockLevel.deviceExclusive,
+      () async => fail('cancelled'),
+      cancel: token,
+    );
+    token.cancel();
+    await expectLater(second, throwsA(isA<DioException>()));
+    gate.complete();
+    await first;
+    await expectLater(
+      manager.protect(
+        LockLevel.deviceExclusive,
+        () async => throw StateError('error'),
+      ),
+      throwsStateError,
+    );
+    expect(
+      await manager.protect(LockLevel.deviceExclusive, () async => 42),
+      42,
+    );
+  });
+
+  test('TC-034 retry-after, 5xx jitter and retry ceiling', () async {
+    final delays = <Duration>[];
+    final limiter = ProviderRateLimiter(
+      sleep: (d) async {
+        delays.add(d);
+      },
+    );
+    var calls = 0;
+    Future<int> request() async {
+      calls++;
+      final options = RequestOptions(path: '/chat');
+      if (calls == 3) return 42;
+      throw DioException(
+        requestOptions: options,
+        response: Response(
+          requestOptions: options,
+          statusCode: calls == 1 ? 429 : 503,
+          headers: Headers.fromMap({
+            if (calls == 1) 'retry-after': ['7'],
+          }),
+        ),
+      );
+    }
+
+    expect(await limiter.run('p', 10, request), 42);
+    expect(delays.first.inSeconds, 7);
+    expect(delays.last.inMilliseconds, inInclusiveRange(2000, 2250));
+    await expectLater(
+      limiter.run('p', 10, request),
+      throwsA(isA<DioException>()),
+    );
+    expect(calls, 7);
+  });
+
+  group('SQLite', () {
+    late Directory dir;
+    late SubAgentStore db;
+    late String root;
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('hsr');
+      db = SubAgentStore(dir.path);
+      root = await db.transaction(
+        (r) => r.createRoot(
+          session: 'chat',
+          objective: 'goal',
+          provider: 'p',
+          model: 'm',
+          allowedTools: ['read'],
+        ),
+      );
+    });
+    tearDown(() async {
+      await dir.delete(recursive: true);
+    });
+    test(
+      'total-only usage overrun is persisted before blocking side effects',
+      () async {
+        final id = await db.transaction((r) {
+          final child = spawn(r, root, 'collect');
+          r.transition(child, AgentStatus.running);
+          r.reserveModelCall(child);
+          r.recordResponse(
+            child,
+            r.agent(child)['version'] as int,
+            'untrusted',
+            [],
+            0,
+            0,
+            1000,
+            100001,
+          );
+          return child;
+        });
+        final row = await db.getAgent(id);
+        expect(row['status'], 'FAILED');
+        expect(row['result_summary'], 'BUDGET_EXCEEDED');
+        for (final agent in [root, id]) {
+          final usage = ((await db.details(agent))['资源消耗'] as List).single;
+          expect(usage['已用 Token'], 100001);
+          expect(usage['模型调用次数'], 1);
+        }
+        await expectLater(
+          db.transaction((r) => r.requestApproval(id, 'write', {}, 'save')),
+          throwsStateError,
+        );
+        expect(await db.getPendingApprovals('chat'), isEmpty);
+      },
+    );
+
+    test(
+      'root budget restricts each remaining child and stops new delegations',
+      () async {
+        final child = await db.transaction((r) {
+          final id = spawn(r, root, 'one');
+          r.transition(id, AgentStatus.running);
+          r.recordStep(root, 'assistant', 'spent', input: 299991);
+          return id;
+        });
+        expect(await db.transaction((r) => r.reserveModelCall(child)), 9);
+        await db.transaction((r) {
+          r.recordResponse(
+            child,
+            r.agent(child)['version'] as int,
+            'paid',
+            [],
+            4,
+            5,
+            1,
+            9,
+          );
+        });
+        final exceeded = throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            'BUDGET_EXCEEDED',
+          ),
+        );
+        await expectLater(
+          db.transaction((r) => r.reserveModelCall(child)),
+          exceeded,
+        );
+        await expectLater(
+          db.transaction((r) => r.reserveModelCall(root)),
+          exceeded,
+        );
+        await expectLater(
+          db.transaction((r) => spawn(r, root, 'two')),
+          exceeded,
+        );
+      },
+    );
+
+    test(
+      'workspace, task scope and private paths are checked on reads and approvals',
+      () async {
+        final id = await db.transaction((r) {
+          r.bindRoot(root, 'work', 'p');
+          final child = r.spawnDelegatedTask(
+            parentAgentId: root,
+            objective: 'scoped',
+            profile: 'researcher',
+            allowedTools: ['read'],
+            contextSummary: '',
+            targetScope: ['src/./safe'],
+          );
+          r.transition(child, AgentStatus.running);
+          r.recordStep(child, 'assistant', 'inspect');
+          return child;
+        });
+        expect(await db.activeContext('chat', 'elsewhere'), isNull);
+        expect(await db.activeContext('chat', 'work'), contains(id));
+        expect(
+          (await db.dashboard('chat', workspace: 'elsewhere'))['agents'],
+          isEmpty,
+        );
+        for (final path in [
+          'src/safe2/file',
+          'src/safe/../../secret',
+          '../outside',
+          'src/safe/.heracles/sessions.json',
+          r'src\safe\..\private',
+        ]) {
+          await expectLater(
+            db.transaction(
+              (r) => r.beginTool(id, 1, 'bad', 'read', {
+                'path': path,
+              }, sideEffect: false),
+            ),
+            throwsStateError,
+          );
+          await expectLater(
+            db.transaction(
+              (r) => r.requestApproval(id, 'write', {'path': path}, 'test'),
+            ),
+            throwsStateError,
+          );
+        }
+        expect(
+          await db.transaction(
+            (r) => r.beginTool(id, 1, 'ok', 'read', {
+              'path': 'src/safe/a',
+            }, sideEffect: false),
+          ),
+          isNotEmpty,
+        );
+        expect(await db.getPendingApprovals('chat'), isEmpty);
+      },
+    );
+    test(
+      'watch sees commits from another connection and closes its reader',
+      () async {
+        final frames = StreamIterator(db.watchDashboard('chat'));
+        try {
+          expect(await frames.moveNext(), isTrue);
+          expect(frames.current['agents'], hasLength(1));
+          final other = SubAgentStore(dir.path);
+          await other.transaction((r) => spawn(r, root, 'listen'));
+          expect(
+            await frames.moveNext().timeout(const Duration(seconds: 5)),
+            isTrue,
+          );
+          expect(frames.current['agents'], hasLength(2));
+        } finally {
+          await frames.cancel();
+        }
+      },
+    );
+    test('atomic spawn, scope, duplicate and depth checks', () async {
+      final id = await db.transaction((r) => spawn(r, root, 'Do  work'));
+      await expectLater(
+        db.transaction((r) => spawn(r, root, ' do work ')),
+        throwsStateError,
+      );
+      await expectLater(
+        db.transaction((r) => spawn(r, id, 'nested')),
+        throwsStateError,
+      );
+      await expectLater(
+        db.transaction((r) => spawn(r, root, 'new', tools: ['write'])),
+        throwsStateError,
+      );
+      await expectLater(
+        db.transaction<void>((r) {
+          spawn(r, root, 'rollback');
+          throw StateError('abort');
+        }),
+        throwsStateError,
+      );
+      expect(await db.transaction((r) => r.agents('chat').length), 2);
+    });
+    test(
+      'parallel writers serialize tree event sequences and enforce capacity',
+      () async {
+        await Future.wait([
+          for (var i = 0; i < 3; i++)
+            db.transaction((r) => spawn(r, root, 'task$i')),
+        ]);
+        await expectLater(
+          db.transaction((r) => spawn(r, root, 'extra')),
+          throwsStateError,
+        );
+        final events = await db.transaction(
+          (r) => r.events(r.agent(root)['task_id'] as String),
+        );
+        expect(
+          events.map((e) => e['sequence']),
+          List.generate(9, (i) => i + 1),
+        );
+      },
+    );
+    test(
+      'TC-035/036 ordered approvals are session scoped, exact and single use',
+      () async {
+        final queue = await db.transaction((r) {
+          for (var i = 0; i < 3; i++) {
+            final child = spawn(r, root, 'child $i');
+            r.transition(child, AgentStatus.running);
+            r.recordStep(child, 'assistant', 'request');
+            r.requestApproval(child, 'write', {'path': 'file$i'}, 'save');
+          }
+          return r.pendingApprovals('chat');
+        });
+        expect(queue.map((q) => q['arguments_json']), [
+          '{"path":"file0"}',
+          '{"path":"file1"}',
+          '{"path":"file2"}',
+        ]);
+        final key = queue.first['id'] as String;
+        final id = queue.first['agent_id'] as String;
+        await expectLater(
+          db.transaction(
+            (r) => r.resolveApproval('other', key, approved: true),
+          ),
+          throwsStateError,
+        );
+        await db.transaction(
+          (r) => r.resolveApproval('chat', key, approved: true),
+        );
+        Future<String> invoke(String call, String path) => db.transaction(
+          (r) => r.beginTool(
+            id,
+            1,
+            call,
+            'write',
+            {'path': path},
+            sideEffect: true,
+            approvalId: key,
+          ),
+        );
+        await expectLater(invoke('a', 'different'), throwsStateError);
+        final execution = await invoke('b', 'file0');
+        await db.transaction((r) => r.finishTool(id, execution, 'saved'));
+        await expectLater(invoke('c', 'file0'), throwsStateError);
+        expect(await db.transaction((r) => r.snapshot(id)['tools']), ['read']);
+        expect(
+          await db.transaction((r) => r.pendingApprovals('chat').length),
+          2,
+        );
+      },
+    );
+    test(
+      'concurrent event batches preserve all 800 sequence numbers',
+      () async {
+        await Future.wait([
+          for (var i = 0; i < 8; i++)
+            db.transaction((r) {
+              for (var j = 0; j < 100; j++) {
+                r.event(root, 'PROGRESS', {'writer': i, 'n': j});
+              }
+            }),
+        ]);
+        final events = await db.transaction(
+          (r) => r.events(r.agent(root)['task_id'] as String, after: 3),
+        );
+        expect(
+          events.map((e) => e['sequence']),
+          List.generate(800, (i) => i + 4),
+        );
+      },
+    );
+    test(
+      'TC-038 interrupted writes require reconciliation even with a new call ID',
+      () async {
+        final id = await db.transaction((r) {
+          final child = spawn(r, root, 'inspect');
+          r.transition(child, AgentStatus.running);
+          final step = r.recordStep(child, 'assistant', 'tool call');
+          final approval = r.requestApproval(child, 'write', {}, 'test');
+          r.resolveApproval('chat', approval, approved: true);
+          r.beginTool(
+            child,
+            step,
+            'call1',
+            'write',
+            {},
+            sideEffect: true,
+            approvalId: approval,
+          );
+          return child;
+        });
+        final reopened = SubAgentStore(dir.path);
+        await reopened.transaction((r) {
+          r.interruptExpired(DateTime.now().add(const Duration(hours: 1)));
+          r.transition(id, AgentStatus.queued);
+          r.transition(id, AgentStatus.running);
+        });
+        expect(
+          await reopened.transaction((r) => r.uncertainWrites(id).length),
+          1,
+        );
+        await expectLater(
+          reopened.transaction(
+            (r) => r.beginTool(id, 1, 'call2', 'write', {}, sideEffect: true),
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              'CONFIRM_WRITE_REQUIRED',
+            ),
+          ),
+        );
+      },
+    );
+    test(
+      'deduplicate messages, wake on reply and version objectives',
+      () async {
+        final id = await db.transaction((r) {
+          final child = spawn(r, root, 'old');
+          r.transition(child, AgentStatus.running);
+          r.transition(child, AgentStatus.waitingInput);
+          r.sendMessage(child, root, 'question', 'which?');
+          for (var i = 0; i < 2; i++) {
+            r.sendMessage(root, child, 'reply', 'B', messageId: 'reply');
+          }
+          r.updateTask(root, child, 'new', 'focus B');
+          return child;
+        });
+        final row = await db.transaction((r) => r.agent(id));
+        expect(row['status'], 'RUNNING');
+        expect(row['version'], 2);
+        expect(row['objective'], 'new');
+        expect(
+          await db.transaction(
+            (r) => r.messages(id).map((m) => m['sequence']).toList(),
+          ),
+          [1, 2],
+        );
+      },
+    );
+    test('TC-037 preserve original completion and cap rework at two', () async {
+      final ids = await db.transaction((r) {
+        var child = spawn(r, root, 'verify');
+        final ids = <String>[];
+        for (var i = 0; i < 3; i++) {
+          if (i > 0) child = r.rework(root, child, 'try again');
+          ids.add(child);
+          r.transition(child, AgentStatus.running);
+          r.submitResult(child, {
+            'summary': 'done',
+            'status': 'completed',
+            'artifacts': [],
+            'evidence': ['test'],
+          });
+        }
+        return ids;
+      });
+      await expectLater(
+        db.transaction((r) => r.rework(root, ids.last, 'again')),
+        throwsA(
+          isA<StateError>().having((e) => e.message, 'message', 'REWORK_LIMIT'),
+        ),
+      );
+      expect(
+        await db.transaction(
+          (r) => ids.map((id) => r.agent(id)['status']).toList(),
+        ),
+        everyElement('COMPLETED'),
+      );
+    });
+    test(
+      'context isolates sibling content and retains static prefix after update',
+      () async {
+        final result = await db.transaction((r) {
+          final a = spawn(r, root, 'review A'), b = spawn(r, root, 'secret B');
+          r.transition(b, AgentStatus.running);
+          r.recordStep(b, 'assistant', 'private thought');
+          final before = r.buildContext(a);
+          r.updateTask(root, a, 'review changes', 'new goal');
+          final after = r.buildContext(a);
+          return [
+            jsonEncode(before.take(3).toList()),
+            jsonEncode(after.take(3).toList()),
+            jsonEncode(after),
+          ];
+        });
+        expect(result.first, result[1]);
+        expect(result.first, contains('调研员'));
+        expect(result.first, contains('user_approval_per_call'));
+        expect(result.first, contains('budget_policy'));
+        expect(result.last, contains('review changes'));
+        expect(result.last, isNot(contains('secret B')));
+        expect(result.last, isNot(contains('private thought')));
+      },
+    );
+    test(
+      'progress batches flush at 20, on timer and at close, resume by cursor',
+      () async {
+        final tree = await db.transaction(
+          (r) => r.agent(root)['task_id'] as String,
+        );
+        final errors = <Object>[];
+        final bus = EventBus(db, onError: (e, st) => errors.add(e));
+        for (var i = 0; i < 20; i++) {
+          bus.progress(root, {'step': i});
+        }
+        final first = await bus
+            .watchTaskTree(tree, after: 3)
+            .take(20)
+            .toList()
+            .timeout(const Duration(seconds: 5));
+        expect(first.map((e) => e.id).toSet(), hasLength(20));
+        bus.progress(root, {'step': 20});
+        final next = await bus
+            .watchTaskTree(tree, after: first.last.sequence)
+            .first
+            .timeout(const Duration(seconds: 5));
+        expect(next.payload['step'], 20);
+        bus.progress(root, {'step': 21});
+        await bus.close();
+        expect(errors, isEmpty);
+        expect(
+          await db.transaction(
+            (r) => r.events(tree, after: next.sequence).length,
+          ),
+          1,
+        );
+      },
+    );
+    test('expired lease leaves paused and terminal states intact', () async {
+      final ids = await db.transaction((r) {
+        final a = spawn(r, root, 'a'),
+            b = spawn(r, root, 'b'),
+            c = spawn(r, root, 'c');
+        r.transition(a, AgentStatus.paused);
+        r.transition(b, AgentStatus.cancelled);
+        return [a, b, c];
+      });
+      final expired = await db.transaction(
+        (r) => r.interruptExpired(DateTime.now().add(const Duration(hours: 1))),
+      );
+      expect(expired, unorderedEquals([root, ids.last]));
+    });
+  });
+}

@@ -143,12 +143,14 @@ class AgentChatService : Service() {
         //   用户不打开 App 也能控制后台任务。
         when (intent.action) {
             ACTION_PAUSE -> {
+                backgroundEngine?.call("subAgent.command", mapOf("action" to "pauseAll"))
                 backgroundEngine?.call("pauseTask", null) { res ->
                     android.util.Log.i("HERC-BGENGINE", "通知栏暂停结果：$res")
                 }
                 runCatching { startForeground(NOTIFICATION_ID, buildNotification("已暂停")) }
             }
             ACTION_STOP -> {
+                backgroundEngine?.call("subAgent.command", mapOf("action" to "cancelAll"))
                 backgroundEngine?.call("cancelTask", null) { res ->
                     android.util.Log.i("HERC-BGENGINE", "通知栏停止结果：$res")
                 }
@@ -193,6 +195,9 @@ class AgentChatService : Service() {
 
     /** 销毁服务时释放唤醒锁、注销解锁监听并销毁后台引擎。 */
     override fun onDestroy() {
+        subAgentCount = 0
+        chatRuns = 0
+        uiRuns = 0
         running = false
         releaseWakeLock()
         // 解锁监听是进程级单例，服务停时要注销，避免泄漏
@@ -285,7 +290,7 @@ class AgentChatService : Service() {
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             // ★ 2026-12-02（Phase 3）：暂停 / 停止 不依赖 Flutter 页面 ——
             //   用户不打开 App 也能控制后台任务（PendingIntent → Service）。
-            .addAction(0, "暂停", serviceAction(ACTION_PAUSE, 3))
+            .addAction(0, if (subAgentCount > 0) "全部暂停" else "暂停", serviceAction(ACTION_PAUSE, 3))
             .addAction(0, "恢复", serviceAction(ACTION_RESUME, 4))
             .addAction(0, "停止", serviceAction(ACTION_STOP, 5))
             .build()
@@ -454,6 +459,39 @@ class AgentChatService : Service() {
         @Volatile
         private var instance: AgentChatService? = null
 
+        @Volatile private var subAgentCount = 0
+        private var chatRuns = 0
+        private var uiRuns = 0
+
+        fun startUiRun(context: Context, sessionId: String): Boolean {
+            if (!start(context, sessionId)) return false
+            uiRuns++
+            return true
+        }
+
+        fun finishUiRun(context: Context) {
+            uiRuns = (uiRuns - 1).coerceAtLeast(0)
+            if (subAgentCount > 0) setSubAgentCount(subAgentCount)
+            else stop(context)
+        }
+
+        fun setSubAgentCount(count: Int) {
+            val service = instance ?: return
+            val previous = subAgentCount
+            subAgentCount = count.coerceAtLeast(0)
+            if (subAgentCount > 0) {
+                update(service, "Heracles 正在后台处理 ${subAgentCount} 个子任务")
+            } else if (previous > 0 && chatRuns == 0) {
+                stop(service)
+            }
+        }
+
+        fun subAgentCommand(args: Any?, reply: (Any?) -> Unit) {
+            val engine = instance?.backgroundEngine
+            if (engine == null) reply(mapOf("ok" to false, "offline" to true, "error" to "后台服务未启动"))
+            else engine.call("subAgent.command", args, reply)
+        }
+
         /**
          * **App 启动时补一次恢复**（2026-12-03）。
          *
@@ -564,16 +602,20 @@ class AgentChatService : Service() {
                 onResult?.invoke(mapOf("ok" to false, "error" to "后台 Engine 未创建"))
                 return false
             }
+            chatRuns++
+            val finish: (Any?) -> Unit = { res ->
+                chatRuns = (chatRuns - 1).coerceAtLeast(0)
+                onResult?.invoke(res as? Map<String, Any?> ?: mapOf("ok" to false))
+                if (subAgentCount > 0) setSubAgentCount(subAgentCount)
+            }
             if (!engine.dartReady) {
                 // 就绪是异步的：等它 ready 再交（最多 3 秒），不伪造结果
                 engine.ensureStarted {
-                    engine.call("startTask", taskJson) { res -> onResult?.invoke(res as? Map<String, Any?> ?: mapOf("ok" to false)) }
+                    engine.call("startTask", taskJson, finish)
                 }
                 return true
             }
-            engine.call("startTask", taskJson) { res ->
-                onResult?.invoke(res as? Map<String, Any?> ?: mapOf("ok" to false))
-            }
+            engine.call("startTask", taskJson, finish)
             return true
         }
 
@@ -622,6 +664,7 @@ class AgentChatService : Service() {
 
         /** run 结束（成功/失败/取消）时调用。 */
         fun stop(context: Context) {
+            if (subAgentCount > 0 || chatRuns > 0 || uiRuns > 0) return
             running = false
             runCatching {
                 context.getSharedPreferences(PREFS, MODE_PRIVATE).edit()

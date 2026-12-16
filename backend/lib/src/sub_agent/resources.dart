@@ -1,0 +1,220 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:dart_agent_core/dart_agent_core.dart'
+    show TransientModelError, ModelMessage;
+import 'package:dio/dio.dart';
+import 'package:path/path.dart' as p;
+
+enum LockLevel { none, pathExclusive, deviceExclusive }
+
+class _Ticket {
+  _Ticket(this.priority);
+  final int priority;
+  final ready = Completer<void>();
+}
+
+class ResourceLockManager {
+  final _queues = <String, List<_Ticket>>{};
+  Future<T> protect<T>(
+    LockLevel level,
+    Future<T> Function() action, {
+    String? path,
+    int priority = 0,
+    Duration lease = const Duration(seconds: 60),
+    CancelToken? cancel,
+    void Function()? onExpiry,
+  }) async {
+    cancel?.throwIfStopped();
+    if (level == LockLevel.none) return action();
+    if (level == LockLevel.pathExclusive &&
+        (path == null || path.trim().isEmpty)) {
+      throw ArgumentError('path required');
+    }
+    final normalized = level == LockLevel.deviceExclusive
+        ? 'device'
+        : p.normalize(p.absolute(path!));
+    // Android shared storage and Windows may resolve case variants to
+    // the same file. Conservatively serialize those aliases.
+    final key = Platform.isAndroid || Platform.isWindows
+        ? normalized.toLowerCase()
+        : normalized;
+    final queue = _queues.putIfAbsent(key, () => []);
+    final ticket = _Ticket(priority);
+    if (queue.isEmpty) {
+      queue.add(ticket);
+      ticket.ready.complete();
+    } else {
+      final i = queue.indexWhere((t) => t.priority < priority, 1);
+      queue.insert(i < 0 ? queue.length : i, ticket);
+    }
+    Timer? timer;
+    try {
+      await Future.any([
+        ticket.ready.future,
+        if (cancel != null) cancel.whenCancel.then<void>((e) => throw e),
+      ]);
+      cancel?.throwIfStopped();
+      // A timed-out atomic write retains ownership until it actually stops.
+      timer = Timer(lease, () {
+        onExpiry?.call();
+      });
+      return await action();
+    } finally {
+      timer?.cancel();
+      queue.remove(ticket);
+      if (queue.isEmpty) {
+        _queues.remove(key);
+      } else if (!queue.first.ready.isCompleted) {
+        queue.first.ready.complete();
+      }
+    }
+  }
+}
+
+extension on CancelToken {
+  void throwIfStopped() {
+    if (isCancelled) throw cancelError!;
+  }
+}
+
+class ProviderRateLimiter {
+  ProviderRateLimiter({
+    this.parallel = 2,
+    this.rpm = 60,
+    this.tpm = 120000,
+    Future<void> Function(Duration)? sleep,
+  }) : sleep = sleep ?? Future<void>.delayed {
+    if (parallel < 1 || rpm < 1 || tpm < 1) {
+      throw ArgumentError('Invalid provider limits');
+    }
+  }
+  final int parallel, rpm, tpm;
+  final Future<void> Function(Duration) sleep;
+  final _locks = ResourceLockManager();
+  final _buckets = <String, _Bucket>{};
+  final _random = Random();
+
+  Future<T> run<T>(
+    String provider,
+    int tokens,
+    Future<T> Function() request, {
+    CancelToken? cancel,
+  }) async {
+    if (tokens < 0 || tokens > tpm) throw StateError('BUDGET_EXCEEDED');
+    final bucket = _buckets.putIfAbsent(
+      provider,
+      () => _Bucket(rpm.toDouble(), tpm.toDouble()),
+    );
+    for (var attempt = 0; ; attempt++) {
+      cancel?.throwIfStopped();
+      try {
+        // Choose the least occupied lane, retaining FIFO order within it.
+        final lanes = bucket.lanes ??= List.filled(parallel, 0);
+        final lane = lanes.indexOf(lanes.reduce(min));
+        lanes[lane]++;
+        try {
+          return await _locks.protect(
+            LockLevel.pathExclusive,
+            () async {
+              while (true) {
+                cancel?.throwIfStopped();
+                final elapsed = bucket.clock.elapsedMicroseconds / 60000000;
+                bucket.clock.reset();
+                bucket.requests = min(
+                  rpm.toDouble(),
+                  bucket.requests + elapsed * rpm,
+                );
+                bucket.tokens = min(
+                  tpm.toDouble(),
+                  bucket.tokens + elapsed * tpm,
+                );
+                final wait = max(
+                  (1 - bucket.requests) / rpm,
+                  (tokens - bucket.tokens) / tpm,
+                );
+                if (wait <= 0) break;
+                await _delay(
+                  Duration(microseconds: (wait * 60000000).ceil()),
+                  cancel,
+                );
+              }
+              bucket.requests--;
+              bucket.tokens -= tokens;
+              final result = await request();
+              // Reserve the requested window while in flight, then reconcile
+              // using provider usage. Without usage retain the reservation.
+              if (result is ModelMessage && result.usage != null) {
+                final usage = result.usage!;
+                final used = max(
+                  usage.totalTokens,
+                  usage.promptTokens + usage.completionTokens,
+                );
+                if (used > 0) {
+                  bucket.tokens = min(
+                    tpm.toDouble(),
+                    bucket.tokens + tokens - used,
+                  );
+                }
+              }
+              return result;
+            },
+            path: 'provider-${Uri.encodeComponent(provider)}-$lane',
+            cancel: cancel,
+          );
+        } finally {
+          lanes[lane]--;
+        }
+      } catch (e) {
+        final (status, header) = switch (e) {
+          TransientModelError() => (e.status, e.retryAfter),
+          DioException() => (
+            e.response?.statusCode ?? 0,
+            e.response?.headers['retry-after']?.firstOrNull,
+          ),
+          _ => (0, null),
+        };
+        if (attempt >= 3 ||
+            (status != 429 && (status < 500 || status >= 600))) {
+          rethrow;
+        }
+        Duration? retry;
+        if (header != null) {
+          final seconds = int.tryParse(header);
+          if (seconds != null) {
+            retry = Duration(seconds: seconds);
+          } else {
+            try {
+              retry = HttpDate.parse(header).difference(DateTime.now());
+            } on FormatException {
+              /* fall back */
+            } on HttpException {
+              /* invalid date */
+            }
+          }
+        }
+        await _delay(
+          retry != null && !retry.isNegative
+              ? retry
+              : Duration(
+                  milliseconds: 1000 * (1 << attempt) + _random.nextInt(251),
+                ),
+          cancel,
+        );
+      }
+    }
+  }
+
+  Future<void> _delay(Duration d, CancelToken? cancel) => Future.any([
+    sleep(d),
+    if (cancel != null) cancel.whenCancel.then<void>((e) => throw e),
+  ]);
+}
+
+class _Bucket {
+  _Bucket(this.requests, this.tokens);
+  double requests, tokens;
+  List<int>? lanes;
+  final clock = Stopwatch()..start();
+}

@@ -1,0 +1,421 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:heracles_backend/heracles_backend.dart';
+import 'package:heracles_backend/sub_agent.dart' as hsr;
+
+import 'session_store.dart';
+import 'settings_controller.dart';
+import 'device_capabilities.dart';
+import 'search_config_service.dart';
+import '../models/settings.dart';
+
+BackendConfig _modelConfig(ModelProviderConfig provider, String model) {
+  final limit = provider.effectiveMaxOutputTokensOf(model);
+  final window = provider.effectiveContextWindowOf(model);
+  return BackendConfig(
+    apiKey: provider.apiKey,
+    baseUrl: provider.baseUrl,
+    modelName: model,
+    maxOutputTokens: limit > 0 ? limit : ContractModel.maxOutputTokens,
+    modelWindowTokens: window > 0 ? window : ContractModel.defaultWindowTokens,
+    provider: switch (provider.protocol) {
+      ProviderProtocol.anthropic => BackendProvider.anthropic,
+      ProviderProtocol.openaiResponses => BackendProvider.openAiResponses,
+      ProviderProtocol.openaiChat => BackendProvider.openAiCompatible,
+    },
+  );
+}
+
+/// Both chat engines use the same host-selected provider and model overrides.
+Map<SubAgentRole, hsr.RoleModel> resolveRoleModels(AppSettings settings) {
+  final result = <SubAgentRole, hsr.RoleModel>{};
+  for (final entry in settings.subAgentModelOverrides.entries) {
+    final key = entry.key.trim().toLowerCase();
+    final role = SubAgentRole.values.where((r) => r.id == key).firstOrNull;
+    final raw = entry.value.trim();
+    final split = raw.indexOf('::');
+    if (role == null || split <= 0) continue;
+    final providerId = raw.substring(0, split).trim();
+    final model = raw.substring(split + 2).trim();
+    if (providerId.isEmpty || model.isEmpty) continue;
+    final provider = settings.providers
+        .where(
+          (p) =>
+              p.id == providerId &&
+              p.baseUrl.trim().isNotEmpty &&
+              (p.apiKey.trim().isNotEmpty || AppSettings.isLocalConfig(p)),
+        )
+        .firstOrNull;
+    if (provider == null) continue;
+    result[role] = hsr.RoleModel(providerId, _modelConfig(provider, model));
+  }
+  return result;
+}
+
+/// Forward only tool arguments and the session binding. Credentials and the
+/// executor stay inside the service engine even when chat runs on the UI engine.
+class RemoteDelegation {
+  RemoteDelegation(this.sid, this.workspace, this.goal);
+  final String sid, workspace, goal;
+  bool dispatched = false;
+  static const _channel = MethodChannel('heracles/command');
+  Future<String?> activeContext() async {
+    final directory = await _channel.invokeMethod<String>('subAgent.directory');
+    if (directory == null || directory.isEmpty) return null;
+    return hsr.SubAgentStore(directory).activeContext(sid, workspace);
+  }
+
+  Future<hsr.Data> handle(String name, hsr.Data arguments) async {
+    final result = await _channel
+        .invokeMapMethod<String, dynamic>('subAgent.command', {
+          'action': 'meta',
+          'session': sid,
+          'workspace': workspace,
+          'goal': goal,
+          'name': name,
+          'arguments': arguments,
+        });
+    if (result?['ok'] != true) {
+      throw StateError(result?['error']?.toString() ?? '子代理服务未就绪');
+    }
+    if (name == 'delegate_task') dispatched = true;
+    return result!;
+  }
+
+  Future<void> afterTurn() async {
+    if (!dispatched) return;
+    final result = await _channel.invokeMapMethod<String, dynamic>(
+      'subAgent.command',
+      {'action': 'suspend', 'workspace': workspace, 'session': sid},
+    );
+    if (result?['ok'] != true) {
+      throw StateError(result?['error']?.toString() ?? '子任务派发失败');
+    }
+  }
+}
+
+/// Runs on the existing service engine. UI engines send commands rather than
+/// instantiating another executor for the same tree.
+class SubAgentHost {
+  static const _channel = MethodChannel('heracles/agent_runtime');
+  static final _sessions = <(String, String), hsr.DelegationSession>{};
+  static Timer? _ticker;
+  static int _last = 0;
+  static Future<void> _notifications = Future.value();
+  static final _opening = <(String, String), Future<hsr.DelegationSession>>{};
+
+  static Future<hsr.DelegationSession> bind(
+    String sid,
+    String goal,
+    BackendConfig config,
+    Capabilities caps,
+    SessionStore sessions,
+    String providerId,
+    Map<SubAgentRole, hsr.RoleModel> roleModels,
+  ) async {
+    final key = (sessions.workspaceRoot, sid);
+    final existing = _sessions[key];
+    if (existing != null && !existing.finished && existing.current != null) {
+      return existing;
+    }
+    final dir = await _channel.invokeMethod<String>('subAgent.directory');
+    if (dir == null || dir.isEmpty) throw StateError('缺少私有存储目录');
+    final store = hsr.SubAgentStore(dir);
+    final session = hsr.DelegationSession(
+      store: store,
+      sid: sid,
+      goal: goal,
+      workspace: sessions.workspaceRoot,
+      providerKey: providerId,
+      roleModels: roleModels.map(
+        (role, selected) => MapEntry(role.id, selected),
+      ),
+      config: config,
+      registry: hsr.workspaceTools(caps, sessions.workspaceRoot),
+      append: (tree, text) async {
+        final saved = await sessions.appendMessage(sid, {
+          'role': 'assistant',
+          'text': text,
+          'root_task_id': tree,
+          'ts': DateTime.now().millisecondsSinceEpoch,
+        });
+        if (!saved) throw StateError(sessions.lastError ?? '保存汇总失败');
+      },
+      onError: (error, stack) => debugPrint('子任务异常 ${error.runtimeType}'),
+    );
+    _sessions[key] = session;
+    return session;
+  }
+
+  static Future<void> afterTurn(hsr.DelegationSession session) async {
+    if (session.current == null) {
+      _sessions.removeWhere((_, value) => identical(value, session));
+      return;
+    }
+    if (!session.dispatched) return;
+    await _notify();
+    await session.afterTurn();
+    _ticker ??= Timer.periodic(
+      const Duration(milliseconds: 750),
+      (_) => unawaited(
+        _notify().catchError((Object e) {
+          debugPrint('更新子任务通知失败 ${e.runtimeType}');
+        }),
+      ),
+    );
+  }
+
+  static Future<void> _notify() {
+    final next = _notifications.then((_) => _pushCount());
+    _notifications = next.catchError((Object _) {});
+    return next;
+  }
+
+  static Future<void> _pushCount() async {
+    var active = 0;
+    _sessions.removeWhere((_, s) => s.finished);
+    for (final s in _sessions.values.toList()) {
+      final runtime = s.current;
+      if (runtime == null) continue;
+      final agents = await s.store.getAgents(s.sid);
+      active += agents
+          .where(
+            (a) =>
+                a['parent_agent_id'] == runtime.root &&
+                hsr.AgentStatus.parse(a['status'] as String).active,
+          )
+          .length;
+      if (agents.any((a) => a['parent_agent_id'] == runtime.root) &&
+          agents
+              .where((a) => a['parent_agent_id'] == runtime.root)
+              .every(
+                (a) => hsr.AgentStatus.parse(a['status'] as String).terminal,
+              ) &&
+          !s.finished) {
+        active++;
+      }
+    }
+    if (active != _last) {
+      await _channel.invokeMethod<bool>('subAgent.active', {'count': active});
+      _last = active;
+    }
+    if (_sessions.isEmpty) {
+      _ticker?.cancel();
+      _ticker = null;
+    }
+  }
+
+  static Future<hsr.DelegationSession> _open(
+    String sid,
+    String workspace,
+    String goal, {
+    hsr.Data? info,
+  }) async {
+    final existing = _sessions[(workspace, sid)];
+    if (existing != null && !existing.finished && existing.current != null) {
+      return existing;
+    }
+    final settings = (await SettingsController.load()).value;
+    final provider = settings.effectiveProvider;
+    if (!settings.multiAgentEnabled ||
+        provider == null ||
+        !settings.hasUsableProvider ||
+        (info != null &&
+            (provider.id != info['provider_key'] ||
+                provider.model != info['model_id']))) {
+      throw StateError('请启用子代理并切换回原模型后恢复');
+    }
+    final config = _modelConfig(provider, provider.model);
+    final caps = buildDeviceCapabilities(
+      workspaceRoot: workspace,
+      memorySessionId: sid,
+      searchEndpoint: (await SearchConfigService().read()).endpoint,
+    );
+    return bind(
+      sid,
+      goal,
+      config,
+      caps,
+      SessionStore(workspaceRoot: workspace),
+      provider.id,
+      resolveRoleModels(settings),
+    );
+  }
+
+  static Future<void> _recover(Map<String, dynamic> args) async {
+    final sid = args['session'] as String, root = args['root'] as String;
+    final dir = await _channel.invokeMethod<String>('subAgent.directory');
+    final store = hsr.SubAgentStore(dir!);
+    final info = await store.recoveryInfo(root, sid);
+    final session = await _open(
+      sid,
+      info['workspace'] as String,
+      info['objective'] as String,
+      info: info,
+    );
+    if (session.current != null && session.current!.root != root) {
+      throw StateError('当前会话已有活动任务');
+    }
+    await session.recover(
+      root,
+      args['id'] as String,
+      acknowledge: args['action'] == 'acknowledge',
+    );
+    await afterTurn(session);
+  }
+
+  static Future<Map<String, Object?>> command(Map<String, dynamic> args) async {
+    final action = args['action'];
+    try {
+      if (action == 'meta' || action == 'suspend') {
+        final key = (args['workspace'] as String, args['session'] as String);
+        if (action == 'suspend') {
+          await afterTurn(_sessions[key]!);
+          return {'ok': true};
+        }
+        final session = await (_opening[key] ??=
+            _open(key.$2, key.$1, args['goal'] as String).whenComplete(() {
+              _opening.remove(key);
+            }));
+        return await session.handle(
+          args['name'] as String,
+          Map<String, Object?>.from(args['arguments'] as Map),
+        );
+      }
+      for (final session in _sessions.values.toList()) {
+        final runtime = session.current;
+        if (runtime == null) continue;
+        if (action == 'pauseAll' || action == 'cancelAll') {
+          final agents = await session.store.getAgents(session.sid);
+          for (final a in agents.where(
+            (a) => a['parent_agent_id'] == runtime.root,
+          )) {
+            final state = hsr.AgentStatus.parse(a['status'] as String);
+            if (action == 'pauseAll' && !state.active || state.terminal) {
+              continue;
+            }
+            await runtime.control(
+              a['id'] as String,
+              action == 'pauseAll' ? 'pause' : 'cancel',
+            );
+          }
+          continue;
+        }
+        if (session.sid != args['session'] || runtime.root != args['root']) {
+          continue;
+        }
+        final id = args['id'] as String;
+        if (action == 'acknowledge' ||
+            action == 'resume' &&
+                (await session.store.getAgent(id))['status'] == 'INTERRUPTED') {
+          await session.recover(
+            runtime.root,
+            id,
+            acknowledge: action == 'acknowledge',
+          );
+          await afterTurn(session);
+          return {'ok': true};
+        }
+        switch (action) {
+          case 'approve':
+          case 'deny':
+            await runtime.resolveApproval(id, approved: action == 'approve');
+          case 'message':
+            await runtime.handle('send_agent_message', {
+              'target_agent_id': id,
+              'message_type': 'reply',
+              'content': args['text'],
+            });
+          case 'update':
+            final agent = await session.store.getAgent(id);
+            if (agent['parent_agent_id'] != runtime.root) {
+              throw StateError('INVALID_TASK');
+            }
+            await runtime.handle('update_subtask', {
+              'task_id': agent['task_id'],
+              'new_objective': args['text'],
+              'reason': '用户修改',
+            });
+          case 'pause':
+          case 'resume':
+          case 'cancel':
+            await runtime.control(id, action as String);
+          default:
+            throw ArgumentError('未知操作');
+        }
+        return {'ok': true};
+      }
+      if (action == 'pauseAll' || action == 'cancelAll') return {'ok': true};
+      if (action == 'resume' || action == 'acknowledge') {
+        await _recover(args);
+        return {'ok': true};
+      }
+      return {'ok': false, 'offline': true, 'error': '请先恢复中断任务'};
+    } catch (e) {
+      return {'ok': false, 'error': e.toString()};
+    }
+  }
+}
+
+class SubAgentController {
+  static const _channel = MethodChannel('heracles/command');
+  final String session;
+  final hsr.SubAgentStore store;
+  final String? workspace;
+  SubAgentController(this.session, this.store, {this.workspace});
+  static Future<SubAgentController> open(
+    String sid, {
+    String? workspace,
+  }) async {
+    final path = await _channel.invokeMethod<String>('subAgent.directory');
+    if (path == null || path.isEmpty) throw StateError('无私有存储目录');
+    return SubAgentController(
+      sid,
+      hsr.SubAgentStore(path),
+      workspace: workspace,
+    );
+  }
+
+  Future<void> command(
+    String root,
+    String action,
+    String id, [
+    String? text,
+  ]) async {
+    final response = await _channel.invokeMapMethod<String, dynamic>(
+      'subAgent.command',
+      {
+        'session': session,
+        'root': root,
+        'action': action,
+        'id': id,
+        'text': text,
+      },
+    );
+    if (response?['offline'] == true &&
+        const {'cancel', 'message', 'update'}.contains(action)) {
+      await store.editStoppedTask(root, id, session, workspace, action, text);
+      return;
+    }
+    if (response?['ok'] != true) {
+      throw StateError(response?['error']?.toString() ?? '操作失败');
+    }
+  }
+
+  Stream<hsr.Data> watch() => store
+      .watchDashboard(session, workspace: workspace)
+      .asyncMap((data) async {
+        final agents = data['agents'] as List;
+        if (agents.isNotEmpty) {
+          final status = await SubAgentController._channel
+              .invokeMapMethod<String, dynamic>('agentBg.status');
+          data['foreground'] = status?['serviceRunning'] == true;
+        }
+        return data;
+      });
+
+  Future<hsr.Data> details(String id) =>
+      store.details(id, session: session, workspace: workspace);
+}

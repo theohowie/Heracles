@@ -45,6 +45,7 @@ import 'agent_runtime.dart';
 import '../models/settings.dart';
 import '../services/agent_bridge.dart';
 import '../services/local_agent.dart';
+import '../services/sub_agent_controller.dart';
 import '../services/session_store.dart';
 import '../services/settings_controller.dart';
 
@@ -101,6 +102,8 @@ void runAgentBackgroundMain() {
 void _bindChannel() {
   kAgentRuntimeChannel.setMethodCallHandler((call) async {
     switch (call.method) {
+      case 'subAgent.command':
+        return SubAgentHost.command(Map<String,dynamic>.from(call.arguments as Map));
       case 'ping':
         return <String, Object?>{
           'ok': true,
@@ -680,6 +683,7 @@ Future<BackgroundTaskOutcome> _runTaskOnce(
   }
 
   final executor = LocalAgentExecutor(
+    useSubAgentRuntime: true,
     workspacePath: workspace,
     settings: settings,
     sessionStore: SessionStore(workspaceRoot: workspace),

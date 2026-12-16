@@ -145,6 +145,12 @@ class AgentBackgroundEngine(private val context: Context) {
     /** 处理来自后台 Dart 入口的方法调用（就绪通知与任务事件）。 */
     private fun handleDartCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "subAgent.directory" -> result.success(context.filesDir.absolutePath)
+            "subAgent.active" -> {
+                val count = call.argument<Int>("count") ?: 0
+                com.theohowie.heracles.bridge.AgentChatService.setSubAgentCount(count)
+                result.success(true)
+            }
             "backgroundEngineReady" -> {
                 dartReady = true
                 Log.i(TAG, "后台 Dart 入口就绪：${call.arguments}")

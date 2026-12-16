@@ -2,6 +2,24 @@ import 'message.dart';
 import 'tool.dart'; // Keep for Tool definition in generate params
 import 'package:dio/dio.dart';
 
+/// Preserve backoff metadata for hosts that own the retry loop. Avoid
+/// retaining credentials, request bodies or raw provider error responses.
+class TransientModelError implements Exception {
+  const TransientModelError(this.status, this.retryAfter);
+  final int status;
+  final String? retryAfter;
+
+  static void check(Response<dynamic> response) {
+    final status = response.statusCode ?? 0;
+    if (status == 429 || (status >= 500 && status < 600)) {
+      throw TransientModelError(status, response.headers['retry-after']?.firstOrNull);
+    }
+  }
+
+  @override
+  String toString() => 'Model provider returned HTTP $status';
+}
+
 abstract class LLMClient {
   Future<ModelMessage> generate(
     List<LLMMessage> messages, {

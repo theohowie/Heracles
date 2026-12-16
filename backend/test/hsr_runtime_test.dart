@@ -1,0 +1,715 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dart_agent_core/dart_agent_core.dart';
+import 'package:dio/dio.dart';
+import 'package:heracles_backend/src/sub_agent/runtime.dart';
+import 'package:heracles_backend/src/sub_agent/resources.dart';
+import 'package:heracles_backend/src/sub_agent/agent_manager.dart';
+import 'package:heracles_backend/src/sub_agent/session.dart';
+import 'package:heracles_backend/src/agent/heracles_agent.dart'
+    show BackendConfig;
+import 'package:heracles_backend/src/sub_agent/store.dart';
+import 'package:test/test.dart';
+
+class _Model implements LLMClient {
+  _Model(this.respond, {this.reject = false});
+  final bool reject;
+  final Future<FunctionCall> Function(String, CancelToken) respond;
+  @override
+  Future<ModelMessage> generate(
+    List<LLMMessage> messages, {
+    List<Tool>? tools,
+    ToolChoice? toolChoice,
+    required ModelConfig modelConfig,
+    bool? jsonOutput,
+    CancelToken? cancelToken,
+  }) async {
+    if (reject && tools?.first.name == 'control_agent') {
+      final candidates =
+          tools!.first.parameters['properties']['agent_id']['enum'] as List;
+      return ModelMessage(
+        model: 'm',
+        functionCalls: [
+          _call('control_agent', {
+            'action': 'rework',
+            'agent_id': candidates.first,
+            'reason': 'missing proof',
+          }),
+        ],
+      );
+    }
+    if (tools == null || tools.first.name == 'control_agent') {
+      return ModelMessage(
+        model: 'm',
+        textOutput: 'summary',
+        usage: ModelUsage(
+          promptTokens: 100,
+          completionTokens: 10,
+          totalTokens: 110,
+        ),
+      );
+    }
+    if (tools.any((t) => t.name == 'delegate_task')) {
+      throw StateError('recursive tools leaked');
+    }
+    return ModelMessage(
+      model: 'm',
+      usage: ModelUsage(
+        promptTokens: 100,
+        completionTokens: 10,
+        totalTokens: 110,
+      ),
+      functionCalls: [await respond(jsonEncode(messages), cancelToken!)],
+    );
+  }
+
+  @override
+  Future<Stream<StreamingMessage>> stream(
+    List<LLMMessage> messages, {
+    List<Tool>? tools,
+    ToolChoice? toolChoice,
+    required ModelConfig modelConfig,
+    bool? jsonOutput,
+    CancelToken? cancelToken,
+  }) async {
+    final reply = await generate(
+      messages,
+      tools: tools,
+      modelConfig: modelConfig,
+      cancelToken: cancelToken,
+    );
+    return Stream.value(StreamingMessage(modelMessage: reply));
+  }
+}
+
+FunctionCall _call(String name, Data args) =>
+    FunctionCall(id: 'call', name: name, arguments: jsonEncode(args));
+FunctionCall _result() => _call('submit_task_result', {
+  'status': 'completed',
+  'summary': 'verified',
+  'artifacts': [],
+  'evidence': ['test'],
+});
+
+void main() {
+  late Directory dir;
+  late SubAgentStore store;
+  late String root;
+  late SubAgentRuntime runtime;
+  late List<Object> errors;
+  late Completer<List<Data>> done;
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('runtime');
+    store = SubAgentStore(dir.path);
+    root = await store.transaction(
+      (r) => r.createRoot(
+        session: 's',
+        objective: 'goal',
+        provider: 'p',
+        model: 'm',
+        allowedTools: [],
+      ),
+    );
+    errors = [];
+    done = Completer<List<Data>>();
+  });
+  tearDown(() async {
+    await runtime.close();
+    await dir.delete(recursive: true);
+    expect(errors, isEmpty);
+  });
+  void start(
+    _Model model, {
+    List<RegisteredTool> tools = const [],
+    WakeParent? wake,
+  }) {
+    runtime = SubAgentRuntime(
+      store: store,
+      root: root,
+      session: 's',
+      client: model,
+      config: ModelConfig(model: 'm'),
+      registry: ToolRegistry(tools),
+      onError: (e, st) {
+        errors.add(e);
+        if (!done.isCompleted) done.completeError(e, st);
+      },
+      onWake:
+          wake ??
+          (sid, id, children, messages) async {
+            done.complete(children);
+          },
+    );
+  }
+
+  Future<String> spawn(String goal) async {
+    final result = await runtime.handle('delegate_task', {
+      'objective': goal,
+      'profile_id': 'researcher',
+      'context_summary': 'brief',
+      'allowed_tools': <String>[],
+    });
+    return result['agent_id'] as String;
+  }
+
+  test(
+    'failed prerequisite cancels its dependent and leaves unrelated work running',
+    () async {
+      var calls = 0;
+      start(
+        _Model((text, _) async {
+          calls++;
+          if (text.contains('upstream')) throw StateError('upstream failed');
+          return _result();
+        }),
+      );
+      final first = await spawn('upstream');
+      final task = (await store.getAgent(first))['task_id'];
+      await runtime.handle('delegate_task', {
+        'objective': 'dependent',
+        'profile_id': 'researcher',
+        'allowed_tools': [],
+        'context_summary': '',
+        'dependencies': [task],
+      });
+      await spawn('independent');
+      await runtime.suspend();
+      final children = await done.future.timeout(const Duration(seconds: 8));
+      expect(children.map((a) => a['status']), [
+        'FAILED',
+        'CANCELLED',
+        'COMPLETED',
+      ]);
+      expect(calls, 2);
+    },
+  );
+
+  test(
+    'restart checks the workspace, model and uncertain writes before resuming',
+    () async {
+      start(_Model((_, _) async => _result()));
+      final child = await spawn('interrupted');
+      await _interrupt(store, root, child);
+      final reopened = SubAgentStore(dir.path);
+      await expectLater(
+        reopened.recover(root, child, 's', 'different', 'provider', 'm', true),
+        throwsStateError,
+      );
+      await expectLater(
+        reopened.recover(
+          root,
+          child,
+          's',
+          'workspace',
+          'provider',
+          'new',
+          true,
+        ),
+        throwsStateError,
+      );
+      await expectLater(
+        reopened.recover(root, child, 's', 'workspace', 'provider', 'm', false),
+        throwsStateError,
+      );
+      await reopened.recover(
+        root,
+        child,
+        's',
+        'workspace',
+        'provider',
+        'm',
+        true,
+      );
+      await runtime.suspend();
+      final children = await done.future.timeout(const Duration(seconds: 5));
+      expect(
+        children.single['status'],
+        'COMPLETED',
+        reason: children.toString(),
+      );
+      final details = await reopened.details(child);
+      expect((details['工具'] as List).single['status'], 'REJECTED');
+    },
+  );
+
+  test(
+    'one-shot permission executes the exact operation and resumes',
+    () async {
+      final writes = <String>[];
+      start(
+        _Model(
+          (text, token) async => text.contains('saved')
+              ? _result()
+              : _call('request_permission_escalation', {
+                  'tool_name': 'write_file',
+                  'reason': 'save',
+                  'resource_scope': 'x',
+                  'arguments': {'path': 'x'},
+                }),
+        ),
+        tools: [
+          RegisteredTool(
+            Tool(name: 'write_file', description: 'write', parameters: {}),
+            (a, t) async {
+              writes.add(a['path'] as String);
+              return 'saved';
+            },
+            level: LockLevel.pathExclusive,
+            sideEffect: true,
+            path: (a) => a['path'] as String,
+          ),
+        ],
+      );
+      await spawn('save');
+      await runtime.suspend();
+      var queue = <Data>[];
+      for (var i = 0; i < 100 && queue.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        queue = await store.getPendingApprovals('s');
+      }
+      expect(queue, hasLength(1));
+      expect(writes, isEmpty);
+      await runtime.resolveApproval(
+        queue.single['id'] as String,
+        approved: true,
+      );
+      final children = await done.future.timeout(const Duration(seconds: 8));
+      expect(
+        children.single['status'],
+        'COMPLETED',
+        reason: children.toString(),
+      );
+      expect(writes, ['x']);
+    },
+  );
+
+  test(
+    'summary review can rework twice and publishes a single answer',
+    () async {
+      var calls = 0;
+      final rows = <String>[];
+      final session = DelegationSession(
+        store: store,
+        sid: 'review',
+        goal: 'review',
+        config: const BackendConfig(apiKey: '', modelName: 'm'),
+        registry: ToolRegistry([]),
+        model: _Model((_, _) async {
+          calls++;
+          return _result();
+        }, reject: true),
+        onError: (e, st) => errors.add(e),
+        append: (tree, text) async {
+          rows.add(text);
+        },
+      );
+      await session.handle('delegate_task', {
+        'profile_id': 'researcher',
+        'objective': 'test',
+        'allowed_tools': [],
+        'context_summary': 'brief',
+      });
+      runtime = session.current!;
+      await session.afterTurn();
+      for (var i = 0; i < 200 && !session.finished; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(session.finished, isTrue, reason: errors.toString());
+      expect(rows, ['summary']);
+      expect(calls, 3);
+      expect((await store.getAgents('review')).length, 4);
+      expect(((await store.dashboard('review'))['agents'] as List).length, 2);
+    },
+  );
+
+  test(
+    'session wakes into a fresh internal summary turn with tree reference',
+    () async {
+      final rows = <String>[];
+      final session = DelegationSession(
+        store: store,
+        sid: 'chat',
+        goal: 'goal',
+        config: const BackendConfig(apiKey: '', modelName: 'm'),
+        registry: ToolRegistry([]),
+        model: _Model((_, _) async => _result()),
+        onError: (e, st) => errors.add(e),
+        append: (tree, text) async {
+          rows.add('$tree $text');
+        },
+      );
+      await session.handle('delegate_task', {
+        'profile_id': 'researcher',
+        'objective': 'test',
+        'allowed_tools': [],
+        'context_summary': 'brief',
+      });
+      runtime = session.current!;
+      await session.afterTurn();
+      for (var i = 0; i < 100 && !session.finished; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      }
+      expect(session.finished, isTrue, reason: errors.toString());
+      final a = await store.getAgent(runtime.root);
+      expect(a['status'], 'COMPLETED');
+      expect(rows, ['${a['task_id']} summary']);
+    },
+  );
+
+  test(
+    'chat write failure preserves summary and releases the session',
+    () async {
+      final failures = <Object>[];
+      final session = DelegationSession(
+        store: store,
+        sid: 'broken',
+        goal: 'goal',
+        config: const BackendConfig(apiKey: '', modelName: 'm'),
+        registry: ToolRegistry([]),
+        model: _Model((_, _) async => _result()),
+        onError: (e, st) => failures.add(e),
+        append: (_, _) async => throw StateError('disk full'),
+      );
+      await session.handle('delegate_task', {
+        'profile_id': 'researcher',
+        'objective': 'test',
+        'allowed_tools': [],
+        'context_summary': 'brief',
+      });
+      runtime = session.current!;
+      await session.afterTurn();
+      for (var i = 0; i < 100 && !session.finished; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      }
+      expect(session.finished, isTrue);
+      expect(failures.single.toString(), contains('disk full'));
+      final result = await store.getAgent(runtime.root);
+      expect(result['status'], 'FAILED');
+      expect(result['result_summary'], contains('summary'));
+    },
+  );
+
+  test(
+    'TC-031 two parallel loops wake parent once after both finish',
+    () async {
+      final gate = Completer<void>();
+      var calls = 0;
+      start(
+        _Model((text, token) async {
+          if (++calls == 2) gate.complete();
+          await gate.future;
+          return _result();
+        }),
+      );
+      await Future.wait([spawn('one'), spawn('two')]);
+      await runtime.suspend();
+      final children = await done.future.timeout(const Duration(seconds: 8));
+      expect(children.map((a) => a['status']), [
+        'COMPLETED',
+        'COMPLETED',
+      ], reason: children.toString());
+      expect(calls, 2);
+    },
+  );
+  test('blocking child wakes parent and receives persisted reply', () async {
+    var wakes = 0;
+    start(
+      _Model(
+        (text, token) async => text.contains('answer42')
+            ? _result()
+            : _call('request_parent_input', {
+                'question': 'which?',
+                'blocking': true,
+              }),
+      ),
+      wake: (sid, id, children, messages) async {
+        wakes++;
+        if (children.single['status'] == 'WAITING_INPUT') {
+          await runtime.handle('send_agent_message', {
+            'target_agent_id': children.single['id'],
+            'message_type': 'reply',
+            'content': 'answer42',
+          });
+        } else {
+          done.complete(children);
+        }
+      },
+    );
+    await spawn('ask');
+    await runtime.suspend();
+    final children = await done.future.timeout(const Duration(seconds: 8));
+    expect(children.single['status'], 'COMPLETED', reason: children.toString());
+    expect(wakes, 2);
+  });
+  for (final fail in [false, true]) {
+    test(
+      'editing during inference discards obsolete ${fail ? "failure" : "actions"}',
+      () async {
+        final started = Completer<void>(), release = Completer<void>();
+        final prompts = <String>[];
+        start(
+          _Model((text, _) async {
+            prompts.add(text);
+            if (prompts.length == 1) {
+              started.complete();
+              await release.future;
+              if (fail) throw StateError('obsolete failure');
+              return _call('request_parent_input', {
+                'question': 'obsolete question',
+              });
+            }
+            return _result();
+          }),
+        );
+        final id = await spawn('original');
+        await runtime.suspend();
+        await started.future.timeout(const Duration(seconds: 5));
+        await runtime.handle('update_subtask', {
+          'task_id': (await store.getAgent(id))['task_id'],
+          'new_objective': 'replacement',
+          'reason': 'edit',
+        });
+        release.complete();
+        final rows = await done.future.timeout(const Duration(seconds: 8));
+        expect(rows.single['status'], 'COMPLETED');
+        expect(prompts, hasLength(2));
+        expect(prompts.last, contains('replacement'));
+        expect(prompts.last, isNot(contains('obsolete question')));
+        expect(
+          (await store.getMessages(root)).single['message_type'],
+          'result',
+        );
+        final agents = (await store.dashboard('s'))['agents'] as List;
+        expect(
+          agents.singleWhere((a) => a['id'] == id)['token_used'],
+          fail ? 110 : 220,
+        );
+      },
+    );
+  }
+
+  test('second worker cannot fail a live tree by taking its lease', () async {
+    final entered = Completer<void>(), release = Completer<void>();
+    start(
+      _Model((_, _) async {
+        entered.complete();
+        await release.future;
+        return _result();
+      }),
+    );
+    final id = await spawn('owned');
+    await runtime.suspend();
+    await entered.future.timeout(const Duration(seconds: 5));
+    final other = SubAgentRuntime(
+      store: SubAgentStore(dir.path),
+      root: root,
+      session: 's',
+      client: _Model((_, _) async => throw StateError('duplicate')),
+      config: ModelConfig(model: 'm'),
+      registry: ToolRegistry([]),
+      onWake: (_, _, _, _) async => fail('duplicate wake'),
+      onError: (e, _) => errors.add(e),
+    );
+    try {
+      await expectLater(
+        other.suspend(),
+        throwsA(
+          isA<StateError>().having((e) => e.message, 'message', 'LEASE_LOST'),
+        ),
+      );
+      expect((await store.getAgent(id))['status'], 'RUNNING');
+    } finally {
+      release.complete();
+      await other.close();
+    }
+    expect(
+      (await done.future.timeout(const Duration(seconds: 5))).single['status'],
+      'COMPLETED',
+    );
+  });
+
+  test(
+    'TC-033 two approved workers serialize read-modify-write on disk',
+    () async {
+      final file = File('${dir.path}/shared.txt');
+      await file.writeAsString('');
+      var active = 0, peak = 0;
+      final entered = Completer<void>(), release = Completer<void>();
+      start(
+        _Model((prompt, _) async {
+          if (prompt.contains('committed')) return _result();
+          final mark = prompt.contains('alpha') ? 'A' : 'B';
+          return _call('request_permission_escalation', {
+            'tool_name': 'write_file',
+            'reason': 'save',
+            'resource_scope': 'shared.txt',
+            'arguments': {'path': 'shared.txt', 'content': mark},
+          });
+        }),
+        tools: [
+          RegisteredTool(
+            Tool(name: 'write_file', description: 'save', parameters: {}),
+            (args, token) async {
+              active++;
+              if (active > peak) peak = active;
+              try {
+                final before = await file.readAsString();
+                if (!entered.isCompleted) entered.complete();
+                await release.future;
+                await file.writeAsString(
+                  '$before${args['content']}',
+                  flush: true,
+                );
+                return 'committed';
+              } finally {
+                active--;
+              }
+            },
+            level: LockLevel.pathExclusive,
+            sideEffect: true,
+            path: (args) => file.path,
+          ),
+        ],
+      );
+      final a = await spawn('alpha'), b = await spawn('beta');
+      await runtime.suspend();
+      var pending = <Data>[];
+      for (var i = 0; i < 150 && pending.length < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        pending = await store.getPendingApprovals('s');
+      }
+      expect(pending, hasLength(2));
+      Future<void> approve(String id) => runtime.resolveApproval(
+        pending.singleWhere((row) => row['agent_id'] == id)['id'] as String,
+        approved: true,
+      );
+      final first = approve(a);
+      await entered.future.timeout(const Duration(seconds: 5));
+      final second = approve(b);
+      try {
+        for (
+          var i = 0;
+          i < 100 && (await store.getAgent(b))['status'] == 'WAITING_APPROVAL';
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect((await store.getAgent(b))['status'], 'RUNNING');
+        expect(((await store.details(b))['工具'] as List), isEmpty);
+      } finally {
+        release.complete();
+        await Future.wait([first, second]);
+      }
+      final children = await done.future.timeout(const Duration(seconds: 8));
+      expect(children.map((a) => a['status']), everyElement('COMPLETED'));
+      expect(peak, 1);
+      expect(await file.readAsString(), 'AB');
+    },
+  );
+
+  test(
+    'cancel while approved write drains journals before final wake',
+    () async {
+      final entered = Completer<void>(), release = Completer<void>();
+      start(
+        _Model(
+          (_, _) async => _call('request_permission_escalation', {
+            'tool_name': 'write_file',
+            'reason': 'save',
+            'resource_scope': 'x',
+            'arguments': {'path': 'x'},
+          }),
+        ),
+        tools: [
+          RegisteredTool(
+            Tool(name: 'write_file', description: 'save', parameters: {}),
+            (args, token) async {
+              entered.complete();
+              await release.future;
+              return 'saved';
+            },
+            level: LockLevel.pathExclusive,
+            sideEffect: true,
+            path: (a) => 'x',
+          ),
+        ],
+      );
+      final id = await spawn('write');
+      await runtime.suspend();
+      var queue = <Data>[];
+      for (var i = 0; i < 100 && queue.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        queue = await store.getPendingApprovals('s');
+      }
+      final action = runtime.resolveApproval(
+        queue.single['id'] as String,
+        approved: true,
+      );
+      await entered.future.timeout(const Duration(seconds: 5));
+      try {
+        await runtime.control(id, 'cancel');
+        expect((await store.getAgent(id))['status'], 'CANCELLED');
+        expect(done.isCompleted, isFalse);
+      } finally {
+        release.complete();
+        await action;
+      }
+      expect(
+        (await done.future.timeout(
+          const Duration(seconds: 5),
+        )).single['status'],
+        'CANCELLED',
+      );
+      expect(
+        ((await store.details(id))['工具'] as List).single['output_text'],
+        'saved',
+      );
+    },
+  );
+
+  test('pause cancels model and resume reads updated objective', () async {
+    final entered = Completer<void>();
+    start(
+      _Model((text, token) async {
+        if (text.contains('updated')) return _result();
+        entered.complete();
+        throw await token.whenCancel;
+      }),
+    );
+    final id = await spawn('original');
+    await runtime.suspend();
+    await entered.future.timeout(const Duration(seconds: 5));
+    await runtime.control(id, 'pause');
+    final row = await store.getAgent(id);
+    expect(row['status'], 'PAUSED');
+    await runtime.handle('update_subtask', {
+      'task_id': row['task_id'],
+      'new_objective': 'updated',
+      'reason': 'user',
+    });
+    await runtime.control(id, 'resume');
+    final children = await done.future.timeout(const Duration(seconds: 8));
+    expect(children.single['status'], 'COMPLETED', reason: children.toString());
+  });
+}
+
+Future<void> _interrupt(SubAgentStore db, String root, String id) =>
+    db.transaction((r) {
+      r.bindRoot(root, 'workspace', 'provider');
+      r.transition(id, AgentStatus.running);
+      final step = r.recordStep(id, 'assistant', 'write');
+      final key = r.requestApproval(id, 'write', {}, 'save');
+      r.resolveApproval('s', key, approved: true);
+      r.beginTool(
+        id,
+        step,
+        'write',
+        'write',
+        {},
+        sideEffect: true,
+        approvalId: key,
+      );
+      r.interruptExpired(DateTime.now().add(const Duration(hours: 1)));
+    });

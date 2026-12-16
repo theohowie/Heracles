@@ -73,6 +73,7 @@ import 'memory_service.dart';
 import 'history_rows_loader.dart';
 import 'run_request_compose.dart';
 import 'session_store.dart';
+import 'sub_agent_controller.dart';
 import 'search_config_service.dart';
 import 'skill_gating.dart';
 import 'skills_service.dart';
@@ -988,6 +989,7 @@ class LocalAskGate implements AskGate, ApprovalWaiver {
 class LocalAgentExecutor {
   /// 创建进程内 agent 执行器实例。
   LocalAgentExecutor({
+    this.useSubAgentRuntime = false,
     required this.workspacePath,
     required this.settings,
     required this.sessionStore,
@@ -1000,6 +1002,7 @@ class LocalAgentExecutor {
   });
 
   final String workspacePath;
+  final bool useSubAgentRuntime;
   final AppSettings settings;
   final SessionStore sessionStore;
 
@@ -1659,6 +1662,14 @@ class LocalAgentExecutor {
     // 扫描失败/没有技能 ⇒ 空列表（只有内置三技能，行为与旧版一致）。
     // 放在 buildAgent 之前：技能是构造期参数（与 systemPrompts 同理）。
     final userSkills = await _scanUserSkills(caps);
+    final roleModels = resolveRoleModels(settings);
+    final delegation = useSubAgentRuntime && settings.multiAgentEnabled
+        ? await SubAgentHost.bind(sid, request, config, caps, sessionStore, provider.id, roleModels)
+        : null;
+    final remote = !useSubAgentRuntime && foregroundRunStart != null &&
+            settings.multiAgentEnabled && Platform.isAndroid
+        ? RemoteDelegation(sid, workspacePath, request)
+        : null;
 
     // ---- ★ V0.4 自动续跑：agent 按轮构造（续跑轮追加"继续"内部说明）----
     //
@@ -1712,7 +1723,8 @@ class LocalAgentExecutor {
             // ★ 多智能体协作模式（2026-12-09）：由设置项控制，开启时挂载
             //   researcher（只读）/ coder / reviewer / worker 专职子代理与真并行 spawn_agents。
             enableSubAgents: settings.multiAgentEnabled,
-            subAgentConfigs: _buildSubAgentConfigs(settings),
+            delegationHandler: delegation?.handle ?? remote?.handle,
+            subAgentConfigs: roleModels.map((role, selected) => MapEntry(role, selected.config)),
             maxSubAgentDepth: settings.effectiveSubAgentMaxDepth,
             maxParallelSubAgents: settings.effectiveSubAgentMaxParallel,
             // ★ 内置技能（S1/S2，2026-10-24）：目录常驻（每条一行），
@@ -1811,6 +1823,9 @@ class LocalAgentExecutor {
     unawaited(_reportProcessKilledIfAny(tr));
 
     final turnContextBlock = [
+      if (delegation != null)
+        ?await delegation.store.activeContext(sid, sessionStore.workspaceRoot),
+      if (remote != null) ?await remote.activeContext(),
       ?snapshotNote,
       ?ragNote,
       if (extraContextBlock.trim().isNotEmpty) extraContextBlock.trim(),
@@ -1829,7 +1844,13 @@ class LocalAgentExecutor {
       attachmentBlock: attachmentBlock,
       contextBlock: turnContextBlock,
       cancelToken: cancelToken,
-    );
+    ).then((result) async {
+      if (delegation != null && !result.cancelled) {
+        await SubAgentHost.afterTurn(delegation);
+      }
+      if (remote != null && !result.cancelled) await remote.afterTurn();
+      return result;
+    });
 
     return LocalRunHandle(
       events: controller.stream,
@@ -4248,42 +4269,4 @@ class _TextSmoother {
 
   /// 队列里还有多少片（测试用）。
   int get pendingPieces => _queue.length;
-}
-
-/// 根据用户在设置中配置的子代理角色模型覆写表，构造 `RunOptions.subAgentConfigs`。
-Map<SubAgentRole, BackendConfig> _buildSubAgentConfigs(AppSettings settings) {
-  if (settings.subAgentModelOverrides.isEmpty) {
-    return const <SubAgentRole, BackendConfig>{};
-  }
-  final out = <SubAgentRole, BackendConfig>{};
-  for (final entry in settings.subAgentModelOverrides.entries) {
-    final role = SubAgentRole.parse(entry.key);
-    final raw = entry.value.trim();
-    final sep = raw.indexOf('::');
-    if (sep <= 0) continue;
-    final providerId = raw.substring(0, sep).trim();
-    final modelId = raw.substring(sep + 2).trim();
-    if (providerId.isEmpty || modelId.isEmpty) continue;
-    final provider = settings.providers
-        .where((p) => p.id == providerId && p.isConfigured)
-        .firstOrNull;
-    if (provider == null) continue;
-    out[role] = BackendConfig(
-      apiKey: provider.apiKey,
-      modelName: modelId,
-      baseUrl: provider.baseUrl,
-      maxOutputTokens: provider.effectiveMaxOutputTokensOf(modelId) > 0
-          ? provider.effectiveMaxOutputTokensOf(modelId)
-          : ContractModel.maxOutputTokens,
-      provider: switch (provider.protocol) {
-        ProviderProtocol.anthropic => BackendProvider.anthropic,
-        ProviderProtocol.openaiResponses => BackendProvider.openAiResponses,
-        ProviderProtocol.openaiChat => BackendProvider.openAiCompatible,
-      },
-      modelWindowTokens: provider.effectiveContextWindowOf(modelId) > 0
-          ? provider.effectiveContextWindowOf(modelId)
-          : ContractModel.defaultWindowTokens,
-    );
-  }
-  return out;
 }
