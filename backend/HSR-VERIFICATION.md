@@ -5,7 +5,7 @@
 ## 1. 工作电脑准备与自动回归
 
 - [ ] 在空目录运行下列 PowerShell 命令。记录提交、操作系统、JDK、Flutter、Dart、SDK、Gradle、依赖源和锁文件差异。不要覆盖已有工作区。参考本地 Flutter 3.50.3、Dart 3.14.4、JDK 17。Android 需 platform 37（另备 36 供子项目使用）、对应 Build Tools、platform-tools、项目指定 NDK（本次 Flutter 对应 28.2.13676358） 和 Gradle 9.1.0。依赖镜像应可访问。
-- [ ] 先跑专项，再全量。脚本执行 pub get，可能刷新锁文件。核对 git status 和 git diff，避免把依赖漂移当作代码回归。核对 SQLite 原生库随 APK 打包。脚本不安装、不强停、不操作手机界面。首次解析成功后，如需沿用已有依赖，可在再次执行时指定 -SkipPubGet。切换分支或依赖清单变更后先重新解析。
+- [ ] 先跑专项，再全量。脚本执行 pub get，可能刷新锁文件。核对 git status 和 git diff，避免把依赖漂移当作代码回归。工作电脑需要能下载 sqlite3 包在 Android ARM64 上使用的原生库。脚本不安装、不强停、不操作手机界面。首次解析成功后，如需沿用已有依赖，可在再次执行时指定 -SkipPubGet。切换分支或依赖清单变更后先重新解析。
 
 ~~~powershell
 git clone --branch codex/hsr-v1-1 https://github.com/theohowie/Heracles.git Heracles-HSR-check
@@ -14,13 +14,13 @@ git status -sb
 git rev-parse HEAD
 flutter doctor -v
 java -version
-./backend/tool/verify_hsr.ps1
+./backend/tool/verify_hsr.ps1 -Kernel
 ./backend/tool/verify_hsr.ps1 -Full *> ../hsr-full.log
 Get-Content ../hsr-full.log -Tail 30
 ./backend/tool/verify_hsr.ps1 -Build
 ~~~
 
-- [ ] 专项包含后端 HSR 单元、并发、回环 HTTP、模拟 429、子进程强杀、Flutter 控制器及组件。全量在 core 和 backend 分别跑 dart test，app 跑 flutter test。构建项另跑 AgentServiceWorkTest 和 AgentSummaryHistoryTest。若未生成 gradlew.bat，请确保 Gradle 9.1.0 已加入 PATH。
+- [ ] 专项包含后端 HSR 单元、并发、回环 HTTP、模拟 429、子进程强杀、Flutter 控制器及组件。脚本分别编译默认和高级模式的 Flutter 测试，从会话入口新建任务并重开 SQLite，分别验证深度 1、3 以及越界拒绝。`-Kernel` 对两种模式额外执行 Flutter 的 kernel_snapshot_program，核对前台和后台入口、控制器、状态条、运行时源码及 app.dill。这个步骤不需要真机，不能代替 Gradle 构建。全量在 core 和 backend 分别跑 dart test，app 跑 flutter test。构建项另跑 AgentServiceWorkTest 和 AgentSummaryHistoryTest。若未生成 gradlew.bat，请确保 Gradle 9.1.0 已加入 PATH。
 - [ ] 同环境另克隆仓库，在独立副本 git switch --detach 0c39a1b。分别在 core、backend 执行 dart pub get 和 dart test -j 1 -r expanded，在 app 执行 flutter pub get 和 flutter test --no-pub -j 4 -r expanded。逐条比较失败文件、用例名和错误原因。本次对照两边各有 144 项失败，名称一致。确保两个副本共有依赖版本一致，分别在各自 app 目录单独保存一次完整输出，例如基线用 `flutter test --no-pub -j 4 -r expanded *> ../../baseline.log`，分支改为 ../../branch.log。在分支仓库根目录运行 `./backend/tool/compare_hsr_flutter.ps1 -BaselineLog ../baseline.log -BranchLog ../branch.log`。脚本遇到新增失败名或日志不完整时报错。仍须人工核对同名失败的堆栈、断言和通过总数。
 - [ ] 本地真实模型可另启支持流式工具和同轮多调用的 OpenAI 兼容服务。以下为 llama.cpp 示例，模型文件自备，内存不足时换用工作电脑可承载的模型。脚本只访问回环地址，使用临时目录和固定测试凭证，不会自动配置应用。脚本的审批通道仅允许指定两道算术题交给无工具权限的 researcher。应用端按实际设置确认委派，不能跳过人工审批测试。之前本机 8192 窗口在首轮被拒，服务估算输入 19464 tokens。建议每槽至少 32768，实际按模型分词调整。CPU 首次处理长提示可能需数分钟，脚本从派发成功时起另给子任务和汇总 10 分钟。内存受限且推理引擎支持时，可给下方命令追加 -ctk q4_0 -ctv q4_0 -fa on 压缩 KV 缓存，并在报告中记录量化配置。
 
@@ -39,15 +39,19 @@ Invoke-RestMethod http://127.0.0.1:18573/health
 
 ~~~powershell
 adb devices -l
-adb install -r app/build/app/outputs/flutter-apk/app-debug.apk
-# 仅读取设备状态、SDK、ABI 和已安装包
-./backend/tool/check_hsr_device.ps1
+$apk = 'app/build/hsr-single-debug.apk'
+./backend/tool/check_hsr_apk.ps1 -Apk $apk
+adb install -r $apk
+if ($LASTEXITCODE) { throw 'APK install failed' }
+# 仅读取设备状态、SDK、ABI 和已安装包，并比较两端文件摘要
+./backend/tool/check_hsr_device.ps1 -ExpectedApk $apk
 # 同时复跑专项并获取服务信息
 ./backend/tool/verify_hsr.ps1 -Device -SkipPubGet
 adb shell dumpsys activity services com.theohowie.heracles
 adb shell dumpsys meminfo com.theohowie.heracles
 ~~~
 
+- [ ] 仅在本次 -Build 或 -Advanced 成功后使用其输出。脚本在 Gradle 单元测试前把调试包另存为 hsr-single-debug.apk 或 hsr-advanced-debug.apk。检查清单包含 AndroidManifest.xml、classes.dex、Flutter 的 kernel_blob.bin、ARM64 的 libflutter.so 和 libsqlite3.so。保存构建日志中的 SHA256 以及设备核对结果。该检查不验证签名或运行行为。安装后若设备不支持读取 base.apk、安装为拆分包或设备端没有 sha256sum，包一致性标记为未确认，不能当成通过。
 - [ ] 打开应用，检查通知权限、服务通知及电池策略。配置可用真实模型，开启多代理，确认普通聊天正常。测试设备若需访问电脑回环服务，执行 adb reverse tcp:18573 tcp:18573，应用端用 http://127.0.0.1:18573/v1 和相同模型别名。结束后 adb reverse --remove tcp:18573。不要将生产密钥写入日志。
 - [ ] 检查首次建库、旧版升级、反复打开、UI 和后台同时读写、进程重建。检查 heracles_sub_agent.db 的 user_version=2、原 13 张表及新增的 runtime_tickets 和 provider_buckets、WAL、外键、索引、事件顺序，旧聊天不丢失。仅对调试包用 Android Studio Database Inspector 或离线一致性副本，勿改运行中的库。
 
@@ -113,7 +117,7 @@ AC-001 至 018 按 V1.1 第十章列举顺序对应。附件没有 V1.0 的 TC-0
 
 ## 5. 高级包、压力和签收
 
-- [ ] 单层验收通过后再执行 ./backend/tool/verify_hsr.ps1 -Advanced，按第 2 节安装新生成的调试包。此开关仅对新树生效。重复 TC-031 至 039，加入 AC-007、008、010、011、012、017 多层场景。结束后重建默认包，确认不会自动续跑高级树。
+- [ ] 单层验收通过后再执行 ./backend/tool/verify_hsr.ps1 -Advanced，在第 2 节把 $apk 改为 app/build/hsr-advanced-debug.apk，再检查、安装和核对哈希。此开关仅对新树生效。重复 TC-031 至 039，加入 AC-007、008、010、011、012、017 多层场景。结束后重建默认包，确认不会自动续跑高级树。
 - [ ] 多会话并发至 8 个活动节点，循环暂停、恢复、取消、插话、断网及切换前后台，核对模型调用、队列、锁等待、内存峰值、帧耗时、电量和 SQLite 完整性。记录运行时长、重复次数、设备省电策略。检查 100ms UI 刷新、20 条或 300ms 事件刷盘、结束前清空队列。
 - [ ] 记录每个缺陷的复现步骤、级别、负责人、修复提交、复测结果和证据路径。P0 清零，P1 修复或有明确放行记录，未执行和阻塞不算通过。仅保存脱敏测试数据。
 

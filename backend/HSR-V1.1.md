@@ -79,7 +79,14 @@ Windows，Dart 3.14.4，Flutter 3.50.3。核心库用当前源码副本和锁定
 | Android 服务计数 | JUnitCore com.theohowie.heracles.bridge.AgentServiceWorkTest | 5 项通过，覆盖聊天与子任务交错结束、恢复、重复回调、服务重建和多次停止 |
 | Android 会话扫描 | JUnitCore AgentSummaryHistoryTest | 3 项通过，覆盖长会话、无匹配、截断末行及错误编码。另编译 DeviceFs、WorkspaceRegistry 和扫描器，未运行 Android 文件提供器 |
 | app 分支全量对照（b0ebe76） | flutter test --no-pub -j 4 -r expanded | 基线 0c39a1b 为 1400 通过、144 失败。分支 1408 通过、144 失败。基线副本临时对齐共有依赖的解析版本，按文件及用例名对比无增减。[50 个文件的失败分布](evidence/flutter-20261216.md)一致，未逐条确认错误原因相同 |
-| app 最后增量 | flutter test --no-pub test/sub_agent_bar_test.dart test/sub_agent_controller_test.dart | 独立分支 8 项通过，覆盖角色配置、无密钥本地端点、离线控制和任务条。服务层静态分析通过，组件分析有 Flutter 导入弃用提示 |
+| Flutter 默认包专项 | sub_agent_controller_test.dart、sub_agent_bar_test.dart 和 sub_agent_mode_test.dart | 9 项通过，覆盖角色配置、无密钥本地端点、离线控制、任务条及默认深度。服务层静态分析通过，组件分析有 Flutter 导入弃用提示 |
+| Flutter 高级模式专项 | flutter test --no-pub --dart-define=HERACLES_HSR_ADVANCED=true --dart-define=HSR_TEST_DEPTH=3 test/sub_agent_mode_test.dart | 1 项通过。两个模式均从 DelegationSession 默认构造参数创建任务，重开临时数据库，逐层核对深度和委派标志，超限返回 MAX_DEPTH_EXCEEDED。未请求模型或启动 Android 服务 |
+
+### 构建和设备检查的范围
+
+本机 PowerShell 7.7.0 执行 `./backend/tool/verify_hsr.ps1 -SkipPubGet -Kernel`，沿用本机已解析的离线依赖。后端专项 77 项、Flutter 默认模式 9 项和高级模式深度测试 1 项通过。两个内核各 104710560 字节，单层 SHA256 为 `428D2ADACF1337FBDD75786B0C1201F66CC79393AFDB273B48AFEC064E1A7803`，高级模式 SHA256 为 `F220B6937DCF8934E526125CF02E7B432EC8872DE25507FFDE2DE3460EB13FBF`。通过 Flutter assemble 的 kernel_snapshot_program 单独编译 Android ARM64 调试内核，检查编译输入中的主入口、后台入口、子代理控制器、状态条和后端会话代码。工作电脑可用 `./backend/tool/verify_hsr.ps1 -Kernel` 复查。内核摘要仅标识当次输出，不用于推断运行时深度或对比不同电脑的构建。尝试 `flutter build bundle --debug --target-platform android-arm64 --no-pub` 时，原生依赖构建阶段 build_hooks 报 Android SDK could not be found。未完成 APK 构建。
+
+`backend/test/hsr_artifacts_test.ps1` 使用临时 ZIP 及模拟 ADB 输出，8 项检查通过。覆盖必要文件齐全，SQLite 库缺失、重复、空文件、架构不符，安装包摘要一致、不一致及拆分包拒绝。真实 APK 内容、签名、安装及设备端 SHA256 仍需工作电脑验证。
 
 ### 测试与压力覆盖
 
