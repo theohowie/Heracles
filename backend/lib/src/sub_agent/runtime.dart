@@ -288,6 +288,46 @@ class SubAgentRuntime {
         .catchError(onError);
   }
 
+  /// Notify every sibling before waiting on any one checkpoint. One atomic
+  /// write may need to drain, but unrelated streams should stop immediately.
+  Future<void> controlAll({required bool cancel}) async {
+    final parent = root;
+    final ids = await store.transaction((r) {
+      final ids = <String>[];
+      for (final child in r.children(parent)) {
+        final state = AgentStatus.parse(child['status'] as String);
+        if (state.terminal || (!cancel && !state.active)) continue;
+        final id = child['id'] as String;
+        ids.add(id);
+        if (cancel) r.transition(id, AgentStatus.cancelled);
+      }
+      return ids;
+    });
+    if (!cancel) _pausing.addAll(ids);
+    try {
+      for (final id in ids) {
+        _timeouts.remove(id)?.cancel();
+        _questions.remove(id);
+        _models[id]?.cancel(cancel ? 'cancelled' : 'paused');
+        if (cancel) _actions[id]?.cancel('cancelled');
+      }
+      if (!cancel) {
+        await Future.wait<void>([
+          for (final id in ids) ...[?_loops[id], ?_approvedActions[id]],
+        ]);
+        await store.transaction((r) {
+          for (final id in ids) {
+            final state = AgentStatus.parse(r.agent(id)['status'] as String);
+            if (state.active) r.transition(id, AgentStatus.paused);
+          }
+        });
+      }
+    } finally {
+      if (!cancel) _pausing.removeAll(ids);
+    }
+    await _schedule();
+  }
+
   Future<void> control(String id, String action, {String? reason}) async {
     final parent = root;
     final a = await store.transaction((r) => r.agent(id));

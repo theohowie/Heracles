@@ -25,7 +25,7 @@
 | lib/src/sub_agent/schema.dart 与 store.dart | 首次打开私有 heracles_sub_agent.db 时执行 v1 SQL，包含 11 张基础表及审批和根会话绑定表。启用 WAL、外键和 5 秒忙等待。聊天文件无需迁移 |
 | app/lib/services/sub_agent_controller.dart | 连接 UI 和服务引擎，按会话和工作区读取变更，离线干预仅允许暂停或中断的任务 |
 | app/lib/widgets/sub_agent_bar.dart | 聊天内任务条、真实步骤、详情、控制、顺序审批和不确定写入确认 |
-| Android MainActivity、AgentBackgroundEngine、AgentChatService | 复用现有前台服务，转发命令和活动计数，提供通知操作。待编译和真机验证 |
+| Android MainActivity、AgentBackgroundEngine、AgentChatService | 复用现有前台服务，转发命令和活动计数，提供通知操作。服务和引擎已局部编译，完整应用及真机待验 |
 
 工作区按能力注册 read_file、list_files、write_file、web_search。文件写入需要单次批准，锁按路径串行执行。资源锁保证调用顺序，无法阻止后一次已批准的覆盖写入。尚未向子代理开放终端和 ADB。
 
@@ -42,11 +42,14 @@ Windows，Dart 3.14.4，Flutter 3.50.3。核心库用当前源码副本和锁定
 | 范围 | 命令或方法 | 结果 |
 | --- | --- | --- |
 | core | dart test -j 2 -r expanded | 414 通过 |
-| backend | dart test -j 1 -r expanded | 独立分支从 0c39a1b 建立，941 项通过。此前包含群聊开发提交的工作区为 959 项通过。运行时、主代理改动和相关测试的静态分析通过 |
+| backend | dart test -j 1 -r expanded | 独立分支从 0c39a1b 建立，942 项通过。此前包含群聊开发提交的工作区为 959 项通过。运行时、主代理改动和相关测试的静态分析通过 |
+| Android 服务计数 | JUnitCore com.theohowie.heracles.bridge.AgentServiceWorkTest | 5 项通过，覆盖聊天与子任务交错结束、恢复、重复回调、服务重建和多次停止 |
 | app 早期工作区全量对照 | flutter test --no-pub -j 4 -r expanded | 基线 80cbcbd 为 1401 通过、144 失败。开发工作区为 1406 通过、144 失败。按测试文件和用例名排序对比，失败列表一致 |
 | app 最后增量 | flutter test --no-pub test/sub_agent_bar_test.dart test/sub_agent_controller_test.dart | 独立分支 4 项通过，覆盖角色配置、无密钥本地端点、离线控制和任务条。服务层静态分析通过，组件分析有 Flutter 导入弃用提示 |
 
 ### 测试与压力覆盖
+
+局部编译采用 Microsoft OpenJDK 17、Kotlin 2.3.20、Flutter SDK 的 flutter.jar 及 Robolectric android-all API 35。编译源含实际 AgentChatService、AgentBackgroundEngine、AgentServiceWork、任务存储、解锁监听与看门狗。MainActivity、GeneratedPluginRegistrant 和 BackgroundBridgeRegistrar 使用最小接口替身。仅验证服务相关 Kotlin 类型与 JVM 计数逻辑，未验证插件注册、真实通知、唤醒锁和 Android 系统回收。编译提示通知 addAction 旧重载已弃用。
 
 - TC-031、032 在 hsr_runtime_test.dart 和 sub_agent_test.dart 用受控模型验证两路并行、一次唤醒、父循环释放、下一话题和任务更新。未覆盖 Android 两引擎的真实时序。
 - TC-033 在 hsr_test.dart 验证同路径互斥、优先级、独立路径并行和等待取消。hsr_runtime_test.dart 让两名获批的子代理对同一临时文件执行读改写，实测临界区峰值为 1，最终内容为 AB。另测原子写入中取消，汇总在日志提交后发布。
@@ -70,6 +73,8 @@ Windows，Dart 3.14.4，Flutter 3.50.3。核心库用当前源码副本和锁定
 | HSR-08 | 离线修改目标传错任务标识，详情未校验工作区 | 在线离线统一传代理 ID，读取详情核对会话与工作区。已验证菜单发送、跨工作区拒绝、资源消耗和失败汇总展示 |
 | HSR-09 | 角色模型覆盖未接入，恢复时切换服务地址可能错发任务 | 本地 HTTP 验证子任务与汇总的模型名及认证头。恢复测试验证地址变化被拒、密钥轮换可恢复 |
 | HSR-10 | 只报告总量或超额时丢失用量记录 | 已验证超额 100001 Token 保留在两层账本，额度耗尽后拒绝新增调用和委派 |
+| HSR-11 | 恢复任务未计入运行数，命令回包前服务可能提前停止 | UI 聊天、恢复任务、子任务和待回包命令共同决定服务能否停止。旧引擎回调无权释放新引擎的任务 |
+| HSR-12 | 全部暂停逐个等待，慢任务可能拖延其他模型收到暂停信号 | 所有同级任务先收到取消信号，再等待检查点。Dart 测试验证一个模型故意延迟清理时另一模型也能收到信号，最终能从暂停状态全部取消 |
 | BASE-01 | Flutter 全量测试 144 项失败，包括审批弹层和文件界面用例 | 基线可复现，未处理。不能据此认定整应用回归通过 |
 
-单层委派暂未通过最终验收，不能确认 P0、P1 清零。当前环境缺 Android 工具链与设备，未编译 Kotlin 和 APK，未调用真实模型。后续先构建安装，使用真实模型逐项执行 TC-031 至 TC-038，核对中断恢复、原会话汇总、权限和通知。再启动三个子任务切后台或熄屏至少三分钟，核对通知、事件时间线与最终结果。记录机型、系统版本、模型、日志和缺陷等级后复核里程碑一。通过前保持递归、多层 DAG 和多层任务树关闭。
+单层委派暂未通过最终验收，不能确认 P0、P1 清零。当前环境缺完整 Android SDK 与设备，未构建 APK，未调用真实模型。后续先构建安装，使用真实模型逐项执行 TC-031 至 TC-038，核对中断恢复、原会话汇总、权限和通知。再启动三个子任务切后台或熄屏至少三分钟，核对通知、事件时间线与最终结果。记录机型、系统版本、模型、日志和缺陷等级后复核里程碑一。通过前保持递归、多层 DAG 和多层任务树关闭。

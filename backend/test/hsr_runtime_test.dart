@@ -669,6 +669,44 @@ void main() {
     },
   );
 
+  test(
+    'pause all signals both models before waiting for slow cleanup',
+    () async {
+      final started = Completer<void>(),
+          stopped = Completer<void>(),
+          drain = Completer<void>();
+      var calls = 0, stops = 0;
+      start(
+        _Model((text, token) async {
+          if (++calls == 2) started.complete();
+          final error = await token.whenCancel;
+          if (++stops == 2) stopped.complete();
+          if (text.contains('slow')) await drain.future;
+          throw error;
+        }),
+      );
+      final a = await spawn('slow');
+      final b = await spawn('fast');
+      await runtime.suspend();
+      await started.future.timeout(const Duration(seconds: 5));
+      final pause = runtime.controlAll(cancel: false);
+      try {
+        await stopped.future.timeout(const Duration(seconds: 5));
+        expect(done.isCompleted, isFalse);
+      } finally {
+        drain.complete();
+        await pause;
+      }
+      for (final id in [a, b]) {
+        expect((await store.getAgent(id))['status'], 'PAUSED');
+      }
+      await runtime.controlAll(cancel: true);
+      final children = await done.future.timeout(const Duration(seconds: 5));
+      expect(children.map((a) => a['status']), everyElement('CANCELLED'));
+      expect(calls, 2);
+    },
+  );
+
   test('pause cancels model and resume reads updated objective', () async {
     final entered = Completer<void>();
     start(

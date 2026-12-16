@@ -60,6 +60,8 @@ class AgentBackgroundEngine(private val context: Context) {
     }
 
     private var engine: FlutterEngine? = null
+    private var starting = false
+    private var destroyed = false
     private var channel: MethodChannel? = null
 
     /// 后台 Engine 自己的原生桥接（fs/exec/memory/sandbox）—— 与 UI Engine 各一套
@@ -82,11 +84,14 @@ class AgentBackgroundEngine(private val context: Context) {
      * [onReady] 在 Dart 入口报告 ready 后回调（主线程）。
      */
     fun ensureStarted(onReady: (() -> Unit)? = null) {
+        if (destroyed) return
         if (engine != null) {
-            if (dartReady) onReady?.invoke() else pendingReady.add(onReady)
+            if (dartReady) onReady?.invoke() else if (onReady != null) pendingReady.add(onReady)
             return
         }
         if (onReady != null) pendingReady.add(onReady)
+        if (starting) return
+        starting = true
 
         // Flutter 的初始化是异步的：必须先 ensureInitializationComplete 再建 Engine，
         // 否则 release 下 findAppBundlePath 会拿到空值 ⇒ Engine 起来但入口找不到。
@@ -97,6 +102,8 @@ class AgentBackgroundEngine(private val context: Context) {
             null,
             Handler(Looper.getMainLooper()),
         ) {
+            starting = false
+            if (destroyed) return@ensureInitializationCompleteAsync
             runCatching { startEngine(loader.findAppBundlePath()) }
                 .onFailure {
                     Log.e(TAG, "后台 Engine 启动失败：${it.message}", it)
@@ -128,6 +135,7 @@ class AgentBackgroundEngine(private val context: Context) {
         Log.i(TAG, "后台 Engine 已创建，entrypoint=$ENTRYPOINT")
         // 排障：1.5 秒后强制 ping 一次（不依赖 Dart 主动报告 ready）
         Handler(Looper.getMainLooper()).postDelayed({
+            if (destroyed || channel !== ch) return@postDelayed
             Log.i(TAG, "1.5s 后状态：dartReady=$dartReady")
             ch.invokeMethod("ping", null, object : MethodChannel.Result {
                 /** 处理强制 ping 调用成功的结果并输出日志。 */
@@ -203,6 +211,7 @@ class AgentBackgroundEngine(private val context: Context) {
 
     /** 销毁 Engine（Service 停止时调用；**不碰任务数据**）。 */
     fun destroy() {
+        destroyed = true
         runCatching { channel?.setMethodCallHandler(null) }
         runCatching { bridges?.dispose() }
         bridges = null

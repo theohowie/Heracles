@@ -284,25 +284,21 @@ class SubAgentHost {
           Map<String, Object?>.from(args['arguments'] as Map),
         );
       }
+      if (action == 'pauseAll' || action == 'cancelAll') {
+        final runtimes = _sessions.values
+            .where((s) => !s.finished)
+            .map((s) => s.current)
+            .whereType<hsr.SubAgentRuntime>()
+            .toList();
+        await Future.wait(
+          runtimes.map((r) => r.controlAll(cancel: action == 'cancelAll')),
+        );
+        await _notify();
+        return {'ok': true};
+      }
       for (final session in _sessions.values.toList()) {
         final runtime = session.current;
         if (runtime == null) continue;
-        if (action == 'pauseAll' || action == 'cancelAll') {
-          final agents = await session.store.getAgents(session.sid);
-          for (final a in agents.where(
-            (a) => a['parent_agent_id'] == runtime.root,
-          )) {
-            final state = hsr.AgentStatus.parse(a['status'] as String);
-            if (action == 'pauseAll' && !state.active || state.terminal) {
-              continue;
-            }
-            await runtime.control(
-              a['id'] as String,
-              action == 'pauseAll' ? 'pause' : 'cancel',
-            );
-          }
-          continue;
-        }
         if (session.sid != args['session'] || runtime.root != args['root']) {
           continue;
         }
@@ -342,12 +338,14 @@ class SubAgentHost {
           case 'resume':
           case 'cancel':
             await runtime.control(id, action as String);
+            // Publish a resumed worker before Android releases the command
+            // ticket. Otherwise the service can stop before the next tick.
+            await _notify();
           default:
             throw ArgumentError('未知操作');
         }
         return {'ok': true};
       }
-      if (action == 'pauseAll' || action == 'cancelAll') return {'ok': true};
       if (action == 'resume' || action == 'acknowledge') {
         await _recover(args);
         return {'ok': true};
