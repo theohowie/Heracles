@@ -35,6 +35,22 @@ class _ArithmeticGate implements AskGate {
   }
 }
 
+// Only for this synthetic arithmetic fixture. Check intermediate equations
+// too, since a response can contain the expected answers and contradict them.
+List<String> inconsistentEquations(Iterable<String> outputs) {
+  final equation = RegExp(r'(\d+)\s*([+＋×x*])\s*(\d+)\s*[=＝]\s*(\d+)');
+  final errors = <String>[];
+  for (final output in outputs) {
+    for (final match in equation.allMatches(output.replaceAll('**', ''))) {
+      final a = BigInt.parse(match[1]!);
+      final b = BigInt.parse(match[3]!);
+      final expected = ['+', '＋'].contains(match[2]) ? a + b : a * b;
+      if (expected != BigInt.parse(match[4]!)) errors.add(match[0]!);
+    }
+  }
+  return errors;
+}
+
 Future<void> main(List<String> args) async {
   if (args.length != 2 ||
       int.tryParse(args.first) == null ||
@@ -173,12 +189,24 @@ Future<void> main(List<String> args) async {
               'status': a['status'],
               'steps': a['steps'],
               'result': a['result_summary'],
+              if (a['depth'] == 1) 'submission': results[a['id']],
               'tokens': a['token_used'],
             },
         ],
       }),
     );
     final answers = ['42', '72'];
+    final wrongEquations = inconsistentEquations([
+      ...published,
+      for (final result in results.values) result['summary'] as String,
+      for (final result in results.values)
+        ...(result['evidence'] as List).cast<String>(),
+    ]);
+    if (wrongEquations.isNotEmpty) {
+      throw StateError(
+        'Inconsistent arithmetic in model response: $wrongEquations',
+      );
+    }
     if (!session.finished ||
         errors.isNotEmpty ||
         rows.length != 3 ||

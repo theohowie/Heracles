@@ -84,7 +84,7 @@ extension ContextBuilder on AgentRepository {
           if (revision != null) 'parent_revision_reason': revision['reason'],
           'version': a['version'],
           'completion_protocol':
-              '已具备作答信息时，直接调用 submit_task_result。填 status、summary、evidence（字符串数组，列出依据或计算过程）、artifacts（无文件填 []）。不要使用 send_agent_message 提交答案，不需要为提交结果申请权限。',
+              '已具备作答信息时，直接调用 submit_task_result。填 status、summary、evidence（字符串数组，有可核对的依据时至少写一条。计算任务必须列出含结果的完整算式，不能留空）、artifacts（无文件填 []）。不要使用 send_agent_message 提交答案，不需要为提交结果申请权限。',
         }),
       ),
     ];

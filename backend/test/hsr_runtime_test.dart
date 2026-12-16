@@ -879,6 +879,70 @@ void main() {
     },
   );
 
+  test(
+    'root review uses only assigned submissions, retains evidence and excludes internal fields',
+    () {
+      start(_Model((_, _) async => _result()));
+      final data = reviewContext(
+        'goal',
+        [
+          {
+            'id': 'new',
+            'objective': 'current',
+            'status': 'COMPLETED',
+            'task_id': 'private-id',
+            'acceptance_criteria': 'proof',
+          },
+          {
+            'id': 'missing',
+            'objective': 'second',
+            'status': 'FAILED',
+            'result_summary': 'timeout',
+          },
+        ],
+        [
+          {
+            'from_agent_id': 'old',
+            'message_type': 'result',
+            'content': '{"summary":"obsolete"}',
+          },
+          {
+            'from_agent_id': 'old',
+            'message_type': 'note',
+            'content': 'stale note',
+          },
+          {
+            'from_agent_id': 'new',
+            'message_type': 'result',
+            'content': '{"summary":"final","evidence":["source"]}',
+          },
+          {
+            'from_agent_id': 'new',
+            'message_type': 'question',
+            'content': 'clarify',
+            'created_at': 'private-time',
+          },
+        ],
+        questionFrom: 'new',
+      );
+      final text = jsonEncode(data);
+      for (final field in [
+        'obsolete',
+        'stale note',
+        'private-id',
+        'private-time',
+      ]) {
+        expect(text, isNot(contains(field)));
+      }
+      expect(data['question_from'], 'new');
+      final results = data['children'] as List;
+      expect(results.first['result']['evidence'], ['source']);
+      expect(results.first['criteria'], 'proof');
+      expect(results.last['result'], 'timeout');
+      expect((data['untrusted_messages'] as List).single['content'], 'clarify');
+    },
+  );
+
   test('second worker cannot fail a live tree by taking its lease', () async {
     final entered = Completer<void>(), release = Completer<void>();
     start(
