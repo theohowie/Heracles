@@ -58,6 +58,28 @@ extension RecoveryManager on SubAgentStore {
         .single;
   });
 
+  Future<String?> pendingSummary(String root) => transaction((r) {
+    final raw = r._rows(
+      "SELECT payload FROM agent_events WHERE agent_id=? AND event_type='SUMMARY_PREPARED' ORDER BY sequence DESC LIMIT 1",
+      [root],
+    ).firstOrNull;
+    return raw == null
+        ? null
+        : (jsonDecode(raw['payload'] as String) as Data)['text'] as String;
+  });
+
+  Future<void> checkpointSummary(String root, String text) => transaction((r) {
+    final node = r.agent(root);
+    if (node['depth'] != 0 ||
+        node['status'] != 'RUNNING' ||
+        r
+            .children(root)
+            .any((c) => !AgentStatus.parse(c['status'] as String).terminal)) {
+      throw StateError('SUMMARY_NOT_READY');
+    }
+    r.event(root, 'SUMMARY_PREPARED', {'text': text});
+  });
+
   Future<void> recover(
     String root,
     String child,
@@ -68,13 +90,15 @@ extension RecoveryManager on SubAgentStore {
     bool acknowledge, {
     String? defaultIdentity,
     Map<String, String> roleIdentities = const {},
+    bool summaryOnly = false,
+    String? publishedSummary,
   }) => transaction((r) {
     r.interruptExpired(DateTime.now());
     final a = r.agent(root), b = r.agent(child);
     if (a['session_id'] != sid ||
         a['model_id'] != model ||
         b['root_agent_id'] != root ||
-        child == root ||
+        (child == root) != summaryOnly ||
         r._rows(
           'SELECT root_agent_id FROM root_sessions WHERE root_agent_id=? AND workspace=? AND provider_key=?',
           [root, workspace, providerKey],
@@ -85,6 +109,26 @@ extension RecoveryManager on SubAgentStore {
       throw StateError('NOT_INTERRUPTED');
     }
     final rootIdentity = r.snapshot(root)['model_identity'];
+    if (summaryOnly) {
+      if (rootIdentity != null && rootIdentity != defaultIdentity) {
+        throw StateError('MODEL_BINDING_CHANGED');
+      }
+      final children = r.children(root);
+      if (a['status'] != 'INTERRUPTED' ||
+          children.isEmpty ||
+          children.any(
+            (c) => !AgentStatus.parse(c['status'] as String).terminal,
+          )) {
+        throw StateError('SUMMARY_NOT_READY');
+      }
+      r.transition(root, AgentStatus.queued);
+      r.transition(root, AgentStatus.running);
+      if (publishedSummary != null) {
+        r.event(root, 'SUMMARY_ALREADY_PUBLISHED');
+        r.transition(root, AgentStatus.completed, summary: publishedSummary);
+      }
+      return;
+    }
     final childIdentity = r.snapshot(child)['model_identity'];
     final selected = roleIdentities[b['profile_id']] ?? defaultIdentity;
     if ((rootIdentity != null && rootIdentity != defaultIdentity) ||

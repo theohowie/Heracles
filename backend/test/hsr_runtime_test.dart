@@ -14,6 +14,17 @@ import 'package:heracles_backend/src/sub_agent/store.dart';
 import 'package:test/test.dart';
 import 'package:heracles_backend/src/capability/capabilities.dart';
 
+Future<void> _interruptBeforeSummary(
+  SubAgentStore store,
+  String root,
+  String child,
+) => store.transaction((r) {
+  r.bindRoot(root, 'workspace', 'provider');
+  r.transition(child, AgentStatus.running);
+  r.transition(child, AgentStatus.completed, summary: 'ready');
+  r.interruptExpired(DateTime.now().add(const Duration(minutes: 3)));
+});
+
 class _Shell implements ShellCapability {
   final ran = <String>[];
   @override
@@ -830,6 +841,39 @@ void main() {
       } finally {
         if (!release.isCompleted) release.complete();
         await Future.wait(trees.skip(1).map((t) => t.close()));
+      }
+    },
+  );
+
+  test(
+    'recover before summary generation without rerunning children',
+    () async {
+      final model = _Model((_, _) async => fail('child replayed'));
+      start(model);
+      final child = await spawn('ready');
+      await _interruptBeforeSummary(store, root, child);
+      final writes = <String>[];
+      final session = DelegationSession(
+        store: store,
+        sid: 's',
+        goal: 'goal',
+        workspace: 'workspace',
+        providerKey: 'provider',
+        model: model,
+        config: const BackendConfig(apiKey: '', modelName: 'm'),
+        registry: ToolRegistry([]),
+        append: (_, text) async => writes.add(text),
+        findPublishedSummary: (_) async => null,
+        onError: (e, _) => errors.add(e),
+      );
+      try {
+        await session.recover(root, root);
+        await session.afterTurn();
+        expect(writes, ['summary']);
+        expect((await store.getAgent(root))['status'], 'COMPLETED');
+        expect(await store.pendingSummary(root), 'summary');
+      } finally {
+        await session.current?.close();
       }
     },
   );

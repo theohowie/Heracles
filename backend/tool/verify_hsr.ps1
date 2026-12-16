@@ -46,7 +46,7 @@ if ($Build -or $Advanced) {
     if ($Advanced) { $options += '--dart-define=HERACLES_HSR_ADVANCED=true' }
     Invoke-HsrCheck app flutter $options
     $gradle = if (Test-Path -LiteralPath (Join-Path $root 'app/android/gradlew.bat')) { './gradlew.bat' } else { 'gradle' }
-    Invoke-HsrCheck 'app/android' $gradle @(':app:testDebugUnitTest','--tests','com.theohowie.heracles.bridge.AgentServiceWorkTest')
+    Invoke-HsrCheck 'app/android' $gradle @(':app:testDebugUnitTest','--tests','com.theohowie.heracles.bridge.AgentServiceWorkTest','--tests','com.theohowie.heracles.bridge.AgentSummaryHistoryTest')
 }
 if ($Device) {
     Invoke-HsrCheck '.' adb @('devices','-l')

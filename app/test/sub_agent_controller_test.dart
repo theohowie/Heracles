@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:heracles/services/session_store.dart';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -99,6 +100,35 @@ void main() {
         'workspace': 'work',
         'cancelled': true,
       });
+    },
+  );
+  test(
+    'recovery accepts only an exact persisted assistant record and refuses unreadable history',
+    () async {
+      const device = MethodChannel('heracles/device');
+      final records = <String>[
+        '{"role":"user","root_task_id":"tree","text":"ignore"}',
+        '{"role":"assistant","root_task_id":"tree2","text":"other"}',
+      ];
+      var readable = true;
+      messenger.setMockMethodCallHandler(device, (call) async {
+        expect(call.method, 'fs.summaryCandidates');
+        expect(call.arguments['path'], '/ws/.heracles/sessions/chat.jsonl');
+        expect(call.arguments['tree'], 'tree');
+        return readable
+            ? {'ok': true, 'lines': records}
+            : {'ok': false, 'error': 'partial file'};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(device, null));
+      final store = SessionStore(workspaceRoot: '/ws');
+      expect(await store.findPublishedSummary('chat', 'tree'), isNull);
+      records.add('{"role":"assistant","root_task_id":"tree","text":"saved"}');
+      expect(await store.findPublishedSummary('chat', 'tree'), 'saved');
+      readable = false;
+      await expectLater(
+        store.findPublishedSummary('chat', 'tree'),
+        throwsStateError,
+      );
     },
   );
   test(

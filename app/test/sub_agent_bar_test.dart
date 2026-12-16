@@ -26,6 +26,68 @@ class _Controller extends SubAgentController {
 }
 
 void main() {
+  testWidgets(
+    'interrupted root can resume after every child has finished without duplicating a saved message',
+    (tester) async {
+      final controller = _Controller();
+      final shown = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SubAgentBar(
+              session: 's',
+              controller: controller,
+              onResult: shown.add,
+            ),
+          ),
+        ),
+      );
+      final root = {
+        'id': 'root',
+        'root_agent_id': 'root',
+        'depth': 0,
+        'status': 'INTERRUPTED',
+        'objective': 'summary',
+      };
+      final child = {
+        'id': 'a',
+        'root_agent_id': 'root',
+        'depth': 1,
+        'status': 'COMPLETED',
+        'objective': 'done',
+        'profile_id': 'coder',
+      };
+      controller.frames.add({
+        'agents': [root, child],
+        'approvals': <Data>[],
+      });
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('子任务'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('恢复汇总'));
+      await tester.pumpAndSettle();
+      expect(controller.commands, ['root resume root']);
+      controller.frames.add({
+        'agents': [
+          {
+            ...root,
+            'status': 'COMPLETED',
+            'completed_at': DateTime.now()
+                .add(const Duration(seconds: 1))
+                .toIso8601String(),
+            'summary_already_published': 1,
+            'result_summary': 'existing',
+          },
+          child,
+        ],
+        'approvals': <Data>[],
+      });
+      await tester.pumpAndSettle();
+      expect(shown, isEmpty);
+      expect(find.text('恢复汇总'), findsNothing);
+      await controller.frames.close();
+    },
+  );
   testWidgets('nested nodes collapse and failed node remains reachable', (
     tester,
   ) async {

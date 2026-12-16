@@ -55,6 +55,7 @@ class _SubAgentBarState extends State<SubAgentBar> {
               root['completed_at'] as String? ?? '',
             );
             if (root['status'] == 'COMPLETED' &&
+                root['summary_already_published'] != 1 &&
                 (pending.remove(id) || completed?.isAfter(openedAt) == true) &&
                 root['result_summary'] != null &&
                 delivered.add(id)) {
@@ -239,6 +240,14 @@ class _SubAgentBarState extends State<SubAgentBar> {
     );
     final rows = agents.where((a) => (a['depth'] as int) > 0).toList();
     if (rows.isEmpty) return const SizedBox.shrink();
+    final interruptedRoots = agents.where((a) {
+      if (a['depth'] != 0 || a['status'] != 'INTERRUPTED') return false;
+      final children = rows.where((c) => c['root_agent_id'] == a['id']);
+      return children.isNotEmpty &&
+          children.every(
+            (c) => hsr.AgentStatus.parse(c['status'] as String).terminal,
+          );
+    }).toList();
     final queue = (data['approvals'] as List).cast<hsr.Data>();
     final count = rows
         .where((a) => hsr.AgentStatus.parse(a['status'] as String).active)
@@ -272,7 +281,7 @@ class _SubAgentBarState extends State<SubAgentBar> {
                       label: Text('${queue.length}'),
                       child: const Icon(Icons.approval_outlined),
                     ),
-                  if (failedRoots.isNotEmpty)
+                  if (failedRoots.isNotEmpty || interruptedRoots.isNotEmpty)
                     Icon(
                       Icons.error_outline,
                       color: colors.error,
@@ -350,6 +359,19 @@ class _SubAgentBarState extends State<SubAgentBar> {
                         ),
                       ),
                   ],
+                  for (final root in interruptedRoots)
+                    ListTile(
+                      title: const Text('汇总中断'),
+                      subtitle: Text(
+                        root['objective'] as String,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: FilledButton(
+                        onPressed: busy ? null : () => act(root, 'resume'),
+                        child: const Text('恢复汇总'),
+                      ),
+                    ),
                   for (final root in failedRoots)
                     ExpansionTile(
                       title: const Text('汇总失败，查看保留的结果'),

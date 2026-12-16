@@ -4,7 +4,7 @@
 
 ## 1. 工作电脑准备与自动回归
 
-- [ ] 在空目录运行下列 PowerShell 命令。记录提交、操作系统、JDK、Flutter、Dart、SDK、Gradle、依赖源和锁文件差异。不要覆盖已有工作区。参考本地 Flutter 3.50.3、Dart 3.14.4、JDK 17。Android 需 platform 37、对应 Build Tools、platform-tools、项目指定 NDK 和 Gradle 9.1.0。依赖镜像应可访问。
+- [ ] 在空目录运行下列 PowerShell 命令。记录提交、操作系统、JDK、Flutter、Dart、SDK、Gradle、依赖源和锁文件差异。不要覆盖已有工作区。参考本地 Flutter 3.50.3、Dart 3.14.4、JDK 17。Android 需 platform 37（另备 36 供子项目使用）、对应 Build Tools、platform-tools、项目指定 NDK（本次 Flutter 对应 28.2.13676358） 和 Gradle 9.1.0。依赖镜像应可访问。
 - [ ] 先跑专项，再全量。脚本执行 pub get，可能刷新锁文件。核对 git status 和 git diff，避免把依赖漂移当作代码回归。核对 SQLite 原生库随 APK 打包。脚本不安装、不强停、不操作手机界面。
 
 ~~~powershell
@@ -20,8 +20,8 @@ Get-Content ../hsr-full.log -Tail 30
 ./backend/tool/verify_hsr.ps1 -Build
 ~~~
 
-- [ ] 专项包含后端 HSR 单元、并发、回环 HTTP、模拟 429、子进程强杀、Flutter 控制器及组件。全量在 core 和 backend 分别跑 dart test，app 跑 flutter test。构建项另跑 AgentServiceWorkTest。若未生成 gradlew.bat，请确保 Gradle 9.1.0 已加入 PATH。
-- [ ] 同环境另克隆仓库，在独立副本 git switch --detach 0c39a1b。分别在 core、backend 执行 dart pub get 和 dart test -j 1 -r expanded，在 app 执行 flutter pub get 和 flutter test --no-pub -j 4 -r expanded。逐条比较失败文件、用例名和错误原因。旧工作区的 144 项失败只作参考。
+- [ ] 专项包含后端 HSR 单元、并发、回环 HTTP、模拟 429、子进程强杀、Flutter 控制器及组件。全量在 core 和 backend 分别跑 dart test，app 跑 flutter test。构建项另跑 AgentServiceWorkTest 和 AgentSummaryHistoryTest。若未生成 gradlew.bat，请确保 Gradle 9.1.0 已加入 PATH。
+- [ ] 同环境另克隆仓库，在独立副本 git switch --detach 0c39a1b。分别在 core、backend 执行 dart pub get 和 dart test -j 1 -r expanded，在 app 执行 flutter pub get 和 flutter test --no-pub -j 4 -r expanded。逐条比较失败文件、用例名和错误原因。本次对照两边各有 144 项失败，名称一致。确保两个副本共有依赖版本一致，分别在各自 app 目录单独保存一次完整输出，例如基线用 `flutter test --no-pub -j 4 -r expanded *> ../../baseline.log`，分支改为 ../../branch.log。在分支仓库根目录运行 `./backend/tool/compare_hsr_flutter.ps1 -BaselineLog ../baseline.log -BranchLog ../branch.log`。脚本遇到新增失败名或日志不完整时报错。仍须人工核对同名失败的堆栈、断言和通过总数。
 - [ ] 本地真实模型可另启支持流式工具和同轮多调用的 OpenAI 兼容服务。以下为 llama.cpp 示例，模型文件自备，内存不足时换用工作电脑可承载的模型。脚本只访问回环地址，使用临时目录和固定测试凭证，不会自动配置应用。脚本的审批通道仅允许指定两道算术题交给无工具权限的 researcher。应用端按实际设置确认委派，不能跳过人工审批测试。之前本机 8192 窗口在首轮被拒，服务估算输入 19464 tokens。建议每槽至少 32768，实际按模型分词调整。CPU 首次处理长提示可能需数分钟，脚本从派发成功时起另给子任务和汇总 10 分钟。内存受限且推理引擎支持时，可给下方命令追加 -ctk q4_0 -ctv q4_0 -fa on 压缩 KV 缓存，并在报告中记录量化配置。
 
 ~~~powershell
@@ -62,6 +62,12 @@ adb shell dumpsys meminfo com.theohowie.heracles
 | [ ] TC-037 | 让测试模型连续三次打回缺证据的结果。只创建两次返工，保留历史，第三次不能继续，汇总明确部分结果或失败。 |
 | [ ] TC-038 | 仅在测试机上，写临时文件期间于工具已落盘、结束记账前用调试断点暂停，再执行 adb shell am force-stop com.theohowie.heracles。手动重开，等超过两分钟租约。显示 INTERRUPTED，未确认不得恢复。核对文件后确认，不自动重放，不重复写。再测模型、查询、审批中断和恢复时改工作区或模型。 |
 | [ ] TC-039 | 三个持续超过 180 秒的任务，分别做切后台和熄屏两轮。记录 0、60、120、180 秒的服务、通知、步骤和内存。后台有实质进度，无重复引擎，回前台可查结果。最后一个工作结束后服务正常释放。 |
+
+### TC-038 补测根任务恢复
+
+- [ ] 使用独立测试会话，分别对普通文件目录和 SAF 授权目录执行。全部子任务已结束，在根汇总生成前、SUMMARY_PREPARED 已提交但尚未 append、append 已刷盘但尚未 _finish 三处各强停一次。重新打开原会话并等待租约过期，确认只在根任务中断且直接子任务均已结束时提供“恢复汇总”。
+- [ ] 点击恢复，三种情况依次应重新汇总、复用已保存文本、只标记完成。核对请求计数，后两种无新增推理，三种都不重跑子任务。刷新并重开，按 root_task_id 统计原会话助手汇总恰好一份，其他会话无新增。最后一种应有 SUMMARY_ALREADY_PUBLISHED。
+- [ ] 在测试副本中让已写入的汇总距末尾超过 1 MiB，混入其他树记录，再验证不会重复追加。分别模拟撤回 SAF 权限、文件缺失、无换行的截断末行、非法 UTF-8 和单行超过 8 Mi 个字符，应拒绝恢复并保留中断状态。恢复原文件和授权后再试。
 
 ## 4. AC 全量核对
 

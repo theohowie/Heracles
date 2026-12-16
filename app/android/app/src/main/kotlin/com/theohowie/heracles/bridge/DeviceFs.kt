@@ -457,6 +457,23 @@ class DeviceFs(
         )
     }
 
+    suspend fun summaryCandidates(path: String, tree: String): Map<String, Any?> = guard {
+        val p = normalize(path) ?: throw IllegalArgumentException("路径为空")
+        val file = File(p)
+        require(file.extension == "jsonl" && file.parentFile?.name == "sessions" &&
+            file.parentFile?.parentFile?.name == ".heracles") { "无效的会话路径" }
+        val saf = registry.matchSaf(p)
+        val input = if (saf == null) {
+            file.inputStream()
+        } else {
+            val doc = resolveSaf(saf.first, saf.second)
+                ?: throw IllegalArgumentException("原会话已不存在")
+            context.contentResolver.openInputStream(doc.uri)
+                ?: throw IllegalStateException("无法读取原会话")
+        }
+        ok("lines" to input.use { AgentSummaryHistory.candidates(it, tree) })
+    }
+
     /** 从文件尾反向读最后 [want] 行（POSIX）。 */
     private fun readTailFromRandomAccess(file: File, want: Int): List<String> {
         java.io.RandomAccessFile(file, "r").use { raf ->

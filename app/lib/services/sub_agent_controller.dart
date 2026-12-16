@@ -137,6 +137,7 @@ class SubAgentHost {
       ),
       config: config,
       registry: hsr.workspaceTools(caps, sessions.workspaceRoot),
+      findPublishedSummary: (tree) => sessions.findPublishedSummary(sid, tree),
       append: (tree, text) async {
         final saved = await sessions.appendMessage(sid, {
           'role': 'assistant',
@@ -548,6 +549,14 @@ class SubAgentController {
             .where((a) => a['status'] == 'INTERRUPTED')
             .toList()
           ..sort((a, b) => (a['depth'] as int).compareTo(b['depth'] as int));
+    if (nodes.isEmpty &&
+        tree['status'] == 'INTERRUPTED' &&
+        (tree['children'] as List).every(
+          (a) => hsr.AgentStatus.parse(a['status'] as String).terminal,
+        )) {
+      await resumeAgent(tree['id'] as String);
+      return;
+    }
     for (final node in nodes) {
       await resumeAgent(node['id'] as String);
     }

@@ -162,6 +162,7 @@ class DelegationSession {
     required this.config,
     required this.registry,
     required this.append,
+    this.findPublishedSummary,
     required this.onError,
     this.workspace = '',
     this.maxDepth = const bool.fromEnvironment('HERACLES_HSR_ADVANCED') ? 3 : 1,
@@ -180,6 +181,8 @@ class DelegationSession {
   final ToolRegistry registry;
   final LLMClient client;
   final Future<void> Function(String, String) append;
+  final Future<String?> Function(String tree)? findPublishedSummary;
+  String? _restoredSummary;
   final void Function(Object, StackTrace) onError;
   Future<SubAgentRuntime>? _pending;
   SubAgentRuntime? current;
@@ -218,6 +221,20 @@ class DelegationSession {
     if (maxDepth < await _depth(store, root)) {
       throw StateError('ADVANCED_MODE_REQUIRED');
     }
+    final summaryOnly = root == child;
+    String? published;
+    String? prepared;
+    if (summaryOnly) {
+      final lookup = findPublishedSummary;
+      if (lookup == null) throw StateError('SUMMARY_CHECK_REQUIRED');
+      final info = await store.recoveryInfo(root, sid);
+      if (info['workspace'] != workspace) {
+        throw StateError('RECOVERY_CONTEXT_MISMATCH');
+      }
+      final tree = (await store.getAgent(root))['task_id'] as String;
+      published = await lookup(tree);
+      prepared = await store.pendingSummary(root);
+    }
     await store.recover(
       root,
       child,
@@ -226,11 +243,18 @@ class DelegationSession {
       providerKey,
       config.modelName,
       acknowledge,
+      summaryOnly: summaryOnly,
+      publishedSummary: published,
       defaultIdentity: _identity,
       roleIdentities: roleModels.map(
         (role, value) => MapEntry(role, value.identity),
       ),
     );
+    if (published != null) {
+      finished = true;
+      return;
+    }
+    _restoredSummary = prepared;
     _pending = Future.value(current ?? _attach(root));
     dispatched = true;
   }
@@ -280,6 +304,12 @@ class DelegationSession {
     List<Data> children,
     List<Data> messages,
   ) async {
+    final restored = _restoredSummary;
+    if (restored != null) {
+      _restoredSummary = null;
+      await _publish(id, restored);
+      return;
+    }
     final asking = children
         .where((a) => a['status'] == 'WAITING_INPUT')
         .toList();
@@ -383,25 +413,25 @@ class DelegationSession {
           'content': text,
         });
       } else {
-        final rootTask = (await store.getAgent(id))['task_id'] as String;
-        try {
-          try {
-            await append(rootTask, text);
-          } catch (error, stack) {
-            await _finish(
-              store,
-              id,
-              AgentStatus.failed,
-              '聊天记录写入失败，汇总已保留。\n$text',
-            );
-            onError(error, stack);
-            return;
-          }
-          await _finish(store, id, AgentStatus.completed, text);
-        } finally {
-          finished = true;
-        }
+        await _publish(id, text);
       }
+    }
+  }
+
+  Future<void> _publish(String id, String text) async {
+    await store.checkpointSummary(id, text);
+    final rootTask = (await store.getAgent(id))['task_id'] as String;
+    try {
+      try {
+        await append(rootTask, text);
+      } catch (error, stack) {
+        await _finish(store, id, AgentStatus.failed, '聊天记录写入失败，汇总已保留。\n$text');
+        onError(error, stack);
+        return;
+      }
+      await _finish(store, id, AgentStatus.completed, text);
+    } finally {
+      finished = true;
     }
   }
 }

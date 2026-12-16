@@ -65,6 +65,9 @@ class SubAgentStore {
     final rows = r._rows(
       """SELECT a.*,t.objective,t.version,t.result_summary,t.root_task_id,
       b.token_used,b.elapsed_time_ms,
+      CASE WHEN a.depth=0 AND a.status='COMPLETED' THEN EXISTS(
+        SELECT 1 FROM agent_events e WHERE e.root_task_id=t.root_task_id AND e.agent_id=a.id AND e.event_type='SUMMARY_ALREADY_PUBLISHED'
+      ) ELSE 0 END AS summary_already_published,
       (SELECT COUNT(*) FROM agent_steps s WHERE s.agent_id=a.id AND s.role='assistant') AS steps,
       (SELECT tool_name FROM tool_executions x WHERE x.agent_id=a.id AND x.status='RUNNING' LIMIT 1) AS action
       FROM agent_instances a JOIN agent_tasks t ON a.task_id=t.id
