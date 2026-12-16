@@ -46,6 +46,7 @@ dependencies:
   # 设置持久化 —— 用户改过的设置必须活过重启。
   # 只引入这一个包：设置项少且都是标量，不需要更重的状态管理框架。
   shared_preferences: ^2.3.2
+  sqflite: ^2.4.2
   flutter_secure_storage: ^11.2.0
   archive: ^3.6.1
   xml: ^7.0.1
@@ -93,6 +94,7 @@ dependencies:
 
 
 dev_dependencies:
+  sqflite_common_ffi: ^2.4.0
   flutter_test:
     sdk: flutter
 

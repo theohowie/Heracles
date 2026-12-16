@@ -1,0 +1,183 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:heracles_backend/heracles_backend.dart';
+import 'package:test/test.dart';
+
+MeetingRow config(
+  int n, {
+  int budget = 30000,
+  int items = 1,
+}) => MeetingOrchestrator.create(
+  title: '发布评审',
+  members: [
+    for (int i = 0; i < n; i++)
+      GroupMember(id: 'a$i', name: '同事$i', providerId: 'test', modelId: 'test'),
+  ],
+  host: 'a0',
+  agenda: [
+    for (int i = 0; i < items; i++) {'title': '议题$i', 'description': '评估风险'},
+  ],
+  rounds: 3,
+  budget: budget,
+);
+Future<void> sink(MeetingRow s, MeetingRow e) async {}
+
+class Fixture {
+  int active = 0, peak = 0, routes = 0, public = 0;
+  final requests = <MeetingRequest>[];
+  Stream<String> call(MeetingRequest r) async* {
+    requests.add(r);
+    r.usage = 160;
+    switch (r.kind) {
+      case 'private':
+        active++;
+        if (active > peak) peak = active;
+        await Future<void>.delayed(const Duration(milliseconds: 3));
+        active--;
+        yield '{"conclusion":"独立意见${r.member.id}","confidence":0.8}';
+      case 'route':
+        yield '{"next_speaker_id":"a${routes++ % 3}","focus_question":"风险"}';
+      case 'speech':
+        final answers = ['先解决兼容性', '成本超预算', '需要性能基准', '延期交付'];
+        yield answers[public++ % 4];
+      case 'review':
+        yield '【结论】重新判断【修改】是【修改依据】同意';
+      case 'summary':
+        yield '仍需验证';
+      case 'minutes':
+        yield '【纪要】分批发布【共识】验证【分歧与少数意见】延期【待决事项】日期【决议建议】试点【建议任务】回归';
+      default:
+        yield 'NONE';
+    }
+  }
+}
+
+void main() {
+  for (final n in [3, 5, 10]) {
+    test('$n agents isolated, bounded and serial', () async {
+      final f = Fixture();
+      final engine = MeetingOrchestrator(config(n), f.call, sink);
+      await engine.resume();
+      expect(engine.status, 'WAITING_APPROVAL');
+      expect(f.peak, 3);
+      expect(f.routes, 3);
+      expect(f.requests.length, 2 * n + 8);
+      expect(
+        f.requests
+            .where((r) => r.kind == 'private')
+            .every((r) => !r.prompt.contains('独立意见')),
+        isTrue,
+      );
+      expect(
+        engine.opinions.where((o) => o['weak_justification'] == true).length,
+        n,
+      );
+      expect(engine.messages.last['text'], contains('分批发布'));
+      expect(engine.usage, 160 * (2 * n + 8));
+      print(
+        '模拟 $n 人 ${engine.elapsed}ms ${engine.usage} tokens ${engine.state["calls"]}',
+      );
+      await engine.approve(true);
+      expect(engine.status, 'APPROVED');
+      await engine.clearChat();
+      expect(engine.opinions.length, 2 * n);
+      expect(engine.messages.length, 2);
+    });
+  }
+  test('multi agenda resets quotas and isolates prompts', () async {
+    final f = Fixture();
+    final e = MeetingOrchestrator(config(3, items: 2), f.call, sink);
+    await e.resume();
+    expect(e.messages.where((m) => m['kind'] == 'summary').length, 2);
+    expect(e.opinions.length, 12);
+    expect(f.requests.where((r) => r.kind == 'minutes').length, 1);
+  });
+  test('weak models get at most one repair', () async {
+    final f = Fixture();
+    Stream<String> weak(MeetingRequest r) async* {
+      if (r.kind == 'private' || r.kind == 'repair') {
+        yield '未经格式化';
+        return;
+      }
+      yield* f.call(r);
+    }
+
+    final e = MeetingOrchestrator(config(3), weak, sink);
+    await e.resume();
+    expect(e.state['calls']['repair'], 3);
+    expect(e.opinions.first['parse_degraded'], true);
+    expect(e.opinions.first['conclusion'], '未经格式化');
+  });
+  test('budget preserves minutes', () async {
+    final f = Fixture();
+    final events = <String>[];
+    Stream<String> costly(MeetingRequest r) async* {
+      await for (final s in f.call(r)) {
+        r.usage = r.kind == 'minutes' ? 230 : 430;
+        yield s;
+      }
+    }
+
+    final e = MeetingOrchestrator(config(5, budget: 4000), costly, (
+      s,
+      v,
+    ) async {
+      events.add(v['type']);
+    });
+    await e.resume();
+    expect(events, contains('meeting.budget_warning'));
+    expect(e.usage, lessThanOrEqualTo(4000));
+    expect(e.messages.last['text'], contains('分批发布'));
+  });
+  test('interrupt drops stale chunks and prioritizes owner', () async {
+    final f = Fixture();
+    final start = Completer<void>();
+    final lateChunk = Completer<void>();
+    bool first = true;
+    Stream<String> delayed(MeetingRequest r) async* {
+      if (r.kind == 'speech' && first) {
+        first = false;
+        yield '半截';
+        start.complete();
+        await lateChunk.future;
+        yield '过期';
+        return;
+      }
+      yield* f.call(r);
+    }
+
+    final e = MeetingOrchestrator(config(3), delayed, sink);
+    final run = e.resume();
+    await start.future;
+    final next = e.intervene('@同事2 请回应');
+    lateChunk.complete();
+    await Future.wait([run, next]);
+    final i = e.messages.indexWhere((m) => m['interrupted']);
+    expect(e.messages[i]['text'], '半截 [已打断]');
+    expect(e.messages[i + 1]['kind'], 'owner');
+    expect(e.messages[i + 2]['agent'], 'a2');
+    expect(jsonEncode(e.messages), isNot(contains('过期')));
+  });
+  test('pause and recover completed opinions', () async {
+    final f = Fixture();
+    late MeetingOrchestrator e;
+    e = MeetingOrchestrator(
+      config(3),
+      f.call,
+      sink,
+      notify: (v) {
+        if (v['type'] == 'agent.opinion_saved') unawaited(e.pause());
+      },
+    );
+    await e.resume();
+    expect(e.status, 'PAUSED');
+    final restored = MeetingOrchestrator(
+      jsonDecode(jsonEncode(e.state)),
+      f.call,
+      sink,
+    );
+    await restored.resume();
+    expect(restored.opinions.length, 6);
+    expect(restored.status, 'WAITING_APPROVAL');
+  });
+}

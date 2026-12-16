@@ -143,6 +143,7 @@ Stream<String> invokeGroupMemberModel({
   required List<GroupTurnPromptMessage> messages,
   required GroupCancelToken cancelToken,
   Dio? dioOverride,
+  MeetingRequest? meeting,
 }) async* {
   final provider = settings.providers
       .where((p) => p.id == member.providerId && p.isConfigured)
@@ -218,6 +219,18 @@ Stream<String> invokeGroupMemberModel({
     };
   }
 
+  if (meeting != null) {
+    if (provider.protocol == ProviderProtocol.openaiResponses) {
+      payload['max_output_tokens'] = meeting.limit;
+      if (meeting.jsonMode) payload['text'] = {'format': {'type': 'json_object'}};
+    } else {
+      payload['max_tokens'] = meeting.limit;
+      if (provider.protocol != ProviderProtocol.anthropic) {
+        if (meeting.jsonMode) payload['response_format'] = {'type':'json_object'};
+        if (meeting.jsonMode) payload['stream_options'] = {'include_usage': true};
+      }
+    }
+  }
   final Response<ResponseBody> resp;
   try {
     resp = await dio.post<ResponseBody>(
@@ -253,6 +266,14 @@ Stream<String> invokeGroupMemberModel({
       try {
         final obj = jsonDecode(data);
         if (obj is! Map) continue;
+        if (meeting != null) {
+          final envelope = obj['response'] ?? obj['message'];
+          final usage = obj['usage'] ?? (envelope is Map ? envelope['usage'] : null);
+          if (usage is Map) {
+            meeting.usage = usage['total_tokens'] ??
+                (usage['input_tokens'] ?? meeting.usage ?? 0) + (usage['output_tokens'] ?? 0);
+          }
+        }
         final delta = _extractStreamDelta(obj, provider.protocol);
         if (delta != null && delta.isNotEmpty) {
           yield delta;

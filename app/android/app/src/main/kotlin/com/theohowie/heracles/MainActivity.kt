@@ -326,6 +326,7 @@ class MainActivity : FlutterActivity() {
     /** 注册 PlatformView 与所有原生桥接通道，并绑定后台任务事件转发。 */
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        com.theohowie.heracles.bridge.MeetingService.bind(this, flutterEngine.dartExecutor.binaryMessenger)
 
         flutterEngine.platformViewsController.registry.registerViewFactory(
             "heracles/html_preview",

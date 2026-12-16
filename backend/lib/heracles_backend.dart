@@ -125,6 +125,7 @@ export 'src/tools/tool_factory.dart';
 export 'src/contract/contract.dart';
 export 'src/group/group_chat_models.dart';
 export 'src/group/group_chat_engine.dart';
+export 'src/meeting/meeting.dart';
 // 统一 Guardrails 门面（SEC5）：输入侧静态校验聚合入口 + 防线清单。
 export 'src/guard/guardrails.dart';
 // 词法检索索引（R1-R3，用户拍板词法口径）。

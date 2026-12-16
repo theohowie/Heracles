@@ -16,6 +16,7 @@ import 'package:heracles_backend/heracles_backend.dart';
 
 import '../i18n/l10n.dart';
 import '../models/settings.dart';
+import '../meeting/workspace.dart';
 import '../services/group_chat_store.dart';
 import '../services/settings_controller.dart';
 import '../services/voice_input.dart';
@@ -639,6 +640,13 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
           ),
         ),
         actions: [
+          IconButton(
+            tooltip: tr('会议工作台'),
+            icon: const Icon(Icons.groups_outlined),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => MeetingWorkspace(widget.settingsController, _rooms),
+            )),
+          ),
           if (room != null)
             IconButton(
               key: const Key('group-more-btn'),

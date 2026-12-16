@@ -50,6 +50,7 @@
                                           （服务本身仍能跑，但用户看不到进度）
     -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- ★ 2026-11-25：免无障碍的小岛要画在其他应用上层（用户裁定「两个都要」）。
          无障碍未开启时自动退回这条通道，否则运行中完全没有进度可视化。 -->
@@ -213,6 +214,10 @@
           真机实测：没有它时 MIUI 会冻结后台 App，任务停在半路、完成通知永不触发。
           与构建服务同类型（dataSync）+ 同一套权限声明。
         -->
+        <service
+            android:name=".bridge.MeetingService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <service
             android:name=".bridge.AgentChatService"
             android:exported="false"
