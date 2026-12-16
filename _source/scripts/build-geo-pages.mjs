@@ -710,7 +710,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk</code></pre>
           Automated desktop checks: <code>backend/</code> <code>dart analyze</code> clean, <code>dart test</code> <strong>899/899 passing</strong>; <code>app/</code> <code>flutter analyze</code> clean; <code>flutter build apk --release --target-platform android-arm64</code> produced 54,202,933 bytes (51.7 MiB). On-device functional checks were executed on a USB-connected ARM64 Android test device (1080×2400 @420dpi, ~411dp logical width) covering approval gates, live cancellation, 3-tier context compaction, read-before-edit, and permission flows.
         </div>
         <ul>
-          <li><strong>Anthropic &amp; Responses Cache Audits</strong>: OpenAI-compatible endpoints are fully live-key verified; Anthropic <code>thinking</code> effort mapping is verified via relay key; native Claude and Responses prompt-cache hit audits remain pending native keys.</li>
+          <li><strong>OpenAI Responses Cache Audit</strong>: OpenAI-compatible and Anthropic Messages tracks (including Claude 4.6+/5.x Adaptive Thinking multi-turn thought + signature roundtrip) are live-key verified; native OpenAI Responses prompt-cache audit remains pending a native key.</li>
           <li><strong>Embedded Termux First Activation</strong>: Alpine Linux unpacks completely offline, while embedded Termux requires network access to GitHub <code>termux/termux-packages</code> on first activation.</li>
           <li><strong>No 32-Bit or x86 Emulators</strong>: Release builds target <code>arm64-v8a</code> exclusively.</li>
           <li><strong>English UI Coverage</strong>: Live Chinese/English switching is supported, with a small number of long secondary descriptions still being translated.</li>

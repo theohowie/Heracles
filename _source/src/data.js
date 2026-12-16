@@ -985,8 +985,8 @@ export const STATUS_RUNS = [
     date: '2026-12-16',
     tag: { zh: '真Key', en: 'Live Key' },
     text: {
-      zh: '真 Key 端到端实测：OpenAI 兼容 80 工具全链路 + 98.6% 缓存命中；Anthropic 思考档位 wire 修复复验通过',
-      en: 'Live-key E2E verified: OpenAI-compatible 80 tools + 98.6% cache hit; Anthropic thinking wire fix verified',
+      zh: '真 Key 端到端实测：OpenAI 兼容 80 工具全链路 + 98.6% 缓存命中；Anthropic Messages（含 Claude 4.6+/5.x Adaptive Thinking 多轮思考与签名回传）真 Key 实测通过',
+      en: 'Live-key E2E verified: OpenAI-compatible 80 tools + 98.6% cache hit; Anthropic Messages (Claude 4.6+/5.x Adaptive Thinking multi-turn thought & signature) verified',
     },
   },
   {
@@ -1030,7 +1030,7 @@ export const STATUS_WORKS = [
 ];
 
 export const STATUS_LIMITS = [
-  { zh: 'Anthropic 协议已完成 thinking 思考档位映射与中转站真 Key 验证；原生官方 Claude 端点与 OpenAI Responses 轨端到端缓存命中仍待原生 Key 复核', en: 'Anthropic thinking wire mapping verified via live relay key; native Claude endpoint & OpenAI Responses cache-hit audit pending native keys' },
+  { zh: 'OpenAI Responses 轨原生端点缓存命中待原生 Key 复核（OpenAI 兼容轨与 Anthropic Messages 轨均已完成真 Key 实测）', en: 'Native OpenAI Responses prompt-cache hit audit pending native key (OpenAI-compatible & Anthropic Messages tracks are live-key verified)' },
   { zh: 'JEV 决策模式当前走云端大模型，未接线的本地模型下载入口已在 v1.1.5 下线隐藏', en: 'JEV decision mode runs on cloud models; unwired local model download entry has been hidden in v1.1.5' },
   { zh: 'APK 专用构建/逆向五件套（build_apk / apk_*）已在 v1.1.5 默认隐藏，沙箱内仍可直接通过 shell 命令完成构建与签名', en: 'Dedicated APK build/repack toolset is hidden by default in v1.1.5 (manual shell build/sign remains available in sandbox)' },
   { zh: '记忆三作用域（私有 / 工作区 / 全局）：后端与单测完成，注入顺序端到端真机台账待补', en: '3-scope memory backend & tests complete; live-device injection-order audit pending' },
