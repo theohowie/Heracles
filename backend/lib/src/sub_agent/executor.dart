@@ -109,7 +109,16 @@ extension AgentExecutor on SubAgentRuntime {
             return null;
           }
           final remaining = r.reserveModelCall(id);
-          return (r.agent(id)['version'], r.buildContext(id), remaining);
+          return (
+            r.agent(id)['version'],
+            r.buildContext(id),
+            remaining,
+            {
+              for (final child in sub)
+                if (child['wait_id'] != null)
+                  child['id'] as String: child['wait_id'] as String,
+            },
+          );
         });
         if (input == null || token.isCancelled) return;
         final watch = Stopwatch()..start();
@@ -194,8 +203,8 @@ extension AgentExecutor on SubAgentRuntime {
               }
             case 'request_parent_input':
               final blocking = args['blocking'] != false;
-              final asked = await store.transaction(
-                (r) => r.applyCurrent(id, version, () {
+              final asked = await store.transaction((r) {
+                final applied = r.applyCurrent(id, version, () {
                   r.sendMessage(
                     id,
                     parent,
@@ -203,10 +212,11 @@ extension AgentExecutor on SubAgentRuntime {
                     args['question'] as String,
                   );
                   if (blocking) r.transition(id, AgentStatus.waitingInput);
-                }),
-              );
-              if (asked && blocking) {
-                _timeout(id, AgentStatus.waitingInput);
+                });
+                return applied && blocking ? r.activeWait(id) : null;
+              });
+              if (asked != null) {
+                _timeout(id, AgentStatus.waitingInput, asked);
                 return;
               }
             case 'send_agent_message':
@@ -228,7 +238,13 @@ extension AgentExecutor on SubAgentRuntime {
                   );
                   break;
                 }
-                await _handle(id, name, args, version: version);
+                await _handle(
+                  id,
+                  name,
+                  args,
+                  version: version,
+                  expectedWait: input.$4[args['target_agent_id']],
+                );
                 break;
               }
               await store.transaction(
@@ -253,8 +269,8 @@ extension AgentExecutor on SubAgentRuntime {
                 final reason = escalation
                     ? '${args['reason']} · ${args['resource_scope']}'
                     : '确认执行 $tool';
-                final requested = await store.transaction(
-                  (r) => r.applyCurrent(
+                final requested = await store.transaction((r) {
+                  final applied = r.applyCurrent(
                     id,
                     version,
                     () => r.requestApproval(
@@ -264,10 +280,11 @@ extension AgentExecutor on SubAgentRuntime {
                       reason,
                       timeout: approvalTimeout,
                     ),
-                  ),
-                );
-                if (!requested) break;
-                _timeout(id, AgentStatus.waitingApproval);
+                  );
+                  return applied ? r.activeWait(id) : null;
+                });
+                if (requested == null) break;
+                _timeout(id, AgentStatus.waitingApproval, requested);
                 return;
               }
               await _invoke(id, step, call.id, tool, params, version);
@@ -289,11 +306,11 @@ extension AgentExecutor on SubAgentRuntime {
     }
   }
 
-  void _timeout(String id, AgentStatus status) {
+  void _timeout(String id, AgentStatus status, String waitId) {
     _timeouts.remove(id)?.cancel();
     _timeouts[id] = Timer(timeout, () {
       store
-          .failTimeout(id, status)
+          .failTimeout(id, status, waitId)
           .then((_) => _schedule())
           .catchError(onError);
     });
@@ -369,8 +386,12 @@ extension AgentExecutor on SubAgentRuntime {
     final sideEffect = entry.sideEffect;
     if (_closed || _pausing.contains(id)) return;
     final token = _actions[id] = CancelToken();
-    _waitingForLock.add(id);
+    _waitingForLock[id] = version;
     try {
+      final current = await store.getAgent(id);
+      if (current['status'] != 'RUNNING' || current['version'] != version) {
+        return;
+      }
       await SubAgentRuntime.locks.protect(
         entry.level,
         () async {
@@ -398,13 +419,16 @@ extension AgentExecutor on SubAgentRuntime {
           await store.finish(id, execution, output, false);
         },
         store: store,
-        priority: (await store.getAgent(id))['priority'] as int,
+        priority: current['priority'] as int,
         path: entry.path?.call(args),
         cancel: token,
         onExpiry: () => token.cancel('lease expired'),
       );
     } on DioException catch (error) {
-      if (!_pausing.contains(id) || !CancelToken.isCancel(error)) rethrow;
+      if (!CancelToken.isCancel(error) ||
+          (!_pausing.contains(id) && error.error != _LockStop.revised)) {
+        rethrow;
+      }
     } finally {
       _waitingForLock.remove(id);
       _actions.remove(id);
@@ -422,11 +446,8 @@ extension _Commands on SubAgentStore {
     r.renewLease(id, owner);
     r.event(id, 'WAITING_SUBAGENTS');
   });
-  Future<void> failTimeout(String id, AgentStatus status) => transaction((r) {
-    if (r.agent(id)['status'] == status.sql) {
-      r.transition(id, AgentStatus.failed, summary: '${status.sql}_TIMEOUT');
-    }
-  });
+  Future<void> failTimeout(String id, AgentStatus status, String waitId) =>
+      transaction((r) => r.expireWait(id, status, waitId));
   Future<String?> begin(
     String id,
     int step,

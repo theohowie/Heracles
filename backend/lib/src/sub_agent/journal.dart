@@ -324,8 +324,28 @@ extension AgentJournal on AgentRepository {
       now,
     ]);
     expireApprovals(id);
-    if (a['status'] == 'WAITING_APPROVAL') transition(id, AgentStatus.running);
+    if (a['status'] == 'WAITING_APPROVAL' || a['status'] == 'WAITING_INPUT') {
+      transition(id, AgentStatus.running);
+    }
     event(id, 'TASK_UPDATED', {'version': version, 'reason': reason});
+  }
+
+  // Task version alone cannot distinguish consecutive questions or approvals
+  // within one version. Use the persistent transition event as the wait token.
+  String? activeWait(String id) =>
+      _rows(
+            """SELECT e.id FROM agent_instances a JOIN agent_events e
+    ON e.agent_id=a.id AND e.event_type=a.status
+    WHERE a.id=? AND a.status IN ('WAITING_INPUT','WAITING_APPROVAL')
+    ORDER BY e.sequence DESC LIMIT 1""",
+            [id],
+          ).firstOrNull?['id']
+          as String?;
+
+  void expireWait(String id, AgentStatus status, String waitId) {
+    if (agent(id)['status'] == status.sql && activeWait(id) == waitId) {
+      transition(id, AgentStatus.failed, summary: '${status.sql}_TIMEOUT');
+    }
   }
 
   List<Data> messages(String id) => _rows(

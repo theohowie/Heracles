@@ -658,6 +658,42 @@ void main() {
         );
       },
     );
+    for (final status in [
+      AgentStatus.waitingInput,
+      AgentStatus.waitingApproval,
+    ]) {
+      test(
+        'timeout only applies to its own ${status.sql} generation',
+        () async {
+          final (id, first, second) = await db.transaction((r) {
+            final child = spawn(r, root, 'edit wait');
+            r.transition(child, AgentStatus.running);
+            void wait() {
+              if (status == AgentStatus.waitingInput) {
+                r.sendMessage(child, root, 'question', 'which?');
+                r.transition(child, status);
+              } else {
+                r.requestApproval(child, 'write', {}, 'check');
+              }
+            }
+
+            wait();
+            final old = r.activeWait(child)!;
+            r.updateTask(root, child, 'new', 'new instructions');
+            wait();
+            return (child, old, r.activeWait(child)!);
+          });
+          expect(first, isNot(second));
+          await db.transaction((r) => r.expireWait(id, status, first));
+          expect((await db.getAgent(id))['status'], status.sql);
+          await db.transaction((r) => r.expireWait(id, status, second));
+          final row = await db.getAgent(id);
+          expect(row['status'], 'FAILED');
+          expect(row['result_summary'], '${status.sql}_TIMEOUT');
+          expect(await db.getPendingApprovals('chat'), isEmpty);
+        },
+      );
+    }
     test(
       'deduplicate messages, wake on reply and version objectives',
       () async {

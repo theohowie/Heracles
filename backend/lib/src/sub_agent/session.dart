@@ -457,11 +457,11 @@ class DelegationSession {
       }
       if (interim) return;
       if (question) {
-        await current!.handle('send_agent_message', {
-          'target_agent_id': child['id'],
-          'message_type': 'reply',
-          'content': text,
-        });
+        await current!.replyToQuestion(
+          child['id'] as String,
+          child['wait_id'] as String,
+          text,
+        );
       } else {
         await _publish(id, text);
       }

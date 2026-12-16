@@ -943,6 +943,131 @@ void main() {
     },
   );
 
+  for (final edit in [true, false]) {
+    test(
+      'late parent reply cannot release a later question after ${edit ? "edit" : "manual reply"}',
+      () async {
+        var calls = 0;
+        final waits = <String>[];
+        start(
+          _Model((text, _) async {
+            calls++;
+            if (calls == 2) {
+              expect(text, contains(edit ? 'replacement' : 'manual answer'));
+            }
+            if (calls == 3) {
+              expect(text, contains('current answer'));
+              expect(text, isNot(contains('late answer')));
+              return _result();
+            }
+            return _call('request_parent_input', {
+              'question': 'question $calls',
+            });
+          }),
+          wake: (sid, parent, children, messages) async {
+            final child = children.single;
+            if (child['status'] != 'WAITING_INPUT') {
+              done.complete(children);
+              return;
+            }
+            final id = child['id'] as String;
+            waits.add(child['wait_id'] as String);
+            if (waits.length == 1) {
+              if (edit) {
+                await runtime.handle('update_subtask', {
+                  'task_id': child['task_id'],
+                  'new_objective': 'replacement',
+                  'reason': 'new direction',
+                });
+              } else {
+                await runtime.handle('send_agent_message', {
+                  'target_agent_id': id,
+                  'message_type': 'reply',
+                  'content': 'manual answer',
+                });
+              }
+              return;
+            }
+            expect(waits.toSet(), hasLength(2));
+            final stale = await runtime.replyToQuestion(
+              id,
+              waits.first,
+              'late answer',
+            );
+            expect(stale['error'], 'STALE_REPLY');
+            expect((await store.getAgent(id))['status'], 'WAITING_INPUT');
+            final fresh = await runtime.replyToQuestion(
+              id,
+              waits.last,
+              'current answer',
+            );
+            expect(fresh['ok'], isTrue);
+          },
+        );
+        final id = await spawn('original');
+        await runtime.suspend();
+        final rows = await done.future.timeout(const Duration(seconds: 8));
+        expect(rows.single['status'], 'COMPLETED', reason: rows.toString());
+        expect(calls, 3);
+        expect(
+          (await store.getMessages(id)).map((m) => m['content']),
+          isNot(contains('late answer')),
+        );
+      },
+    );
+  }
+
+  test(
+    'edit during approval revokes the old write and starts the new objective',
+    () async {
+      var writes = 0;
+      start(
+        _Model((text, _) async {
+          if (text.contains('replacement')) return _result();
+          return _call('request_permission_escalation', {
+            'tool_name': 'write_file',
+            'reason': 'old',
+            'resource_scope': 'x',
+            'arguments': {'path': 'x'},
+          });
+        }),
+        tools: [
+          RegisteredTool(
+            Tool(name: 'write_file', description: 'save', parameters: {}),
+            (_, _) async {
+              writes++;
+              return 'saved';
+            },
+            level: LockLevel.pathExclusive,
+            sideEffect: true,
+            path: (_) => 'x',
+          ),
+        ],
+      );
+      final id = await spawn('original');
+      await runtime.suspend();
+      var pending = <Data>[];
+      for (var i = 0; i < 100 && pending.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        pending = await store.getPendingApprovals('s');
+      }
+      final old = pending.single['id'] as String;
+      await runtime.handle('update_subtask', {
+        'task_id': (await store.getAgent(id))['task_id'],
+        'new_objective': 'replacement',
+        'reason': 'no write',
+      });
+      await expectLater(
+        runtime.resolveApproval(old, approved: true),
+        throwsStateError,
+      );
+      final rows = await done.future.timeout(const Duration(seconds: 8));
+      expect(rows.single['status'], 'COMPLETED');
+      expect(writes, 0);
+      expect(await store.getPendingApprovals('s'), isEmpty);
+    },
+  );
+
   test('second worker cannot fail a live tree by taking its lease', () async {
     final entered = Completer<void>(), release = Completer<void>();
     start(
@@ -983,11 +1108,14 @@ void main() {
     );
   });
 
-  for (final mode in ['serialize', 'pauseWaiter', 'pauseAll']) {
-    final pauseWaiter = mode != 'serialize';
+  for (final mode in ['serialize', 'pauseWaiter', 'pauseAll', 'edit']) {
+    final pauseWaiter = mode.startsWith('pause');
     final pauseAll = mode == 'pauseAll';
+    final edit = mode == 'edit';
     test(
-      pauseAll
+      edit
+          ? 'TC-033 edit revokes an approved writer while another writer owns the path'
+          : pauseAll
           ? 'TC-033 pause all removes waiters while draining the active write'
           : pauseWaiter
           ? 'TC-033 pause removes a queued writer before the holder returns'
@@ -999,7 +1127,9 @@ void main() {
         final entered = Completer<void>(), release = Completer<void>();
         start(
           _Model((prompt, _) async {
-            if (prompt.contains('committed')) return _result();
+            if (prompt.contains('committed') || prompt.contains('no write')) {
+              return _result();
+            }
             final mark = prompt.contains('alpha') ? 'A' : 'B';
             return _call('request_permission_escalation', {
               'tool_name': 'write_file',
@@ -1060,7 +1190,7 @@ void main() {
           }
           expect((await store.getAgent(b))['status'], 'RUNNING');
           expect(((await store.details(b))['工具'] as List), isEmpty);
-          if (pauseWaiter) {
+          if (pauseWaiter || edit) {
             final db = sqlite3.open(store.path);
             try {
               bool queued() => db
@@ -1070,33 +1200,53 @@ void main() {
                 await Future<void>.delayed(const Duration(milliseconds: 20));
               }
               expect(queued(), isTrue);
-              if (pauseAll) {
-                final paused = runtime.controlAll(cancel: false);
+              if (edit) {
+                await runtime.handle('update_subtask', {
+                  'task_id': (await store.getAgent(b))['task_id'],
+                  'new_objective': 'no write',
+                  'reason': 'change while queued',
+                });
                 await second.timeout(const Duration(seconds: 3));
+                for (
+                  var i = 0;
+                  i < 100 && (await store.getAgent(b))['status'] == 'RUNNING';
+                  i++
+                ) {
+                  await Future<void>.delayed(const Duration(milliseconds: 20));
+                }
+                expect((await store.getAgent(b))['status'], 'COMPLETED');
                 expect(queued(), isFalse);
-                expect((await store.getAgent(a))['status'], 'RUNNING');
-                expect(active, 1);
-                release.complete();
-                await paused.timeout(const Duration(seconds: 3));
-                expect((await store.getAgent(a))['status'], 'PAUSED');
-                expect((await store.getAgent(b))['status'], 'PAUSED');
-                expect(
-                  ((await store.details(a))['工具'] as List)
-                      .single['output_text'],
-                  'committed',
-                );
                 expect(((await store.details(b))['工具'] as List), isEmpty);
-                expect(await file.readAsString(), 'A');
-                expect(db.select('SELECT * FROM runtime_tickets'), isEmpty);
-                return;
+                expect(active, 1);
+              } else {
+                if (pauseAll) {
+                  final paused = runtime.controlAll(cancel: false);
+                  await second.timeout(const Duration(seconds: 3));
+                  expect(queued(), isFalse);
+                  expect((await store.getAgent(a))['status'], 'RUNNING');
+                  expect(active, 1);
+                  release.complete();
+                  await paused.timeout(const Duration(seconds: 3));
+                  expect((await store.getAgent(a))['status'], 'PAUSED');
+                  expect((await store.getAgent(b))['status'], 'PAUSED');
+                  expect(
+                    ((await store.details(a))['工具'] as List)
+                        .single['output_text'],
+                    'committed',
+                  );
+                  expect(((await store.details(b))['工具'] as List), isEmpty);
+                  expect(await file.readAsString(), 'A');
+                  expect(db.select('SELECT * FROM runtime_tickets'), isEmpty);
+                  return;
+                }
+                await runtime
+                    .control(b, 'pause')
+                    .timeout(const Duration(seconds: 3));
+                expect(queued(), isFalse);
+                expect((await store.getAgent(b))['status'], 'PAUSED');
+                expect(((await store.details(b))['工具'] as List), isEmpty);
+                await runtime.control(b, 'cancel');
               }
-              await runtime
-                  .control(b, 'pause')
-                  .timeout(const Duration(seconds: 3));
-              expect(queued(), isFalse);
-              expect((await store.getAgent(b))['status'], 'PAUSED');
-              expect(((await store.details(b))['工具'] as List), isEmpty);
-              await runtime.control(b, 'cancel');
             } finally {
               db.close();
             }
@@ -1114,7 +1264,7 @@ void main() {
           ]),
         );
         expect(peak, 1);
-        expect(await file.readAsString(), pauseWaiter ? 'A' : 'AB');
+        expect(await file.readAsString(), pauseWaiter || edit ? 'A' : 'AB');
       },
     );
   }

@@ -16,6 +16,8 @@ import 'store.dart';
 
 part 'executor.dart';
 
+enum _LockStop { revised }
+
 /// Host tools supply resource identity and effect classification. Neither is
 /// accepted from the model. Unknown names are never executable.
 class RegisteredTool {
@@ -93,9 +95,10 @@ class SubAgentRuntime {
   final _actions = <String, CancelToken>{};
   // Waiting for exclusive access is interruptible. Once a tool starts, pause
   // waits for the atomic operation and its journal entry to finish together.
-  final _waitingForLock = <String>{};
+  final _waitingForLock = <String, int>{};
   final _pausing = <String>{};
   final _timeouts = <String, Timer>{};
+  final _restartAfterWait = <String>{};
   Timer? _heartbeat;
   bool _waiting = false;
   final _staged = <String>{};
@@ -153,6 +156,24 @@ class SubAgentRuntime {
 
   Future<Data> handle(String name, Data args) => _handle(root, name, args);
 
+  Future<Data> replyToQuestion(String id, String waitId, String text) =>
+      _handle(root, 'send_agent_message', {
+        'target_agent_id': id,
+        'message_type': 'reply',
+        'content': text,
+      }, expectedWait: waitId);
+
+  void _resumeWait(String id) {
+    _timeouts.remove(id)?.cancel();
+    _questions.remove(id);
+    // A UI edit or reply may commit before the requesting loop has unwound.
+    if (_loops.containsKey(id)) {
+      _restartAfterWait.add(id);
+    } else {
+      _start(id);
+    }
+  }
+
   Future<Data> intervene(String id, String name, Data args) async {
     final a = await store.getAgent(id);
     if (a['root_agent_id'] != root || id == root) {
@@ -170,6 +191,7 @@ class SubAgentRuntime {
     String name,
     Data args, {
     int? version,
+    String? expectedWait,
   }) async {
     final policies = {
       for (final entry in registry.entries.entries)
@@ -241,28 +263,53 @@ class SubAgentRuntime {
           };
         });
       case 'query_subtask_status':
-        return {'ok': true, ...target('task_id')};
+        return {'ok': true, ...target('task_id')}..remove('wait_id');
       case 'update_subtask':
         final id = target('task_id')['id'] as String;
         final objective = field('new_objective'), reason = field('reason');
         final deps = args.containsKey('dependencies')
             ? strings('dependencies')
             : null;
-        await store.transaction((r) {
-          if (version != null && r.agent(parent)['version'] != version) return;
+        final previous = await store.transaction((r) {
+          if (version != null && r.agent(parent)['version'] != version) {
+            return null;
+          }
+          final task = r.agent(id);
           if (deps != null) r.setDependencies(parent, id, deps);
           r.updateTask(parent, id, objective, reason);
+          return (task['status'], task['version']);
         });
-        if (await _isRunning(id)) _start(id);
+        if (previous == null) throw StateError('STALE_VERSION');
+        // A queued call is still at a safe checkpoint. Leave an atomic call
+        // that already acquired its lock alone until its result is journaled.
+        if (_waitingForLock[id] == previous.$2) {
+          _actions[id]?.cancel(_LockStop.revised);
+        }
+        if (previous.$1 == 'WAITING_APPROVAL' ||
+            previous.$1 == 'WAITING_INPUT') {
+          _resumeWait(id);
+        } else if (await _isRunning(id)) {
+          _start(id);
+        }
       case 'send_agent_message':
         final id = field('target_agent_id'),
             type = field('message_type'),
             content = field('content');
         if (!targets.any((a) => a['id'] == id)) {
+          if (expectedWait != null) {
+            return {'ok': false, 'error': 'STALE_REPLY'};
+          }
           throw StateError('UNRELATED_AGENT');
         }
         final resumed = await store.transaction((r) {
           final waiting = r.agent(id)['status'] == 'WAITING_INPUT';
+          if (type == 'reply' &&
+              (expectedWait != null || version != null) &&
+              (waiting
+                  ? r.activeWait(id) != expectedWait
+                  : expectedWait != null)) {
+            return null;
+          }
           if (version != null && r.agent(parent)['version'] != version) {
             return false;
           }
@@ -274,11 +321,8 @@ class SubAgentRuntime {
           );
           return waiting && type == 'reply';
         });
-        if (resumed) {
-          _timeouts.remove(id)?.cancel();
-          _questions.remove(id);
-          if (await _isRunning(id)) _start(id);
-        }
+        if (resumed == null) return {'ok': false, 'error': 'STALE_REPLY'};
+        if (resumed) _resumeWait(id);
       case 'control_agent':
         final id = target('agent_id')['id'] as String;
         await control(
@@ -413,6 +457,7 @@ class SubAgentRuntime {
         .catchError(onError)
         .whenComplete(() async {
           _loops.remove(id);
+          if (_restartAfterWait.remove(id)) _start(id);
           await _schedule();
         })
         .catchError(onError);
@@ -439,7 +484,7 @@ class SubAgentRuntime {
         _timeouts.remove(id)?.cancel();
         _questions.remove(id);
         _models[id]?.cancel(cancel ? 'cancelled' : 'paused');
-        if (cancel || _waitingForLock.contains(id)) {
+        if (cancel || _waitingForLock.containsKey(id)) {
           _actions[id]?.cancel(cancel ? 'cancelled' : 'paused');
         }
       }
@@ -476,7 +521,7 @@ class SubAgentRuntime {
         _pausing.add(id);
         _questions.remove(id);
         _models[id]?.cancel('paused');
-        if (_waitingForLock.contains(id)) _actions[id]?.cancel('paused');
+        if (_waitingForLock.containsKey(id)) _actions[id]?.cancel('paused');
         try {
           await _loops[id];
           await _approvedActions[id];

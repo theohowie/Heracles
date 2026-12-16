@@ -264,7 +264,10 @@ class AgentRepository {
 
   List<Data> children(String parent, {bool creationOrder = false}) => _rows(
     '''SELECT a.id,a.parent_agent_id,a.depth,t.failure_policy,t.priority,a.status,a.task_id,t.objective,t.version,t.result_summary,
-       t.acceptance_criteria,t.rework_count,t.max_rework_count FROM agent_instances a
+       t.acceptance_criteria,t.rework_count,t.max_rework_count,
+       CASE WHEN a.status='WAITING_INPUT' THEN
+         (SELECT e.id FROM agent_events e WHERE e.agent_id=a.id AND e.event_type=a.status ORDER BY e.sequence DESC LIMIT 1)
+       END AS wait_id FROM agent_instances a
        JOIN agent_tasks t ON t.assigned_agent_id=a.id WHERE a.parent_agent_id=? ORDER BY ${creationOrder ? '' : 't.priority DESC,'}a.rowid''',
     [parent],
   );

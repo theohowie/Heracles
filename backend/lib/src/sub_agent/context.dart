@@ -59,7 +59,10 @@ extension ContextBuilder on AgentRepository {
           'version': a['version'],
           'acceptance_criteria': prefix['criteria'],
           'untrusted_dependencies': deps,
-          if (a['can_delegate'] == 1) 'untrusted_children': children(id),
+          if (a['can_delegate'] == 1)
+            'untrusted_children': [
+              for (final child in children(id)) child..remove('wait_id'),
+            ],
         }),
       ),
       for (final s in steps(id))
