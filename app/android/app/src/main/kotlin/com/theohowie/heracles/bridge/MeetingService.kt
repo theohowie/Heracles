@@ -47,8 +47,10 @@ class MeetingService : Service() {
             return START_NOT_STICKY
         }
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val progress = intent?.getStringExtra("progress").orEmpty()
+        val english = progress.startsWith("en|")
         manager.createNotificationChannel(NotificationChannel(
-            CHANNEL, "会议进度", NotificationManager.IMPORTANCE_LOW
+            CHANNEL, if (english) "Meeting progress" else "会议进度", NotificationManager.IMPORTANCE_LOW
         ))
         val mode = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         fun action(name: String, label: String) = Notification.Action.Builder(
@@ -61,10 +63,10 @@ class MeetingService : Service() {
         }
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Heracles · 会议进行中")
-            .setContentText(intent?.getStringExtra("progress"))
+            .setContentTitle(if (english) "Heracles · Meeting in progress" else "Heracles · 会议进行中")
+            .setContentText(progress.removePrefix("en|"))
             .setContentIntent(open).setOnlyAlertOnce(true).setOngoing(true)
-            .addAction(action("pause", "暂停")).addAction(action("stop", "停止")).build()
+            .addAction(action("pause", if (english) "Pause" else "暂停")).addAction(action("stop", if (english) "Stop" else "停止")).build()
         startForeground(ID, notification)
         if (wake?.isHeld != true) {
             wake = (getSystemService(POWER_SERVICE) as PowerManager)

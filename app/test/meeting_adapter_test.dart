@@ -69,8 +69,14 @@ void main() {
                 ],
                 ProviderProtocol.anthropic => [
                   {
+                    'type': 'message_start',
                     'message': {
-                      'usage': {'input_tokens': 20, 'output_tokens': 1},
+                      'usage': {
+                        'input_tokens': 13,
+                        'cache_read_input_tokens': 5,
+                        'cache_creation_input_tokens': 2,
+                        'output_tokens': 1,
+                      },
                     },
                   },
                   {
@@ -113,6 +119,11 @@ void main() {
         ).join();
         expect(output, '观点');
         expect(request.usage, 22);
+        if (protocol == ProviderProtocol.anthropic) {
+          expect(request.cachedTokens, 5);
+          expect(request.inputTokens, 20);
+          expect(request.outputTokens, 2);
+        }
         expect(body['stream'], true);
         expect(
           body[protocol == ProviderProtocol.openaiResponses

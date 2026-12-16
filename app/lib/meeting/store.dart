@@ -13,7 +13,7 @@ class MeetingStore {
     final interrupted = <MeetingRow>[];
     final db = await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: (db, v) => migrate(db, 0, v),
       onUpgrade: migrate,
       onOpen: (db) => db.transaction((tx) async {
@@ -57,6 +57,11 @@ class MeetingStore {
         await db.execute(sql);
       }
     }
+    if (old < 3 && version >= 3) {
+      await db.execute(
+        'ALTER TABLE organizations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0',
+      );
+    }
   }
 
   Future<List<MeetingRow>> list() => db.rawQuery("""
@@ -65,8 +70,11 @@ class MeetingStore {
     FROM meetings m LEFT JOIN organizations o ON m.organization_id=o.id
     ORDER BY m.created_at DESC
   """);
-  Future<List<MeetingRow>> organizations() =>
-      db.query('organizations', orderBy: 'updated_at DESC');
+  Future<List<MeetingRow>> organizations() => db.query(
+    'organizations',
+    where: 'archived=0',
+    orderBy: 'updated_at DESC',
+  );
 
   // One editable draft per decision. Dispatch and execution are separate features.
   Future<String?> draft(String id) async {
@@ -117,6 +125,114 @@ class MeetingStore {
     [org],
   );
 
+  Future<void> archiveOrganization(String org) => db.transaction((tx) async {
+    await tx.update(
+      'organizations',
+      {'archived': 1},
+      where: 'id=?',
+      whereArgs: [org],
+    );
+    for (final table in ['organization_members', 'departments']) {
+      await tx.delete(table, where: 'organization_id=?', whereArgs: [org]);
+    }
+  });
+
+  Future<void> saveDepartment(
+    String org,
+    String id,
+    String name,
+    String description,
+    String? parent,
+  ) => db.transaction((tx) async {
+    final rows = await tx.query(
+      'departments',
+      where: 'organization_id=?',
+      whereArgs: [org],
+    );
+    final parents = {for (final row in rows) row['id']: row['parent_id']};
+    final seen = <Object>{id};
+    for (Object? p = parent; p != null; p = parents[p]) {
+      if (!parents.containsKey(p) || !seen.add(p))
+        throw ArgumentError('上级部门无效或形成循环');
+    }
+    final values = {
+      'name': name,
+      'description': description,
+      'parent_id': parent,
+    };
+    if (parents.containsKey(id)) {
+      await tx.update(
+        'departments',
+        values,
+        where: 'id=? AND organization_id=?',
+        whereArgs: [id, org],
+      );
+    } else {
+      await tx.insert('departments', {
+        'id': id,
+        'organization_id': org,
+        ...values,
+      });
+    }
+  });
+
+  Future<void> removeDepartment(String org, String id) =>
+      db.transaction((tx) async {
+        final row = (await tx.query(
+          'departments',
+          where: 'organization_id=? AND id=?',
+          whereArgs: [org, id],
+        )).single;
+        final args = [org, id];
+        if (row['parent_id'] == null &&
+            (await tx.query(
+              'organization_members',
+              where: 'organization_id=? AND department_id=?',
+              whereArgs: args,
+              limit: 1,
+            )).isNotEmpty) {
+          throw ArgumentError('请先调离直属部门的成员');
+        }
+        await tx.update(
+          'organization_members',
+          {'department_id': row['parent_id']},
+          where: 'organization_id=? AND department_id=?',
+          whereArgs: args,
+        );
+        await tx.update(
+          'departments',
+          {'parent_id': row['parent_id']},
+          where: 'organization_id=? AND parent_id=?',
+          whereArgs: args,
+        );
+        await tx.delete(
+          'departments',
+          where: 'organization_id=? AND id=?',
+          whereArgs: args,
+        );
+      });
+
+  Future<void> removeMember(String org, String agent) =>
+      db.transaction((tx) async {
+        final args = [org, agent];
+        final row = (await tx.query(
+          'organization_members',
+          where: 'organization_id=? AND agent_id=?',
+          whereArgs: args,
+        )).single;
+        await tx.update(
+          'organization_members',
+          {'manager_id': row['manager_id']},
+          where: 'organization_id=? AND manager_id=?',
+          whereArgs: args,
+        );
+        await tx.delete(
+          'organization_members',
+          where: 'organization_id=? AND agent_id=?',
+          whereArgs: args,
+        );
+      });
+
   Future<void> assign(
     String org,
     String agent,
@@ -154,7 +270,7 @@ class MeetingStore {
       'position': position,
       'level': level,
       'manager_id': manager,
-      'permissions': '[]',
+      'permissions': existing?['permissions'] ?? '[]',
       'joined_at':
           existing?['joined_at'] ?? DateTime.now().millisecondsSinceEpoch,
     }, conflictAlgorithm: ConflictAlgorithm.replace);

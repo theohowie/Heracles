@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:heracles/i18n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,36 @@ class _MemoryStore extends Fake implements MeetingStore {
 }
 
 void main() {
+  testWidgets('English meeting controls', (tester) async {
+    setAppLocale('en');
+    addTearDown(() => setAppLocale('zh'));
+    installSecureStorageMock();
+    SharedPreferences.setMockInitialValues({});
+    final settings = await SettingsController.load();
+    final data = MeetingOrchestrator.create(
+      title: 'Quality',
+      members: [
+        const GroupMember(
+          id: 'a',
+          name: 'QA',
+          providerId: 'test',
+          modelId: 'test',
+        ),
+      ],
+      host: 'a',
+      agenda: [
+        {'title': 'Launch'},
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: MeetingRoom(settings, data, _MemoryStore())),
+    );
+    expect(find.text('Resume'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.tune));
+    await tester.pumpAndSettle();
+    expect(find.text('Usage details'), findsOneWidget);
+    expect(find.text('End and archive'), findsOneWidget);
+  });
   testWidgets(
     'notification channel publishes progress and accepts pause and stop',
     (tester) async {
@@ -156,6 +187,8 @@ void main() {
       await tester.tap(find.byIcon(Icons.tune));
       await tester.pumpAndSettle();
       await tester.tap(find.text('清空对话，保留决议与观点'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认操作'));
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.tune));
       await tester.pumpAndSettle();

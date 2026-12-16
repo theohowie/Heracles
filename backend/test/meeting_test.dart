@@ -53,6 +53,112 @@ class Fixture {
 }
 
 void main() {
+  test('only unanimous explicit agreements enter consensus', () async {
+    final f = Fixture();
+    Stream<String> model(MeetingRequest r) async* {
+      if (r.kind == 'review') {
+        yield jsonEncode({
+          'conclusion': '延期',
+          'agreements': ['完成回归', '只属于${r.member.id}'],
+          'disagreements': '无',
+        });
+        return;
+      }
+      if (r.kind == 'minutes') {
+        yield '{"raw":"invalid"}';
+        return;
+      }
+      yield* f.call(r);
+    }
+
+    final e = MeetingOrchestrator(config(3), model, sink);
+    await e.resume();
+    expect(e.messages.last['text'], contains('【共识】议程 1 · 完成回归'));
+    expect(e.messages.last['text'], isNot(contains('只属于')));
+    expect(e.messages.last['text'], isNot(contains('invalid')));
+  });
+  test('style resolves ties within a priority tier', () {
+    final e = MeetingOrchestrator(config(3), Fixture().call, sink);
+    final decision = {
+      'candidates': [
+        {'agent_id': 'a0', 'reason': 'RESPONSIBILITY'},
+        {'agent_id': 'a1', 'reason': 'REBUTTAL'},
+      ],
+    };
+    String first(String style) => e.scheduler
+        .rank(e.members, {'a0': 2, 'a1': 3, 'a2': 1}, decision, style, '', {})
+        .first['id'];
+    expect(first('STANDARD'), 'a0');
+    expect(first('DEBATE'), 'a1');
+    expect(first('FREE_DISCUSSION'), 'a1');
+  });
+  test('route ranks multiple candidates and stops after agreement', () async {
+    final f = Fixture();
+    Stream<String> model(MeetingRequest r) async* {
+      if (r.kind == 'route') {
+        yield '{"next_speaker_id":"a1","reason":"ADDITION","candidates":[{"agent_id":"a0","reason":"CORRECTION"},{"agent_id":"a2","reason":"DIRECT"}]}';
+        return;
+      }
+      if (r.kind == 'speech') {
+        yield '我同意，无补充。';
+        return;
+      }
+      yield* f.call(r);
+    }
+
+    final e = MeetingOrchestrator(config(3), model, sink);
+    await e.resume();
+    expect(e.messages.singleWhere((m) => m['kind'] == 'speech')['agent'], 'a0');
+    expect(e.state['calls']['route'], 1);
+    expect(
+      (e.state['ledger'] as List).fold<int>(
+        0,
+        (a, r) => a + (r['total'] as int),
+      ),
+      e.usage,
+    );
+  });
+  test(
+    'linked evidence, invalid references and dissent survive minutes',
+    () async {
+      final f = Fixture();
+      late MeetingOrchestrator e;
+      Stream<String> model(MeetingRequest r) async* {
+        if (r.kind == 'review') {
+          final id = e.messages.firstWhere((m) => m['kind'] == 'initial')['id'];
+          yield jsonEncode({
+            'conclusion': '暂缓',
+            'opinion_changed': true,
+            'evidence': r.member.id == 'a0'
+                ? id
+                : 'deadbeef-0000-0000-0000-000000000000',
+            'agreements': '上线',
+            'disagreements': '暂缓至周三',
+            'risks': '资源不足',
+          });
+          return;
+        }
+        yield* f.call(r);
+      }
+
+      e = MeetingOrchestrator(config(3), model, sink);
+      await e.resume();
+      expect(
+        e.opinions.where((o) => o['weak_justification'] == true),
+        hasLength(2),
+      );
+      expect(
+        e.opinions.firstWhere(
+          (o) => o['phase'] == 3 && o['agent'] == 'a0',
+        )['sources'],
+        hasLength(1),
+      );
+      expect(e.messages.last['text'], contains('同事1：暂缓至周三'));
+      expect(e.messages.last['text'], contains('资源不足'));
+      expect(e.messages.last['text'], contains('未确认共识'));
+    },
+  );
+
   test(
     'resume a granted turn without rerouting or skipping the final round',
     () async {
@@ -190,9 +296,9 @@ void main() {
     final e = MeetingOrchestrator(config(3), plain, sink);
     await e.resume();
     final minutes = e.messages.last['text'] as String;
-    expect(minutes, contains('【共识】需回归'));
+    expect(minutes, contains('主持人归纳（待核实）：需回归'));
     expect(minutes, contains('【决议建议】延期'));
-    expect(minutes, isNot(contains('未确认共识')));
+    expect(minutes, contains('未确认共识'));
   });
   for (final n in [3, 5, 10]) {
     test('$n agents isolated, bounded and serial', () async {

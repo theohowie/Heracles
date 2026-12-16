@@ -32,6 +32,7 @@ import 'package:flutter/widgets.dart';
 import 'en_common.dart';
 import 'en_screens.dart';
 import 'en_widgets.dart';
+import 'en_meeting.dart';
 
 /// 当前语言（默认中文）。改动后 App 根会整体重建。
 final ValueNotifier<Locale> appLocale = ValueNotifier(const Locale('zh'));
@@ -68,7 +69,7 @@ Map<String, String> get _dict {
   final cached = _merged;
   if (cached != null) return cached;
   final merged = <String, String>{};
-  for (final part in <Map<String, String>>[enCommon, enScreens, enWidgets]) {
+  for (final part in <Map<String, String>>[enCommon, enScreens, enWidgets, enMeeting]) {
     for (final entry in part.entries) {
       merged.putIfAbsent(entry.key, () => entry.value);
     }

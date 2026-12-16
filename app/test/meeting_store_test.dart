@@ -108,6 +108,22 @@ void main() {
       expect(archived['opinions'], hasLength(4));
       expect((await db.list()).single['minutes'], contains('延后'));
       expect(await db.staff('org'), hasLength(2));
+      await db.saveDepartment('org', 'child', '测试', '', 'd');
+      await expectLater(
+        db.saveDepartment('org', 'd', '开发', '', 'child'),
+        throwsArgumentError,
+      );
+      await db.assign('org', 'b', 'child', '测试', 2, 'a');
+      await db.removeDepartment('org', 'child');
+      await expectLater(db.removeDepartment('org', 'd'), throwsArgumentError);
+      await db.removeMember('org', 'a');
+      final member = (await db.staff('org')).single;
+      expect(member['manager_id'], isNull);
+      expect(member['department_id'], 'd');
+      await db.archiveOrganization('org');
+      expect(await db.organizations(), isEmpty);
+      expect((await db.list()).single['org'], '研发');
+      expect((await db.load(id))['opinions'], hasLength(4));
       await db.db.close();
       await dir.delete(recursive: true);
     },
