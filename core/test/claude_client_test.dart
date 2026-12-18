@@ -18,8 +18,9 @@ void main() {
       };
 
       for (final entry in cases.entries) {
-        final cachedTokens = entry.value.values.fold(0, (a, b) => a + b);
-        final inputTokens = 50 + cachedTokens;
+        final cacheAllTokens = entry.value.values.fold(0, (a, b) => a + b);
+        final cacheReadTokens = entry.value['cache_read_input_tokens'] ?? 0;
+        final inputTokens = 50 + cacheAllTokens;
         final usage = {'input_tokens': 50, 'output_tokens': 2, ...entry.value};
 
         test('generate counts all input tokens: ${entry.key}', () async {
@@ -43,7 +44,7 @@ void main() {
           expect(result.usage!.promptTokens, inputTokens);
           expect(result.usage!.completionTokens, 20);
           expect(result.usage!.totalTokens, inputTokens + 20);
-          expect(result.usage!.cachedToken, cachedTokens);
+          expect(result.usage!.cachedToken, cacheReadTokens);
           expect(result.usage!.originalUsage, {...usage, 'output_tokens': 20});
         });
 
@@ -78,7 +79,7 @@ void main() {
           expect(usages, hasLength(2));
           for (final actual in usages) {
             expect(actual.promptTokens, inputTokens);
-            expect(actual.cachedToken, cachedTokens);
+            expect(actual.cachedToken, cacheReadTokens);
             expect(actual.totalTokens, inputTokens + actual.completionTokens);
           }
           expect(usages.first.completionTokens, 2);
@@ -151,10 +152,10 @@ void main() {
             112000,
           ]);
           expect(usages.map((u) => u.cachedToken), [
-            101000,
-            112000,
-            112000,
-            112000,
+            100000,
+            110000,
+            110000,
+            110000,
           ]);
           expect(usages.map((u) => u.completionTokens), [2, 10, 15, 20]);
           expect(usages.map((u) => u.totalTokens), [

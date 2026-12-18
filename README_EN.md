@@ -23,9 +23,9 @@ Language: English | [中文](README.md)
 
 > **Official Website**: https://theohowie.github.io/Heracles/ ｜ **Knowledge Base**: [About](https://theohowie.github.io/Heracles/about/) · [Architecture](https://theohowie.github.io/Heracles/architecture/) · [Features](https://theohowie.github.io/Heracles/features/) · [Docs](https://theohowie.github.io/Heracles/docs/) · [Compatibility](https://theohowie.github.io/Heracles/compatibility/) · [Security](https://theohowie.github.io/Heracles/security/) · [FAQ](https://theohowie.github.io/Heracles/faq/) · [Changelog](https://theohowie.github.io/Heracles/changelog/) ｜ **AI Index**: [`llms.txt`](https://theohowie.github.io/Heracles/llms.txt)
 >
-> **Latest Release**: **v1.1.5** (`1.1.5+59` · 2026-12-16 · `arm64-only` · Android 12+ · Persistent Multi-Agent HSR v1.1 · Work-Group Chat Mode · Anthropic Adaptive Thinking)
+> **Latest Release**: **v1.2.0** (`1.2.0+60` · 2026-12-19 · `arm64-only` · Android 12+ · Natural-Language Custom Mode & Declarative Engine · Native File Share & A4 PDF Export · 120 Hz Streaming Optimization · Accurate Billing Ledger)
 >
-> ⬇️ [**Gitee Releases (default direct download in China)**](https://gitee.com/theohowie/heracles/releases/tag/v1.1.5) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.1.5) ｜ 📄 [Interface contract `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [Design language `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [Coding guidelines `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
+> ⬇️ [**Gitee Releases (default direct download in China)**](https://gitee.com/theohowie/heracles/releases/tag/v1.2.0) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.2.0) ｜ 📄 [Interface contract `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [Design language `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [Coding guidelines `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
 
 Tip: We encourage contributors to submit PRs for stable improvements rather than keeping changes only in forks.
 
@@ -46,13 +46,13 @@ Issues and Pull Requests are welcome. Before submitting code, please make sure:
 | Field | Fact |
 |---|---|
 | **Category** | Open-source mobile AI coding & general execution agent for Android (a phone/tablet Codex / Claude Code alternative) |
-| **Architecture** | Pure Dart agent kernel (`backend/`, **1010 unit tests passing**, **59 kernel tools**) + Flutter adaptive UI (19 screens / 56 widgets / 47 host services) + **40 Kotlin native files** (33 bridge + 6 background agent + MainActivity) + **Sandbox 2.0 (PRoot + Alpine + embedded Termux)** |
+| **Architecture** | Pure Dart agent kernel (`backend/`, **1030 unit tests**, **59 kernel tools**) + Flutter adaptive UI (20 screens / 57 widgets / 50 host services) + **41 Kotlin native files** (34 bridge + 6 background agent + MainActivity) + **Sandbox 2.0 (PRoot + Alpine + embedded Termux)** |
 | **LLM Support** | BYOK direct connection to DeepSeek, Qwen, OpenAI-compatible, Anthropic (native `thinking` effort mapping), and Responses protocols; supports LAN / Tailscale self-hosted endpoints and self-signed cert toggle |
 | **Guardrails** | Tool allowlist + three-state parameter gate (allow / needs approval / deny) + fail-closed approval + API keys stored only in Android Keystore + local reversible privacy redaction + full-pipeline credential redaction |
 | **Highlights** | **New Minimal Mode theme** (single-line floating input expanding on focus + clean top bar), **Sandbox 2.0 with embedded Termux** (one-tap activation for Alpine + built-in Termux `pkg`/`apt`), **inline interactive terminal** (custom background/font colors + `color`/`clear`/`help`), **smoother long-thinking & fast streaming**, **per-round tool grouping in minimal view**, **real-time self-updating `MEMORY.md` / `AGENTS.md` / `SOUL.md`**, **tablet 3-pane adaptive workbench**, **multi-agent team collaboration**, **Group Chat Arena**, **Repo-Map code index** & **batch folder review**, native LaTeX math, syntax-highlighted inline code editor, 16:9 themed PPTX / DOCX / A4 PDF export, custom pixel desktop pet, bundled 14M offline Chinese streaming ASR, 4-channel bots, and dedicated Phone Control settings |
 | **License & Cost** | GPL-3.0, 100% free and open source; Android 12 (API 31)+ ARM64, rootless |
 
-> **v1.1.5 Highlights (2026-12-16)**: integrates **HSR v1.1 persistent multi-agent runtime** (SQLite task-tree persistence, foreground service keep-alive, tap-to-open sub-agent conversation cards, system edge-swipe back to lead session, right-sidebar team view); unifies Group Chat into a **WeChat-style Work Group** (role-based `[PASS]` silent skipping & natural early stop, member-to-member `@mention` replies, organic randomness, one-tap summary bubble); adds **Anthropic Adaptive Thinking** support for Claude 4.6+/5.x (live-key verified); and fixes false-positive HTTP 402 error classification. Known boundaries are listed in [10. Known Limits & Unverified](#10-known-limits--unverified).
+> **v1.2.0 Highlights (2026-12-19)**: introduces **Custom Mode** (in-session natural-language customization powered by a generic Appendix A declarative renderer with zero business hardcoding, inline interactive Trial Cards with isolated preview storage, dynamic sidebar entry mounting, real voice-button hide/restore, unified undoable change log, version rollback, and Safe Mode); adds **native Android file sharing & paginated A4 PDF export (F01/F02)** with picker-cancel recovery; ships **120 Hz streaming buffer & render throttling optimizations** (real-device P95 = 5ms, 0.26% jank); and upgrades **billing & usage ledger accuracy (B01–B03)** (separate Claude `cache_read` / `cache_creation`, accurate prompt token accounting). Known boundaries are listed in [10. Known Limits & Unverified](#10-known-limits--unverified).
 
 ---
 
@@ -189,7 +189,7 @@ Requires **Android 12 (API 31)+** and **ARM64 (`arm64-v8a`)**. Signed with the r
 # 1) Pure Dart backend kernel
 cd backend
 dart analyze
-dart test                      # 1010 项 passing (verified on v1.1.5)
+dart test                      # 1030 tests (verified on v1.2.0)
 
 # 2) Flutter app checks
 cd ../app
@@ -202,7 +202,7 @@ flutter build apk --release --target-platform android-arm64
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
-**v1.1.5 Release Gate (verified 2026-12-16)**: `backend` `dart analyze` clean, **1010 项** tests passing; `app` `flutter analyze` **No issues found!**; `typography_no_small_text_test` 2/2 passing; `flutter build apk --release --target-platform android-arm64` (`1.1.5+59`) succeeded (56,657,988 B / 54.0 MiB).
+**v1.2.0 Release Gate (verified 2026-12-19)**: `backend` `dart analyze` clean, tool inventory/budget & Appendix A declarative tests passing; `app` `flutter analyze` **No issues found!**; `typography_no_small_text_test` 2/2 & `custom_mode_appendix_a_test` 3/3 passing; `flutter build apk --release --target-platform android-arm64` (`1.2.0+60`) succeeded (56,831,584 B / 54.2 MiB, SHA-256 `b7cff1c5316456d05996e6765982b74045faf9f1e1fd19cacbff7a44284985ab`).
 
 ---
 

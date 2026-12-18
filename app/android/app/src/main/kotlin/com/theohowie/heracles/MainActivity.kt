@@ -41,6 +41,7 @@ import com.theohowie.heracles.bridge.BuildTaskProgress
 import com.theohowie.heracles.bridge.CameraBridge
 import com.theohowie.heracles.bridge.VoiceRecorder
 import com.theohowie.heracles.bridge.FilePickerBridge
+import com.theohowie.heracles.bridge.FileSharePdfBridge
 import com.theohowie.heracles.bridge.FolderPickerBridge
 import com.theohowie.heracles.bridge.MemoryStore
 import com.theohowie.heracles.bridge.McpConfigBridge
@@ -120,6 +121,7 @@ class MainActivity : FlutterActivity() {
     private lateinit var cameraBridge: CameraBridge
     private lateinit var voiceRecorder: VoiceRecorder
     private lateinit var folderPicker: FolderPickerBridge
+    private lateinit var fileSharePdf: FileSharePdfBridge
 
     /** ★ V0.4 F1（2026-11-02）：技能目录的文件系统操作（**不解析** front-matter）。 */
     private lateinit var skillsBridge: SkillsBridge
@@ -219,12 +221,23 @@ class MainActivity : FlutterActivity() {
         super.onResume()
         appInForeground = true
         HeraclesAccessibilityService.setAppInForeground(true)
+        // 若系统保存选择器因返回手势或任务切换未投递 onActivityResult，延迟 350ms 后自动释放残留锁
+        if (::fileSharePdf.isInitialized) {
+            mainHandler.postDelayed({
+                if (appInForeground && ::fileSharePdf.isInitialized) {
+                    fileSharePdf.onHostResumed()
+                }
+            }, 350L)
+        }
     }
 
     /** 标记应用退到后台并同步通知无障碍服务。 */
     override fun onPause() {
         appInForeground = false
         HeraclesAccessibilityService.setAppInForeground(false)
+        if (::fileSharePdf.isInitialized) {
+            fileSharePdf.onHostPaused()
+        }
         super.onPause()
     }
 
@@ -348,6 +361,7 @@ class MainActivity : FlutterActivity() {
         cameraBridge = CameraBridge(this)
         voiceRecorder = VoiceRecorder(this)
         folderPicker = FolderPickerBridge(this)
+        fileSharePdf = FileSharePdfBridge(ctx, deviceFs, processScope)
 
         // ★ V0.4 F1/F3（2026-11-02）：技能目录 + MCP 配置（都是"只有宿主能做"的重活）
         skillsBridge = SkillsBridge(ctx)
@@ -538,40 +552,21 @@ class MainActivity : FlutterActivity() {
                 pendingSharedPayload = null
                 result.success(p)
             }
-            // P7：系统分享文件（拷入 cacheDir/shared_out 后走 FileProvider，兼容任意工作区路径）
+            // F01：系统分享文件（权限受控来源解析 + 独立操作目录 shared_out/op_<id>/ + 后台流式复制）
             "shareFile" -> {
-                val rawPath = (call.argument<String>("path") ?: "").trim()
-                val src = java.io.File(rawPath)
-                if (rawPath.isEmpty() || !src.exists() || !src.isFile) {
-                    reply(result, mapOf("ok" to false, "error" to "文件不存在"))
-                } else {
-                    try {
-                        val outDir = java.io.File(cacheDir, "shared_out").apply { mkdirs() }
-                        val dst = java.io.File(outDir, src.name)
-                        src.inputStream().use { inp ->
-                            dst.outputStream().use { out -> inp.copyTo(out) }
-                        }
-                        val uri = androidx.core.content.FileProvider.getUriForFile(
-                            this,
-                            "$packageName.fileprovider",
-                            dst,
-                        )
-                        val ext = dst.extension.lowercase()
-                        val mime = android.webkit.MimeTypeMap.getSingleton()
-                            .getMimeTypeFromExtension(ext) ?: "*/*"
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = mime
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        val chooser = Intent.createChooser(shareIntent, src.name).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        startActivity(chooser)
-                        reply(result, mapOf("ok" to true))
-                    } catch (e: Exception) {
-                        reply(result, mapOf("ok" to false, "error" to (e.message ?: "分享失败")))
-                    }
+                val rawRef = (call.argument<String>("sourceRef")
+                    ?: call.argument<String>("path")
+                    ?: "").trim()
+                val displayName = call.argument<String>("displayName")
+                val operationId = call.argument<String>("operationId")
+                scope.launch {
+                    val res = fileSharePdf.shareFile(
+                        activity = this@MainActivity,
+                        rawRef = rawRef,
+                        displayNameHint = displayName,
+                        operationId = operationId,
+                    )
+                    reply(result, res)
                 }
             }
             "shareText" -> {
@@ -596,105 +591,87 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
-            // #11：原生 A4 PDF 导出并走系统分享（支持中文自动换行与多页分页）
+            // F02：分离的完整 PDF 生成、另存与分享（保留旧 exportPdf 兼容入口）
+            "preparePdfExport" -> {
+                val operationId = call.argument<String>("operationId")
+                val sourceRef = call.argument<String>("sourceRef")
+                val rawText = call.argument<String>("text")
+                val title = (call.argument<String>("title") ?: "document").trim()
+                val maxPages = (call.argument<Number>("maxPages")?.toInt())
+                    ?: FileSharePdfBridge.DEFAULT_MAX_PDF_PAGES
+                val expectedLastMod = call.argument<Number>("expectedLastModifiedMs")?.toLong()
+                val expectedSize = call.argument<Number>("expectedSizeBytes")?.toLong()
+                scope.launch {
+                    val res = fileSharePdf.preparePdfExport(
+                        operationId = operationId,
+                        sourceRef = sourceRef,
+                        rawText = rawText,
+                        title = title,
+                        maxPages = maxPages,
+                        expectedLastModifiedMs = expectedLastMod,
+                        expectedSizeBytes = expectedSize,
+                    )
+                    reply(result, res)
+                }
+            }
+            "cancelPdfExport" -> {
+                val operationId = (call.argument<String>("operationId") ?: "").trim()
+                fileSharePdf.cancelPdfExport(operationId)
+                reply(result, mapOf("ok" to true, "status" to "cancelling", "opId" to operationId))
+            }
+            "savePreparedFile" -> {
+                val operationId = (call.argument<String>("operationId") ?: "").trim()
+                fileSharePdf.launchSavePicker(this@MainActivity, operationId) { res ->
+                    reply(result, res)
+                }
+            }
+            "sharePreparedFile" -> {
+                val operationId = (call.argument<String>("operationId") ?: "").trim()
+                scope.launch {
+                    val res = fileSharePdf.sharePreparedFile(this@MainActivity, operationId)
+                    reply(result, res)
+                }
+            }
+            "queryExportState" -> {
+                val operationId = call.argument<String>("operationId")
+                reply(result, fileSharePdf.queryExportState(operationId))
+            }
+            // 旧兼容入口：使用新版流式完整分页（无 80 页静默截断，不 trim 源文）并拉起分享
             "exportPdf" -> {
                 val rawTitle = (call.argument<String>("title") ?: "document").trim()
-                val rawText = (call.argument<String>("text") ?: "").trim()
-                if (rawText.isEmpty()) {
-                    reply(result, mapOf("ok" to false, "error" to "文档内容为空"))
-                } else {
-                    try {
-                        val safeName = rawTitle
-                            .replace(Regex("""[\\/:*?"<>|]+"""), "_")
-                            .removeSuffix(".pdf")
-                            .ifEmpty { "document" }
-                        val outDir = java.io.File(cacheDir, "shared_out").apply { mkdirs() }
-                        val dst = java.io.File(outDir, "$safeName.pdf")
-                        val pdfDoc = android.graphics.pdf.PdfDocument()
-                        val pageWidth = 595
-                        val pageHeight = 842
-                        val marginX = 44f
-                        val marginTop = 50f
-                        val marginBottom = 48f
-                        val usableWidth = (pageWidth - marginX * 2).toInt()
-                        val titlePaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                            color = android.graphics.Color.BLACK
-                            textSize = 16f
-                            isFakeBoldText = true
-                        }
-                        val bodyPaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                            color = android.graphics.Color.DKGRAY
-                            textSize = 11f
-                        }
-                        val footerPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                            color = android.graphics.Color.GRAY
-                            textSize = 9f
-                        }
-                        val fullLayout = android.text.StaticLayout.Builder
-                            .obtain(rawText, 0, rawText.length, bodyPaint, usableWidth)
-                            .setLineSpacing(4f, 1.0f)
-                            .build()
-                        val totalLines = fullLayout.lineCount
-                        var lineIndex = 0
-                        var pageNum = 1
-                        while (lineIndex < totalLines || pageNum == 1) {
-                            val pageInfo = android.graphics.pdf.PdfDocument.PageInfo
-                                .Builder(pageWidth, pageHeight, pageNum)
-                                .create()
-                            val page = pdfDoc.startPage(pageInfo)
-                            val canvas = page.canvas
-                            var y = marginTop
-                            if (pageNum == 1 && rawTitle.isNotEmpty()) {
-                                canvas.drawText(rawTitle.take(60), marginX, y, titlePaint)
-                                y += 26f
-                            }
-                            while (lineIndex < totalLines) {
-                                val lineStart = fullLayout.getLineStart(lineIndex)
-                                val lineEnd = fullLayout.getLineEnd(lineIndex)
-                                val lineStr = rawText.substring(lineStart, lineEnd).trimEnd('\n', '\r')
-                                val lineHeight = (fullLayout.getLineBottom(lineIndex) - fullLayout.getLineTop(lineIndex)).toFloat().coerceAtLeast(14f)
-                                if (y + lineHeight > pageHeight - marginBottom) {
-                                    break
-                                }
-                                canvas.drawText(lineStr, marginX, y + 11f, bodyPaint)
-                                y += lineHeight
-                                lineIndex++
-                            }
-                            canvas.drawText(
-                                "- $pageNum -",
-                                pageWidth / 2f - 12f,
-                                pageHeight - 22f,
-                                footerPaint,
+                val rawText = call.argument<String>("text")
+                val sourceRef = call.argument<String>("sourceRef")
+                val operationId = call.argument<String>("operationId")
+                scope.launch {
+                    val prep = fileSharePdf.preparePdfExport(
+                        operationId = operationId,
+                        sourceRef = sourceRef,
+                        rawText = rawText,
+                        title = rawTitle,
+                    )
+                    if (prep["ok"] != true) {
+                        reply(result, prep)
+                    } else {
+                        val opId = prep["opId"]?.toString() ?: ""
+                        val shared = fileSharePdf.sharePreparedFile(this@MainActivity, opId)
+                        if (shared["ok"] == true) {
+                            reply(
+                                result,
+                                mapOf(
+                                    "ok" to true,
+                                    "status" to "chooserOpened",
+                                    "opId" to opId,
+                                    "path" to prep["tempPath"],
+                                    "pageCount" to prep["pageCount"],
+                                    "sha256" to prep["sha256"],
+                                ),
                             )
-                            pdfDoc.finishPage(page)
-                            if (lineIndex >= totalLines) break
-                            pageNum++
-                            if (pageNum > 80) break
+                        } else {
+                            reply(result, shared)
                         }
-                        dst.outputStream().use { out -> pdfDoc.writeTo(out) }
-                        pdfDoc.close()
-
-                        val uri = androidx.core.content.FileProvider.getUriForFile(
-                            this,
-                            "$packageName.fileprovider",
-                            dst,
-                        )
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "application/pdf"
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        val chooser = Intent.createChooser(shareIntent, "$safeName.pdf").apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        startActivity(chooser)
-                        reply(result, mapOf("ok" to true, "path" to dst.absolutePath))
-                    } catch (e: Exception) {
-                        reply(result, mapOf("ok" to false, "error" to (e.message ?: "导出 PDF 失败")))
                     }
                 }
             }
-
             // ---- ★ V0.4 T0-2 后台保活引导（2026-11-02；只引导/只读，不改系统设置）----
             //   电池优化：拉起系统"忽略电池优化"确认页（false = 系统不支持）
             "requestIgnoreBatteryOptimizations" -> reply(
@@ -2023,6 +2000,10 @@ otify_user 工具的宿主实现，2026-11-02）。
             FolderPickerBridge.REQUEST_CODE -> {
                 if (resultCode == RESULT_OK) folderPicker.onActivityResult(data)
                 else folderPicker.onCancelled()
+                return
+            }
+            FileSharePdfBridge.SAVE_DOCUMENT_REQUEST_CODE -> {
+                fileSharePdf.onSavePickerResult(resultCode, data)
                 return
             }
         }

@@ -3,7 +3,6 @@ library;
 
 import 'package:flutter/material.dart';
 
-import '../services/agent_bridge.dart';
 import '../services/device_capabilities.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
@@ -247,23 +246,26 @@ class _WorkspaceFilesSheetState extends State<WorkspaceFilesSheet> {
             fullscreen: _fullscreen,
             onToggleFullscreen: () =>
                 setState(() => _fullscreen = !_fullscreen),
-            onExportPdf:
-                (preview.text != null && preview.text!.trim().isNotEmpty)
-                    ? () async {
-                        final res = await AgentBridge.exportTextToPdf(
-                          title: preview.name,
-                          text: preview.text!,
-                        );
-                        if (!res.ok && context.mounted) {
-                          showIosToast(context, res.error ?? '导出 PDF 失败');
-                        }
-                      }
-                    : null,
+            onExportPdf: evaluatePdfExportEligibility(preview, preview.path).eligible
+                ? () async {
+                    await runPreviewPdfExportAction(
+                      data: preview,
+                      path: preview.path,
+                      name: preview.name,
+                      onToast: (msg) {
+                        if (context.mounted) showIosToast(context, msg);
+                      },
+                    );
+                  }
+                : null,
             onShare: () async {
-              final res = await AgentBridge.shareFile(preview.path);
-              if (!res.ok && context.mounted) {
-                showIosToast(context, res.error ?? '分享失败');
-              }
+              await runPreviewShareAction(
+                sourceRef: preview.path,
+                displayName: preview.name,
+                onToast: (msg) {
+                  if (context.mounted) showIosToast(context, msg);
+                },
+              );
             },
           )
         : null;

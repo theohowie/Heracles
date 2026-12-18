@@ -21,6 +21,7 @@ import 'automation_schedule_math.dart';
 import 'device_capabilities.dart';
 import 'global_memory.dart';
 import 'memory_service.dart';
+import 'perf_baseline_telemetry.dart';
 import 'session_store.dart';
 
 /// **权限拉起的去向**（B2，2026-10-30）—— 宿主 `requestPermission` 的
@@ -1089,19 +1090,38 @@ class AgentBridge {
     }
   }
 
-  /// P7：调起系统分享发送本地文件（发往微信 / 飞书 / 邮件等）。
+  /// P7 / F01：调起系统分享发送本地/SAF 文件（保留旧返回形状兼容调用方）。
   static Future<({bool ok, String? error})> shareFile(String path) async {
+    final res = await shareFileWithResult(sourceRef: path);
+    return (ok: res.ok, error: res.error);
+  }
+
+  /// F01：权限受控的原文件分享接口，返回结构化状态（`chooserOpened` / `cancelled` / `busy` / `failed`）。
+  ///
+  /// 面板拉起仅返回 `chooserOpened`，绝不误报“已发送”。
+  static Future<ShareFileResult> shareFileWithResult({
+    required String sourceRef,
+    String? displayName,
+    String? operationId,
+  }) async {
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>(
         'shareFile',
-        <String, Object?>{'path': path},
+        <String, Object?>{
+          'path': sourceRef,
+          'sourceRef': sourceRef,
+          'displayName': ?displayName,
+          'operationId': ?operationId,
+        },
       );
-      return (
-        ok: raw?['ok'] == true,
-        error: raw?['error']?.toString(),
-      );
+      return ShareFileResult.fromMap(raw);
     } catch (e) {
-      return (ok: false, error: '$e');
+      return ShareFileResult(
+        ok: false,
+        status: 'failed',
+        code: 'channel_error',
+        error: '$e',
+      );
     }
   }
 
@@ -1124,15 +1144,117 @@ class AgentBridge {
     }
   }
 
-  /// #11：将文本/文档导出为可打印 A4 PDF 并拉起系统分享。
+  /// F02 Step 1：按原文件流（或显式文本）完整生成 PDF 临时副本，不自动另存或分享。
+  static Future<PdfPrepareResult> preparePdfExport({
+    required String title,
+    String? sourceRef,
+    String? text,
+    String? operationId,
+    int? maxPages,
+    int? expectedLastModifiedMs,
+    int? expectedSizeBytes,
+  }) async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'preparePdfExport',
+        <String, Object?>{
+          'title': title,
+          'sourceRef': ?sourceRef,
+          'text': ?text,
+          'operationId': ?operationId,
+          'maxPages': ?maxPages,
+          'expectedLastModifiedMs': ?expectedLastModifiedMs,
+          'expectedSizeBytes': ?expectedSizeBytes,
+        },
+      );
+      return PdfPrepareResult.fromMap(raw);
+    } catch (e) {
+      return PdfPrepareResult(
+        ok: false,
+        status: 'failed',
+        code: 'channel_error',
+        error: '$e',
+      );
+    }
+  }
+
+  /// F02：取消进行中的 PDF 生成任务。
+  static Future<bool> cancelPdfExport(String operationId) async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'cancelPdfExport',
+        <String, Object?>{'operationId': operationId},
+      );
+      return raw?['ok'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// F02 Step 2：拉起系统保存选择器（`ACTION_CREATE_DOCUMENT`）另存已生成的临时文件。
+  static Future<SaveFileResult> savePreparedFile(String operationId) async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'savePreparedFile',
+        <String, Object?>{'operationId': operationId},
+      );
+      return SaveFileResult.fromMap(raw);
+    } catch (e) {
+      return SaveFileResult(
+        ok: false,
+        status: 'failed',
+        code: 'channel_error',
+        error: '$e',
+      );
+    }
+  }
+
+  /// F02 Step 3：直接分享已生成的临时 PDF（不重复生成）。
+  static Future<ShareFileResult> sharePreparedFile(String operationId) async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'sharePreparedFile',
+        <String, Object?>{'operationId': operationId},
+      );
+      return ShareFileResult.fromMap(raw);
+    } catch (e) {
+      return ShareFileResult(
+        ok: false,
+        status: 'failed',
+        code: 'channel_error',
+        error: '$e',
+      );
+    }
+  }
+
+  /// F02 恢复：Activity 重建后查询导出/保存操作状态。
+  static Future<Map<String, dynamic>?> queryExportState({
+    String? operationId,
+  }) async {
+    try {
+      return await _channel.invokeMapMethod<String, dynamic>(
+        'queryExportState',
+        <String, Object?>{'operationId': ?operationId},
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// #11：将文本/文档导出为可打印 A4 PDF 并拉起系统分享（旧接口兼容）。
   static Future<({bool ok, String? path, String? error})> exportTextToPdf({
     required String title,
     required String text,
+    String? sourceRef,
   }) async {
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>(
         'exportPdf',
-        <String, Object?>{'title': title, 'text': text},
+        <String, Object?>{
+          'title': title,
+          'text': text,
+          'sourceRef': ?sourceRef,
+        },
       );
       return (
         ok: raw?['ok'] == true,
@@ -1841,19 +1963,50 @@ class AgentBridge {
       workspacePath: workspacePath,
       sessionId: sessionId,
     );
+    PerfBaselineTelemetry.instance.recordRequestStart(
+      operationId: task.id,
+      engine: 'background',
+      autoExtractEnabled: true,
+    );
 
     StreamSubscription<BackgroundTaskEvent>? sub;
     _backgroundRunInFlight = true;
+    var bgOk = false;
+    var bgCancelled = false;
     try {
       sub = _bgClient.events.listen((e) {
         if (e.taskId != task.id) return;
         if (e.kind == 'agent_event') {
           final ev = decodeUiAgentEvent(e.data);
-          if (ev != null) emitLocalEvent(ev);
+          if (ev != null) {
+            if (ev.type == AgentEvent.kStepDelta ||
+                ev.type == AgentEvent.kReasoningDelta) {
+              PerfBaselineTelemetry.instance.recordTokenDelta(
+                operationId: task.id,
+                engine: 'background',
+                channel: ev.type == AgentEvent.kReasoningDelta
+                    ? 'reasoning'
+                    : 'text',
+                charLength: ev.delta?.length ?? 0,
+                stepId: ev.stepId,
+              );
+            } else if (ev.type == AgentEvent.kToolFinished) {
+              PerfBaselineTelemetry.instance.recordToolFinished(
+                operationId: task.id,
+                toolName: ev.tool ?? '',
+                durationMs: ev.durationMs ?? 0,
+                outputChars: ev.result?.length ?? 0,
+                isError: ev.ok == false,
+              );
+            }
+            emitLocalEvent(ev);
+          }
         }
       });
 
       final outcome = await _bgClient.startTask(task);
+      bgOk = outcome.ok;
+      bgCancelled = outcome.cancelled;
       final wallMs = DateTime.now().difference(startedAt).inMilliseconds;
       return backgroundOutcomeToRunResult(
         outcome: outcome,
@@ -1861,6 +2014,11 @@ class AgentBridge {
         wallMs: wallMs,
       );
     } finally {
+      PerfBaselineTelemetry.instance.recordRunEnd(
+        operationId: task.id,
+        ok: bgOk,
+        cancelled: bgCancelled,
+      );
       _backgroundRunInFlight = false;
       await sub?.cancel();
     }
@@ -1904,6 +2062,9 @@ class AgentBridge {
     subagentTitle: asStr(data['subagentTitle']),
     subagentModel: asStr(data['subagentModel']),
     subagentToolCalls: asInt(data['subagentToolCalls']),
+    // ★ V3.1 P02：运行标识与单调序号（成对编解码，防止跨运行/切会话串字）
+    runId: asStr(data['runId']),
+    seq: asInt(data['seq']),
   );
 }
 
@@ -3877,6 +4038,8 @@ class AgentEvent {
     this.subagentTitle,
     this.subagentModel,
     this.subagentToolCalls,
+    this.runId,
+    this.seq,
   });
 
   /// 判别字段：轮级 `turn_started` / `model_output` / `tool_started` /
@@ -3945,6 +4108,10 @@ class AgentEvent {
   final String? subagentTitle;
   final String? subagentModel;
   final int? subagentToolCalls;
+
+  /// V3.1 P02：事件所属运行 ID 与单调序号（防止不同运行复用 turn-1 或跨会话串写）。
+  final String? runId;
+  final int? seq;
 
   /// `approval_required`：操作对象是否在工作区内（N1）。
   final bool? workspaceInside;
@@ -4853,4 +5020,155 @@ AgentRunResult backgroundOutcomeToRunResult({
     sessionId: sessionId,
     taskWallMs: wallMs,
   );
+}
+
+/// F01 原文件分享的结构化返回结果。
+class ShareFileResult {
+  const ShareFileResult({
+    required this.ok,
+    required this.status,
+    this.code,
+    this.stage,
+    this.opId,
+    this.fileName,
+    this.mime,
+    this.bytes,
+    this.sha256,
+    this.error,
+  });
+
+  factory ShareFileResult.fromMap(Map<String, dynamic>? raw) {
+    final ok = raw?['ok'] == true;
+    final status =
+        raw?['status']?.toString() ?? (ok ? 'chooserOpened' : 'failed');
+    return ShareFileResult(
+      ok: ok,
+      status: status,
+      code: raw?['code']?.toString(),
+      stage: raw?['stage']?.toString(),
+      opId: raw?['opId']?.toString(),
+      fileName: raw?['fileName']?.toString(),
+      mime: raw?['mime']?.toString(),
+      bytes: (raw?['bytes'] as num?)?.toInt(),
+      sha256: raw?['sha256']?.toString(),
+      error: raw?['error']?.toString(),
+    );
+  }
+
+  final bool ok;
+  final String status;
+  final String? code;
+  final String? stage;
+  final String? opId;
+  final String? fileName;
+  final String? mime;
+  final int? bytes;
+  final String? sha256;
+  final String? error;
+
+  bool get isChooserOpened => status == 'chooserOpened';
+  bool get isCancelled => status == 'cancelled';
+  bool get isBusy => status == 'busy';
+}
+
+/// F02 PDF 准备/生成阶段的结构化返回结果。
+class PdfPrepareResult {
+  const PdfPrepareResult({
+    required this.ok,
+    required this.status,
+    this.mode,
+    this.opId,
+    this.tempPath,
+    this.fileName,
+    this.pageCount,
+    this.lineCount,
+    this.bytes,
+    this.sha256,
+    this.code,
+    this.pageLimit,
+    this.error,
+  });
+
+  factory PdfPrepareResult.fromMap(Map<String, dynamic>? raw) {
+    final ok = raw?['ok'] == true;
+    final status = raw?['status']?.toString() ?? (ok ? 'prepared' : 'failed');
+    return PdfPrepareResult(
+      ok: ok,
+      status: status,
+      mode: raw?['mode']?.toString(),
+      opId: raw?['opId']?.toString(),
+      tempPath: raw?['tempPath']?.toString(),
+      fileName: raw?['fileName']?.toString(),
+      pageCount: (raw?['pageCount'] as num?)?.toInt(),
+      lineCount: (raw?['lineCount'] as num?)?.toInt(),
+      bytes: (raw?['bytes'] as num?)?.toInt(),
+      sha256: raw?['sha256']?.toString(),
+      code: raw?['code']?.toString(),
+      pageLimit: (raw?['pageLimit'] as num?)?.toInt(),
+      error: raw?['error']?.toString(),
+    );
+  }
+
+  final bool ok;
+  final String status;
+  final String? mode;
+  final String? opId;
+  final String? tempPath;
+  final String? fileName;
+  final int? pageCount;
+  final int? lineCount;
+  final int? bytes;
+  final String? sha256;
+  final String? code;
+  final int? pageLimit;
+  final String? error;
+
+  bool get isCancelled => status == 'cancelled' || code == 'cancelled';
+  bool get isPageLimitExceeded => code == 'page_limit_exceeded';
+}
+
+/// F02 系统保存选择器（`ACTION_CREATE_DOCUMENT`）的结构化返回结果。
+class SaveFileResult {
+  const SaveFileResult({
+    required this.ok,
+    required this.status,
+    this.opId,
+    this.savedUri,
+    this.savedName,
+    this.bytes,
+    this.sha256,
+    this.code,
+    this.error,
+  });
+
+  factory SaveFileResult.fromMap(Map<String, dynamic>? raw) {
+    final ok = raw?['ok'] == true;
+    final status = raw?['status']?.toString() ?? (ok ? 'saved' : 'failed');
+    return SaveFileResult(
+      ok: ok,
+      status: status,
+      opId: raw?['opId']?.toString(),
+      savedUri: raw?['savedUri']?.toString(),
+      savedName: raw?['savedName']?.toString(),
+      bytes: (raw?['bytes'] as num?)?.toInt(),
+      sha256: raw?['sha256']?.toString(),
+      code: raw?['code']?.toString(),
+      error: raw?['error']?.toString(),
+    );
+  }
+
+  final bool ok;
+  final String status;
+  final String? opId;
+  final String? savedUri;
+  final String? savedName;
+  final int? bytes;
+  final String? sha256;
+  final String? code;
+  final String? error;
+
+  bool get isSaved => ok && status == 'saved';
+  bool get isCancelled => status == 'cancelled' || code == 'cancelled';
+  bool get isWriteUnknown => status == 'write_unknown';
+  bool get isBusy => status == 'busy' || code == 'picker_busy';
 }

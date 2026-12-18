@@ -23,6 +23,8 @@ import '../models/settings.dart';
 import '../models/view_options.dart';
 import '../models/workspace.dart';
 import '../services/agent_bridge.dart';
+import '../services/custom_mode_store.dart';
+import '../services/perf_baseline_telemetry.dart';
 import '../services/friendly_error.dart';
 import '../services/goal_service.dart';
 import '../services/usage_math.dart';
@@ -40,12 +42,14 @@ import '../theme/cupertino_kit.dart';
 import '../theme/pressable.dart';
 import 'settings_screen.dart';
 import 'automation_screen.dart';
+import 'custom_mode_screen.dart';
 import 'group_chat_screen.dart';
 import 'mcp_screen.dart';
 import 'skills_screen.dart';
 import 'archived_sessions_screen.dart';
 import 'jev_settings_screen.dart';
 import '../widgets/bw_topbar.dart';
+import '../widgets/declarative_feature_view.dart';
 import '../services/sub_agent_controller.dart';
 import '../widgets/sub_agent_bar.dart';
 import '../widgets/decision_panel.dart';
@@ -120,7 +124,6 @@ class _ChatScreenState extends State<ChatScreen> {
   final _chatBodyKey = GlobalKey();
   final _bridge = AgentBridge();
   final _privacyRedactor = PrivacyRedactor();
-  String? _budgetAlertedSessionId;
 
   // ---- 平板多栏工作台状态（仅 Medium / Expanded 生效，手机 Compact 零侵入）----
   /// null 表示跟随断点默认：Expanded 常驻展开、Medium 默认收起。
@@ -752,6 +755,10 @@ class _ChatScreenState extends State<ChatScreen> {
   /// run 结束/失败/用户停止。
   _PendingAsk? _pendingAsk;
 
+  /// 会话内「自定义模式」开关与当前正在修改的功能 ID（08-customization.md C01/C05）。
+  bool _customModeActive = false;
+  String? _customModeEditingFeatureId;
+
   /// 提问抽屉此刻是否开着（开着时不重复弹，气泡先隐藏）。
   bool _askSheetOpen = false;
 
@@ -1296,6 +1303,7 @@ class _ChatScreenState extends State<ChatScreen> {
     // 不在 initState 预热：那会起一个通道超时计时器，纯 widget 测试会 pending timer 失败。
     // 2026-11-08：冷启动读回「独立发送按钮」开关（默认开）
     unawaited(AgentBridge.loadSeparateSendButton());
+    unawaited(CustomModeStore.instance.ensureLoaded());
     super.initState();
     // ★ 监听手动滚动 —— 用户上滑即暂停自动滚动（`docs/25` §5.3 第 3 条）
     _scroll.addListener(_onScroll);
@@ -3245,39 +3253,53 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// 把缓冲里的增量**一次性**并进 `_messages`，然后只 `setState` 一次。
   /// 当思考体量较大（> 4000 字符）时自动隔拍合并（~100ms），避免高频大文本排版卡顿。
-  void _flushDeltas() {
+  /// [force] 为 true 时（停止/异常/断流收尾）跳过隔拍节流，确保已收余量绝不丢失（P04）。
+  void _flushDeltas({bool force = false}) {
     if (_deltaBuffer.isEmpty) return;
     if (!mounted) {
       _deltaBuffer.clear();
       return;
     }
 
-    // 检查当前是否有大体量思考流正在进行；有则隔一拍再刷，降低大思考流式重建频率
-    var heavyThinking = false;
-    for (final key in _deltaBuffer.keys) {
-      if (!key.endsWith('|$_trackReasoning')) continue;
-      final sep = key.indexOf('|');
-      if (sep <= 0) continue;
-      final msgId = _streamStepIds[key.substring(0, sep)];
-      if (msgId == null) continue;
-      final idx = _stepIndexOf(msgId);
-      if (idx >= 0 && (_messages[idx] as HStepStream).reasoning.length > 4000) {
-        heavyThinking = true;
-        break;
+    if (!force) {
+      // 检查当前是否有大体量思考流正在进行；有则隔一拍再刷，降低大思考流式重建频率
+      var heavyThinking = false;
+      for (final key in _deltaBuffer.keys) {
+        if (!key.endsWith('|$_trackReasoning')) continue;
+        final sep = key.indexOf('|');
+        if (sep <= 0) continue;
+        final msgId = _streamStepIds[key.substring(0, sep)];
+        if (msgId == null) continue;
+        final idx = _stepIndexOf(msgId);
+        if (idx >= 0 && (_messages[idx] as HStepStream).reasoning.length > 4000) {
+          heavyThinking = true;
+          break;
+        }
       }
-    }
-    if (heavyThinking && _flushSkipTicks < 1) {
-      _flushSkipTicks++;
-      return;
+      if (heavyThinking && _flushSkipTicks < 1) {
+        _flushSkipTicks++;
+        return;
+      }
     }
     _flushSkipTicks = 0;
 
     final pending = <String, String>{};
+    var batchChars = 0;
     _deltaBuffer.forEach((k, buf) {
-      if (buf.isNotEmpty) pending[k] = buf.toString();
+      if (buf.isNotEmpty) {
+        final s = buf.toString();
+        pending[k] = s;
+        batchChars += s.length;
+      }
     });
+    final bufferKeys = pending.length;
     _deltaBuffer.clear();
     if (pending.isEmpty) return;
+
+    PerfBaselineTelemetry.instance.recordUiBatchCommit(
+      batchChars: batchChars,
+      bufferKeys: bufferKeys,
+    );
 
     setState(() {
       pending.forEach((key, chunk) {
@@ -3688,7 +3710,17 @@ class _ChatScreenState extends State<ChatScreen> {
   void _onAgentEvent(AgentEvent e) {
     if (!mounted) return;
     // 事件不属于当前上下文 → 丢弃（见 [_hasLiveOrigin] 的说明）
-    if (!_hasLiveOrigin) return;
+    if (!_hasLiveOrigin) {
+      PerfBaselineTelemetry.instance.recordLateEvent(
+        affectedOperationId:
+            _liveOrigin?.sessionId ?? PerfBaselineTelemetry.instance.activeOperationId ?? 'orphan',
+        activeOperationId: _activeSessionId ?? '',
+        eventType: e.type,
+        stepId: e.stepId,
+        reason: 'origin_mismatch_or_closed',
+      );
+      return;
+    }
 
     // ---- ★★ token 级事件：**先拦一道**（2026-10-12）★★
     //
@@ -3772,6 +3804,9 @@ class _ChatScreenState extends State<ChatScreen> {
           );
           _syncSubAgentsNotifier();
         });
+        PerfBaselineTelemetry.instance.recordActiveSubAgents(
+          activeCount: _liveSubAgents.where((x) => x.running).length,
+        );
 
       case AgentEvent.kSubAgentProgress:
         final sid = (e.subagentId ?? '').trim();
@@ -3824,6 +3859,9 @@ class _ChatScreenState extends State<ChatScreen> {
           }
           _syncSubAgentsNotifier();
         });
+        PerfBaselineTelemetry.instance.recordActiveSubAgents(
+          activeCount: _liveSubAgents.where((x) => x.running).length,
+        );
 
       case AgentEvent.kSubAgentFinished:
         final sid = (e.subagentId ?? '').trim();
@@ -3856,6 +3894,9 @@ class _ChatScreenState extends State<ChatScreen> {
           }
           _syncSubAgentsNotifier();
         });
+        PerfBaselineTelemetry.instance.recordActiveSubAgents(
+          activeCount: _liveSubAgents.where((x) => x.running).length,
+        );
 
       // ---- 工具开始：立刻插一张 pending 卡片 ----
       case AgentEvent.kToolStarted:
@@ -4311,7 +4352,8 @@ class _ChatScreenState extends State<ChatScreen> {
       _clearStreamState();
       return;
     }
-    _flushDeltas();
+    _flushDeltas(force: true);
+    _flushSkipTicks = 0;
     final ids = _streamStepIds.values.toList();
     setState(() {
       for (final msgId in ids) {
@@ -4512,6 +4554,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _metrics[answerId] = metrics;
       if (restored != null) _usageBySession[sessionId] = restored;
     });
+    _checkSessionBudgetAlert(sessionIdOverride: sessionId);
   }
 
   /// 把一次运行的结果**并入**当前会话的累计用量（2026-10-11，t13）。  ///
@@ -5688,6 +5731,16 @@ class _ChatScreenState extends State<ChatScreen> {
     //   允许「只有附件」，到了这里却被吞掉，用户看到的就是"点了发送没反应"。
     //   模型的用户内容由 `composeModelRequest` 用附件块拼出来，空文本合法。
     if (parsed.freeText.isEmpty && _attachments.isEmpty) return;
+    if (_customModeActive && parsed.freeText.isNotEmpty) {
+      final directive = CustomModeStore.instance.buildCustomModePromptContext(
+        editingFeatureId: _customModeEditingFeatureId,
+      );
+      await _runAgentInner(
+        '$directive\n\n用户定制需求：${parsed.freeText}',
+        displayText: parsed.freeText,
+      );
+      return;
+    }
     await _runAgentInner(parsed.freeText);
   }
 
@@ -6936,22 +6989,27 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 全页有十几处 setState 写 `_error`（读工作区失败 / 拍照 / 建分支 / 压缩…），
   /// 逐处加调用迟早漏一个 —— 漏的那个就退回"红条消失但也没有任何提示"。
   /// 这里统一在 build 里比对「上一次已经弹过的错误」，保证**任何**新错误都会弹一次。
-  void _checkSessionBudgetAlert() {
+  /// 已触发过预算提醒的 `(sessionId|threshold)` 集合（跨会话去重，不因 A→B→A 重复提示）。
+  final Set<String> _budgetAlertedKeys = <String>{};
+
+  void _checkSessionBudgetAlert({String? sessionIdOverride}) {
     final threshold = widget.settings.value.sessionBudgetAlertCny;
     if (threshold <= 0) return;
-    final sid = _activeSessionId ?? 'default';
-    if (_budgetAlertedSessionId == sid) return;
+    final sid = (sessionIdOverride ?? _activeSessionId ?? 'default').trim();
+    final key = '$sid|${threshold.toStringAsFixed(2)}';
+    if (_budgetAlertedKeys.contains(key)) return;
+    final usage = _usageBySession[sid] ?? _usage;
     final cost = estimateSessionCostCny(
       modelName: widget.settings.value.effectiveProvider?.model,
-      usage: _usage,
+      usage: usage,
     );
     if (cost == null || cost < threshold) return;
-    _budgetAlertedSessionId = sid;
+    _budgetAlertedKeys.add(key);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       showHBubbleNotice(
         context,
-        '当前会话估算费用已达 ${formatEstimatedCostCny(cost)}（阈值 ¥${threshold.toInt()}）',
+        '当前会话估算费用已达 ${formatEstimatedCostCny(cost)}（阈值 ¥${threshold.toStringAsFixed(2)}）',
         kind: HBubbleNoticeKind.info,
         placement: HBubblePlacement.bottom,
         duration: const Duration(milliseconds: 4200),
@@ -7001,6 +7059,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// 构建聊天主屏的顶栏、侧边栏、消息列表与输入区界面。
   @override
   Widget build(BuildContext context) {
+    PerfBaselineTelemetry.instance.recordUiRebuild();
     // ★ 2026-12-07：内容在最底部时呼出键盘，让消息列表随键盘同步上推，不被键盘挡住。
     final kbInset = MediaQuery.viewInsetsOf(context).bottom;
     if (kbInset != _lastKeyboardInset) {
@@ -7015,7 +7074,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     // ★ 2026-11-27：任何新错误都用**红色气泡通知**提示（顶部红条已移除）。
     _bubbleErrorIfNeeded();
-    _checkSessionBudgetAlert();
+    // V3.1 B03：预算提醒已从 build() 移至用量更新事务后触发，避免局部刷新漏报或重复触发。
     // 同步当前可见会话的工作区路径到 AgentBridge，保证输入框附件/文件预览始终对齐当前工作区
     AgentBridge.setActiveWorkspacePath(_activeWorkspace?.path);
     final h = Hue.of(context);
@@ -7040,6 +7099,39 @@ class _ChatScreenState extends State<ChatScreen> {
               builder: (_) => GroupChatScreen(
                 settingsController: widget.settings,
               ),
+            ),
+          );
+        },
+        onOpenCustomMode: () {
+          if (!embedded) _scaffoldKey.currentState?.closeDrawer();
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => CustomModeScreen(
+                onStartInSessionCustomMode: ({String? editingFeatureId}) {
+                  setState(() {
+                    _customModeActive = true;
+                    _customModeEditingFeatureId = editingFeatureId;
+                  });
+                  if (editingFeatureId != null) {
+                    final feat =
+                        CustomModeStore.instance.featureById(editingFeatureId);
+                    if (feat != null && _inputCtrl.text.trim().isEmpty) {
+                      _inputCtrl.text = '修改「${feat.spec.title}」：';
+                      _inputCtrl.selection = TextSelection.collapsed(
+                        offset: _inputCtrl.text.length,
+                      );
+                    }
+                  }
+                },
+              ),
+            ),
+          );
+        },
+        onOpenCustomFeature: (featureId) {
+          if (!embedded) _scaffoldKey.currentState?.closeDrawer();
+          Navigator.of(context).push(
+            CupertinoPageRoute<void>(
+              builder: (_) => DeclarativeFeatureScreen(featureId: featureId),
             ),
           );
         },
@@ -7694,6 +7786,77 @@ class _ChatScreenState extends State<ChatScreen> {
                     setState(() => _runStop = null);
                     _retryLastRun();
                   },
+                ),
+              if (_customModeActive)
+                Container(
+                  margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: h.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: h.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(CupertinoIcons.sparkles, size: 18, color: h.text),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _customModeEditingFeatureId == null
+                              ? '自定义模式'
+                              : '自定义模式 · ${CustomModeStore.instance.featureById(_customModeEditingFeatureId!)?.spec.title ?? _customModeEditingFeatureId}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: kBodySize,
+                            fontWeight: FontWeight.w600,
+                            color: h.text,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => CustomModeScreen(
+                                onStartInSessionCustomMode: ({
+                                  String? editingFeatureId,
+                                }) {
+                                  setState(() {
+                                    _customModeActive = true;
+                                    _customModeEditingFeatureId =
+                                        editingFeatureId;
+                                  });
+                                },
+                              ),
+                            ),
+                          );
+                        },
+                        child: Text(
+                          '管理',
+                          style: TextStyle(fontSize: kBodySize, color: h.text),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          setState(() {
+                            _customModeActive = false;
+                            _customModeEditingFeatureId = null;
+                          });
+                        },
+                        child: Text(
+                          '退出',
+                          style: TextStyle(
+                            fontSize: kBodySize,
+                            color: h.textDim,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               PetGroundMeasurer(
                 heightNotifier: _inputBarHeight,
@@ -8570,7 +8733,7 @@ class _ChatScreenState extends State<ChatScreen> {
         onOpenSubAgent: _openSubAgentScreen,
       );
     }
-    return MessageRow(
+    final row = MessageRow(
         message: m,
         metrics: m is HAssistantMessage ? _metrics[m.id] : null,
         // ★ 工作步骤展示档位 —— 直接驱动工具卡片的渲染密度
@@ -8597,6 +8760,35 @@ class _ChatScreenState extends State<ChatScreen> {
             ? () => unawaited(_revertToMessage(m))
             : null,
       );
+    if (m is HAssistantMessage && m.text.contains('heracles-feature-spec')) {
+      final spec =
+          DeclarativeFeatureEngine.tryExtractSpecFromMarkdown(m.text);
+      if (spec != null) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            row,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: CustomFeatureTrialCard(
+                spec: spec,
+                onContinueEdit: () {
+                  setState(() {
+                    _customModeActive = true;
+                    _customModeEditingFeatureId = spec.id;
+                  });
+                  _inputCtrl.text = '修改「${spec.title}」：';
+                  _inputCtrl.selection = TextSelection.collapsed(
+                    offset: _inputCtrl.text.length,
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      }
+    }
+    return row;
   }
 
   /// 处理 `create_pet_sprite` 工具返回结果：

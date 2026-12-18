@@ -1504,3 +1504,18 @@ Stellar / Shizuku 都不可用时，若无线 ADB 已配置 host+port，则兜�
 - **通道清理**：正式移除已废弃的 `EventChannel("heracles/agent_bg_events")`，后台任务事件统一由 `MethodChannel("heracles/command")` 的 `agentBgEvent` 推送。
 - **网络安全基线**：`AndroidManifest.xml` 关闭全局明文 HTTP（`usesCleartextTraffic="false"`），改由 `res/xml/network_security_config.xml` 仅放行 `127.0.0.1` / `localhost`。
 - **代码与贡献规范**：详见 [docs/CONTRIBUTING.md](CONTRIBUTING.md)。
+
+---
+
+## v3.1 Phase 02 契约补充：文件分享与完整 PDF 导出（F01 / F02）
+
+`heracles/command` 通道保留旧 `shareFile(path)` 与 `exportPdf(title, text)` 兼容入口，并新增结构化状态与分离式 PDF 导出/另存接口：
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `shareFile` | `{path?, sourceRef?, displayName?, operationId?}` | `{ok, status: chooserOpened\|cancelled\|busy\|failed, code?, stage?, opId, fileName?, mime?, bytes?, sha256?, error?}`。来源统一经 `DeviceFs.resolveReadSource`（`content://` → 已登记 SAF 树 → 允许本地根目录，SAF 失败不回退普通文件）；写入 `cacheDir/shared_out/op_<opId>/`。 |
+| `preparePdfExport` | `{title, sourceRef?, text?, operationId?, maxPages?, expectedLastModifiedMs?, expectedSizeBytes?}` | `{ok, status: prepared\|cancelled\|failed, mode: raw_pdf_copy\|text_rendered, opId, tempPath?, fileName?, pageCount?, lineCount?, bytes?, sha256?, code?, pageLimit?, error?}`。已有 PDF 原字节复制；文本流式逐行分页（默认上限 500 页，超限报错不静默截断）。 |
+| `cancelPdfExport` | `{operationId}` | `{ok, status: cancelling, opId}` |
+| `savePreparedFile` | `{operationId}` | `{ok, status: saved\|cancelled\|write_unknown\|busy\|failed, opId, savedUri?, savedName?, bytes?, sha256?, code?, error?}`。走 `ACTION_CREATE_DOCUMENT`（单选择器锁），结果持久化供 Activity 重建恢复。 |
+| `sharePreparedFile` | `{operationId}` | `{ok, status: chooserOpened\|failed, opId, fileName?, mime?, path?, error?}` |
+| `queryExportState` | `{operationId?}` | 返回指定操作或最近一次持久化的导出/保存状态 Map。 |

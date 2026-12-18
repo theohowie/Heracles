@@ -596,8 +596,7 @@ class ClaudeClient extends LLMClient {
                   _totalInputTokens(data['usage']) +
                   (data['usage']['output_tokens'] as int? ?? 0),
               cachedToken:
-                  (data['usage']['cache_read_input_tokens'] ?? 0) +
-                  (data['usage']['cache_creation_input_tokens'] ?? 0),
+                  (data['usage']['cache_read_input_tokens'] as int? ?? 0),
               originalUsage: Map<String, dynamic>.from(data['usage']),
               model: modelConfig.model,
             )
@@ -718,9 +717,7 @@ class _ClaudeStreamParser {
       if (entry.value != null) _usage[entry.key] = entry.value;
     }
     _promptTokens = _totalInputTokens(_usage);
-    _cachedTokens =
-        (_usage['cache_read_input_tokens'] as int? ?? 0) +
-        (_usage['cache_creation_input_tokens'] as int? ?? 0);
+    _cachedTokens = _usage['cache_read_input_tokens'] as int? ?? 0;
     _completionTokens = _usage['output_tokens'] as int? ?? 0;
     _thoughtTokens =
         _usage['output_tokens_details']?['reasoning_tokens'] as int? ?? 0;

@@ -211,23 +211,27 @@ class _FilePreviewBottomSheetState extends State<_FilePreviewBottomSheet> {
         onToggleMode: (code) => setState(() => _showCode = code),
         fullscreen: _fullscreen,
         onToggleFullscreen: () => setState(() => _fullscreen = !_fullscreen),
-        onExportPdf: (_data?.text != null && _data!.text!.trim().isNotEmpty)
+        onExportPdf: evaluatePdfExportEligibility(_data, widget.path).eligible
             ? () async {
-                final res = await AgentBridge.exportTextToPdf(
-                  title: widget.name,
-                  text: _data!.text!,
+                await runPreviewPdfExportAction(
+                  data: _data,
+                  path: widget.path,
+                  name: widget.name,
+                  onToast: (msg) {
+                    if (context.mounted) showIosToast(context, msg);
+                  },
                 );
-                if (!res.ok && context.mounted) {
-                  showIosToast(context, res.error ?? '导出 PDF 失败');
-                }
               }
             : null,
         onShare: () async {
           final target = _data?.path ?? widget.path;
-          final res = await AgentBridge.shareFile(target);
-          if (!res.ok && context.mounted) {
-            showIosToast(context, res.error ?? '分享失败');
-          }
+          await runPreviewShareAction(
+            sourceRef: target,
+            displayName: widget.name,
+            onToast: (msg) {
+              if (context.mounted) showIosToast(context, msg);
+            },
+          );
         },
       ),
       onDismissRequest: widget.onClose,

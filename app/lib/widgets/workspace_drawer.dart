@@ -7,6 +7,7 @@ import 'package:flutter/physics.dart';
 
 import '../models/view_options.dart';
 import '../models/workspace.dart';
+import '../services/custom_mode_store.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import 'bw_approval.dart';
@@ -167,6 +168,8 @@ class WorkspaceDrawer extends StatefulWidget {
     this.onOpenWorkspaceInFiles,
     this.onOpenWithFileManager,
     this.onOpenGroupChat,
+    this.onOpenCustomMode,
+    this.onOpenCustomFeature,
     this.onOpenAutomation,
     this.onOpenBackgroundTasks,
     this.onOpenSkills,
@@ -212,6 +215,8 @@ class WorkspaceDrawer extends StatefulWidget {
   /// 不放设置页 —— 单一入口，避免两处维护）。回调由宿主（chat_screen）传入，
   /// 抽屉**不**直接 import screens（避免循环依赖），与 [onOpenSettings] 同模式。
   final VoidCallback? onOpenGroupChat;
+  final VoidCallback? onOpenCustomMode;
+  final ValueChanged<String>? onOpenCustomFeature;
   final VoidCallback? onOpenAutomation;
   final VoidCallback? onOpenBackgroundTasks;
   final VoidCallback? onOpenSkills;
@@ -291,6 +296,8 @@ class _WorkspaceDrawerState extends State<WorkspaceDrawer> {
       onToggleWorkspace: widget.onToggleWorkspace,
       onClose: widget.onClose,
       onOpenGroupChat: widget.onOpenGroupChat,
+      onOpenCustomMode: widget.onOpenCustomMode,
+      onOpenCustomFeature: widget.onOpenCustomFeature,
       onOpenAutomation: widget.onOpenAutomation,
       onOpenBackgroundTasks: widget.onOpenBackgroundTasks,
       onOpenSkills: widget.onOpenSkills,
@@ -343,6 +350,8 @@ class _WorkspaceDrawerBody extends StatelessWidget {
     this.onToggleWorkspace,
     this.onClose,
     this.onOpenGroupChat,
+    this.onOpenCustomMode,
+    this.onOpenCustomFeature,
     this.onOpenAutomation,
     this.onOpenBackgroundTasks,
     this.onOpenSkills,
@@ -374,6 +383,8 @@ class _WorkspaceDrawerBody extends StatelessWidget {
 
   /// 技能 / MCP / 自动化入口（同 [WorkspaceDrawer.onOpenAutomation] 等）。
   final VoidCallback? onOpenGroupChat;
+  final VoidCallback? onOpenCustomMode;
+  final ValueChanged<String>? onOpenCustomFeature;
   final VoidCallback? onOpenAutomation;
   final VoidCallback? onOpenBackgroundTasks;
   final VoidCallback? onOpenSkills;
@@ -445,6 +456,7 @@ class _WorkspaceDrawerBody extends StatelessWidget {
 
               if (!selecting &&
                   (onOpenGroupChat != null ||
+                      onOpenCustomMode != null ||
                       onOpenAutomation != null ||
                       onOpenSkills != null ||
                       onOpenMcp != null)) ...[
@@ -455,6 +467,33 @@ class _WorkspaceDrawerBody extends StatelessWidget {
                     label: '群聊模式',
                     onTap: onOpenGroupChat,
                   ),
+                if (onOpenCustomMode != null)
+                  _DrawerNavRow(
+                    key: const Key('drawer-nav-custom-mode'),
+                    icon: Icons.tune_rounded,
+                    label: '自定义模式',
+                    onTap: onOpenCustomMode,
+                  ),
+                ListenableBuilder(
+                  listenable: CustomModeStore.instance,
+                  builder: (_, _) {
+                    final feats = CustomModeStore.instance.sidebarFeatures;
+                    if (feats.isEmpty) return const SizedBox.shrink();
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final feat in feats)
+                          _DrawerNavRow(
+                            key: Key('drawer-custom-feature-${feat.spec.id}'),
+                            icon: CupertinoIcons.square_grid_2x2,
+                            label: feat.sidebarLabel,
+                            onTap: () =>
+                                onOpenCustomFeature?.call(feat.spec.id),
+                          ),
+                      ],
+                    );
+                  },
+                ),
                 _DrawerNavRow(
                   key: const Key('drawer-nav-automation'),
                   icon: AppIcons.clock,

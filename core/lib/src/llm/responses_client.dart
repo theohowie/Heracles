@@ -655,6 +655,7 @@ ModelMessage _parseResponse(
       totalTokens: u['total_tokens'] ?? 0,
       cachedToken: u['input_tokens_details']?['cached_tokens'] ?? 0,
       thoughtToken: u['output_tokens_details']?['reasoning_tokens'] ?? 0,
+      originalUsage: u is Map ? Map<String, dynamic>.from(u) : null,
       model: modelConfig.model,
     );
   }
@@ -753,6 +754,7 @@ class ResponsesAPIResponseTransformer
             totalTokens: u['total_tokens'] ?? 0,
             cachedToken: u['input_tokens_details']?['cached_tokens'] ?? 0,
             thoughtToken: u['output_tokens_details']?['reasoning_tokens'] ?? 0,
+            originalUsage: u is Map ? Map<String, dynamic>.from(u) : null,
             model: modelConfig.model,
           );
           yield ModelMessage(

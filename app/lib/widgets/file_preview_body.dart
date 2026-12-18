@@ -20,6 +20,7 @@ import 'package:flutter/material.dart';
 import 'package:heracles_backend/heracles_backend.dart' show readDocument;
 
 import '../i18n/l10n.dart';
+import '../services/agent_bridge.dart';
 import '../services/device_capabilities.dart';
 import '../theme/app_theme.dart';
 import 'code_editor_view.dart';
@@ -1545,4 +1546,123 @@ class _PptxSlideCanvas extends StatelessWidget {
       ],
     );
   }
+}
+
+/// F02 PDF 导出模式判定。
+enum PdfExportMode {
+  /// 来源本身已是 PDF：按原字节流式另存副本。
+  rawPdfCopy,
+
+  /// 纯文本 / 代码 / Markdown 源文：由原生流式完整分页生成 PDF（禁用 1500 行预览文本）。
+  sourceTextRender,
+
+  /// 复杂版式（Office / 表格 / 网页 / 图片 / 二进制）：不支持原排版转换。
+  unsupported,
+}
+
+/// F02 统一按钮资格判定结果（聊天附件预览与工作区文件预览共用）。
+class FilePdfExportEligibility {
+  const FilePdfExportEligibility({
+    required this.eligible,
+    required this.mode,
+    this.reason,
+  });
+
+  final bool eligible;
+  final PdfExportMode mode;
+  final String? reason;
+}
+
+/// 统一判定文件是否支持 PDF 导出（F02：禁止仅因预览有 text 就启用导出）。
+FilePdfExportEligibility evaluatePdfExportEligibility(
+  FilePreviewData? data,
+  String path,
+) {
+  final target = (data?.path ?? path).trim();
+  if (target.isEmpty) {
+    return const FilePdfExportEligibility(
+      eligible: false,
+      mode: PdfExportMode.unsupported,
+      reason: '文件路径为空',
+    );
+  }
+  final kind = data?.kind ?? classifyPreviewFile(target);
+  return switch (kind) {
+    PreviewFileKind.pdf => const FilePdfExportEligibility(
+        eligible: true,
+        mode: PdfExportMode.rawPdfCopy,
+      ),
+    PreviewFileKind.markdown || PreviewFileKind.text =>
+      const FilePdfExportEligibility(
+        eligible: true,
+        mode: PdfExportMode.sourceTextRender,
+      ),
+    PreviewFileKind.document ||
+    PreviewFileKind.spreadsheet ||
+    PreviewFileKind.slides ||
+    PreviewFileKind.html =>
+      const FilePdfExportEligibility(
+        eligible: false,
+        mode: PdfExportMode.unsupported,
+        reason: '复杂版式文件暂不支持原排版导出 PDF，可直接分享原文件',
+      ),
+    PreviewFileKind.image || PreviewFileKind.binary =>
+      const FilePdfExportEligibility(
+        eligible: false,
+        mode: PdfExportMode.unsupported,
+        reason: '当前文件类型不支持按文本导出 PDF，可直接分享原文件',
+      ),
+  };
+}
+
+/// F01 统一原文件分享入口（面板打开返回 `chooserOpened`，不误报“已发送”）。
+Future<ShareFileResult> runPreviewShareAction({
+  required String sourceRef,
+  required String displayName,
+  void Function(String msg)? onToast,
+}) async {
+  final res = await AgentBridge.shareFileWithResult(
+    sourceRef: sourceRef,
+    displayName: displayName,
+  );
+  if (!res.ok && !res.isCancelled) {
+    onToast?.call(res.error ?? '分享失败');
+  }
+  return res;
+}
+
+/// F02 统一完整 PDF 生成与另存流程（生成与另存分离；取消保存绝不触发分享）。
+Future<SaveFileResult?> runPreviewPdfExportAction({
+  required FilePreviewData? data,
+  required String path,
+  required String name,
+  void Function(String msg)? onToast,
+}) async {
+  final eligibility = evaluatePdfExportEligibility(data, path);
+  if (!eligibility.eligible) {
+    onToast?.call(eligibility.reason ?? '当前文件不支持导出 PDF');
+    return null;
+  }
+  final sourceRef = (data?.path ?? path).trim();
+  final prep = await AgentBridge.preparePdfExport(
+    title: name,
+    sourceRef: sourceRef,
+  );
+  if (!prep.ok || prep.opId == null || prep.opId!.isEmpty) {
+    if (!prep.isCancelled) {
+      onToast?.call(prep.error ?? '生成 PDF 失败');
+    }
+    return null;
+  }
+  final saved = await AgentBridge.savePreparedFile(prep.opId!);
+  if (saved.isCancelled) {
+    return saved;
+  }
+  if (saved.isSaved) {
+    final savedName = (saved.savedName ?? prep.fileName ?? name).trim();
+    onToast?.call('已保存：$savedName');
+  } else {
+    onToast?.call(saved.error ?? '保存 PDF 失败');
+  }
+  return saved;
 }

@@ -1223,4 +1223,314 @@ class DeviceFs(
             fail("同步失败：${e.message ?: "未知错误"}")
         }
     }
+
+    // ================================================================ F01/F02 权限受控只读来源解析
+
+    /**
+     * 来源解析失败异常：携带结构化错误码与对用户安全可读的提示（不暴露敏感内部路径）。
+     */
+    class SourceAccessException(
+        val code: String,
+        override val message: String,
+    ) : Exception(message)
+
+    /**
+     * 权限受控的只读文件来源（供原文件分享与完整 PDF 导出共用）。
+     */
+    data class ResolvedReadSource(
+        val sourceKind: String,
+        val displayName: String,
+        val mimeType: String?,
+        val sizeBytes: Long?,
+        val lastModifiedMs: Long?,
+        val canonicalRef: String,
+        val openStream: () -> java.io.InputStream,
+    )
+
+    /**
+     * 按「已授权 content URI -> 已登记 SAF 工作区 -> 允许根目录下的本地文件」分派只读来源。
+     *
+     * 硬约束（V3.1 F01）：
+     * 1. 命中 SAF 工作区后若解析或读取失败，**绝不**绕回 `java.io.File`；
+     * 2. 本地文件必须通过规范路径校验，拒绝应用私有配置/数据库目录（如 `shared_prefs` / `databases`）；
+     * 3. 兼容应用临时导出/备份目录与已登记工作区。
+     */
+    fun resolveReadSource(
+        rawRef: String,
+        displayNameHint: String? = null,
+    ): ResolvedReadSource {
+        val ref = rawRef.trim()
+        if (ref.isEmpty()) {
+            throw SourceAccessException("invalid_source", "文件来源为空")
+        }
+
+        // 1. 已授权 content:// URI
+        if (ref.startsWith("content://")) {
+            val uri = try {
+                Uri.parse(ref)
+            } catch (_: Exception) {
+                throw SourceAccessException("invalid_uri", "文件链接无效")
+            }
+            val meta = queryContentMeta(uri)
+            val displayName = sanitizeDisplayName(
+                displayNameHint?.takeIf { it.isNotBlank() }
+                    ?: meta.displayName
+                    ?: uri.lastPathSegment?.substringAfterLast('/')
+                    ?: "shared_file",
+            )
+            val mime = meta.mimeType ?: context.contentResolver.getType(uri)
+            // 先试探一次可读性，捕获授权撤销或来源已删除
+            try {
+                context.contentResolver.openInputStream(uri)?.close()
+                    ?: throw SourceAccessException("source_unreadable", "无法读取所选文件，请确认文件存在并重新授权")
+            } catch (e: SecurityException) {
+                throw SourceAccessException("permission_revoked", "文件访问授权已失效，请重新授权")
+            } catch (e: SourceAccessException) {
+                throw e
+            } catch (_: java.io.FileNotFoundException) {
+                throw SourceAccessException("not_found", "原文件不存在或已被移除")
+            } catch (_: Exception) {
+                throw SourceAccessException("source_unreadable", "无法打开原文件")
+            }
+            return ResolvedReadSource(
+                sourceKind = "content_uri",
+                displayName = displayName,
+                mimeType = mime,
+                sizeBytes = meta.sizeBytes,
+                lastModifiedMs = meta.lastModifiedMs,
+                canonicalRef = ref,
+                openStream = {
+                    try {
+                        context.contentResolver.openInputStream(uri)
+                            ?: throw SourceAccessException("source_unreadable", "无法打开原文件流")
+                    } catch (e: SecurityException) {
+                        throw SourceAccessException("permission_revoked", "文件访问授权已失效，请重新授权")
+                    }
+                },
+            )
+        }
+
+        // 2. 已登记 SAF 工作区路径（命中 SAF 后失败禁止绕回本地 File）
+        val normalized = normalize(ref)
+            ?: throw SourceAccessException("invalid_source", "文件路径无效")
+        val saf = registry.matchSaf(normalized)
+        if (saf != null) {
+            val doc = try {
+                resolveSaf(saf.first, saf.second)
+            } catch (_: SecurityException) {
+                throw SourceAccessException("permission_revoked", "文件夹授权已失效，请重新授权该工作区")
+            } catch (_: Exception) {
+                throw SourceAccessException("saf_resolve_failed", "无法访问已授权目录中的文件，请刷新后重试")
+            }
+            if (doc == null || !doc.exists()) {
+                throw SourceAccessException("not_found", "文件不存在或已被移除")
+            }
+            if (doc.isDirectory) {
+                throw SourceAccessException("not_a_file", "无法分享或导出文件夹")
+            }
+            val uri = doc.uri
+            try {
+                context.contentResolver.openInputStream(uri)?.close()
+                    ?: throw SourceAccessException("source_unreadable", "无法读取工作区文件")
+            } catch (_: SecurityException) {
+                throw SourceAccessException("permission_revoked", "文件夹授权已失效，请重新授权该工作区")
+            } catch (e: SourceAccessException) {
+                throw e
+            } catch (_: java.io.FileNotFoundException) {
+                throw SourceAccessException("not_found", "文件不存在或已被移除")
+            } catch (_: Exception) {
+                throw SourceAccessException("source_unreadable", "无法读取工作区文件")
+            }
+            val displayName = sanitizeDisplayName(
+                displayNameHint?.takeIf { it.isNotBlank() }
+                    ?: doc.name
+                    ?: normalized.substringAfterLast('/'),
+            )
+            return ResolvedReadSource(
+                sourceKind = "saf_workspace",
+                displayName = displayName,
+                mimeType = doc.type ?: mimeOf(displayName),
+                sizeBytes = doc.length().takeIf { it >= 0 },
+                lastModifiedMs = doc.lastModified().takeIf { it > 0 },
+                canonicalRef = uri.toString(),
+                openStream = {
+                    try {
+                        context.contentResolver.openInputStream(uri)
+                            ?: throw SourceAccessException("source_unreadable", "无法打开工作区文件流")
+                    } catch (_: SecurityException) {
+                        throw SourceAccessException("permission_revoked", "文件夹授权已失效，请重新授权该工作区")
+                    }
+                },
+            )
+        }
+
+        // 3. 允许根目录下的本地文件
+        val rawFile = File(normalized)
+        val canonical = try {
+            rawFile.canonicalFile
+        } catch (_: Exception) {
+            throw SourceAccessException("invalid_source", "文件路径无效")
+        }
+        if (!isAllowedLocalReadPath(canonical)) {
+            throw SourceAccessException("path_not_allowed", "无权访问该位置的文件")
+        }
+        if (!canonical.exists()) {
+            throw SourceAccessException("not_found", "文件不存在或已被移除")
+        }
+        if (!canonical.isFile) {
+            throw SourceAccessException("not_a_file", "无法分享或导出文件夹")
+        }
+        if (!canonical.canRead()) {
+            throw SourceAccessException("permission_revoked", "没有读取该文件的权限")
+        }
+        val displayName = sanitizeDisplayName(
+            displayNameHint?.takeIf { it.isNotBlank() } ?: canonical.name,
+        )
+        return ResolvedReadSource(
+            sourceKind = "local_file",
+            displayName = displayName,
+            mimeType = mimeOf(displayName),
+            sizeBytes = canonical.length(),
+            lastModifiedMs = canonical.lastModified(),
+            canonicalRef = canonical.absolutePath,
+            openStream = { canonical.inputStream() },
+        )
+    }
+
+    private data class ContentMeta(
+        val displayName: String?,
+        val sizeBytes: Long?,
+        val lastModifiedMs: Long?,
+        val mimeType: String?,
+    )
+
+    private fun queryContentMeta(uri: Uri): ContentMeta {
+        var name: String? = null
+        var size: Long? = null
+        var modified: Long? = null
+        var mime: String? = null
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(
+                    android.provider.OpenableColumns.DISPLAY_NAME,
+                    android.provider.OpenableColumns.SIZE,
+                    android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                    android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+                ),
+                null,
+                null,
+                null,
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (ni >= 0 && !c.isNull(ni)) name = c.getString(ni)
+                    val si = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                    if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
+                    val mi = c.getColumnIndex(android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    if (mi >= 0 && !c.isNull(mi)) modified = c.getLong(mi)
+                    val ti = c.getColumnIndex(android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    if (ti >= 0 && !c.isNull(ti)) mime = c.getString(ti)
+                }
+            }
+        } catch (_: SecurityException) {
+            throw SourceAccessException("permission_revoked", "文件访问授权已失效，请重新授权")
+        } catch (_: Exception) {
+            // 部分 provider 不支持全部列，回退仅查 OpenableColumns
+            try {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(
+                        android.provider.OpenableColumns.DISPLAY_NAME,
+                        android.provider.OpenableColumns.SIZE,
+                    ),
+                    null,
+                    null,
+                    null,
+                )?.use { c ->
+                    if (c.moveToFirst()) {
+                        val ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        if (ni >= 0 && !c.isNull(ni)) name = c.getString(ni)
+                        val si = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                        if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
+                    }
+                }
+            } catch (_: SecurityException) {
+                throw SourceAccessException("permission_revoked", "文件访问授权已失效，请重新授权")
+            } catch (_: Exception) {}
+        }
+        return ContentMeta(name, size, modified, mime)
+    }
+
+    /**
+     * 校验规范化后的本地文件路径是否落在允许读取的根目录内，并显式拒绝应用敏感私有目录。
+     */
+    private fun isAllowedLocalReadPath(canonical: File): Boolean {
+        val target = canonical.absolutePath
+        // 1. 显式拒绝应用私有敏感目录（凭据、数据库、shared_prefs 等）
+        val dataDir = context.dataDir?.canonicalFile?.absolutePath
+        if (dataDir != null) {
+            val blocked = listOf(
+                "$dataDir/shared_prefs",
+                "$dataDir/databases",
+                "$dataDir/no_backup",
+                "$dataDir/app_webview",
+            )
+            if (blocked.any { target == it || target.startsWith("$it/") }) {
+                return false
+            }
+        }
+        // 2. 允许的根目录集合
+        val allowedRoots = mutableListOf<String>()
+        for (entry in registry.list()) {
+            if (!entry.isSaf && entry.path.isNotBlank()) {
+                try {
+                    allowedRoots.add(File(entry.path).canonicalFile.absolutePath)
+                } catch (_: Exception) {}
+            }
+        }
+        val appRoots = listOfNotNull(
+            context.filesDir,
+            context.getExternalFilesDir(null),
+            File(context.cacheDir, "shared_out"),
+            File(context.cacheDir, "attachments"),
+            File(context.cacheDir, "heracles_exports"),
+            File(context.cacheDir, "heracles_backups"),
+            File(context.cacheDir, "updates"),
+            File(context.codeCacheDir, "heracles_exports"),
+            File(context.codeCacheDir, "heracles_backups"),
+            context.externalCacheDir,
+            System.getProperty("java.io.tmpdir")?.let { File(it) },
+        )
+        for (root in appRoots) {
+            try {
+                allowedRoots.add(root.canonicalFile.absolutePath)
+            } catch (_: Exception) {}
+        }
+        // 兼容应用缓存下 Dart Directory.systemTemp 生成的临时导出/备份文件
+        try {
+            val cacheCanonical = context.cacheDir.canonicalFile.absolutePath
+            if (target.startsWith("$cacheCanonical/heracles_exports/") ||
+                target.startsWith("$cacheCanonical/heracles_backups/") ||
+                target.startsWith("$cacheCanonical/shared_out/") ||
+                target.startsWith("$cacheCanonical/updates/")
+            ) {
+                return true
+            }
+        } catch (_: Exception) {}
+
+        return allowedRoots.any { root ->
+            val cleanRoot = root.trimEnd('/')
+            target == cleanRoot || target.startsWith("$cleanRoot/")
+        }
+    }
+
+    private fun sanitizeDisplayName(raw: String): String {
+        val base = raw.trim()
+            .substringAfterLast('/')
+            .substringAfterLast('\\')
+            .replace(Regex("""[\\/:*?"<>|\u0000-\u001F]+"""), "_")
+            .trim('.')
+        return base.ifEmpty { "file" }
+    }
 }

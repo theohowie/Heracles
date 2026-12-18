@@ -70,6 +70,7 @@ import 'attachment_text.dart';
 import 'background_protection.dart';
 import 'image_input.dart';
 import 'memory_service.dart';
+import 'perf_baseline_telemetry.dart';
 import 'history_rows_loader.dart';
 import 'run_request_compose.dart';
 import 'session_store.dart';
@@ -987,6 +988,9 @@ class LocalAskGate implements AskGate, ApprovalWaiver {
 ///
 /// 生命周期：一次 run 一个实例（内部持有 `HeraclesAgent` 与取消状态）。
 class LocalAgentExecutor {
+  /// V3.1 Stage 09 (C02)：额外记忆提炼模型调用显式开关（默认关闭，关闭时发起 0 次提炼请求）。
+  static bool autoExtractEnabled = false;
+
   /// 创建进程内 agent 执行器实例。
   LocalAgentExecutor({
     this.useSubAgentRuntime = false,
@@ -1671,6 +1675,10 @@ class LocalAgentExecutor {
         ? RemoteDelegation(sid, workspacePath, request)
         : null;
 
+    final perfOpId = PerfBaselineTelemetry.instance.enabled
+        ? 'main-${DateTime.now().microsecondsSinceEpoch}-${PerfBaselineTelemetry.instance.nextSeq()}'
+        : '';
+
     // ---- ★ V0.4 自动续跑：agent 按轮构造（续跑轮追加"继续"内部说明）----
     //
     // 首轮 systemPrompts 与旧版**逐字节一致**（续跑说明为 null 不注入），
@@ -1738,12 +1746,19 @@ class LocalAgentExecutor {
               PermissionMode.workspaceAuto => ApprovalMode.workspaceAuto,
               PermissionMode.fullAccess => ApprovalMode.fullAccess,
             },
-            // ★ 2026-11-26（用户要做 openclaw 式"记忆自动更新"）：
-            //   **打开 autoExtract** —— run 收尾把值得记的事实提炼进长期记忆。
-            //   作用域由 `MemoryCapability.defaultWriteScope` 决定：
-            //   App 侧是 **workspace**（只影响当前项目，不污染全局/别的会话）。
-            //   失败静默（backend 内 try/catch），不阻断主链路。
-            autoExtract: true,
+            // ★ V3.1 Stage 09 (C02)：移除无条件开启 —— 额外记忆提炼必须由显式开关控制，
+            //   关闭时发起 0 次提炼模型请求，避免隐性扣费与尾段等待；开启后仍走 workspace 作用域。
+            autoExtract: LocalAgentExecutor.autoExtractEnabled,
+            onPerfStage: PerfBaselineTelemetry.instance.enabled
+                ? (stage, {durationMs, count}) {
+                    PerfBaselineTelemetry.instance.recordMemoryExtractStage(
+                      operationId: perfOpId,
+                      stage: stage,
+                      durationMs: durationMs,
+                      factsCount: count,
+                    );
+                  }
+                : null,
           ),
           askGate: gate,
           client: clientForTest, // 测试缝（生产 null ⇒ 用 config 建真实 client）
@@ -1831,6 +1846,14 @@ class LocalAgentExecutor {
       if (extraContextBlock.trim().isNotEmpty) extraContextBlock.trim(),
     ].join('\n\n');
 
+    if (perfOpId.isNotEmpty) {
+      PerfBaselineTelemetry.instance.recordRequestStart(
+        operationId: perfOpId,
+        engine: 'main',
+        autoExtractEnabled: LocalAgentExecutor.autoExtractEnabled,
+      );
+    }
+
     // ---- 真正驱动（不 await，让 events 先被订阅）----
     final done = _driveWithAutoContinue(
       buildAgent: buildAgent,
@@ -1845,6 +1868,13 @@ class LocalAgentExecutor {
       contextBlock: turnContextBlock,
       cancelToken: cancelToken,
     ).then((result) async {
+      if (perfOpId.isNotEmpty) {
+        PerfBaselineTelemetry.instance.recordRunEnd(
+          operationId: perfOpId,
+          ok: result.failureReason == null && !result.cancelled,
+          cancelled: result.cancelled,
+        );
+      }
       if (delegation != null) {
         await SubAgentHost.afterTurn(delegation, cancelled: result.cancelled);
       }
@@ -2330,8 +2360,18 @@ class LocalAgentExecutor {
         await _drainDecisionJournal(askGate, sid);
         switch (ev) {
           case HeraclesThoughtDelta(:final delta):
+            PerfBaselineTelemetry.instance.recordTokenDelta(
+              channel: 'reasoning',
+              charLength: delta.length,
+              stepId: 'turn-${tr.currentTurn}',
+            );
             tr.thought(delta);
           case HeraclesTextDelta(:final delta):
+            PerfBaselineTelemetry.instance.recordTokenDelta(
+              channel: 'text',
+              charLength: delta.length,
+              stepId: 'turn-${tr.currentTurn}',
+            );
             tr.text(delta);
           case HeraclesRetrying(:final reason):
             tr.retrying(reason);
@@ -2422,6 +2462,12 @@ class LocalAgentExecutor {
               durationMs,
               turn: pending?.turn,
               metadata: metadata,
+            );
+            PerfBaselineTelemetry.instance.recordToolFinished(
+              toolName: toolName,
+              durationMs: durationMs,
+              outputChars: output.length,
+              isError: isError,
             );
             // 本轮用量 + 工具信息齐了 ⇒ 结清成一条 AgentTurn
             tr.settleTurn();
@@ -4190,15 +4236,32 @@ class _TextSmoother {
   /// 片间隔（毫秒）。15ms ≈ 每秒 66 片，接近 60fps 的观感。
   static const int _intervalMs = 15;
 
-  /// 待发小片（FIFO）。
+  /// 待发小片（FIFO，使用读取游标 `_head` 避免 `removeAt(0)` 的 O(N) 搬移）。
   final List<String> _queue = [];
+  int _head = 0;
   bool _pumping = false;
   bool _disposed = false;
+
+  int get _remaining => _queue.length - _head;
+
+  void _compactIfNeeded() {
+    if (_head >= _queue.length) {
+      _queue.clear();
+      _head = 0;
+    } else if (_head >= 64 && _head * 2 >= _queue.length) {
+      _queue.removeRange(0, _head);
+      _head = 0;
+    }
+  }
 
   /// 收一段正文。空串忽略；短于一片的直接进队（不做无意义切分）。
   void add(String delta) {
     if (delta.isEmpty || _disposed) return;
     _enqueueRunes(delta);
+    PerfBaselineTelemetry.instance.recordSmootherEnqueue(
+      charLength: delta.length,
+      queueDepth: _remaining,
+    );
     if (!_pumping) {
       _pumping = true;
       // 不 await：调用方（框架的事件回调）是同步上下文，
@@ -4224,15 +4287,16 @@ class _TextSmoother {
   /// 单泵：按节拍把队列里的片一片片发出去。
   Future<void> _pump() async {
     try {
-      while (_queue.isNotEmpty && !_disposed) {
+      while (_remaining > 0 && !_disposed) {
         // 已经是最后一片 ⇒ 立刻发，不为它再等一个节拍
         // （否则收尾会平白多拖 15ms，且 flush 前的最后一片会"卡一下"）。
-        if (_queue.length > 1) {
+        if (_remaining > 1) {
           await Future<void>.delayed(const Duration(milliseconds: _intervalMs));
           if (_disposed) return;
         }
-        if (_queue.isEmpty) return;
-        final piece = _queue.removeAt(0);
+        if (_remaining <= 0) return;
+        final piece = _queue[_head++];
+        _compactIfNeeded();
         _emitPiece(piece);
       }
     } finally {
@@ -4243,6 +4307,10 @@ class _TextSmoother {
   /// 安全发送单个文本片段，忽略流关闭等出口异常以避免发送泵挂起。
   void _emitPiece(String piece) {
     try {
+      PerfBaselineTelemetry.instance.recordSmootherDequeue(
+        charLength: piece.length,
+        queueDepthAfter: _remaining,
+      );
       _emit(piece);
     } catch (_) {
       // 出口抛异常（如事件流已关）⇒ 丢掉这一片，**不让泵挂死**。
@@ -4252,12 +4320,25 @@ class _TextSmoother {
 
   /// **立刻发完剩余片**并停泵。收尾（`endStep` / `finished` / 失败）必调。
   ///
-  /// 同步发完是有意的：调用方紧接着就要发 `step_ended` / `finished`，
-  /// 若这里留异步尾巴，UI 会先收到"本轮结束"再收到"最后几个字" ——
-  /// 顺序颠倒，正文就丢在步骤后面了。
+  /// P04 优化：收尾或积压时合并连续剩余片段一次发出，避免循环逐片触发事件与 O(N) 搬移，
+  /// 保持顺序且不跨工具/审批/结束边界。
   void flush() {
-    while (_queue.isNotEmpty) {
-      _emitPiece(_queue.removeAt(0));
+    if (_remaining <= 0) return;
+    if (_remaining == 1) {
+      final piece = _queue[_head++];
+      _compactIfNeeded();
+      _emitPiece(piece);
+      return;
+    }
+    final merged = StringBuffer();
+    while (_head < _queue.length) {
+      merged.write(_queue[_head++]);
+    }
+    _queue.clear();
+    _head = 0;
+    final out = merged.toString();
+    if (out.isNotEmpty) {
+      _emitPiece(out);
     }
   }
 
@@ -4268,5 +4349,5 @@ class _TextSmoother {
   }
 
   /// 队列里还有多少片（测试用）。
-  int get pendingPieces => _queue.length;
+  int get pendingPieces => _remaining;
 }

@@ -45,6 +45,7 @@ import 'agent_runtime.dart';
 import '../models/settings.dart';
 import '../services/agent_bridge.dart';
 import '../services/local_agent.dart';
+import '../services/perf_baseline_telemetry.dart';
 import '../services/sub_agent_controller.dart';
 import '../services/session_store.dart';
 import '../services/settings_controller.dart';
@@ -447,6 +448,8 @@ Map<String, Object?>? encodeUiAgentEvent(AgentEvent e) {
         'stepId': ?e.stepId,
         'title': ?e.title,
         'index': ?e.index,
+        'runId': ?e.runId,
+        'seq': ?e.seq,
       };
     case AgentEvent.kReasoningDelta:
     case AgentEvent.kStepDelta:
@@ -457,6 +460,8 @@ Map<String, Object?>? encodeUiAgentEvent(AgentEvent e) {
         'stepId': ?e.stepId,
         'delta': delta,
         'index': ?e.index,
+        'runId': ?e.runId,
+        'seq': ?e.seq,
       };
     case AgentEvent.kStepEnded:
       return <String, Object?>{
@@ -466,6 +471,8 @@ Map<String, Object?>? encodeUiAgentEvent(AgentEvent e) {
         'durationMs': ?e.durationMs,
         'summary': ?e.summary,
         'index': ?e.index,
+        'runId': ?e.runId,
+        'seq': ?e.seq,
       };
     case AgentEvent.kModelOutput:
       final raw = e.raw ?? '';
@@ -706,6 +713,11 @@ Future<BackgroundTaskOutcome> _runTaskOnce(
       request: request,
       sessionId: task.sessionId,
     );
+    PerfBaselineTelemetry.instance.recordRequestStart(
+      operationId: task.id,
+      engine: 'background',
+      autoExtractEnabled: true,
+    );
     if (cancelToken != null) {
       cancelToken.activeHandle = handle;
       if (cancelToken.isCancelled) {
@@ -713,6 +725,24 @@ Future<BackgroundTaskOutcome> _runTaskOnce(
       }
     }
     sub = handle.events.listen((e) {
+      if (e.type == AgentEvent.kStepDelta ||
+          e.type == AgentEvent.kReasoningDelta) {
+        PerfBaselineTelemetry.instance.recordTokenDelta(
+          operationId: task.id,
+          engine: 'background',
+          channel: e.type == AgentEvent.kReasoningDelta ? 'reasoning' : 'text',
+          charLength: e.delta?.length ?? 0,
+          stepId: e.stepId,
+        );
+      } else if (e.type == AgentEvent.kToolFinished) {
+        PerfBaselineTelemetry.instance.recordToolFinished(
+          operationId: task.id,
+          toolName: e.tool ?? '',
+          durationMs: e.durationMs ?? 0,
+          outputChars: e.result?.length ?? 0,
+          isError: e.ok == false,
+        );
+      }
       // 只把"有信息量"的事件转出去（Kotlin 据此更新通知/数据库）。
       if (e.type == AgentEvent.kToolStarted) {
         steps++;
@@ -743,6 +773,11 @@ Future<BackgroundTaskOutcome> _runTaskOnce(
 
     final r = await handle.result;
     final reason = (r.failureReason ?? '').trim();
+    PerfBaselineTelemetry.instance.recordRunEnd(
+      operationId: task.id,
+      ok: reason.isEmpty && !r.cancelled,
+      cancelled: r.cancelled,
+    );
     if (reason.isNotEmpty) {
       return BackgroundTaskOutcome(ok: false, error: reason, sessionId: r.sessionId);
     }

@@ -12,6 +12,7 @@ import '../models/settings.dart';
 import 'image_viewer.dart';
 import 'file_preview.dart';
 import '../services/agent_bridge.dart';
+import '../services/custom_mode_store.dart';
 import '../services/voice_input.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
@@ -1042,15 +1043,27 @@ class _InputBarState extends State<InputBar>
                           const SizedBox(width: 8),
                           // ★ 麦克风（2026-10-28 用户令预留；2026-10-29 接真识别；
                           // 2026-10-31 接流式草稿）：点一次开始、再点一次停录。
-                          Tooltip(
-                            message: tr('语音输入'),
-                            child: _MicButton(
-                              h: h,
-                              enabled: widget.enabled,
-                              onMicTap: () => unawaited(_onMicTap()),
-                            ),
+                          // 自定义模式支持隐藏 builtin.voice_input 并在「已隐藏」恢复。
+                          ListenableBuilder(
+                            listenable: CustomModeStore.instance,
+                            builder: (_, _) {
+                              if (CustomModeStore.instance
+                                  .isBuiltinHidden('builtin.voice_input')) {
+                                return const SizedBox.shrink();
+                              }
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: Tooltip(
+                                  message: tr('语音输入'),
+                                  child: _MicButton(
+                                    h: h,
+                                    enabled: widget.enabled,
+                                    onMicTap: () => unawaited(_onMicTap()),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
-                          const SizedBox(width: 8),
                                                     _SendButton(
                             enabled: (_hasText ||
                                     widget.attachments.isNotEmpty) &&
@@ -1176,20 +1189,29 @@ class _InputBarState extends State<InputBar>
                   ),
                 ),
               ),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  setState(() => _focused = true);
-                  unawaited(_onMicTap());
+              ListenableBuilder(
+                listenable: CustomModeStore.instance,
+                builder: (_, _) {
+                  if (CustomModeStore.instance
+                      .isBuiltinHidden('builtin.voice_input')) {
+                    return const SizedBox.shrink();
+                  }
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      setState(() => _focused = true);
+                      unawaited(_onMicTap());
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Icon(
+                        Icons.mic_none_rounded,
+                        size: 22,
+                        color: h.textDim,
+                      ),
+                    ),
+                  );
                 },
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Icon(
-                    Icons.mic_none_rounded,
-                    size: 22,
-                    color: h.textDim,
-                  ),
-                ),
               ),
               const SizedBox(width: 4),
               Container(

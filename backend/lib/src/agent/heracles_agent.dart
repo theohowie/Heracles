@@ -191,6 +191,7 @@ class RunOptions {
     this.resumeFromCheckpoint = const <String, Object?>{},
     this.userSkills = const [],
     this.compaction = const CompactionConfig(),
+    this.onPerfStage,
   });
 
   final int maxTurns;
@@ -325,6 +326,9 @@ class RunOptions {
   /// 事实"并写入长期记忆。代价 = 每 run 一次小模型调用 —— opt-in，
   /// 由宿主决定是否承担。失败静默（记忆是锦上添花）。
   final bool autoExtract;
+
+  /// P01 可选性能阶段观测回调（默认 null = 零开销；仅传阶段名/耗时/计数，不含正文）。
+  final void Function(String stage, {int? durationMs, int? count})? onPerfStage;
 
   /// **自验证命令**（H3/K2，2026-10-25；默认 null = 不验证）。
   ///
@@ -2008,18 +2012,33 @@ class HeraclesAgent {
             transcript.writeln('$who：${ut.trim()}');
           }
           if (transcript.toString().trim().isNotEmpty) {
-            final facts = await extractMemories(
-              config: _config,
-              transcript: transcript.toString(),
-              client: _injectedClient,
-            );
-            for (final f in facts) {
-              // 2026-10-29：走作用域化写入 —— 默认作用域由宿主能力决定
-              // （新宿主 = session；老宿主 appendScoped 退化成 append，行为不变）。
-              // **不再直写全局**：agent 自动写全局会污染所有会话。
-              await _caps.memory!.appendScoped(
-                _caps.memory!.defaultWriteScope,
-                '[auto] $f',
+            final extractWatch = _options.onPerfStage != null
+                ? (Stopwatch()..start())
+                : null;
+            _options.onPerfStage?.call('memory_extract_start');
+            var extractedCount = 0;
+            try {
+              final facts = await extractMemories(
+                config: _config,
+                transcript: transcript.toString(),
+                client: _injectedClient,
+              );
+              extractedCount = facts.length;
+              for (final f in facts) {
+                // 2026-10-29：走作用域化写入 —— 默认作用域由宿主能力决定
+                // （新宿主 = session；老宿主 appendScoped 退化成 append，行为不变）。
+                // **不再直写全局**：agent 自动写全局会污染所有会话。
+                await _caps.memory!.appendScoped(
+                  _caps.memory!.defaultWriteScope,
+                  '[auto] $f',
+                );
+              }
+            } finally {
+              extractWatch?.stop();
+              _options.onPerfStage?.call(
+                'memory_extract_end',
+                durationMs: extractWatch?.elapsedMilliseconds,
+                count: extractedCount,
               );
             }
           }
@@ -2236,12 +2255,18 @@ class HeraclesAgent {
     final o = u.originalUsage;
     if (o is! Map) return u.promptTokens;
     int pick(String k) => (o[k] as num?)?.toInt() ?? 0;
-    // Anthropic 标志：出现 cache_read / cache_creation 即认为 input_tokens 不含缓存
+    // Anthropic 标志：出现 cache_read / cache_creation 时，若有原始 input_tokens 则从三项原始字段重建一次，
+    // 彻底避免对 ClaudeClient 已合计的 promptTokens 再次累加（V3.1 S04-01）。
     final hasAnthropicCache =
         o.containsKey('cache_read_input_tokens') ||
             o.containsKey('cache_creation_input_tokens');
     if (!hasAnthropicCache) return u.promptTokens;
-    return u.promptTokens + pick('cache_read_input_tokens') + pick('cache_creation_input_tokens');
+    if (o.containsKey('input_tokens')) {
+      return pick('input_tokens') +
+          pick('cache_read_input_tokens') +
+          pick('cache_creation_input_tokens');
+    }
+    return u.promptTokens;
   }
 
   /// 返回 `null` = 这个 provider 压根没上报缓存字段 ⇒ UI 必须显示"不可用"，

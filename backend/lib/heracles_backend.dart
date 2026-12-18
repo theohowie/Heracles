@@ -58,6 +58,15 @@ export 'src/agent/table_data.dart';
 export 'src/agent/batch_review.dart';
 export 'src/rag/repo_map.dart';
 export 'src/agent/document_write.dart';
+// ★ V3.1 Stage 04/05 (B01–B03)：统一 Token 计量、请求级事务账本、渠道价格与预算提醒
+export 'src/billing/usage_ledger.dart';
+export 'src/billing/price_book.dart';
+// ★ V3.1 Stage 06–09 (U01–U03 / X01–X05 / C01–C06)：扩展运行时、迁移备份、自定义模式与学习修复进化
+export 'src/extensions/extension_runtime.dart';
+export 'src/extensions/migration_backup.dart';
+export 'src/extensions/custom_mode_engine.dart';
+export 'src/extensions/declarative_feature_spec.dart';
+export 'src/extensions/learning_repair_evolution.dart';
 export 'src/agent/data_report.dart';
 export 'src/agent/chart_write.dart';
 export 'src/guard/privacy_redactor.dart';
