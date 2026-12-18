@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   
   <title>系统架构 - Heracles 纯 Dart 内核、沙箱 2.0 与安全边界</title>
-  <meta name="description" content="深入解析 Heracles Android AI 智能体四层架构：纯 Dart 内核（1010 项单测、59 个内核工具）、40 个 Kotlin 原生桥接文件、PRoot + 内嵌 Termux 沙箱路由与故障闭锁安全边界。" />
+  <meta name="description" content="深入解析 Heracles Android AI 智能体四层架构：纯 Dart 内核（1030 项单测、59 个内核工具）、40 个 Kotlin 原生桥接文件、PRoot + 内嵌 Termux 沙箱路由与故障闭锁安全边界。" />
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <link rel="canonical" href="https://theohowie.github.io/Heracles/zh-cn/architecture/" />
   <link rel="alternate" hreflang="en" href="https://theohowie.github.io/Heracles/architecture/" />
@@ -15,7 +15,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Heracles" />
   <meta property="og:title" content="系统架构 - Heracles 纯 Dart 内核、沙箱 2.0 与安全边界" />
-  <meta property="og:description" content="深入解析 Heracles Android AI 智能体四层架构：纯 Dart 内核（1010 项单测、59 个内核工具）、40 个 Kotlin 原生桥接文件、PRoot + 内嵌 Termux 沙箱路由与故障闭锁安全边界。" />
+  <meta property="og:description" content="深入解析 Heracles Android AI 智能体四层架构：纯 Dart 内核（1030 项单测、59 个内核工具）、40 个 Kotlin 原生桥接文件、PRoot + 内嵌 Termux 沙箱路由与故障闭锁安全边界。" />
   <meta property="og:url" content="https://theohowie.github.io/Heracles/zh-cn/architecture/" />
   <meta property="og:image" content="https://theohowie.github.io/Heracles/og-cover-zh.png" />
   <meta property="og:image:width" content="1200" />
@@ -25,10 +25,10 @@
 
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="系统架构 - Heracles 纯 Dart 内核、沙箱 2.0 与安全边界" />
-  <meta name="twitter:description" content="深入解析 Heracles Android AI 智能体四层架构：纯 Dart 内核（1010 项单测、59 个内核工具）、40 个 Kotlin 原生桥接文件、PRoot + 内嵌 Termux 沙箱路由与故障闭锁安全边界。" />
+  <meta name="twitter:description" content="深入解析 Heracles Android AI 智能体四层架构：纯 Dart 内核（1030 项单测、59 个内核工具）、40 个 Kotlin 原生桥接文件、PRoot + 内嵌 Termux 沙箱路由与故障闭锁安全边界。" />
   <meta name="twitter:image" content="https://theohowie.github.io/Heracles/og-cover-zh.png" />
 
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://theohowie.github.io/Heracles/#organization","name":"Heracles","url":"https://theohowie.github.io/Heracles/","logo":{"@type":"ImageObject","url":"https://theohowie.github.io/Heracles/logo.png"},"sameAs":["https://github.com/theohowie/Heracles","https://gitee.com/theohowie/heracles"]},{"@type":"WebSite","@id":"https://theohowie.github.io/Heracles/#website","name":"Heracles","url":"https://theohowie.github.io/Heracles/","inLanguage":["en","zh-CN"],"publisher":{"@id":"https://theohowie.github.io/Heracles/#organization"}},{"@type":"WebPage","@id":"https://theohowie.github.io/Heracles/zh-cn/architecture/#webpage","url":"https://theohowie.github.io/Heracles/zh-cn/architecture/","name":"系统架构 - Heracles 纯 Dart 内核、沙箱 2.0 与安全边界","description":"深入解析 Heracles Android AI 智能体四层架构：纯 Dart 内核（1010 项单测、59 个内核工具）、40 个 Kotlin 原生桥接文件、PRoot + 内嵌 Termux 沙箱路由与故障闭锁安全边界。","inLanguage":"zh-CN","isPartOf":{"@id":"https://theohowie.github.io/Heracles/#website"},"dateModified":"2026-12-16"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://theohowie.github.io/Heracles/"},{"@type":"ListItem","position":2,"name":"系统架构","item":"https://theohowie.github.io/Heracles/zh-cn/architecture/"}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://theohowie.github.io/Heracles/#organization","name":"Heracles","url":"https://theohowie.github.io/Heracles/","logo":{"@type":"ImageObject","url":"https://theohowie.github.io/Heracles/logo.png"},"sameAs":["https://github.com/theohowie/Heracles","https://gitee.com/theohowie/heracles"]},{"@type":"WebSite","@id":"https://theohowie.github.io/Heracles/#website","name":"Heracles","url":"https://theohowie.github.io/Heracles/","inLanguage":["en","zh-CN"],"publisher":{"@id":"https://theohowie.github.io/Heracles/#organization"}},{"@type":"WebPage","@id":"https://theohowie.github.io/Heracles/zh-cn/architecture/#webpage","url":"https://theohowie.github.io/Heracles/zh-cn/architecture/","name":"系统架构 - Heracles 纯 Dart 内核、沙箱 2.0 与安全边界","description":"深入解析 Heracles Android AI 智能体四层架构：纯 Dart 内核（1030 项单测、59 个内核工具）、40 个 Kotlin 原生桥接文件、PRoot + 内嵌 Termux 沙箱路由与故障闭锁安全边界。","inLanguage":"zh-CN","isPartOf":{"@id":"https://theohowie.github.io/Heracles/#website"},"dateModified":"2026-12-19"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://theohowie.github.io/Heracles/"},{"@type":"ListItem","position":2,"name":"系统架构","item":"https://theohowie.github.io/Heracles/zh-cn/architecture/"}]}]}</script>
 
   <link rel="icon" type="image/png" href="/Heracles/logo-96.png" />
   <link rel="apple-touch-icon" href="/Heracles/logo-180.png" />
@@ -220,7 +220,7 @@
           <a href="/Heracles/zh-cn/architecture/" hreflang="zh-CN" class="active">中</a>
           <a href="/Heracles/architecture/" hreflang="en" class="">EN</a>
         </div>
-        <a href="https://gitee.com/theohowie/heracles/releases/download/v1.1.5/Heracles-v1.1.5-arm64.apk" class="btn-primary" data-track-event="apk_download" data-track-mirror="gitee" data-track-location="subpage_header">下载 APK</a>
+        <a href="https://gitee.com/theohowie/heracles/releases/download/v1.2.0/Heracles-v1.2.0-arm64.apk" class="btn-primary" data-track-event="apk_download" data-track-mirror="gitee" data-track-location="subpage_header">下载 APK</a>
       </div>
     </div>
     <nav class="mobile-nav-bar" aria-label="快捷导航">
@@ -266,7 +266,7 @@
               <tr>
                 <td><strong>3. 纯 Dart 内核</strong></td>
                 <td class="mono">backend/ (heracles_backend)</td>
-                <td>零 Flutter / Android 依赖，集中实现 <code>HeraclesAgent</code>、<strong>59 个内核工具</strong>、三步压缩流水线、<code>RepoMap</code> 与三态门禁，由 <strong>1010 项纯 Dart 单元测试</strong>持续回归。</td>
+                <td>零 Flutter / Android 依赖，集中实现 <code>HeraclesAgent</code>、<strong>59 个内核工具</strong>、三步压缩流水线、<code>RepoMap</code> 与三态门禁，由 <strong>1030 项纯 Dart 单元测试</strong>持续回归。</td>
               </tr>
               <tr>
                 <td><strong>4. Kotlin 原生桥</strong></td>
@@ -315,12 +315,12 @@
 
       <section class="cta-panel" aria-label="下载与开源仓库">
         <div>
-          <p class="mono" style="font-size:11px;letter-spacing:0.2em;color:#ef4444;margin:0 0 6px;">HERACLES v1.1.5 · GPL-3.0 · ARM64</p>
+          <p class="mono" style="font-size:11px;letter-spacing:0.2em;color:#ef4444;margin:0 0 6px;">HERACLES v1.2.0 · GPL-3.0 · ARM64</p>
           <h2 style="color:#ffffff;margin:0;font-size:1.55rem;">在 Android 设备上体验开源 AI 智能体</h2>
-          <p>免 Root、Android 12+（API 31）、54.0 MiB 正式签名包，自带 API Key（BYOK）即可直连云端大模型。</p>
+          <p>免 Root、Android 12+（API 31）、54.2 MiB 正式签名包，自带 API Key（BYOK）即可直连云端大模型。</p>
         </div>
         <div class="cta-actions">
-          <a href="https://gitee.com/theohowie/heracles/releases/download/v1.1.5/Heracles-v1.1.5-arm64.apk" class="btn-white" data-track-event="apk_download" data-track-mirror="gitee" data-track-location="subpage_cta">下载 v1.1.5 APK（码云）</a>
+          <a href="https://gitee.com/theohowie/heracles/releases/download/v1.2.0/Heracles-v1.2.0-arm64.apk" class="btn-white" data-track-event="apk_download" data-track-mirror="gitee" data-track-location="subpage_cta">下载 v1.2.0 APK（码云）</a>
           <a href="https://github.com/theohowie/Heracles" target="_blank" rel="noopener noreferrer" class="btn-ghost" data-track-event="github_click" data-track-location="subpage_cta">GitHub ↗</a>
         </div>
       </section>
@@ -330,7 +330,7 @@
   <footer class="site-footer">
     <div class="container footer-grid">
       <div>
-        <strong style="color:var(--text);">Heracles v1.1.5</strong>
+        <strong style="color:var(--text);">Heracles v1.2.0</strong>
         <span class="mono"> · GPL-3.0</span>
         <p style="margin:6px 0 0;font-size:12px;">开源 Android AI 智能体与移动开发环境 · 纯 Dart 内核 + 沙箱 2.0 + BYOK</p>
       </div>

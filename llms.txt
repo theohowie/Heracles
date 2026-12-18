@@ -2,18 +2,18 @@
 
 > Heracles is an open-source (GPL-3.0) Android AI Agent and mobile development environment designed to bring AI-powered coding, device automation, and intelligent workflows directly to Android devices.
 >
-> Updated: 2026-12-16 | Latest Stable Release: v1.1.5 (1.1.5+59, ARM64, Android 12+, non-root) | License: GPL-3.0
+> Updated: 2026-12-19 | Latest Stable Release: v1.2.0 (1.2.0+60, ARM64, Android 12+, non-root) | License: GPL-3.0
 
 ## Official Knowledge Base (HTML)
 - [Homepage](https://theohowie.github.io/Heracles/): Interactive overview, screenshots, and quick start
 - [About & Entity Identity](https://theohowie.github.io/Heracles/about/): Canonical product definition, maintainer, license, and verified scope
-- [Architecture](https://theohowie.github.io/Heracles/architecture/): Pure Dart kernel (59 tools, 1010 tests), 40 Kotlin bridge files, Accessibility, ADB, and Sandbox 2.0
+- [Architecture](https://theohowie.github.io/Heracles/architecture/): Pure Dart kernel (59 tools, 1030 tests), 40 Kotlin bridge files, Accessibility, ADB, and Sandbox 2.0
 - [Features](https://theohowie.github.io/Heracles/features/): Verified AI coding, Android automation, BYOK multi-model, offline voice, and 59-tool inventory
 - [Documentation & Quick Start](https://theohowie.github.io/Heracles/docs/): Installation, SHA-256 verification, BYOK setup, and source build commands
 - [Compatibility & Limits](https://theohowie.github.io/Heracles/compatibility/): Android 12+ ARM64 specs, permissions, verification evidence, and known limits
 - [Security Model](https://theohowie.github.io/Heracles/security/): Android Keystore, network_security_config, fail-closed approvals, and PRoot boundary
 - [FAQ](https://theohowie.github.io/Heracles/faq/): Concise, verifiable answers to common user and developer questions
-- [Changelog](https://theohowie.github.io/Heracles/changelog/): Verified release history from v0.2.0 to v1.1.5
+- [Changelog](https://theohowie.github.io/Heracles/changelog/): Verified release history from v0.2.0 to v1.2.0
 
 ## Markdown Knowledge Resources
 - [Overview (Markdown)](https://theohowie.github.io/Heracles/docs/overview.md)
@@ -24,7 +24,7 @@
 
 ## Canonical Repository & Releases
 - GitHub Repository: https://github.com/theohowie/Heracles
-- GitHub Releases: https://github.com/theohowie/Heracles/releases/tag/v1.1.5
+- GitHub Releases: https://github.com/theohowie/Heracles/releases/tag/v1.2.0
 - Gitee Mirror: https://gitee.com/theohowie/heracles
 - Interface Contract: https://github.com/theohowie/Heracles/blob/master/docs/INTERFACE.md
 - Design System: https://github.com/theohowie/Heracles/blob/master/docs/DESIGN.md
