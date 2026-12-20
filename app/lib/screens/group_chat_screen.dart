@@ -20,6 +20,7 @@ import '../services/group_chat_store.dart';
 import '../services/settings_controller.dart';
 import '../services/voice_input.dart';
 import '../theme/app_theme.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../theme/cupertino_kit.dart';
 import '../widgets/bw_model_sheet.dart';
 import '../widgets/h_ui/h_ui.dart';
@@ -527,7 +528,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                         IconButton(
                           key: ValueKey<String>('group-delete-${r.id}'),
                           icon: Icon(
-                            Icons.delete_outline_rounded,
+                            AppIcons.trash,
                             size: 20,
                             color: h.textDim,
                           ),
@@ -547,7 +548,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
             key: const Key('group-create-room-btn'),
             label: tr('新建群聊房间'),
             variant: HButtonVariant.primary,
-            icon: Icons.add_rounded,
+            icon: AppIcons.add,
             onPressed: () {
               Navigator.of(sheetCtx).pop();
               unawaited(_createRoom());
@@ -678,7 +679,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
           HButton(
             label: tr('群聊信息与角色'),
             variant: HButtonVariant.secondary,
-            icon: Icons.groups_2_outlined,
+            icon: CupertinoIcons.person_2,
             onPressed: () {
               Navigator.of(sheetCtx).pop();
               unawaited(_openGroupInfoPage());
@@ -688,7 +689,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
           HButton(
             label: tr('切换 / 新建群聊'),
             variant: HButtonVariant.secondary,
-            icon: Icons.add_rounded,
+            icon: AppIcons.add,
             onPressed: () {
               Navigator.of(sheetCtx).pop();
               unawaited(_openRoomsSheet());
@@ -738,7 +739,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                 ),
               ),
               const SizedBox(width: 4),
-              Icon(Icons.keyboard_arrow_down_rounded,
+              Icon(AppIcons.chevronDown,
                   size: 22, color: h.textDim),
             ],
           ),
@@ -747,7 +748,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
           if (room != null)
             IconButton(
               key: const Key('group-more-btn'),
-              icon: Icon(Icons.more_horiz_rounded, size: 24, color: h.text),
+              icon: Icon(CupertinoIcons.ellipsis, size: 24, color: h.text),
               onPressed: () => unawaited(_openGroupInfoPage()),
             ),
         ],
@@ -762,7 +763,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                       key: const Key('group-empty-create-btn'),
                       label: tr('新建群聊房间'),
                       variant: HButtonVariant.primary,
-                      icon: Icons.add_rounded,
+                      icon: AppIcons.add,
                       onPressed: () => unawaited(_createRoom()),
                     ),
                   ),
@@ -779,7 +780,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                                         key: const Key('group-add-member-empty'),
                                         label: tr('添加群成员'),
                                         variant: HButtonVariant.primary,
-                                        icon: Icons.person_add_alt_1_rounded,
+                                        icon: CupertinoIcons.person_add,
                                         onPressed: () =>
                                             unawaited(_openGroupInfoPage()),
                                       )
@@ -1185,7 +1186,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                                       ),
                                       child: Icon(
                                         active
-                                            ? Icons.stop_rounded
+                                            ? CupertinoIcons.stop_fill
                                             : AppIcons.mic,
                                         size: 19,
                                         color: active ? h.bg : h.text,
@@ -1224,8 +1225,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                                   ),
                                   child: Icon(
                                     showStopIcon
-                                        ? Icons.stop_rounded
-                                        : Icons.arrow_upward_rounded,
+                                        ? CupertinoIcons.stop_fill
+                                        : AppIcons.send,
                                     size: 20,
                                     color: canAct ? h.bg : h.textFaint,
                                   ),
@@ -1251,7 +1252,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              Icons.repeat_rounded,
+                              CupertinoIcons.repeat,
                               size: 16,
                               color: h.textDim,
                             ),
@@ -1266,7 +1267,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                             ),
                             const SizedBox(width: 2),
                             Icon(
-                              Icons.keyboard_arrow_down_rounded,
+                              AppIcons.chevronDown,
                               size: 18,
                               color: h.textDim,
                             ),
@@ -1585,7 +1586,7 @@ class _GroupChatInfoPageState extends State<_GroupChatInfoPage> {
                               border: Border.all(color: h.border),
                             ),
                             child: Icon(
-                              Icons.add_rounded,
+                              AppIcons.add,
                               size: 26,
                               color: h.textDim,
                             ),

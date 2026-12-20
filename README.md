@@ -23,9 +23,9 @@ Language: [English](README_EN.md) | 中文
 
 > **Official Website / 项目官网**：https://theohowie.github.io/Heracles/ ｜ **技术知识库**：[关于](https://theohowie.github.io/Heracles/about/) · [架构](https://theohowie.github.io/Heracles/architecture/) · [功能](https://theohowie.github.io/Heracles/features/) · [文档](https://theohowie.github.io/Heracles/docs/) · [兼容性](https://theohowie.github.io/Heracles/compatibility/) · [安全模型](https://theohowie.github.io/Heracles/security/) · [FAQ](https://theohowie.github.io/Heracles/faq/) · [更新日志](https://theohowie.github.io/Heracles/changelog/) ｜ **AI 索引**：[`llms.txt`](https://theohowie.github.io/Heracles/llms.txt)
 >
-> **Latest Release / 正式版本**：**v1.2.0**（`1.2.0+60` · 2026-12-19 · `arm64-only` · Android 12+ · 自然语言自定义模式（附录 A 声明式引擎 + 试用卡片 + 动态侧边栏挂载）· 文件原生分享与 A4 PDF 导出 · 120 Hz 流式性能优化 · 精准计费账本）
+> **Latest Release / 正式版本**：**v1.2.1**（`1.2.1+61` · 2026-12-20 · `arm64-only` · Android 12+ · 组件规范收口（`SnackBar` 归零 + `BwSheetShell`）· `FriendlyError` 5xx/HTML 错误提示与国际化补齐 · 40 处 `Icons.*` 迁移 · CI 扩充与文档一致化）
 >
-> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.2.0) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.2.0) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [代码规范 `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
+> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.2.1) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.2.1) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [代码规范 `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
 
 Tip：我们鼓励贡献者为稳定性高的代码提交 PR，而不是仅将修改保留在自己的 Fork 仓库中。
 
@@ -46,13 +46,13 @@ Tip：我们鼓励贡献者为稳定性高的代码提交 PR，而不是仅将�
 | 维度 / Field | 说明 / Fact |
 |---|---|
 | **定位 / Category** | 开源 Android 移动端 AI 编程与通用执行智能体（手机/平板版 Codex / Claude Code 替代方案） |
-| **核心架构 / Architecture** | 纯 Dart 智能体内核（`backend/`，**1030 项单测**，**59 个内核工具**）+ Flutter 自适应 UI（20 页面 / 57 组件 / 50 宿主服务）+ **41 个 Kotlin 原生桥接文件**（34 bridge + 6 后台 agent + MainActivity）+ **沙箱 2.0（PRoot + Alpine + 内嵌 Termux）** |
+| **核心架构 / Architecture** | 纯 Dart 智能体内核（`backend/`，**1030 项单测**，**59 个内核工具**）+ Flutter 自适应 UI（20 页面 / 59 组件 / 51 宿主服务）+ **51 个 Kotlin 原生桥接文件**（37 bridge + 6 后台 agent + 其余宿主文件）+ **沙箱 2.0（PRoot + Alpine + 内嵌 Termux）** |
 | **模型接入 / LLM Support** | BYOK 自带密钥直连 DeepSeek、通义千问 Qwen、OpenAI 兼容、Anthropic（原生 `thinking` 思考档位映射）与 Responses 协议，支持内网 / Tailscale 自建服务与自签证书开关 |
 | **安全护栏 / Guardrails** | 工具白名单 + 三态参数门禁（放行 / 需确认 / 拒绝）+ fail-closed 审批 + API Key 仅存 Android Keystore + 本地敏感信息双向脱敏/还原开关 + 全链路错误/日志凭据脱敏 |
 | **特色能力 / Highlights** | **全新「简洁模式」主题**（单行悬浮输入聚焦展开 + 精简顶栏）、**沙箱 2.0 内嵌 Termux**（一键激活同时就绪 Alpine + Termux `pkg`/`apt`）、**沉浸式箱内交互终端**（自定义背景/字体颜色 + `color`/`clear`/`help` 命令）、**长思考与高速流式渲染优化**、**精简模式按轮次聚合工具调用**、**AI 实时主动维护全局记忆/`AGENTS.md`/`SOUL.md`**、**平板自适应三栏工作台**、**多智能体团队协作**、**多模型群聊**、**大项目 Repo-Map 索引**与**批量文件夹作业审阅汇总**、LaTeX 公式渲染、代码高亮手改保存、16:9 主题 PPTX / DOCX / A4 PDF 导出、自定义像素桌面宠物、14M 离线中文流式语音、四通道机器人联动与独立「手机操控」设置页 |
 | **许可与费用 / License** | GPL-3.0 完全开源免费，Android 12（API 31）+ ARM64 免 Root 运行 |
 
-> **v1.2.0 重点更新（2026-12-19）**：推出全新**「自定义模式」**（会话内自然语言定制 + 附录 A 通用声明式渲染引擎，零业务硬编码；会话内嵌交互式「试用卡片」隔离试算，一键保存并动态挂载至侧边栏，支持隐藏/恢复内置语音入口、统一变更记录撤销、历史版本回退与安全模式）；新增**工作区与预览页原生文件分享及 A4 分页 PDF 导出（F01/F02）**并修复保存窗口返回取消后锁死问题；落地 **120 Hz 流式文本缓冲与渲染节流优化**（真机实测 P95 = 5ms、掉帧率 0.26%）；升级**精准计费与成本账本（B01–B03）**（区分 Claude `cache_read` / `cache_creation`、上下文满载 token 口径修复）。已知边界见 [10. 已知限制与未验证](#10-已知限制与未验证)。
+> **v1.2.1 重点更新（2026-12-20）**：多视角体验与设计规范收口 —— 全库 `SnackBar` 归零（统一 `showIosToast`）、`custom_mode_screen` 弹层全面迁移 `BwSheetShell`、40 处直写 `Icons.*` 迁至 `AppIcons` / `CupertinoIcons`；升级 `FriendlyError`（新增 HTML 网关错误页与 `500/502/503/504` 归类，全部接入 `tr(...)`）并填充 `en_widgets.dart`；新增 `friendly_error_i18n_test.dart` 并扩充 CI 测试门禁（9 → 12）；同步 `README.md` / `README_EN.md` / `docs/DESIGN.md`。已知边界见 [10. 已知限制与未验证](#10-已知限制与未验证)。
 
 ---
 
@@ -163,13 +163,13 @@ Heracles 把「一个通用执行智能体」装进手机和平板：你交一�
 
 ```mermaid
 flowchart TB
-  subgraph UI["界面层 · app/lib/screens (19) · widgets (56) · theme"]
+  subgraph UI["界面层 · app/lib/screens (20) · widgets (59) · theme"]
     Chat["会话页（黑白/简洁/多主题）· 群聊 · 决策页"]
     Workbench["右侧工作台：文件 · 浏览器 · 沉浸式终端 · Git · 多智能体"]
     Settings["设置中心：通用 · 模型 · 外观 · 手机操控 · 沙箱 2.0 · 备份"]
   end
 
-  subgraph HOST["宿主服务层 · app/lib/services (47)"]
+  subgraph HOST["宿主服务层 · app/lib/services (51)"]
     AB["AgentBridge / BackgroundClient"]
     LA["LocalAgent 执行器"]
     SS["SessionStore / Checkpoint"]
@@ -187,7 +187,7 @@ flowchart TB
     CONTRACT["Contract 常量"]
   end
 
-  subgraph BRIDGE["设备桥 · Kotlin (40 个 .kt)"]
+  subgraph BRIDGE["设备桥 · Kotlin (51 个 .kt)"]
     DC["DeviceChannel / DeviceFs / WorkspaceRegistry"]
     DSH["DeviceShell / Shizuku / WirelessAdb"]
     SBR["SandboxBridge / EmbeddedTermuxRuntime"]
@@ -301,11 +301,11 @@ flowchart TD
 
 ### 6.1 安装
 
-从 [码云 Gitee Releases（国内默认）](https://gitee.com/theohowie/heracles/releases/tag/v1.1.3) 或 [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.1.3) 下载 APK，当前版本 **v1.1.3**（2026-12-15）：
+从 [码云 Gitee Releases（国内默认）](https://gitee.com/theohowie/heracles/releases/tag/v1.2.1) 或 [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.2.1) 下载 APK，当前版本 **v1.2.1**（2026-12-20）：
 
-- 码云直链：[`Heracles-v1.1.3-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk) · **51.7 MiB**（54,225,242 字节）· `versionCode 58` · **仅 arm64-v8a**
-- GitHub 直链：[`Heracles-v1.1.3-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk)
-- 校验：`sha256 = ED5DF237D5D98A1FD8557C3ED6B51BA711B85BB11F3A3B95B9633CE07C2F4FF7`
+- 码云直链：[`Heracles-v1.2.1-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.2.1/Heracles-v1.2.1-arm64.apk) · **54.2 MiB**（56,799,768 字节）· `versionCode 61` · **仅 arm64-v8a**
+- GitHub 直链：[`Heracles-v1.2.1-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.2.1/Heracles-v1.2.1-arm64.apk)
+- 校验：`sha256 = e72263dba1529ca89cc82483b34cdce54078badee01f4909ec72994de4711345`
 - 应用内更新：安装后进入 `设置 → 关于 Heracles` 可一键直达项目官网或手动检查更新，启动时也会默认从 Gitee 自动检测新版本并弹窗展示更新日志。
 
 要求 **Android 12（API 31）及以上**、**arm64（arm64-v8a）** 设备。已使用正式密钥签名（`CN=Heracles`）；从早期 debug 签名旧版升级需先卸载再安装。
@@ -363,7 +363,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 > - 同一时刻只运行一个 `flutter` 进程（避免 `build` 与 `test` 争抢 `app/.dart_tool/`）。
 > - 修改 Kotlin 原生代码后，需执行 `flutter build apk --debug` 或 `--release` 验证编译（`flutter analyze` 仅检查 Dart）。
 
-**v1.2.0 发布门禁（2026-12-19 实跑）**：`backend` `dart analyze` 零问题、核心工具预算（85 工具 / ≤35000 字符）与附录 A 声明式引擎单测全绿；`app` `flutter analyze` **No issues found!**；`typography_no_small_text_test` 2/2 与 `custom_mode_appendix_a_test` 3/3 全绿；`flutter build apk --release --target-platform android-arm64`（`1.2.0+60`）成功产出正式签名包（56,831,584 B / 54.2 MiB，SHA-256 `b7cff1c5316456d05996e6765982b74045faf9f1e1fd19cacbff7a44284985ab`）。
+**v1.2.1 发布门禁（2026-12-20 实跑）**：`app` `flutter analyze` **No issues found!**；`friendly_error_i18n_test` 4/4、`typography_no_small_text_test`、`custom_mode_appendix_a_test`、`onboarding_key_and_confirm_test` 全绿；`flutter build apk --release --target-platform android-arm64`（`1.2.1+61`）成功产出正式签名包（56,799,768 B / 54.2 MiB，SHA-256 `e72263dba1529ca89cc82483b34cdce54078badee01f4909ec72994de4711345`）。
 
 ---
 
@@ -380,15 +380,15 @@ Heracles/
 │   ├── lib/src/guard/      护栏：Shell 禁令、SSRF、隐私脱敏、密钥拦截
 │   ├── lib/src/prompt/     系统提示词、内置技能、记忆渲染
 │   ├── lib/src/rag/        Repo-Map 代码索引与工作区词法检索
-│   ├── test/               1010 项纯 Dart 单测
+│   ├── test/               1030 项纯 Dart 单测
 │   └── tool/               Headless CLI 与评测脚本
 ├── app/                    Flutter 应用（手机 + 平板自适应）
-│   ├── lib/screens/        19 个业务页面（会话/群聊/设置/沙箱 2.0/语音/自动化/MCP/技能…）
-│   ├── lib/widgets/        56 个 UI 组件（输入栏/终端/工作台/工具卡/灵动岛/代码编辑/像素宠物…）
-│   ├── lib/services/       47 个宿主服务（AgentBridge/LocalAgent/会话/记忆/沙箱/备份/语音…）
+│   ├── lib/screens/        20 个业务页面（会话/群聊/设置/自定义模式/沙箱 2.0/语音/自动化/MCP/技能…）
+│   ├── lib/widgets/        59 个 UI 组件（输入栏/终端/工作台/工具卡/灵动岛/代码编辑/像素宠物…）
+│   ├── lib/services/       51 个宿主服务（AgentBridge/LocalAgent/会话/记忆/沙箱/备份/语音…）
 │   ├── lib/theme/          5 套主题与 Cupertino 动效组件库
 │   ├── assets/voice/       内置 14M 中文流式语音模型（约 24 MB）
-│   └── android/            Android 壳 + 40 个 Kotlin 原生文件（33 bridge + 6 agent + MainActivity）
+│   └── android/            Android 壳 + 51 个 Kotlin 原生文件（37 bridge + 6 agent + 其余宿主文件）
 ├── sandbox/                端侧执行沙箱（PRoot + Alpine rootfs，见 THIRD_PARTY_NOTICES）
 ├── core/                   编排框架源码（MIT，见 core/VENDOR.md）
 ├── docs/                   对外文档：DESIGN.md · INTERFACE.md · 接口.md · CONTRIBUTING.md
@@ -422,7 +422,7 @@ Heracles/
 | 5 | **流式语音复杂场景评测** | 内置 14M 中文流式模型满足日常断网听写；强噪声、长句或方言场景可按需下载 SenseVoice 整段模型 |
 | 6 | **APK 专用构建/逆向工具默认隐藏** | `build_apk`/`apk_*` 专用封装工具默认隐藏；沙箱 T2 提供完整编译环境，可通过 shell 命令执行构建与签名 |
 | 7 | **中英文界面覆盖度** | 已支持设置页中/英文实时切换，少量长说明文案仍在持续补齐英文翻译 |
-| 8 | **历史 UI 测试收敛中** | GitHub Actions CI 覆盖 1010 项后端纯 Dart 单测 + `flutter analyze` + APK 构建；部分早期依赖旧布局假设的 UI widget 测试仍在陆续适配 |
+| 8 | **历史 UI 测试收敛中** | GitHub Actions CI 覆盖后端纯 Dart 单测 + `flutter analyze` + 核心 widget 回归 + APK 构建；部分早期依赖旧布局假设的 UI widget 测试仍在陆续适配 |
 
 ---
 

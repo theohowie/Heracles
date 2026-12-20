@@ -1,14 +1,15 @@
 // Copyright (C) 2026 The Heracles Authors
 // SPDX-License-Identifier: GPL-3.0
 //
-// **首次引导向导（4 步）**（2026-11-26 用户口述）。
+// **首次引导向导（6 步）**（2026-11-26 初版 4 步，2026-12-02 扩充为 6 步）。
 //
-// 用户原话：
-// > 启动页后点击开始，然后就是引导页第一页：沙箱激活，此页不可以跳过。
-// > 第二页选择外观，有默认选择可以直接下一步。
-// > 第三页是权限页开启，每开一项权限立马就去获取，不要假获取。
-// > （包括获取文件访问、后台运行、无障碍、悬浮窗、自启动、电池无限制），可以跳过。
-// > 第四页是语音识别，可以跳过。
+// 当前步骤顺序：
+// 1. 沙箱激活（可跳过，#03 引导减负）
+// 2. 选择外观（有默认选择，可直接下一步）
+// 3. 设置 API Key（不可跳过：没 Key 无法发起云端请求）
+// 4. 操控手机确认方式（有默认值，可跳过）
+// 5. 设备权限开启（可跳过；每开一项立即拉起真实系统授权页，不假获取）
+// 6. 语音识别（可跳过）
 //
 // ## 铁律：**不要假获取**
 //
@@ -275,9 +276,12 @@ class _OnboardingWizardState extends State<OnboardingWizard>
       final ok = await showBwConfirmSheet(
         context,
         title: tr('删除这个提供商？'),
-        message:
-            '「${provider.name.isEmpty ? "(未命名)" : provider.name}」的配置'
-            '与已保存的 API Key 都会被清除，无法恢复。',
+        message: tr(
+          '「{name}」的配置与已保存的 API Key 都会被清除，无法恢复。',
+          args: {
+            'name': provider.name.isEmpty ? tr('(未命名)') : provider.name,
+          },
+        ),
         confirmLabel: tr('删除'),
         destructive: true,
       );

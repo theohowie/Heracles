@@ -23,9 +23,9 @@ Language: English | [中文](README.md)
 
 > **Official Website**: https://theohowie.github.io/Heracles/ ｜ **Knowledge Base**: [About](https://theohowie.github.io/Heracles/about/) · [Architecture](https://theohowie.github.io/Heracles/architecture/) · [Features](https://theohowie.github.io/Heracles/features/) · [Docs](https://theohowie.github.io/Heracles/docs/) · [Compatibility](https://theohowie.github.io/Heracles/compatibility/) · [Security](https://theohowie.github.io/Heracles/security/) · [FAQ](https://theohowie.github.io/Heracles/faq/) · [Changelog](https://theohowie.github.io/Heracles/changelog/) ｜ **AI Index**: [`llms.txt`](https://theohowie.github.io/Heracles/llms.txt)
 >
-> **Latest Release**: **v1.2.0** (`1.2.0+60` · 2026-12-19 · `arm64-only` · Android 12+ · Natural-Language Custom Mode & Declarative Engine · Native File Share & A4 PDF Export · 120 Hz Streaming Optimization · Accurate Billing Ledger)
+> **Latest Release**: **v1.2.1** (`1.2.1+61` · 2026-12-20 · `arm64-only` · Android 12+ · Design-System Consolidation · `FriendlyError` 5xx/HTML & i18n · 40 `Icons.*` Migrated · CI & Docs Sync)
 >
-> ⬇️ [**Gitee Releases (default direct download in China)**](https://gitee.com/theohowie/heracles/releases/tag/v1.2.0) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.2.0) ｜ 📄 [Interface contract `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [Design language `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [Coding guidelines `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
+> ⬇️ [**Gitee Releases (default direct download in China)**](https://gitee.com/theohowie/heracles/releases/tag/v1.2.1) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.2.1) ｜ 📄 [Interface contract `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [Design language `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [Coding guidelines `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
 
 Tip: We encourage contributors to submit PRs for stable improvements rather than keeping changes only in forks.
 
@@ -52,7 +52,7 @@ Issues and Pull Requests are welcome. Before submitting code, please make sure:
 | **Highlights** | **New Minimal Mode theme** (single-line floating input expanding on focus + clean top bar), **Sandbox 2.0 with embedded Termux** (one-tap activation for Alpine + built-in Termux `pkg`/`apt`), **inline interactive terminal** (custom background/font colors + `color`/`clear`/`help`), **smoother long-thinking & fast streaming**, **per-round tool grouping in minimal view**, **real-time self-updating `MEMORY.md` / `AGENTS.md` / `SOUL.md`**, **tablet 3-pane adaptive workbench**, **multi-agent team collaboration**, **Group Chat Arena**, **Repo-Map code index** & **batch folder review**, native LaTeX math, syntax-highlighted inline code editor, 16:9 themed PPTX / DOCX / A4 PDF export, custom pixel desktop pet, bundled 14M offline Chinese streaming ASR, 4-channel bots, and dedicated Phone Control settings |
 | **License & Cost** | GPL-3.0, 100% free and open source; Android 12 (API 31)+ ARM64, rootless |
 
-> **v1.2.0 Highlights (2026-12-19)**: introduces **Custom Mode** (in-session natural-language customization powered by a generic Appendix A declarative renderer with zero business hardcoding, inline interactive Trial Cards with isolated preview storage, dynamic sidebar entry mounting, real voice-button hide/restore, unified undoable change log, version rollback, and Safe Mode); adds **native Android file sharing & paginated A4 PDF export (F01/F02)** with picker-cancel recovery; ships **120 Hz streaming buffer & render throttling optimizations** (real-device P95 = 5ms, 0.26% jank); and upgrades **billing & usage ledger accuracy (B01–B03)** (separate Claude `cache_read` / `cache_creation`, accurate prompt token accounting). Known boundaries are listed in [10. Known Limits & Unverified](#10-known-limits--unverified).
+> **v1.2.1 Highlights (2026-12-20)**: consolidates UI compliance (`SnackBar` count reduced to 0 across screens/widgets in favor of `showIosToast`, `custom_mode_screen` sheets & uninstall confirmation moved to `BwSheetShell`, 40 direct `Icons.*` calls migrated to `AppIcons`/`CupertinoIcons`); upgrades `FriendlyError` with HTML gateway page detection, `500/502/503/504` / `overloaded` classification, and full `tr(...)` localization; populates `en_widgets.dart` and expands CI regression coverage (9 → 12 test files); syncs `README.md`, `README_EN.md`, and `docs/DESIGN.md`. Known boundaries are listed in [10. Known Limits & Unverified](#10-known-limits--unverified).
 
 ---
 
@@ -133,7 +133,7 @@ Heracles puts a general-purpose execution agent on your Android phone or tablet:
 
 - **UI Layer (`app/lib/screens` · 19, `widgets` · 56, `theme`)**: Adaptive mobile/tablet views, themes, inline terminal, code editor, workbench.
 - **Host Services (`app/lib/services` · 47)**: `AgentBridge`, `LocalAgent`, `SessionStore`, `SandboxService`, `AgentDocsService`, `VoiceStream`, `BotService`, `ConfigBackupService`.
-- **Pure Dart Kernel (`backend/`)**: `HeraclesAgent`, 59 tools, 3-tier compaction, `RepoMap`, guardrails, `Contract` constants — zero Flutter/Android dependencies, 1010 unit tests passing.
+- **Pure Dart Kernel (`backend/`)**: `HeraclesAgent`, 59 tools, 3-tier compaction, `RepoMap`, guardrails, `Contract` constants — zero Flutter/Android dependencies, 1030 unit tests passing.
 - **Native Android Layer (`app/android/.../kotlin` · 40 `.kt` files)**: 33 bridge modules (including `SandboxBridge` + `EmbeddedTermuxRuntime`, `HeraclesAccessibilityService`, `DeviceFs`, `DeviceShell`, `ShizukuManager`, `WirelessAdbBridge`), 6 background agent modules, and `MainActivity`.
 
 ---
@@ -164,11 +164,11 @@ flowchart TD
 
 ### 6.1 Install
 
-Download the APK from [Gitee Releases (default in China)](https://gitee.com/theohowie/heracles/releases/tag/v1.1.3) or [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.1.3). The current version is **v1.1.3** (2026-12-15):
+Download the APK from [Gitee Releases (default in China)](https://gitee.com/theohowie/heracles/releases/tag/v1.2.1) or [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.2.1). The current version is **v1.2.1** (2026-12-20):
 
-- Gitee direct link: [`Heracles-v1.1.3-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk) · **51.7 MiB** (54,225,242 bytes) · `versionCode 58` · **arm64-v8a only**
-- GitHub direct link: [`Heracles-v1.1.3-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.1.3/Heracles-v1.1.3-arm64.apk)
-- Checksum: `sha256 = ED5DF237D5D98A1FD8557C3ED6B51BA711B85BB11F3A3B95B9633CE07C2F4FF7`
+- Gitee direct link: [`Heracles-v1.2.1-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.2.1/Heracles-v1.2.1-arm64.apk) · **54.2 MiB** (56,799,768 bytes) · `versionCode 61` · **arm64-v8a only**
+- GitHub direct link: [`Heracles-v1.2.1-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.2.1/Heracles-v1.2.1-arm64.apk)
+- Checksum: `sha256 = e72263dba1529ca89cc82483b34cdce54078badee01f4909ec72994de4711345`
 - In-app updates: Go to `Settings → About Heracles` to open the website or check for updates; the app also checks Gitee on startup.
 
 Requires **Android 12 (API 31)+** and **ARM64 (`arm64-v8a`)**. Signed with the release key (`CN=Heracles`); uninstall early debug-signed builds before upgrading.
@@ -202,7 +202,7 @@ flutter build apk --release --target-platform android-arm64
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
-**v1.2.0 Release Gate (verified 2026-12-19)**: `backend` `dart analyze` clean, tool inventory/budget & Appendix A declarative tests passing; `app` `flutter analyze` **No issues found!**; `typography_no_small_text_test` 2/2 & `custom_mode_appendix_a_test` 3/3 passing; `flutter build apk --release --target-platform android-arm64` (`1.2.0+60`) succeeded (56,831,584 B / 54.2 MiB, SHA-256 `b7cff1c5316456d05996e6765982b74045faf9f1e1fd19cacbff7a44284985ab`).
+**v1.2.1 Release Gate (verified 2026-12-20)**: `app` `flutter analyze` **No issues found!**; `friendly_error_i18n_test` 4/4, `typography_no_small_text_test`, `custom_mode_appendix_a_test`, and `onboarding_key_and_confirm_test` passing; `flutter build apk --release --target-platform android-arm64` (`1.2.1+61`) succeeded (56,799,768 B / 54.2 MiB, SHA-256 `e72263dba1529ca89cc82483b34cdce54078badee01f4909ec72994de4711345`).
 
 ---
 
@@ -210,8 +210,8 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 
 ```
 Heracles/
-├── backend/                Pure Dart kernel (no Flutter/Android deps; 59 tools, 1010 tests)
-├── app/                    Flutter app (19 screens, 56 widgets, 47 services, 40 Kotlin files)
+├── backend/                Pure Dart kernel (no Flutter/Android deps; 59 tools, 1030 tests)
+├── app/                    Flutter app (20 screens, 59 widgets, 51 services, 51 Kotlin files)
 ├── sandbox/                On-device PRoot + Alpine sandbox runtime
 ├── core/                   Vendored orchestration framework (MIT)
 ├── docs/                   Public docs: DESIGN.md · INTERFACE.md · 接口.md · CONTRIBUTING.md
@@ -243,7 +243,7 @@ Heracles/
 | 5 | **Streaming ASR benchmarks** | Bundled 14M Chinese streaming model works offline; optional SenseVoice is recommended for noisy or long-form speech |
 | 6 | **Dedicated APK tools hidden** | `build_apk`/`apk_*` wrapper tools are hidden by default; manual shell build/sign works in Sandbox T2 |
 | 7 | **English UI coverage** | Live ZH/EN switching is supported; a few long descriptions are still being translated |
-| 8 | **Legacy UI tests** | GitHub Actions CI covers all 1010 backend tests + `flutter analyze` + APK build; older widget tests are being converged |
+| 8 | **Legacy UI tests** | GitHub Actions CI covers backend tests + `flutter analyze` + core widget regressions + APK build; older widget tests are being converged |
 
 ---
 

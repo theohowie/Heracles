@@ -2,8 +2,11 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../i18n/l10n.dart';
 import '../services/custom_mode_store.dart';
 import '../theme/app_theme.dart';
+import '../theme/cupertino_kit.dart';
+import '../widgets/bw_approval.dart';
 import '../widgets/declarative_feature_view.dart';
 
 /// 自定义模式管理页（严格遵循 08-customization.md + 附录 A，零业务硬编码）。
@@ -50,11 +53,7 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
 
   void _toast(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(text, style: const TextStyle(fontSize: kBodySize)),
-      ),
-    );
+    showIosToast(context, text);
   }
 
   void _enterChatCustomMode({String? editingFeatureId}) {
@@ -73,51 +72,43 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: h.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              18,
-              18,
-              18,
-              MediaQuery.of(ctx).viewInsets.bottom + 24,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    '导入声明式功能清单',
-                    style: TextStyle(
-                      fontSize: kTitleSize,
-                      fontWeight: FontWeight.w600,
-                      color: h.text,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: ctrl,
-                    maxLines: 6,
-                    style: TextStyle(fontSize: kBodySize, color: h.text),
-                    decoration: InputDecoration(
-                      hintText: '粘贴 JSON 清单',
-                      hintStyle: TextStyle(
-                        fontSize: kBodySize,
-                        color: h.textFaint,
-                      ),
-                      filled: true,
-                      fillColor: h.surfaceAlt,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide(color: h.border),
+      backgroundColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(),
+      builder: (ctx) => BwSheetShell(
+        onDismissRequest: () => Navigator.of(ctx).pop(),
+        title: tr('导入声明式功能清单'),
+        child: StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                18,
+                8,
+                18,
+                MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: ctrl,
+                      maxLines: 6,
+                      style: TextStyle(fontSize: kBodySize, color: h.text),
+                      decoration: InputDecoration(
+                        hintText: tr('粘贴 JSON 清单'),
+                        hintStyle: TextStyle(
+                          fontSize: kBodySize,
+                          color: h.textFaint,
+                        ),
+                        filled: true,
+                        fillColor: h.surfaceAlt,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide(color: h.border),
+                        ),
                       ),
                     ),
-                  ),
                   if (parseErr != null) ...[
                     const SizedBox(height: 8),
                     Text(
@@ -138,7 +129,7 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
                       final d = _store.importDraftFromJson(ctrl.text);
                       setSheetState(() {
                         if (d == null) {
-                          parseErr = 'JSON 格式无效';
+                          parseErr = tr('JSON 格式无效');
                           previewDraft = null;
                         } else {
                           parseErr = null;
@@ -146,9 +137,9 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
                         }
                       });
                     },
-                    child: const Text(
-                      '解析并试用',
-                      style: TextStyle(fontSize: kBodySize),
+                    child: Text(
+                      tr('解析并试用'),
+                      style: const TextStyle(fontSize: kBodySize),
                     ),
                   ),
                   if (previewDraft != null)
@@ -157,7 +148,8 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
               ),
             ),
           );
-        },
+          },
+        ),
       ),
     );
     ctrl.dispose();
@@ -166,40 +158,66 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
   Future<void> _confirmUninstall(InstalledDeclarativeFeature feat) async {
     final h = Hue.of(context);
     var clearData = false;
-    final ok = await showDialog<bool>(
+    final ok = await showModalBottomSheet<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          backgroundColor: h.surface,
-          title: Text(
-            '卸载「${feat.spec.title}」',
-            style: TextStyle(fontSize: kTitleSize, color: h.text),
-          ),
-          content: CheckboxListTile(
-            value: clearData,
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              '同时清除该功能数据',
-              style: TextStyle(fontSize: kBodySize, color: h.text),
-            ),
-            onChanged: (v) => setDlg(() => clearData = v == true),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(
-                '取消',
-                style: TextStyle(fontSize: kBodySize, color: h.textDim),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(),
+      builder: (ctx) => BwSheetShell(
+        onDismissRequest: () => Navigator.of(ctx).pop(false),
+        title: tr('卸载「{name}」', args: {'name': feat.spec.title}),
+        child: StatefulBuilder(
+          builder: (ctx, setSheetState) => SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 4, 18, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  CheckboxListTile(
+                    value: clearData,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      tr('同时清除该功能数据'),
+                      style: TextStyle(fontSize: kBodySize, color: h.text),
+                    ),
+                    onChanged: (v) => setSheetState(() => clearData = v == true),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextButton(
+                          onPressed: () => Navigator.of(ctx).pop(false),
+                          child: Text(
+                            tr('取消'),
+                            style: TextStyle(fontSize: kBodySize, color: h.textDim),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: HColors.error,
+                          ),
+                          onPressed: () => Navigator.of(ctx).pop(true),
+                          child: Text(
+                            tr('卸载'),
+                            style: const TextStyle(
+                              fontSize: kBodySize,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text(
-                '卸载',
-                style: TextStyle(fontSize: kBodySize, color: Color(0xFFD93025)),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -209,42 +227,32 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
   }
 
   void _openPreferencesSheet(InstalledDeclarativeFeature feat) {
-    final h = Hue.of(context);
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: h.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
-        child: ListenableBuilder(
-          listenable: _store,
-          builder: (_, _) {
-            final latest = _store.featureById(feat.spec.id) ?? feat;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '${latest.spec.title} · 偏好',
-                  style: TextStyle(
-                    fontSize: kTitleSize,
-                    fontWeight: FontWeight.w600,
-                    color: h.text,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                DeclarativeFeatureView(
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(),
+      builder: (ctx) => BwSheetShell(
+        onDismissRequest: () => Navigator.of(ctx).pop(),
+        title: tr('{name} · 偏好', args: {'name': feat.spec.title}),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: ListenableBuilder(
+              listenable: _store,
+              builder: (_, _) {
+                final latest = _store.featureById(feat.spec.id) ?? feat;
+                return DeclarativeFeatureView(
                   spec: latest.spec,
                   viewId: 'preferences',
                   settings: latest.settings,
                   onSettingChanged: (k, v) =>
                       _store.updateFeatureSetting(latest.spec.id, k, v),
-                ),
-              ],
-            );
-          },
+                );
+              },
+            ),
+          ),
         ),
       ),
     );

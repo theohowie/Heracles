@@ -9,11 +9,13 @@
 
 import 'dart:convert';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../i18n/l10n.dart';
 import '../theme/app_theme.dart';
+import '../theme/cupertino_kit.dart';
 import 'h_ui/h_ui.dart';
 import 'tool_call_card.dart' show MarkdownLite;
 
@@ -330,7 +332,7 @@ class _SubAgentTeamSheetBody extends StatelessWidget {
             // ---- 团队成员分区（主智能体 Lead + 子智能体）----
             Row(
               children: [
-                Icon(Icons.groups_outlined, size: 18, color: h.textDim),
+                Icon(CupertinoIcons.person_2, size: 18, color: h.textDim),
                 const SizedBox(width: 8),
                 Text(
                   tr('团队成员'),
@@ -436,7 +438,7 @@ class _SubAgentTeamSheetBody extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Icon(
-                      Icons.chevron_right_rounded,
+                      AppIcons.chevronRight,
                       size: 18,
                       color: h.textFaint,
                     ),
@@ -541,7 +543,7 @@ class _SubAgentTeamSheetBody extends StatelessWidget {
                       ),
                       const SizedBox(width: 4),
                       Icon(
-                        Icons.chevron_right_rounded,
+                        AppIcons.chevronRight,
                         size: 18,
                         color: h.textFaint,
                       ),
@@ -555,7 +557,7 @@ class _SubAgentTeamSheetBody extends StatelessWidget {
               const SizedBox(height: HSpace.md),
               Row(
                 children: [
-                  Icon(Icons.checklist_rounded, size: 18, color: h.textDim),
+                  Icon(CupertinoIcons.list_bullet, size: 18, color: h.textDim),
                   const SizedBox(width: 8),
                   Text(
                     tr('共享任务'),
@@ -584,12 +586,12 @@ class _SubAgentTeamSheetBody extends StatelessWidget {
                     children: [
                       Icon(
                         sharedCancelled.contains(i)
-                            ? Icons.remove_circle_outline_rounded
+                            ? CupertinoIcons.minus_circle
                             : (i < sharedDone
-                                ? Icons.check_circle_rounded
+                                ? CupertinoIcons.checkmark_circle_fill
                                 : (i == sharedActive
-                                    ? Icons.radio_button_checked_rounded
-                                    : Icons.radio_button_unchecked_rounded)),
+                                    ? CupertinoIcons.smallcircle_fill_circle
+                                    : CupertinoIcons.circle)),
                         size: 18,
                         color: i < sharedDone
                             ? const Color(0xFF22C55E)
@@ -672,7 +674,7 @@ class SubAgentDelegationCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(HRadius.sm),
                     border: Border.all(color: h.border),
                   ),
-                  child: Icon(Icons.hub_outlined, size: 16, color: h.text),
+                  child: Icon(CupertinoIcons.square_grid_2x2, size: 16, color: h.text),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -697,8 +699,8 @@ class SubAgentDelegationCard extends StatelessWidget {
                 else
                   Icon(
                     items.isNotEmpty
-                        ? Icons.chevron_right_rounded
-                        : Icons.check_rounded,
+                        ? AppIcons.chevronRight
+                        : AppIcons.check,
                     size: 18,
                     color: h.textDim,
                   ),
@@ -791,7 +793,7 @@ class SubAgentDelegationCard extends StatelessWidget {
                             ),
                           const SizedBox(width: 4),
                           Icon(
-                            Icons.chevron_right_rounded,
+                            AppIcons.chevronRight,
                             size: 18,
                             color: h.textFaint,
                           ),
@@ -1018,7 +1020,7 @@ class _SubAgentGroupCardState extends State<SubAgentGroupCard> {
             onTap: () => setState(() => _collapsed = !_collapsed),
             child: Row(
               children: [
-                Icon(Icons.hub_outlined, size: 18, color: h.text),
+                Icon(CupertinoIcons.square_grid_2x2, size: 18, color: h.text),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -1034,8 +1036,8 @@ class _SubAgentGroupCardState extends State<SubAgentGroupCard> {
                 ),
                 Icon(
                   _collapsed
-                      ? Icons.expand_less_rounded
-                      : Icons.expand_more_rounded,
+                      ? AppIcons.chevronUp
+                      : AppIcons.chevronDown,
                   size: 20,
                   color: h.textDim,
                 ),
@@ -1048,7 +1050,7 @@ class _SubAgentGroupCardState extends State<SubAgentGroupCard> {
                     child: Padding(
                       padding: const EdgeInsets.all(2),
                       child: Icon(
-                        Icons.close_rounded,
+                        AppIcons.close,
                         size: 18,
                         color: h.textDim,
                       ),
@@ -1154,7 +1156,7 @@ class _SubAgentGroupCardState extends State<SubAgentGroupCard> {
                             ),
                           const SizedBox(width: 4),
                           Icon(
-                            Icons.chevron_right_rounded,
+                            AppIcons.chevronRight,
                             size: 18,
                             color: h.textFaint,
                           ),
@@ -1276,8 +1278,8 @@ class _SubAgentDetailBodyState extends State<_SubAgentDetailBody> {
                       ),
                       Icon(
                         _thoughtExpanded
-                            ? Icons.expand_less_rounded
-                            : Icons.expand_more_rounded,
+                            ? AppIcons.chevronUp
+                            : AppIcons.chevronDown,
                         size: 18,
                         color: h.textDim,
                       ),
@@ -1378,7 +1380,7 @@ class _SubAgentDetailBodyState extends State<_SubAgentDetailBody> {
               IconButton(
                 key: const Key('subagent-direct-chat-send'),
                 onPressed: () => _submit(item),
-                icon: Icon(Icons.send_rounded, color: h.text),
+                icon: Icon(AppIcons.send, color: h.text),
               ),
             ],
           ),

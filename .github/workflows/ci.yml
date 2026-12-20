@@ -55,6 +55,9 @@ jobs:
         run: |
           flutter test \
             test/typography_no_small_text_test.dart \
+            test/friendly_error_i18n_test.dart \
+            test/custom_mode_appendix_a_test.dart \
+            test/onboarding_key_and_confirm_test.dart \
             test/tablet_adaptive_layout_test.dart \
             test/p1_default_workspace_bootstrap_test.dart \
             test/p2_developer_mode_test.dart \

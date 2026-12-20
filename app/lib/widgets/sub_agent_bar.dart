@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:heracles_backend/sub_agent.dart' as hsr;
 
+import '../i18n/l10n.dart';
 import '../services/sub_agent_controller.dart';
+import '../theme/cupertino_kit.dart';
 
 class SubAgentBar extends StatefulWidget {
   const SubAgentBar({
@@ -162,9 +165,10 @@ class _SubAgentBarState extends State<SubAgentBar> {
       await controller.command(a['root_agent_id'] as String, action, id, text);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
+        showIosToast(
           context,
-        ).showSnackBar(SnackBar(content: Text('操作失败 $e')));
+          tr('操作失败 {err}', args: {'err': '$e'}),
+        );
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -177,9 +181,7 @@ class _SubAgentBarState extends State<SubAgentBar> {
       data = await controller.details(a['id'] as String);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('无法读取任务详情，请重新打开会话。')));
+        showIosToast(context, tr('无法读取任务详情，请重新打开会话。'));
       }
       return;
     }
@@ -278,7 +280,7 @@ class _SubAgentBarState extends State<SubAgentBar> {
               child: Row(
                 children: [
                   Icon(
-                    expanded ? Icons.expand_less : Icons.expand_more,
+                    expanded ? AppIcons.chevronUp : AppIcons.chevronDown,
                     size: 18,
                   ),
                   Expanded(
@@ -290,17 +292,17 @@ class _SubAgentBarState extends State<SubAgentBar> {
                   if (queue.isNotEmpty)
                     Badge(
                       label: Text('${queue.length}'),
-                      child: const Icon(Icons.approval_outlined),
+                      child: const Icon(AppIcons.shield),
                     ),
                   if (failedRoots.isNotEmpty || interruptedRoots.isNotEmpty)
                     Icon(
-                      Icons.error_outline,
+                      AppIcons.error,
                       color: colors.error,
                       semanticLabel: '汇总失败',
                     ),
                   const SizedBox(width: 12),
                   Icon(
-                    Icons.notifications_outlined,
+                    CupertinoIcons.bell,
                     size: 17,
                     color: data['foreground'] == true
                         ? colors.primary
@@ -417,7 +419,7 @@ class _SubAgentBarState extends State<SubAgentBar> {
         for (final failed in agents.where((a) => a['status'] == 'FAILED'))
           TextButton.icon(
             onPressed: () => details(failed),
-            icon: const Icon(Icons.error_outline),
+            icon: const Icon(AppIcons.error),
             label: Text(
               "查看失败节点 · ${failed['objective']}",
               maxLines: 1,
@@ -481,7 +483,7 @@ class _SubAgentBarState extends State<SubAgentBar> {
         ),
       ),
       trailing: state.terminal
-          ? const Icon(Icons.chevron_right)
+          ? const Icon(AppIcons.chevronRight)
           : PopupMenuButton<String>(
               enabled: !busy,
               onSelected: (v) => act(a, v),
