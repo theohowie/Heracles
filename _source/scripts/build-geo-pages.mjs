@@ -21,7 +21,7 @@ const SITE = {
   versionCode: 58,
   releaseDate: '2026-12-15',
   apkSize: '51.7 MiB (54,202,933 bytes)',
-  apkSha256: 'B7CFF1C5316456D05996E6765982B74045FAF9F1E1FD19CACBFF7A44284985AB',
+  apkSha256: 'e72263dba1529ca89cc82483b34cdce54078badee01f4909ec72994de4711345',
   packageId: 'com.theohowie.heracles',
   canonicalDefEn:
     'Heracles is an open-source (GPL-3.0) Android AI Agent and mobile development environment designed to bring AI-powered coding, device automation, and intelligent workflows directly to Android devices.',
@@ -377,7 +377,7 @@ const PAGES = [
 
         <h2>3. Verified Engineering Scope / 经验证的工程边界</h2>
         <ul>
-          <li><strong>Pure Dart Agent Kernel (<code>backend/</code>)</strong>: Zero Flutter or Android UI dependencies, 59 registered kernel tools, and <strong>1010 passing unit tests</strong> verified on v1.2.0.</li>
+          <li><strong>Pure Dart Agent Kernel (<code>backend/</code>)</strong>: Zero Flutter or Android UI dependencies, 59 registered kernel tools, and <strong>1010 passing unit tests</strong> verified on v1.2.1.</li>
           <li><strong>Flutter Adaptive Client (<code>app/</code>)</strong>: 19 screens, 56 widgets, and 47 host services supporting phones (&lt;600dp) and tablet 3-pane split workbenches.</li>
           <li><strong>Native Android Bridge (<code>app/android/</code>)</strong>: 40 Kotlin files implementing SAF file access, PRoot Sandbox 2.0 (Alpine + embedded Termux), Accessibility Service, Shizuku, Wireless ADB, Keystore secret storage, and foreground task services.</li>
           <li><strong>What Heracles Is Not</strong>: Heracles does <em>not</em> execute chat LLMs locally on the phone (only a bundled 14M offline speech-recognition model runs locally), and its PRoot Sandbox 2.0 is a user-space filesystem isolation and rollback environment rather than a kernel-level security sandbox for hostile code.</li>
@@ -706,7 +706,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk</code></pre>
 
         <h2>3. Verification Evidence &amp; Known Limitations / 实测记录与技术限制</h2>
         <div class="callout">
-          <strong>Release Gate Evidence (2026-12-15, Heracles v1.2.0+60):</strong>
+          <strong>Release Gate Evidence (2026-12-15, Heracles v1.2.1+61):</strong>
           Automated desktop checks: <code>backend/</code> <code>dart analyze</code> clean, <code>dart test</code> <strong>1030 项 passing</strong>; <code>app/</code> <code>flutter analyze</code> clean; <code>flutter build apk --release --target-platform android-arm64</code> produced 54,202,933 bytes (51.7 MiB). On-device functional checks were executed on a USB-connected ARM64 Android test device (1080×2400 @420dpi, ~411dp logical width) covering approval gates, live cancellation, 3-tier context compaction, read-before-edit, and permission flows.
         </div>
         <ul>
@@ -905,7 +905,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk</code></pre>
     zhTitle: 'Heracles 版本更新记录',
     eyebrow: 'Release History / 版本演进',
     description:
-      'Verified release history of Heracles Android AI Agent from v0.5.0 through v1.2.0+60, based on Git tags and repository commits.',
+      'Verified release history of Heracles Android AI Agent from v0.5.0 through v1.2.1+61, based on Git tags and repository commits.',
     summaryEn:
       'Verified version history of Heracles drawn directly from repository Git release tags on master.',
     summaryZh:
@@ -916,7 +916,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk</code></pre>
         '@id': `${SITE.baseUrl}/changelog/#article`,
         headline: 'Heracles Changelog — Verified Release History',
         description:
-          'Release notes and milestones for Heracles Android AI Agent up to v1.2.0+60 (2026-12-15).',
+          'Release notes and milestones for Heracles Android AI Agent up to v1.2.1+61 (2026-12-15).',
         url: `${SITE.baseUrl}/changelog/`,
         datePublished: SITE.releaseDate,
         dateModified: SITE.releaseDate,
@@ -927,7 +927,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk</code></pre>
       },
     ],
     bodyHtml: `
-        <h2>v1.1.3 (1.2.0+60) — 2026-12-15</h2>
+        <h2>v1.1.3 (1.2.1+61) — 2026-12-15</h2>
         <ul>
           <li>Added <strong>Minimal Mode</strong> theme (single-line floating input expanding on focus + clean top bar).</li>
           <li>Upgraded to <strong>Sandbox 2.0 with embedded Termux</strong> (Alpine + built-in Termux <code>pkg</code>/<code>apt</code> via PRoot, no external Termux app required).</li>

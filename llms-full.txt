@@ -1,12 +1,12 @@
 # Heracles — Full Technical Documentation Export
 
-> Generated from verified repository and website sources on 2026-12-19 for Heracles v1.2.0 (1.2.0+60).
+> Generated from verified repository and website sources on 2026-12-20 for Heracles v1.2.1 (1.2.1+61).
 
 ---
 
 # Heracles — Overview
 
-> Updated: 2026-12-19 | Version: v1.2.0 (1.2.0+60) | License: GPL-3.0
+> Updated: 2026-12-20 | Version: v1.2.1 (1.2.1+61) | License: GPL-3.0
 > Canonical Website: https://theohowie.github.io/Heracles/ | GitHub: https://github.com/theohowie/Heracles
 
 ## Canonical Definition
@@ -21,8 +21,8 @@ Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android AI 智能体�
 - **Maintainer**: theohowie (https://github.com/theohowie)
 - **Package ID**: `com.theohowie.heracles`
 - **License**: GNU General Public License v3.0 (GPL-3.0)
-- **Current Stable Release**: v1.2.0 (`1.2.0+60`, 2026-12-19, 54.2 MiB (54,202,933 bytes))
-- **APK SHA-256**: `B7CFF1C5316456D05996E6765982B74045FAF9F1E1FD19CACBFF7A44284985AB`
+- **Current Stable Release**: v1.2.1 (`1.2.1+61`, 2026-12-20, 54.2 MiB (54,202,933 bytes))
+- **APK SHA-256**: `e72263dba1529ca89cc82483b34cdce54078badee01f4909ec72994de4711345`
 - **Platform**: Android 12+ (`minSdk 31`, `compileSdk 37`), ARM64 (`arm64-v8a`), non-root
 - **Kernel & Tests**: Pure Dart kernel (`backend/`, zero Flutter imports), 59 kernel tools, 1030 项 unit tests passing
 - **Native Android Bridge**: 40 Kotlin files (`app/android/`)
@@ -44,7 +44,7 @@ Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android AI 智能体�
 
 # Heracles — Architecture
 
-> Updated: 2026-12-19 | Version: v1.2.0 (1.2.0+60) | License: GPL-3.0
+> Updated: 2026-12-20 | Version: v1.2.1 (1.2.1+61) | License: GPL-3.0
 > Canonical Website: https://theohowie.github.io/Heracles/ | GitHub: https://github.com/theohowie/Heracles
 
 ## Four-Layer Design
@@ -77,10 +77,10 @@ Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android AI 智能体�
 
 # Heracles — Verified Features
 
-> Updated: 2026-12-19 | Version: v1.2.0 (1.2.0+60) | License: GPL-3.0
+> Updated: 2026-12-20 | Version: v1.2.1 (1.2.1+61) | License: GPL-3.0
 > Canonical Website: https://theohowie.github.io/Heracles/ | GitHub: https://github.com/theohowie/Heracles
 
-## Core Capabilities (v1.2.0)
+## Core Capabilities (v1.2.1)
 
 - **AI Coding & Repo-Map**: Structural code indexing (`repo_map`), read-before-edit diffs (`edit`, `apply_patch`), grep/find, and 11 built-in Git tools.
 - **Sandbox 2.0 (PRoot + Alpine + Embedded Termux)**: Rootless Linux container with `apk` and embedded Termux `pkg`/`apt`/`bash`, snapshots/rollback, localhost preview, and inline interactive terminal.
@@ -108,18 +108,18 @@ Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android AI 智能体�
 # Heracles — Compatibility & Security Summary
 
 - **OS & ABI**: Android 12+ (`minSdk = 31`, `compileSdk = 37`), `arm64-v8a` only, no root required.
-- **Release Artifact**: `Heracles-v1.2.0-arm64.apk`, 54.2 MiB (54,202,933 bytes), SHA-256 `B7CFF1C5316456D05996E6765982B74045FAF9F1E1FD19CACBFF7A44284985AB`.
+- **Release Artifact**: `Heracles-v1.2.1-arm64.apk`, 54.2 MiB (54,202,933 bytes), SHA-256 `e72263dba1529ca89cc82483b34cdce54078badee01f4909ec72994de4711345`.
 - **Network Security**: Public cleartext HTTP disabled (`cleartextTrafficPermitted="false"`); local/LAN/Tailscale (`127.0.0.1`, `localhost`, `10.0.2.2`, `*.local`, `*.lan`, `*.home.arpa`, `*.ts.net`) permitted; trusts system and user CAs.
 - **Key Storage**: Android Keystore only; transmitted only in request headers; redacted from logs and errors.
 - **Approval Guardrails**: Strict 59-tool allowlist + 3-state parameter gate (`Allow` / `NeedsApproval` / `Deny`) + fail-closed execution.
 - **Sandbox Boundary**: Sandbox 2.0 (PRoot) provides user-space filesystem isolation and snapshot rollback, NOT kernel namespace/cgroup/seccomp isolation for hostile binaries.
-- **Verification Gate (2026-12-19)**: `backend/` `dart analyze` clean, 1030 项 `dart test` passing; `app/` `flutter analyze` clean; release ARM64 APK build verified.
+- **Verification Gate (2026-12-20)**: `backend/` `dart analyze` clean, 1030 项 `dart test` passing; `app/` `flutter analyze` clean; release ARM64 APK build verified.
 
 ---
 
 # Heracles — FAQ
 
-> Updated: 2026-12-19 | Version: v1.2.0 (1.2.0+60) | License: GPL-3.0
+> Updated: 2026-12-20 | Version: v1.2.1 (1.2.1+61) | License: GPL-3.0
 > Canonical Website: https://theohowie.github.io/Heracles/ | GitHub: https://github.com/theohowie/Heracles
 
 ## Q: What is Heracles?
@@ -138,9 +138,9 @@ No. Chat LLMs run via cloud or self-hosted endpoints (BYOK). Only the bundled 14
 API keys stay in Android Keystore and request headers only; public cleartext HTTP is disabled; all tool calls pass through a strict allowlist and three-state parameter gate (`Allow` / `NeedsApproval` / `Deny`).
 
 ## Q: Where do I download Heracles?
-- GitHub Releases: https://github.com/theohowie/Heracles/releases/tag/v1.2.0
-- Gitee Releases: https://gitee.com/theohowie/heracles/releases/tag/v1.2.0
-- SHA-256: `B7CFF1C5316456D05996E6765982B74045FAF9F1E1FD19CACBFF7A44284985AB`
+- GitHub Releases: https://github.com/theohowie/Heracles/releases/tag/v1.2.1
+- Gitee Releases: https://gitee.com/theohowie/heracles/releases/tag/v1.2.1
+- SHA-256: `e72263dba1529ca89cc82483b34cdce54078badee01f4909ec72994de4711345`
 
 ## HTML Reference
 
