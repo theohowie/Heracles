@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   
   <title>Architecture - Heracles Android AI Agent Runtime &amp; Guardrails</title>
-  <meta name="description" content="Deep dive into Heracles Android AI Agent architecture: pure Dart agent kernel (1010 unit tests), 40 Kotlin native bridges, PRoot + Termux Sandbox 2.0, append-only JSONL sessions, and fail-closed security boundaries." />
+  <meta name="description" content="Deep dive into Heracles Android AI Agent architecture: pure Dart agent kernel (1,033 unit tests), 51 Kotlin native bridges, PRoot + Termux Sandbox 2.0, append-only JSONL sessions, and fail-closed security boundaries." />
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <link rel="canonical" href="https://theohowie.github.io/Heracles/architecture/" />
   <link rel="alternate" hreflang="en" href="https://theohowie.github.io/Heracles/architecture/" />
@@ -15,7 +15,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Heracles" />
   <meta property="og:title" content="Architecture - Heracles Android AI Agent Runtime &amp; Guardrails" />
-  <meta property="og:description" content="Deep dive into Heracles Android AI Agent architecture: pure Dart agent kernel (1010 unit tests), 40 Kotlin native bridges, PRoot + Termux Sandbox 2.0, append-only JSONL sessions, and fail-closed security boundaries." />
+  <meta property="og:description" content="Deep dive into Heracles Android AI Agent architecture: pure Dart agent kernel (1,033 unit tests), 51 Kotlin native bridges, PRoot + Termux Sandbox 2.0, append-only JSONL sessions, and fail-closed security boundaries." />
   <meta property="og:url" content="https://theohowie.github.io/Heracles/architecture/" />
   <meta property="og:image" content="https://theohowie.github.io/Heracles/og-cover.png" />
   <meta property="og:image:width" content="1200" />
@@ -25,10 +25,10 @@
 
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Architecture - Heracles Android AI Agent Runtime &amp; Guardrails" />
-  <meta name="twitter:description" content="Deep dive into Heracles Android AI Agent architecture: pure Dart agent kernel (1010 unit tests), 40 Kotlin native bridges, PRoot + Termux Sandbox 2.0, append-only JSONL sessions, and fail-closed security boundaries." />
+  <meta name="twitter:description" content="Deep dive into Heracles Android AI Agent architecture: pure Dart agent kernel (1,033 unit tests), 51 Kotlin native bridges, PRoot + Termux Sandbox 2.0, append-only JSONL sessions, and fail-closed security boundaries." />
   <meta name="twitter:image" content="https://theohowie.github.io/Heracles/og-cover.png" />
 
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://theohowie.github.io/Heracles/#organization","name":"Heracles","url":"https://theohowie.github.io/Heracles/","logo":{"@type":"ImageObject","url":"https://theohowie.github.io/Heracles/logo.png"},"sameAs":["https://github.com/theohowie/Heracles","https://gitee.com/theohowie/heracles"]},{"@type":"WebSite","@id":"https://theohowie.github.io/Heracles/#website","name":"Heracles","url":"https://theohowie.github.io/Heracles/","inLanguage":["en","zh-CN"],"publisher":{"@id":"https://theohowie.github.io/Heracles/#organization"}},{"@type":"WebPage","@id":"https://theohowie.github.io/Heracles/architecture/#webpage","url":"https://theohowie.github.io/Heracles/architecture/","name":"Architecture - Heracles Android AI Agent Runtime & Guardrails","description":"Deep dive into Heracles Android AI Agent architecture: pure Dart agent kernel (1010 unit tests), 40 Kotlin native bridges, PRoot + Termux Sandbox 2.0, append-only JSONL sessions, and fail-closed security boundaries.","inLanguage":"en","isPartOf":{"@id":"https://theohowie.github.io/Heracles/#website"},"dateModified":"2026-12-20"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://theohowie.github.io/Heracles/en/"},{"@type":"ListItem","position":2,"name":"Architecture","item":"https://theohowie.github.io/Heracles/architecture/"}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://theohowie.github.io/Heracles/#organization","name":"Heracles","url":"https://theohowie.github.io/Heracles/","logo":{"@type":"ImageObject","url":"https://theohowie.github.io/Heracles/logo.png"},"sameAs":["https://github.com/theohowie/Heracles","https://gitee.com/theohowie/heracles"],"contactPoint":{"@type":"ContactPoint","contactType":"technical support","url":"https://github.com/theohowie/Heracles/issues"}},{"@type":"WebSite","@id":"https://theohowie.github.io/Heracles/#website","name":"Heracles","url":"https://theohowie.github.io/Heracles/","inLanguage":["en","zh-CN"],"publisher":{"@id":"https://theohowie.github.io/Heracles/#organization"}},{"@type":"WebPage","@id":"https://theohowie.github.io/Heracles/architecture/#webpage","url":"https://theohowie.github.io/Heracles/architecture/","name":"Architecture - Heracles Android AI Agent Runtime & Guardrails","description":"Deep dive into Heracles Android AI Agent architecture: pure Dart agent kernel (1,033 unit tests), 51 Kotlin native bridges, PRoot + Termux Sandbox 2.0, append-only JSONL sessions, and fail-closed security boundaries.","inLanguage":"en","isPartOf":{"@id":"https://theohowie.github.io/Heracles/#website"},"dateModified":"2026-12-22"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://theohowie.github.io/Heracles/en/"},{"@type":"ListItem","position":2,"name":"Architecture","item":"https://theohowie.github.io/Heracles/architecture/"}]}]}</script>
 
   <link rel="icon" type="image/png" href="/Heracles/logo-96.png" />
   <link rel="apple-touch-icon" href="/Heracles/logo-180.png" />
@@ -266,12 +266,12 @@
               <tr>
                 <td><strong>3. Pure Dart Kernel</strong></td>
                 <td class="mono">backend/ (heracles_backend)</td>
-                <td>Zero Flutter or Android imports. Houses <code>HeraclesAgent</code>, <strong>59 kernel tools</strong>, 3-stage compaction, <code>RepoMap</code>, and three-state guardrails. Verified by <strong>1010 passing pure Dart unit tests</strong>.</td>
+                <td>Zero Flutter or Android imports. Houses <code>HeraclesAgent</code>, <strong>59 kernel tools</strong>, 3-stage compaction, <code>RepoMap</code>, and three-state guardrails. Verified by <strong>1,033 passing pure Dart unit tests</strong>.</td>
               </tr>
               <tr>
                 <td><strong>4. Native Android Bridge</strong></td>
                 <td class="mono">app/android/.../kotlin</td>
-                <td><strong>40 Kotlin files</strong> (33 bridge modules + 6 foreground agent modules + <code>MainActivity</code>) covering <code>SandboxBridge</code>, <code>EmbeddedTermuxRuntime</code>, <code>HeraclesAccessibilityService</code>, <code>DeviceFs</code>, <code>ShizukuManager</code>, and <code>WirelessAdbBridge</code>.</td>
+                <td><strong>51 Kotlin files</strong> (33 bridge modules + 6 foreground agent modules + <code>MainActivity</code>) covering <code>SandboxBridge</code>, <code>EmbeddedTermuxRuntime</code>, <code>HeraclesAccessibilityService</code>, <code>DeviceFs</code>, <code>ShizukuManager</code>, and <code>WirelessAdbBridge</code>.</td>
               </tr>
             </tbody>
           </table>

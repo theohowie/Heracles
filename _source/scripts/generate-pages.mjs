@@ -44,6 +44,7 @@ function generateEnglishHomeSource() {
           url: `${SITE_ORIGIN}/`,
           logo: { '@type': 'ImageObject', url: `${SITE_ORIGIN}/logo.png` },
           sameAs: [GITHUB_REPO, GITEE_REPO],
+          contactPoint: { '@type': 'ContactPoint', contactType: 'technical support', url: `${GITHUB_REPO}/issues` },
         },
         {
           '@type': 'WebSite',
@@ -64,7 +65,7 @@ function generateEnglishHomeSource() {
           applicationCategory: 'DeveloperApplication',
           applicationSubCategory: 'Mobile AI Coding & Execution Agent',
           operatingSystem: 'Android 12+ (API 31, ARM64, Non-Root)',
-          softwareVersion: '1.1.5',
+          softwareVersion: VERSION.replace(/^v/, ''),
           datePublished: RELEASE_DATE,
           dateModified: RELEASE_DATE,
           inLanguage: ['en', 'zh-CN'],
@@ -78,13 +79,14 @@ function generateEnglishHomeSource() {
           softwareHelp: `${SITE_ORIGIN}/docs/getting-started/`,
           codeRepository: GITHUB_REPO,
           sameAs: [GITHUB_REPO, GITEE_REPO],
+          contactPoint: { '@type': 'ContactPoint', contactType: 'technical support', url: `${GITHUB_REPO}/issues` },
           author: { '@id': `${SITE_ORIGIN}/#organization` },
           publisher: { '@id': `${SITE_ORIGIN}/#organization` },
           description:
             'Heracles is an open-source Android AI Agent that brings AI-powered coding, automation, local development, and intelligent mobile workflows to your Android device.',
           offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
           featureList: [
-            'Pure Dart Agent Kernel (59 kernel tools, 899 unit tests)',
+            'Pure Dart Agent Kernel (59 kernel tools, 1,033 unit tests)',
             'Non-Root Sandbox 2.0 (PRoot + Alpine Linux + Embedded Termux)',
             'Android Automation via Accessibility Service, Shizuku & Wireless ADB',
             'BYOK Cloud LLM Support (DeepSeek, Qwen, OpenAI-compatible, Anthropic, Responses)',
@@ -340,6 +342,17 @@ function generateSitemap(pages) {
     { loc: `${SITE_ORIGIN}/en/`, en: `${SITE_ORIGIN}/en/`, zh: `${SITE_ORIGIN}/`, priority: '1.0', changefreq: 'weekly' },
   ];
 
+  const kbOnly = ['/about/', '/compatibility/', '/docs/', '/security/'];
+  for (const kp of kbOnly) {
+    entries.push({
+      loc: `${SITE_ORIGIN}${kp}`,
+      en: `${SITE_ORIGIN}${kp}`,
+      zh: null,
+      priority: kp === '/docs/' || kp === '/about/' ? '0.8' : '0.7',
+      changefreq: 'monthly',
+    });
+  }
+
   for (const p of pages) {
     const priority =
       p.path.includes('features') || p.path.includes('getting-started')
@@ -364,8 +377,8 @@ ${entries
     (e) => `  <url>
     <loc>${e.loc}</loc>
     <xhtml:link rel="alternate" hreflang="en" href="${e.en}" />
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="${e.zh}" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="${e.en}" />
+${e.zh ? `    <xhtml:link rel="alternate" hreflang="zh-CN" href="${e.zh}" />
+` : ''}    <xhtml:link rel="alternate" hreflang="x-default" href="${e.en}" />
     <lastmod>${RELEASE_DATE}</lastmod>
     <changefreq>${e.changefreq}</changefreq>
     <priority>${e.priority}</priority>

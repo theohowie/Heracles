@@ -7,6 +7,8 @@
     <meta name="description" content="Transparent documentation of Heracles security architecture: Android Keystore API key isolation, network_security_config, three-state fail-closed approvals, ADB/Accessibility boundaries, and PRoot sandbox limits." />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://theohowie.github.io/Heracles/security/" />
+    <link rel="alternate" hreflang="en" href="https://theohowie.github.io/Heracles/security/" />
+    <link rel="alternate" hreflang="x-default" href="https://theohowie.github.io/Heracles/security/" />
     <link rel="alternate" type="text/plain" title="LLMs Summary" href="https://theohowie.github.io/Heracles/llms.txt" />
     <link rel="alternate" type="text/plain" title="LLMs Full Documentation" href="https://theohowie.github.io/Heracles/llms-full.txt" />
 
@@ -35,6 +37,25 @@
   "@context": "https://schema.org",
   "@graph": [
     {
+      "@type": "Organization",
+      "@id": "https://theohowie.github.io/Heracles/#organization",
+      "name": "Heracles",
+      "url": "https://theohowie.github.io/Heracles/",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://theohowie.github.io/Heracles/logo.png"
+      },
+      "sameAs": [
+        "https://github.com/theohowie/Heracles",
+        "https://gitee.com/theohowie/heracles"
+      ],
+      "contactPoint": {
+        "@type": "ContactPoint",
+        "contactType": "technical support",
+        "url": "https://github.com/theohowie/Heracles/issues"
+      }
+    },
+    {
       "@type": "Person",
       "@id": "https://theohowie.github.io/Heracles/#author",
       "name": "theohowie",
@@ -50,7 +71,7 @@
         "zh-CN"
       ],
       "publisher": {
-        "@id": "https://theohowie.github.io/Heracles/#author"
+        "@id": "https://theohowie.github.io/Heracles/#organization"
       }
     },
     {
@@ -76,8 +97,8 @@
       "headline": "Heracles Security Model — Keystore, Fail-Closed Approvals & Sandbox Boundaries",
       "description": "Security model of Heracles Android AI Agent covering BYOK API key management, network security, SAF local file access, Accessibility/ADB boundaries, and PRoot limitations.",
       "url": "https://theohowie.github.io/Heracles/security/",
-      "datePublished": "2026-12-15",
-      "dateModified": "2026-12-15",
+      "datePublished": "2026-12-22",
+      "dateModified": "2026-12-22",
       "inLanguage": [
         "en",
         "zh-CN"
@@ -231,8 +252,8 @@
       </section>
 
       <div class="meta-bar mono">
-        <span>Version: v1.1.3 (1.1.3+58)</span>
-        <span>Updated: 2026-12-15</span>
+        <span>Version: v1.2.1 (1.2.1+61)</span>
+        <span>Updated: 2026-12-22</span>
         <span>License: GPL-3.0</span>
         <span>Target: Android 12+ (API 31, ARM64, Non-Root)</span>
       </div>
