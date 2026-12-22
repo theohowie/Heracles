@@ -235,7 +235,7 @@ ${jsonLd}
       p { margin: 0 0 14px; font-size: 15px; }
       ul, ol { margin: 0 0 18px; padding-left: 22px; }
       li { margin-bottom: 6px; font-size: 15px; }
-      table { width: 100%; border-collapse: collapse; margin: 16px 0 24px; font-size: 14px; }
+      table { width: 100%; border-collapse: collapse; margin: 16px 0 24px; font-size: 14px; display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
       th, td { text-align: left; padding: 10px 12px; border: 1px solid var(--border); vertical-align: top; }
       th { background: var(--surface); font-weight: 600; }
       pre {
@@ -243,7 +243,7 @@ ${jsonLd}
         overflow-x: auto; font-size: 13px; line-height: 1.55; margin: 16px 0 22px;
       }
       code {
-        background: #f3f3f3; padding: 2px 5px; font-size: 0.9em;
+        background: #f3f3f3; padding: 2px 5px; font-size: 0.9em; overflow-wrap: anywhere; word-break: break-word;
       }
       pre code { background: transparent; padding: 0; }
       .callout {
