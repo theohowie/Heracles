@@ -239,6 +239,13 @@ ${enJsonLd}
     .replace('href="./en/" hreflang="en" class="py-3.5', 'href="../" hreflang="zh-CN" class="py-3.5')
     .replace('<span>English Site</span>', '<span>中文官网</span>')
     .replace('>EN</span>', '>中</span>')
+    // English aria-labels for accessibility parity
+    .replace('aria-label="打开导航菜单"', 'aria-label="Open navigation menu"')
+    .replace('aria-label="主导航"', 'aria-label="Primary navigation"')
+    .replace('aria-label="切换深浅色模式"', 'aria-label="Toggle color theme"')
+    .replace('aria-label="站内专题页"', 'aria-label="Documentation topics"')
+    .replace('aria-label="关闭导航菜单"', 'aria-label="Close navigation menu"')
+    .replace('aria-label="移动端导航"', 'aria-label="Mobile navigation"')
     // English pre-rendered hero & fallback headings for no-JS crawlers
     .replace('<span class="block">手机上的开发智能体</span>', '<span class="block">ANDROID AI AGENT</span>')
     .replace(
