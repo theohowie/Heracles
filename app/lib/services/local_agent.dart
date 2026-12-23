@@ -76,6 +76,12 @@ import 'run_request_compose.dart';
 import 'session_store.dart';
 import 'sub_agent_controller.dart';
 import 'search_config_service.dart';
+import 'image_gen_config_service.dart';
+import 'device_settings_capability.dart';
+import 'device_browser_capability.dart';
+import 'github_auth.dart';
+import 'media_gen_config_services.dart';
+import 'device_extra_capabilities.dart';
 import 'skill_gating.dart';
 import 'skills_service.dart';
 
@@ -1265,12 +1271,41 @@ class LocalAgentExecutor {
     // 读不到（首次 / 存储异常）⇒ 传空串 ⇒ `web_search` 保持"未配置搜索服务"
     // 的**明确失败**（不是编个结果，也不是静默成功）。
     var searchEndpoint = '';
+    ImageGenCapability? imageGen;
+    VideoGenCapability? videoGen;
+    GitHubPrClient? githubPr;
     if (capabilitiesForTest == null) {
       try {
         searchEndpoint = (await SearchConfigService().read()).endpoint;
       } catch (_) {
         // 存储损坏/被清 ⇒ 当没配置（run 不该因为搜索配置读不出来而失败）
         searchEndpoint = '';
+      }
+      try {
+        final svc = ImageGenConfigService.instance;
+        await svc.load();
+        imageGen = svc.buildCapability(
+          activeProvider: settings.effectiveProvider,
+        );
+      } catch (_) {
+        imageGen = null;
+      }
+      try {
+        final vsvc = VideoGenConfigService.instance;
+        await vsvc.load();
+        videoGen = vsvc.buildCapability(
+          activeProvider: settings.effectiveProvider,
+        );
+      } catch (_) {
+        videoGen = null;
+      }
+      try {
+        final ghToken = (await GitHubAuth(clientId: '').readToken())?.trim() ?? '';
+        if (ghToken.isNotEmpty) {
+          githubPr = GitHubPrClient(token: ghToken);
+        }
+      } catch (_) {
+        githubPr = null;
       }
     }
     final caps =
@@ -1281,6 +1316,18 @@ class LocalAgentExecutor {
           memorySessionId: sid,
           memoryService: memoryService,
           searchEndpoint: searchEndpoint,
+          imageGen: imageGen,
+          settings: DeviceSettingsCapability(),
+          browser: DeviceBrowserCapability(),
+          githubPr: githubPr,
+          videoGen: videoGen,
+          processManager: LocalProcessManager(
+            defaultWorkingDirectory: workspacePath,
+          ),
+          androidMedia: DeviceAndroidMediaCapability(),
+          ecosystem: DeviceEcosystemCapability(workspaceRoot: workspacePath),
+          sessionMemory:
+              DeviceSessionMemoryCapability(workspaceRoot: workspacePath),
           commandCanceller: deviceCommandCanceller,
           phoneAutomation: phoneAutomation,
         );

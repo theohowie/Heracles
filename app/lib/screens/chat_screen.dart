@@ -70,6 +70,8 @@ import '../widgets/workbench_drawer.dart';
 import '../widgets/workbench_pane.dart';
 import '../widgets/pixel_pet_overlay.dart';
 import '../widgets/chat_plus_sheet.dart';
+import '../services/voice_tts.dart';
+import 'voice_call_screen.dart';
 import '../widgets/in_app_browser_sheet.dart';
 import '../widgets/run_stop_banner.dart';
 import '../widgets/themed_background.dart';
@@ -578,6 +580,12 @@ class _ChatScreenState extends State<ChatScreen> {
   /// **输入框控制器**（2026-10-13，「编辑重发」用）——
   /// 长按用户消息 → 编辑 → 原文写进这里，InputBar 用同一个控制器渲染。
   final TextEditingController _inputCtrl = TextEditingController();
+  // 通话模式实时 TTS 播报状态（默认关闭，进入通话页后按句流式朗读正文）。
+  bool _voiceCallActive = false;
+  final SentenceStreamBuffer _voiceSentenceBuf = SentenceStreamBuffer();
+  final ValueNotifier<VoiceCallPhase> _voiceCallPhase =
+      ValueNotifier<VoiceCallPhase>(VoiceCallPhase.listening);
+  final ValueNotifier<String> _voiceCallCaption = ValueNotifier<String>('');
 
   // ---- JEV 决策模式（2026-10-27 用户定）----
   final List<SubAgentRunItem> _liveSubAgents = <SubAgentRunItem>[];
@@ -3092,6 +3100,40 @@ class _ChatScreenState extends State<ChatScreen> {
 
   // ------------------------------------------------------------ 附件
 
+  Future<void> _openVoiceCall() async {
+    _voiceSentenceBuf.clear();
+    _voiceCallCaption.value = '';
+    _voiceCallPhase.value = VoiceCallPhase.listening;
+    _voiceCallActive = true;
+    await Navigator.of(context).push(
+      CupertinoPageRoute(
+        builder: (_) => VoiceCallScreen(
+          phaseListenable: _voiceCallPhase,
+          captionListenable: _voiceCallCaption,
+          onUtterance: (text) {
+            _voiceSentenceBuf.clear();
+            _voiceCallCaption.value = text;
+            _voiceCallPhase.value = VoiceCallPhase.thinking;
+            _onSend(text);
+          },
+          onInterrupt: () {
+            _voiceSentenceBuf.clear();
+            _voiceCallPhase.value = VoiceCallPhase.listening;
+            unawaited(_stopRun(silent: true));
+          },
+          onHangUp: () {
+            _voiceCallActive = false;
+            _voiceSentenceBuf.clear();
+            unawaited(VoiceTtsService.shared.stop());
+          },
+        ),
+      ),
+    );
+    _voiceCallActive = false;
+    _voiceSentenceBuf.clear();
+    await VoiceTtsService.shared.stop();
+  }
+
   /// 打开加号扩展面板并处理附件、拍照、技能或内置浏览器操作。
   Future<void> _pickAttachment() async {
     final action = await showChatPlusSheet(
@@ -3105,6 +3147,11 @@ class _ChatScreenState extends State<ChatScreen> {
 
     if (action.openBrowser) {
       await showInAppBrowserSheet(context);
+      return;
+    }
+
+    if (action.openVoiceCall) {
+      await _openVoiceCall();
       return;
     }
 
@@ -4331,6 +4378,21 @@ class _ChatScreenState extends State<ChatScreen> {
           }
         }
         _bufferDelta(e);
+        if (_voiceCallActive &&
+            e.type == AgentEvent.kStepDelta &&
+            (e.delta ?? '').isNotEmpty) {
+          final delta = e.delta!;
+          final cap = '${_voiceCallCaption.value}$delta';
+          _voiceCallCaption.value =
+              cap.length > 160 ? cap.substring(cap.length - 160) : cap;
+          final sentences = _voiceSentenceBuf.push(delta);
+          if (sentences.isNotEmpty) {
+            _voiceCallPhase.value = VoiceCallPhase.speaking;
+            for (final s in sentences) {
+              unawaited(VoiceTtsService.shared.speak(s));
+            }
+          }
+        }
         _ensureFlushTimer();
 
       case AgentEvent.kStepEnded:
@@ -4348,6 +4410,15 @@ class _ChatScreenState extends State<ChatScreen> {
   /// `docs/25` §13.2 那条"必须成对出现"的约束在**线上**是可能被违反的
   /// （流断了就不成对），所以 UI 侧必须能自愈。
   void _settleOrphanSteps(bool failed) {
+    if (_voiceCallActive) {
+      final tail = _voiceSentenceBuf.flush();
+      if (tail != null) {
+        _voiceCallPhase.value = VoiceCallPhase.speaking;
+        unawaited(VoiceTtsService.shared.speak(tail));
+      } else {
+        _voiceCallPhase.value = VoiceCallPhase.listening;
+      }
+    }
     if (_streamStepIds.isEmpty) {
       _clearStreamState();
       return;

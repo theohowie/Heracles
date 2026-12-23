@@ -80,6 +80,7 @@ class DeviceChannel(
     private val scope: CoroutineScope,
     private val mainHandler: Handler = Handler(Looper.getMainLooper()),
 ) {
+    private val tts: VoiceTtsBridge by lazy { VoiceTtsBridge(context) }
 
     /** 需要界面的分支统一走这里：null ⇒ 明确失败（不挂起调用方）。 */
     private fun requireActivity(result: MethodChannel.Result, what: String): Activity? {
@@ -730,6 +731,29 @@ class DeviceChannel(
                 build.finish()
                 reply(result, mapOf("ok" to true))
             }
+
+            // ---------------------------------------------------------- 系统 TTS
+            "tts.speak" -> {
+                val text = call.argument<String>("text")
+                    ?: return reply(result, failure("tts.speak 缺少参数 text"))
+                val flush = call.argument<Boolean>("flush") ?: false
+                reply(result, tts.speak(text, flush))
+            }
+
+            "tts.stop" -> reply(result, tts.stop())
+
+            "tts.playBytes" -> {
+                val bytes = call.argument<ByteArray>("bytes")
+                    ?: return reply(result, failure("tts.playBytes 缺少参数 bytes"))
+                reply(result, tts.playBytes(bytes))
+            }
+
+            "tts.setRate" -> {
+                val rate = call.argument<Double>("rate") ?: 1.0
+                reply(result, tts.setRate(rate))
+            }
+
+            "tts.isSpeaking" -> reply(result, tts.isSpeaking())
 
             else -> reply(
                 result,

@@ -117,6 +117,28 @@ private class InAppBrowserPlatformView(
                 pushState(urlOverride = url)
             }
 
+            /** 捕获 HTTP 4xx/5xx 响应错误，供 Agent 通过 console_logs 排查接口问题。 */
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: android.webkit.WebResourceResponse?,
+            ) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                val code = errorResponse?.statusCode ?: return
+                if (code >= 400) {
+                    val url = request?.url?.toString().orEmpty()
+                    val payload = mapOf(
+                        "level" to "network",
+                        "message" to "HTTP $code $url",
+                    )
+                    mainHandler.post {
+                        if (!disposed) {
+                            runCatching { channel.invokeMethod("console", payload) }
+                        }
+                    }
+                }
+            }
+
             /** 浏览历史更新时同步刷新 URL 与前进后退状态。 */
             override fun doUpdateVisitedHistory(
                 view: WebView?,
@@ -142,6 +164,25 @@ private class InAppBrowserPlatformView(
                 super.onReceivedTitle(view, title)
                 lastTitle = title?.trim().orEmpty()
                 pushState()
+            }
+
+            /** 捕获 JS console 错误/警告并回传给 Flutter 控制台缓冲供 Agent 自修复。 */
+            override fun onConsoleMessage(consoleMessage: android.webkit.ConsoleMessage?): Boolean {
+                val cm = consoleMessage ?: return super.onConsoleMessage(consoleMessage)
+                val level = cm.messageLevel()?.name?.lowercase() ?: "log"
+                if (level == "error" || level == "warning") {
+                    val loc = if (cm.lineNumber() > 0) " (line ${cm.lineNumber()})" else ""
+                    val payload = mapOf(
+                        "level" to level,
+                        "message" to "${cm.message()}$loc",
+                    )
+                    mainHandler.post {
+                        if (!disposed) {
+                            runCatching { channel.invokeMethod("console", payload) }
+                        }
+                    }
+                }
+                return super.onConsoleMessage(consoleMessage)
             }
         }
     }
@@ -210,6 +251,26 @@ private class InAppBrowserPlatformView(
                 loading = false
                 pushState()
                 result.success(true)
+            }
+            "evalJs" -> {
+                val script = call.argument<String>("script") ?: ""
+                if (script.isEmpty()) {
+                    result.success("")
+                } else {
+                    mainHandler.post {
+                        if (disposed) {
+                            result.success("")
+                        } else {
+                            runCatching {
+                                webView.evaluateJavascript(script) { value ->
+                                    result.success(value ?: "")
+                                }
+                            }.onFailure { e ->
+                                result.success("ERR:${e.message}")
+                            }
+                        }
+                    }
+                }
             }
             else -> result.notImplemented()
         }

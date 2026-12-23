@@ -11,14 +11,17 @@
 library;
 
 import 'dart:async';
+import 'dart:convert' show jsonEncode;
 import 'dart:io' show Platform;
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:heracles_backend/heracles_backend.dart';
 
 import '../i18n/l10n.dart';
+import '../services/device_browser_capability.dart';
 import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import 'bw_approval.dart';
@@ -108,7 +111,8 @@ class InAppBrowserSheet extends StatefulWidget {
   State<InAppBrowserSheet> createState() => _InAppBrowserSheetState();
 }
 
-class _InAppBrowserSheetState extends State<InAppBrowserSheet> {
+class _InAppBrowserSheetState extends State<InAppBrowserSheet>
+    implements BrowserHostDelegate {
   late final TextEditingController _urlCtrl;
   late final FocusNode _urlFocus;
   MethodChannel? _channel;
@@ -143,22 +147,93 @@ class _InAppBrowserSheetState extends State<InAppBrowserSheet> {
   /// 注销原生通道回调并释放控制器与焦点资源。
   @override
   void dispose() {
+    if (identical(DeviceBrowserCapability.activeDelegate, this)) {
+      DeviceBrowserCapability.activeDelegate = null;
+    }
     _channel?.setMethodCallHandler(null);
     _urlCtrl.dispose();
     _urlFocus.dispose();
     super.dispose();
   }
 
-  /// 绑定原生 WebView 视图对应的 MethodChannel 并监听状态回传。
+  /// 绑定原生 WebView 视图对应的 MethodChannel 并监听状态与控制台错误回传。
   void _onPlatformViewCreated(int viewId) {
     final ch = MethodChannel('heracles/in_app_browser/$viewId');
     ch.setMethodCallHandler(_onNativeCall);
     _channel = ch;
+    DeviceBrowserCapability.activeDelegate = this;
   }
 
-  /// 处理原生 WebView 推送的页面状态更新（URL、标题、导航栈与加载进度）。
+  Future<String> _evalJs(String script) async {
+    final ch = _channel;
+    if (ch == null) return '';
+    final res = await ch.invokeMethod<dynamic>('evalJs', {'script': script});
+    return res?.toString() ?? '';
+  }
+
+  @override
+  Future<CapabilityResult> navigate(String url) async {
+    if (!mounted) return const CapabilityFailure('内置浏览器已关闭');
+    _navigate(url);
+    return CapabilitySuccess('已加载 $url');
+  }
+
+  @override
+  Future<CapabilityResult> click(String selector) async {
+    final sel = jsonEncode(selector);
+    final res = await _evalJs(
+      '(function(){var el=document.querySelector($sel);if(!el)return "NOT_FOUND";el.click();return "OK";})()',
+    );
+    if (res.contains('NOT_FOUND')) {
+      return CapabilityFailure('未找到元素：$selector');
+    }
+    return CapabilitySuccess('已点击 $selector');
+  }
+
+  @override
+  Future<CapabilityResult> inputText(String selector, String text) async {
+    final sel = jsonEncode(selector);
+    final val = jsonEncode(text);
+    final res = await _evalJs(
+      '(function(){var el=document.querySelector($sel);if(!el)return "NOT_FOUND";el.focus();el.value=$val;el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));return "OK";})()',
+    );
+    if (res.contains('NOT_FOUND')) {
+      return CapabilityFailure('未找到输入框：$selector');
+    }
+    return CapabilitySuccess('已输入到 $selector');
+  }
+
+  @override
+  Future<CapabilityResult> scroll(String direction) async {
+    final dy = direction.toLowerCase() == 'up' ? -600 : 600;
+    await _evalJs('window.scrollBy(0, $dy); "OK";');
+    return CapabilitySuccess('已向$direction滚动');
+  }
+
+  @override
+  Future<CapabilityResult> readDom() async {
+    final html = await _evalJs('(document.body&&document.body.innerText||"").slice(0,4000)');
+    return CapabilitySuccess(html.isEmpty ? '（页面无可见文本）' : html);
+  }
+
+  @override
+  Future<CapabilityResult> screenshot() async =>
+      const CapabilityFailure('当前内置浏览器暂不支持直接截图，可改用 read_dom 或 render_html_to_image');
+
+  /// 处理原生 WebView 推送的页面状态更新与控制台错误日志。
   Future<dynamic> _onNativeCall(MethodCall call) async {
-    if (call.method != 'state' || !mounted) return null;
+    if (!mounted) return null;
+    if (call.method == 'console') {
+      final raw = call.arguments;
+      if (raw is Map) {
+        WebConsoleLogBuffer.instance.add(
+          (raw['level'] as String?) ?? 'error',
+          (raw['message'] as String?) ?? '',
+        );
+      }
+      return null;
+    }
+    if (call.method != 'state') return null;
     final raw = call.arguments;
     if (raw is! Map) return null;
     final url = (raw['url'] as String?)?.trim() ?? '';

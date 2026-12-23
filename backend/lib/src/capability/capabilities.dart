@@ -40,6 +40,16 @@ import 'sandbox_capability.dart';
 export 'sandbox_capability.dart';
 import 'phone_automation_capability.dart';
 export 'phone_automation_capability.dart';
+import 'image_gen_capability.dart';
+export 'image_gen_capability.dart';
+import 'settings_capability.dart';
+export 'settings_capability.dart';
+import 'browser_capability.dart';
+export 'browser_capability.dart';
+import 'process_manager_capability.dart';
+export 'process_manager_capability.dart';
+import 'extended_capabilities.dart';
+export 'extended_capabilities.dart';
 
 // 记忆作用域枚举（`MemoryScope`）—— 接口签名要用。
 // 对外导出统一走 `heracles_backend.dart`（一处入口，别在这里再开一个）。
@@ -447,6 +457,18 @@ class Capabilities {
     this.phoneAutomation,
     this.skills,
     this.agentDocs,
+    this.imageGen,
+    this.settings,
+    this.browser,
+    this.videoGen,
+    this.githubPr,
+    this.processManager,
+    this.workspaceExtra,
+    this.lsp,
+    this.sessionMemory,
+    this.orchestration,
+    this.ecosystem,
+    this.androidMedia,
   });
 
   final WorkspaceCapability? workspace;
@@ -493,6 +515,35 @@ class Capabilities {
   ///
   /// `null` ⇒ 没接沙箱：一切回落手机 shell（路由会自动这么做）。
   final SandboxCapability? sandbox;
+
+  /// **云端生图能力**（可选）：供 `generate_image` 在复杂/写实画面场景按需升级调用。
+  ///
+  /// `null` ⇒ 未配置生图模型；调用 `generate_image` 会如实失败并提示可用
+  /// `render_html_to_image` 直出设计类图片，或在设置中配置生图模型。
+  final ImageGenCapability? imageGen;
+
+  /// **App 设置读写能力**（可选）：供 `list_settings` / `update_setting` 修改非密钥设置。
+  final SettingsCapability? settings;
+
+  /// **内置浏览器操控与控制台报错日志能力**（可选）：供 `browser_action` 调用。
+  final BrowserCapability? browser;
+
+  /// **云端视频生成能力**（可选）：供 `generate_video` 异步生成 MP4 并落盘。
+  final VideoGenCapability? videoGen;
+
+  /// **GitHub PR / Issue 能力**（可选）：供 `github_pr` 工具调用。
+  final dynamic githubPr;
+
+  /// **后台长任务进程管理能力**（可选）：供 `process_action` 管理常驻服务/交互终端。
+  final ProcessManagerCapability? processManager;
+
+  /// 扩展工具领域能力（可选，未挂载时 fail-closed 如实提示）。
+  final WorkspaceExtraCapability? workspaceExtra;
+  final LspCapability? lsp;
+  final SessionMemoryCapability? sessionMemory;
+  final OrchestrationCapability? orchestration;
+  final EcosystemCapability? ecosystem;
+  final AndroidMediaCapability? androidMedia;
 }
 
 // ============================================================================

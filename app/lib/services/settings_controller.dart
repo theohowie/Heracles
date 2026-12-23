@@ -136,6 +136,9 @@ class SettingsController extends ValueNotifier<AppSettings> {
 
   static late SharedPreferences _prefs;
 
+  /// 最近一次 `load()` 的活跃实例（供进程内 `DeviceSettingsCapability` 实时改设置并刷新 UI）。
+  static SettingsController? activeInstance;
+
   /// **API Key 的安全存储**（FR-11.7）—— 实例在 [load] 前即可用
   static const _secureKeys = SecureKeyStore();
 
@@ -326,7 +329,9 @@ class SettingsController extends ValueNotifier<AppSettings> {
       }(),
     );
 
-    return SettingsController._(s);
+    final ctrl = SettingsController._(s);
+    activeInstance = ctrl;
+    return ctrl;
   }
 
   /// 按名称解析枚举值，未命中或为空时返回默认值。

@@ -19,6 +19,8 @@ import '../services/agent_docs_service.dart';
 import '../services/device_capabilities.dart' show DeviceChannelClient;
 import '../services/global_memory.dart';
 import '../services/jev_service.dart';
+import '../services/image_gen_config_service.dart';
+import '../services/media_gen_config_services.dart';
 import '../services/settings_controller.dart';
 import '../services/voice_service.dart';
 import '../services/wireless_adb_service.dart';
@@ -4202,6 +4204,9 @@ class ModelSettingsPage extends StatelessWidget {
                 ),
               ),
             ),
+            const _ImageGenCard(),
+            const _VideoGenCard(),
+            const _CloudTtsCard(),
 
           ],
         ),
@@ -4583,6 +4588,818 @@ class _JevCardState extends State<_JevCard> {
           ),
         );
       },
+    );
+  }
+}
+
+/// 生图模型卡片（与 `_JevCard` 同版式、同交互）：点「编辑」推入独立二级页。
+class _ImageGenCard extends StatefulWidget {
+  const _ImageGenCard();
+
+  @override
+  State<_ImageGenCard> createState() => _ImageGenCardState();
+}
+
+class _ImageGenCardState extends State<_ImageGenCard> {
+  final ImageGenConfigService _svc = ImageGenConfigService.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_svc.loaded) unawaited(_svc.load());
+  }
+
+  void _openEditor() {
+    Navigator.of(context).push(
+      CupertinoPageRoute(
+        builder: (_) => const ImageGenSettingsPage(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return AnimatedBuilder(
+      animation: _svc,
+      builder: (context, _) {
+        final cfg = _svc.config;
+        final ready = cfg.enabled &&
+            cfg.model.trim().isNotEmpty &&
+            (cfg.reuseActiveProvider ||
+                (cfg.baseUrl.trim().isNotEmpty && cfg.apiKey.trim().isNotEmpty));
+        final status = !cfg.enabled
+            ? tr('未启用')
+            : cfg.model.trim().isEmpty
+                ? tr('未填模型名')
+                : cfg.reuseActiveProvider
+                    ? '${cfg.model.trim()} · ${tr('复用当前密钥')}'
+                    : cfg.model.trim();
+        return Container(
+          margin: const EdgeInsets.only(bottom: HSpace.md),
+          decoration: BoxDecoration(
+            color: h.surface,
+            borderRadius: BorderRadius.circular(HRadius.lg),
+            border: Border.all(color: h.border),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              HSpace.lg,
+              HSpace.md,
+              HSpace.sm,
+              HSpace.md,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: ready ? HColors.successOn(h.dark) : h.textFaint,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: HSpace.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('生图模型'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: kBodySize,
+                          fontWeight: FontWeight.w500,
+                          color: h.text,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        status,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: kBodySize, color: h.textFaint),
+                      ),
+                    ],
+                  ),
+                ),
+                CupertinoButton(
+                  onPressed: _openEditor,
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
+                  foregroundColor: h.text,
+                  child: Text(tr('编辑'), style: TextStyle(fontSize: kBodySize)),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 生图模型独立编辑页（与 `ProviderEditPage` / `JevSettingsScreen` 交互完全一致）。
+class ImageGenSettingsPage extends StatefulWidget {
+  const ImageGenSettingsPage({super.key});
+
+  @override
+  State<ImageGenSettingsPage> createState() => _ImageGenSettingsPageState();
+}
+
+class _ImageGenSettingsPageState extends State<ImageGenSettingsPage> {
+  final ImageGenConfigService _svc = ImageGenConfigService.instance;
+  late bool _enabled;
+  late bool _reuseActive;
+  late final TextEditingController _modelCtrl;
+  late final TextEditingController _urlCtrl;
+  late final TextEditingController _keyCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    final cfg = _svc.config;
+    _enabled = cfg.enabled;
+    _reuseActive = cfg.reuseActiveProvider;
+    _modelCtrl = TextEditingController(text: cfg.model);
+    _urlCtrl = TextEditingController(text: cfg.baseUrl);
+    _keyCtrl = TextEditingController(text: cfg.apiKey);
+    if (!_svc.loaded) {
+      unawaited(
+        _svc.load().then((loaded) {
+          if (!mounted) return;
+          setState(() {
+            _enabled = loaded.enabled;
+            _reuseActive = loaded.reuseActiveProvider;
+            _modelCtrl.text = loaded.model;
+            _urlCtrl.text = loaded.baseUrl;
+            _keyCtrl.text = loaded.apiKey;
+          });
+        }),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _modelCtrl.dispose();
+    _urlCtrl.dispose();
+    _keyCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    await _svc.save(
+      ImageGenConfig(
+        enabled: _enabled,
+        reuseActiveProvider: _reuseActive,
+        model: _modelCtrl.text.trim(),
+        baseUrl: _urlCtrl.text.trim(),
+        apiKey: _keyCtrl.text.trim(),
+      ),
+    );
+    if (!mounted) return;
+    showIosToast(context, tr('已保存'));
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr('生图模型')),
+        leading: _iosBackLeading(context),
+        actions: [
+          CupertinoButton(
+            onPressed: _save,
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
+            foregroundColor: h.accent,
+            child: Text(tr('保存')),
+          ),
+          const SizedBox(width: HSpace.sm),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(HSpace.lg),
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: HSpace.lg,
+              vertical: HSpace.sm,
+            ),
+            decoration: BoxDecoration(
+              color: h.surface,
+              borderRadius: BorderRadius.circular(HRadius.lg),
+              border: Border.all(color: h.border),
+            ),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: HSpace.sm),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          tr('启用'),
+                          style: TextStyle(fontSize: kBodySize, color: h.text),
+                        ),
+                      ),
+                      ElasticSwitch(
+                        value: _enabled,
+                        onChanged: (v) => setState(() => _enabled = v),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: h.border),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: HSpace.sm),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          tr('复用当前提供商密钥'),
+                          style: TextStyle(fontSize: kBodySize, color: h.text),
+                        ),
+                      ),
+                      ElasticSwitch(
+                        value: _reuseActive,
+                        onChanged: (v) => setState(() => _reuseActive = v),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: HSpace.lg),
+          HTextField(
+            controller: _modelCtrl,
+            label: tr('模型名'),
+            hint: 'gpt-image-1 / FLUX / seedream',
+          ),
+          if (!_reuseActive) ...[
+            const SizedBox(height: HSpace.md),
+            HTextField(
+              controller: _urlCtrl,
+              label: 'Base URL',
+              hint: 'https://api.example.com/v1',
+              keyboardType: TextInputType.url,
+            ),
+            const SizedBox(height: HSpace.md),
+            HTextField(
+              controller: _keyCtrl,
+              label: 'API Key',
+              hint: 'sk-...',
+              obscureText: true,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 视频生成模型卡片（与 `_ImageGenCard` 同版式、同交互）。
+class _VideoGenCard extends StatefulWidget {
+  const _VideoGenCard();
+
+  @override
+  State<_VideoGenCard> createState() => _VideoGenCardState();
+}
+
+class _VideoGenCardState extends State<_VideoGenCard> {
+  final VideoGenConfigService _svc = VideoGenConfigService.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_svc.loaded) unawaited(_svc.load());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return AnimatedBuilder(
+      animation: _svc,
+      builder: (context, _) {
+        final cfg = _svc.config;
+        final ready = cfg.enabled &&
+            cfg.model.trim().isNotEmpty &&
+            (cfg.reuseActiveProvider ||
+                (cfg.baseUrl.trim().isNotEmpty && cfg.apiKey.trim().isNotEmpty));
+        final status = !cfg.enabled
+            ? tr('未启用')
+            : cfg.model.trim().isEmpty
+                ? tr('未填模型名')
+                : cfg.reuseActiveProvider
+                    ? '${cfg.model.trim()} · ${tr('复用当前密钥')}'
+                    : cfg.model.trim();
+        return Container(
+          margin: const EdgeInsets.only(bottom: HSpace.md),
+          decoration: BoxDecoration(
+            color: h.surface,
+            borderRadius: BorderRadius.circular(HRadius.lg),
+            border: Border.all(color: h.border),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              HSpace.lg,
+              HSpace.md,
+              HSpace.sm,
+              HSpace.md,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: ready ? HColors.successOn(h.dark) : h.textFaint,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: HSpace.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('视频生成模型'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: kBodySize,
+                          fontWeight: FontWeight.w500,
+                          color: h.text,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        status,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: kBodySize, color: h.textFaint),
+                      ),
+                    ],
+                  ),
+                ),
+                CupertinoButton(
+                  onPressed: () => Navigator.of(context).push(
+                    CupertinoPageRoute(
+                      builder: (_) => const VideoGenSettingsPage(),
+                    ),
+                  ),
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
+                  foregroundColor: h.text,
+                  child: Text(tr('编辑'), style: TextStyle(fontSize: kBodySize)),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class VideoGenSettingsPage extends StatefulWidget {
+  const VideoGenSettingsPage({super.key});
+
+  @override
+  State<VideoGenSettingsPage> createState() => _VideoGenSettingsPageState();
+}
+
+class _VideoGenSettingsPageState extends State<VideoGenSettingsPage> {
+  final VideoGenConfigService _svc = VideoGenConfigService.instance;
+  late bool _enabled;
+  late bool _reuseActive;
+  late final TextEditingController _modelCtrl;
+  late final TextEditingController _urlCtrl;
+  late final TextEditingController _keyCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    final cfg = _svc.config;
+    _enabled = cfg.enabled;
+    _reuseActive = cfg.reuseActiveProvider;
+    _modelCtrl = TextEditingController(text: cfg.model);
+    _urlCtrl = TextEditingController(text: cfg.baseUrl);
+    _keyCtrl = TextEditingController(text: cfg.apiKey);
+    if (!_svc.loaded) {
+      unawaited(
+        _svc.load().then((loaded) {
+          if (!mounted) return;
+          setState(() {
+            _enabled = loaded.enabled;
+            _reuseActive = loaded.reuseActiveProvider;
+            _modelCtrl.text = loaded.model;
+            _urlCtrl.text = loaded.baseUrl;
+            _keyCtrl.text = loaded.apiKey;
+          });
+        }),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _modelCtrl.dispose();
+    _urlCtrl.dispose();
+    _keyCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    await _svc.save(
+      VideoGenConfig(
+        enabled: _enabled,
+        reuseActiveProvider: _reuseActive,
+        model: _modelCtrl.text.trim(),
+        baseUrl: _urlCtrl.text.trim(),
+        apiKey: _keyCtrl.text.trim(),
+      ),
+    );
+    if (!mounted) return;
+    showIosToast(context, tr('已保存'));
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr('视频生成模型')),
+        leading: _iosBackLeading(context),
+        actions: [
+          CupertinoButton(
+            onPressed: _save,
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
+            foregroundColor: h.accent,
+            child: Text(tr('保存')),
+          ),
+          const SizedBox(width: HSpace.sm),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(HSpace.lg),
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: HSpace.lg,
+              vertical: HSpace.sm,
+            ),
+            decoration: BoxDecoration(
+              color: h.surface,
+              borderRadius: BorderRadius.circular(HRadius.lg),
+              border: Border.all(color: h.border),
+            ),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: HSpace.sm),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          tr('启用'),
+                          style: TextStyle(fontSize: kBodySize, color: h.text),
+                        ),
+                      ),
+                      ElasticSwitch(
+                        value: _enabled,
+                        onChanged: (v) => setState(() => _enabled = v),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: h.border),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: HSpace.sm),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          tr('复用当前提供商密钥'),
+                          style: TextStyle(fontSize: kBodySize, color: h.text),
+                        ),
+                      ),
+                      ElasticSwitch(
+                        value: _reuseActive,
+                        onChanged: (v) => setState(() => _reuseActive = v),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: HSpace.lg),
+          HTextField(
+            controller: _modelCtrl,
+            label: tr('模型名'),
+            hint: 'kling / wan / seedance / sora',
+          ),
+          if (!_reuseActive) ...[
+            const SizedBox(height: HSpace.md),
+            HTextField(
+              controller: _urlCtrl,
+              label: 'Base URL',
+              hint: 'https://api.example.com/v1',
+              keyboardType: TextInputType.url,
+            ),
+            const SizedBox(height: HSpace.md),
+            HTextField(
+              controller: _keyCtrl,
+              label: 'API Key',
+              hint: 'sk-...',
+              obscureText: true,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 云端 TTS 音色卡片（默认关闭，回落免费离线 Android 系统 TTS）。
+class _CloudTtsCard extends StatefulWidget {
+  const _CloudTtsCard();
+
+  @override
+  State<_CloudTtsCard> createState() => _CloudTtsCardState();
+}
+
+class _CloudTtsCardState extends State<_CloudTtsCard> {
+  final CloudTtsConfigService _svc = CloudTtsConfigService.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_svc.loaded) unawaited(_svc.load());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return AnimatedBuilder(
+      animation: _svc,
+      builder: (context, _) {
+        final cfg = _svc.config;
+        final ready = cfg.enabled &&
+            cfg.model.trim().isNotEmpty &&
+            (cfg.reuseActiveProvider ||
+                (cfg.baseUrl.trim().isNotEmpty && cfg.apiKey.trim().isNotEmpty));
+        final status = !cfg.enabled
+            ? tr('默认系统离线音色')
+            : cfg.voice.trim().isEmpty
+                ? cfg.model.trim()
+                : '${cfg.model.trim()} · ${cfg.voice.trim()}';
+        return Container(
+          margin: const EdgeInsets.only(bottom: HSpace.md),
+          decoration: BoxDecoration(
+            color: h.surface,
+            borderRadius: BorderRadius.circular(HRadius.lg),
+            border: Border.all(color: h.border),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              HSpace.lg,
+              HSpace.md,
+              HSpace.sm,
+              HSpace.md,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: ready ? HColors.successOn(h.dark) : h.textFaint,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: HSpace.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('云端语音音色'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: kBodySize,
+                          fontWeight: FontWeight.w500,
+                          color: h.text,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        status,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: kBodySize, color: h.textFaint),
+                      ),
+                    ],
+                  ),
+                ),
+                CupertinoButton(
+                  onPressed: () => Navigator.of(context).push(
+                    CupertinoPageRoute(
+                      builder: (_) => const CloudTtsSettingsPage(),
+                    ),
+                  ),
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
+                  foregroundColor: h.text,
+                  child: Text(tr('编辑'), style: TextStyle(fontSize: kBodySize)),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class CloudTtsSettingsPage extends StatefulWidget {
+  const CloudTtsSettingsPage({super.key});
+
+  @override
+  State<CloudTtsSettingsPage> createState() => _CloudTtsSettingsPageState();
+}
+
+class _CloudTtsSettingsPageState extends State<CloudTtsSettingsPage> {
+  final CloudTtsConfigService _svc = CloudTtsConfigService.instance;
+  late bool _enabled;
+  late bool _reuseActive;
+  late final TextEditingController _modelCtrl;
+  late final TextEditingController _voiceCtrl;
+  late final TextEditingController _urlCtrl;
+  late final TextEditingController _keyCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    final cfg = _svc.config;
+    _enabled = cfg.enabled;
+    _reuseActive = cfg.reuseActiveProvider;
+    _modelCtrl = TextEditingController(text: cfg.model);
+    _voiceCtrl = TextEditingController(text: cfg.voice);
+    _urlCtrl = TextEditingController(text: cfg.baseUrl);
+    _keyCtrl = TextEditingController(text: cfg.apiKey);
+    if (!_svc.loaded) {
+      unawaited(
+        _svc.load().then((loaded) {
+          if (!mounted) return;
+          setState(() {
+            _enabled = loaded.enabled;
+            _reuseActive = loaded.reuseActiveProvider;
+            _modelCtrl.text = loaded.model;
+            _voiceCtrl.text = loaded.voice;
+            _urlCtrl.text = loaded.baseUrl;
+            _keyCtrl.text = loaded.apiKey;
+          });
+        }),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _modelCtrl.dispose();
+    _voiceCtrl.dispose();
+    _urlCtrl.dispose();
+    _keyCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    await _svc.save(
+      CloudTtsConfig(
+        enabled: _enabled,
+        reuseActiveProvider: _reuseActive,
+        model: _modelCtrl.text.trim(),
+        voice: _voiceCtrl.text.trim(),
+        baseUrl: _urlCtrl.text.trim(),
+        apiKey: _keyCtrl.text.trim(),
+      ),
+    );
+    if (!mounted) return;
+    showIosToast(context, tr('已保存'));
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = Hue.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr('云端语音音色')),
+        leading: _iosBackLeading(context),
+        actions: [
+          CupertinoButton(
+            onPressed: _save,
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: HSpace.sm),
+            foregroundColor: h.accent,
+            child: Text(tr('保存')),
+          ),
+          const SizedBox(width: HSpace.sm),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(HSpace.lg),
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: HSpace.lg,
+              vertical: HSpace.sm,
+            ),
+            decoration: BoxDecoration(
+              color: h.surface,
+              borderRadius: BorderRadius.circular(HRadius.lg),
+              border: Border.all(color: h.border),
+            ),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: HSpace.sm),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          tr('启用'),
+                          style: TextStyle(fontSize: kBodySize, color: h.text),
+                        ),
+                      ),
+                      ElasticSwitch(
+                        value: _enabled,
+                        onChanged: (v) => setState(() => _enabled = v),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: h.border),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: HSpace.sm),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          tr('复用当前提供商密钥'),
+                          style: TextStyle(fontSize: kBodySize, color: h.text),
+                        ),
+                      ),
+                      ElasticSwitch(
+                        value: _reuseActive,
+                        onChanged: (v) => setState(() => _reuseActive = v),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: HSpace.lg),
+          HTextField(
+            controller: _modelCtrl,
+            label: tr('模型名'),
+            hint: 'tts-1 / gpt-4o-mini-tts / CosyVoice',
+          ),
+          const SizedBox(height: HSpace.md),
+          HTextField(
+            controller: _voiceCtrl,
+            label: tr('音色'),
+            hint: 'alloy / nova / longxiaochun',
+          ),
+          if (!_reuseActive) ...[
+            const SizedBox(height: HSpace.md),
+            HTextField(
+              controller: _urlCtrl,
+              label: 'Base URL',
+              hint: 'https://api.example.com/v1',
+              keyboardType: TextInputType.url,
+            ),
+            const SizedBox(height: HSpace.md),
+            HTextField(
+              controller: _keyCtrl,
+              label: 'API Key',
+              hint: 'sk-...',
+              obscureText: true,
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

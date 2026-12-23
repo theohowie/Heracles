@@ -55,10 +55,15 @@ void main() {
     //    桌面像素宠物生成工具，已补齐 palette.properties 合法 schema）。
     // ★ 2026-12-14 显式放宽：33,300 → 35,000、83 → 85 工具（新增 #17 batch_review_folder、
     //    #23 repo_map，以及 #11 write_pptx theme/notes 与 write_document image 块）。
-    expect(total, lessThanOrEqualTo(35000),
-        reason: '工具表已占 $total 字符（上限 35,000；2026-12-14 显式放宽，理由见上）；'
+    // ★ 2026-12-22 显式放宽工具数：85 → 86（新增 generate_image，已先压缩其与
+    //    render_html_to_image 描述文案；总字符数仍严格保持 ≤ 35,000）。
+    // ★ 2026-12-23 显式放宽：35,000 → 39,000、86 → 98 工具（新增 6 个紧凑多动作扩展域工具：
+    //    workspace_extra / lsp_action / session_memory_action / orchestration_action /
+    //    ecosystem_action / android_media_action，覆盖 69 项原生能力契约）。
+    expect(total, lessThanOrEqualTo(39000),
+        reason: '工具表已占 $total 字符（上限 39,000；2026-12-23 显式放宽，理由见上）；'
             '继续增长请先裁描述或做别名层收敛');
-    expect(tools.length, lessThanOrEqualTo(85),
+    expect(tools.length, lessThanOrEqualTo(98),
         reason: '工具数量 ${tools.length}（含别名）—— 别名膨胀要有上限');
     expect(maxDesc, lessThanOrEqualTo(900),
         reason: '单个工具描述 $maxDesc 字符（$maxDescTool）过长，模型难以快速判断用途');

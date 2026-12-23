@@ -146,17 +146,17 @@ List<Tool> buildImageTools(
     ),
     f.build(
       name: 'render_html_to_image',
-      description: '离屏将工作区 HTML 渲染为 PNG/JPG（非手机截屏），用于前端验收与正文 ![说明](path) 展示。',
+      description: '离屏渲染 HTML 为 PNG/JPG（![说明](path)）。',
       parameters: {
         'type': 'object',
         'properties': {
           'html_path': {
             'type': 'string',
-            'description': '工作区 HTML 路径。',
+            'description': 'HTML 路径。',
           },
           'output_path': {
             'type': 'string',
-            'description': '输出 .png/.jpg 路径，省略则同名 .png。',
+            'description': '输出路径。',
           },
           'width': {
             'type': 'integer',
@@ -233,6 +233,135 @@ List<Tool> buildImageTools(
           }
         }
         return rendered;
+      },
+    ),
+    f.build(
+      name: 'generate_image',
+      description: '写实/复杂插画或改图；常规图用 render_html_to_image。',
+      parameters: {
+        'type': 'object',
+        'properties': {
+          'prompt': {'type': 'string', 'description': '描述。'},
+          'output_path': {'type': 'string', 'description': '路径。'},
+          'size': {'type': 'string', 'description': '尺寸。'},
+          'quality': {'type': 'string', 'description': '质量。'},
+          'reference_image_path': {'type': 'string', 'description': '原图。'},
+        },
+        'required': ['prompt', 'output_path'],
+      },
+      isAvailable: () => ws != null && caps.imageGen != null,
+      unavailableReason: '未配置生图模型；请用 render_html_to_image 或配置生图接口',
+      run: (args) async {
+        final prompt = requireString(args, 'prompt').trim();
+        final outPath = requireString(args, 'output_path').trim();
+        if (prompt.isEmpty) {
+          return const CapabilityFailure('prompt 不能为空');
+        }
+        if (outPath.isEmpty) {
+          return const CapabilityFailure('output_path 不能为空');
+        }
+        Uint8List? refBytes;
+        String? refMime;
+        final refPath = (optionalString(args, 'reference_image_path') ?? '').trim();
+        if (refPath.isNotEmpty) {
+          final rawRef = await ws!.readBytes(refPath, maxBytes: kViewImageMaxBytes);
+          if (rawRef is CapabilityFailure) return rawRef;
+          final refMeta = rawRef is CapabilitySuccess ? rawRef.metadata : null;
+          final rawList = refMeta?['bytes'];
+          if (rawList is Uint8List) {
+            refBytes = rawList;
+          } else if (rawList is List) {
+            refBytes = Uint8List.fromList([
+              for (final b in rawList)
+                if (b is int) b,
+            ]);
+          }
+          if (refBytes == null || refBytes.isEmpty) {
+            return CapabilityFailure('参考图为空或读取失败：$refPath');
+          }
+          refMime = detectImageMime(refBytes);
+          if (refMime == null) {
+            return CapabilityFailure('参考图不是有效图片格式：$refPath');
+          }
+        }
+        final res = await caps.imageGen!.generateImage(
+          prompt: prompt,
+          size: optionalString(args, 'size'),
+          quality: optionalString(args, 'quality'),
+          referenceImageBytes: refBytes,
+          referenceMimeType: refMime,
+        );
+        if (res is CapabilityFailure) return res;
+        final meta = res is CapabilitySuccess ? res.metadata : null;
+        final rawBytes = meta?['bytes'];
+        if (rawBytes is! Uint8List || rawBytes.isEmpty) {
+          return const CapabilityFailure('生图结果为空（未返回有效字节）');
+        }
+        final mime = detectImageMime(rawBytes);
+        if (mime == null) {
+          return const CapabilityFailure('生图结果不是有效的 PNG/JPEG/WebP/GIF 图片');
+        }
+        final saved = await ws!.writeBytes(outPath, rawBytes);
+        if (saved is CapabilityFailure) return saved;
+        onImageLoaded?.call(
+          PendingViewedImage(
+            path: outPath,
+            image: ImageInput(
+              base64Data: base64Encode(rawBytes),
+              mimeType: mime,
+            ),
+            bytesLength: rawBytes.length,
+          ),
+        );
+        final kb = (rawBytes.length / 1024).toStringAsFixed(1);
+        final revised = meta?['revised_prompt']?.toString();
+        return CapabilitySuccess(
+          '已生成并保存图像：$outPath（$mime，$kb KB）。'
+          '${revised != null && revised.isNotEmpty ? ' 修订提示词：$revised' : ''}'
+          ' 正文请用 ![$outPath]($outPath) 展示。',
+          metadata: <String, dynamic>{
+            'path': outPath,
+            'mime': mime,
+            'bytes': rawBytes.length,
+          },
+        );
+      },
+    ),
+    f.build(
+      name: 'generate_video',
+      description: '生 MP4 视频。',
+      parameters: const <String, dynamic>{
+        'type': 'object',
+        'properties': <String, dynamic>{
+          'prompt': {'type': 'string'},
+          'output_path': {'type': 'string'},
+          'duration': {'type': 'integer'},
+          'aspect_ratio': {'type': 'string'},
+        },
+        'required': ['prompt', 'output_path'],
+      },
+      isAvailable: () => ws != null && caps.videoGen != null,
+      unavailableReason: '未配置视频生成模型',
+      run: (args) async {
+        final prompt = requireString(args, 'prompt').trim();
+        final outPath = requireString(args, 'output_path').trim();
+        if (prompt.isEmpty || outPath.isEmpty) {
+          return const CapabilityFailure('prompt 和 output_path 不能为空');
+        }
+        final res = await caps.videoGen!.generateVideo(
+          prompt: prompt,
+          durationSeconds: optionalInt(args, 'duration'),
+          aspectRatio: optionalString(args, 'aspect_ratio'),
+        );
+        if (res is CapabilityFailure) return res;
+        final meta = res is CapabilitySuccess ? res.metadata : null;
+        final rawBytes = meta?['bytes'];
+        if (rawBytes is! Uint8List || rawBytes.isEmpty) {
+          return const CapabilityFailure('视频生成结果为空');
+        }
+        final saved = await ws!.writeBytes(outPath, rawBytes);
+        if (saved is CapabilityFailure) return saved;
+        return CapabilitySuccess('已生成并保存视频：$outPath（${rawBytes.length} bytes）');
       },
     ),
   ];

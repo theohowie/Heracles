@@ -3435,6 +3435,33 @@ Capabilities buildDeviceCapabilities({
   /// 不传 ⇒ 空字符串 ⇒ [DeviceWebCapability.search] 仍然**明确失败**
   /// 「未配置搜索服务」，与改动前字节等价（不编造结果）。
   String searchEndpoint = '',
+
+  /// 可选云端生图能力（未配置时为 `null`，`generate_image` 会 fail-closed 提示）。
+  ImageGenCapability? imageGen,
+
+  /// 可选 App 设置读写能力（`list_settings` / `update_setting`）。
+  SettingsCapability? settings,
+
+  /// 可选内置浏览器操控与控制台报错回喂能力（`browser_action`）。
+  BrowserCapability? browser,
+
+  /// 可选 GitHub PR / Issue 客户端（`github_pr`）。
+  GitHubPrClient? githubPr,
+
+  /// 可选云端视频生成能力（`generate_video`）。
+  VideoGenCapability? videoGen,
+
+  /// 可选后台进程管理能力（`process_action`）。
+  ProcessManagerCapability? processManager,
+
+  /// 可选 Android/媒体扩展能力（`android_media_action`）。
+  AndroidMediaCapability? androidMedia,
+
+  /// 可选生态管理能力（`ecosystem_action`）。
+  EcosystemCapability? ecosystem,
+
+  /// 可选会话与记忆管理能力（`session_memory_action`）。
+  SessionMemoryCapability? sessionMemory,
 }) {
   final ch = channel ?? const DeviceChannelClient();
   return Capabilities(
@@ -3449,6 +3476,15 @@ Capabilities buildDeviceCapabilities({
       workspaceRoot: workspaceRoot,
       channel: ch,
     ),
+    imageGen: imageGen,
+    settings: settings,
+    browser: browser,
+    githubPr: githubPr,
+    videoGen: videoGen,
+    processManager: processManager,
+    androidMedia: androidMedia,
+    ecosystem: ecosystem,
+    sessionMemory: sessionMemory,
     shell: DeviceShellCapability(
       workspaceRoot: workspaceRoot,
       channel: ch,

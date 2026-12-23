@@ -37,12 +37,14 @@ class ChatPlusAction {
     this.skillName,
     this.mcpName,
     this.openBrowser = false,
+    this.openVoiceCall = false,
   });
 
   const ChatPlusAction.media(String source) : this._(mediaSource: source);
   const ChatPlusAction.skill(String name) : this._(skillName: name);
   const ChatPlusAction.mcp(String name) : this._(mcpName: name);
   const ChatPlusAction.browser() : this._(openBrowser: true);
+  const ChatPlusAction.voiceCall() : this._(openVoiceCall: true);
 
   /// `'camera'` | `'image'` | `'file'`
   final String? mediaSource;
@@ -55,6 +57,9 @@ class ChatPlusAction {
 
   /// 打开 App 内置浏览器。
   final bool openBrowser;
+
+  /// 打开打电话模式（系统 TTS 流式播报）。
+  final bool openVoiceCall;
 }
 
 /// 弹出输入框「+」多功能上拉抽屉。
@@ -508,6 +513,14 @@ class _ChatPlusSheetState extends State<_ChatPlusSheet> {
           label: tr('内置浏览器'),
           showChevron: true,
           onTap: () => widget.onAction(const ChatPlusAction.browser()),
+        ),
+        _ActionRow(
+          key: const Key('plus-row-voice-call'),
+          h: h,
+          icon: CupertinoIcons.phone_fill,
+          label: tr('通话模式'),
+          showChevron: true,
+          onTap: () => widget.onAction(const ChatPlusAction.voiceCall()),
         ),
       ],
     );

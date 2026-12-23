@@ -63,6 +63,11 @@ import 'tools/file_manage_tools.dart';
 import 'tools/file_tools.dart';
 import 'tools/pet_tools.dart';
 import 'tools/image_tools.dart';
+import 'tools/settings_tools.dart';
+import 'tools/browser_tools.dart';
+import 'tools/github_pr_tools.dart';
+import 'tools/process_tools.dart';
+import 'tools/extended_tools.dart';
 import 'tools/info_tools.dart';
 import 'tools/interaction_tools.dart';
 import 'tools/shell_tools.dart';
@@ -931,6 +936,7 @@ class HeraclesAgent {
         'grep_files',
         'web_fetch',
         'check_device_state',
+        'list_settings',
         'ask_user',
         'save_memory',
         'activate_skills',
@@ -1103,6 +1109,16 @@ class HeraclesAgent {
       ...buildDocumentTools(factory, _caps),
       // ★ 2026-12-07：view_image（查看工作区图片/前端截图，注入多模态视觉上下文）
       ...buildImageTools(factory, _caps, onImageLoaded: onImageLoaded),
+      // ★ 2026-12-23：list_settings / update_setting（对话直接修改非密钥 App 设置）
+      ...buildSettingsTools(factory, _caps),
+      // ★ 2026-12-23：browser_action（自主浏览器操控与前端 JS 报错回喂）
+      ...buildBrowserTools(factory, _caps),
+      // ★ 2026-12-23：github_pr（PR 与 Issue 读写闭环）
+      ...buildGitHubPrTools(factory, _caps),
+      // ★ 2026-12-23：process_action（后台常驻进程与交互 stdin）
+      ...buildProcessTools(factory, _caps),
+      // ★ 2026-12-23：全量扩展原生工具域（工作区/LSP/会话记忆/编排定时/生态/Android媒体）
+      ...buildExtendedTools(factory, _caps),
       // ★ 1.0 DATA-01（2026-11-17）：analyze_table（CSV/TSV/XLSX 确定性统计）
       ...buildDataTools(factory, _caps),
       // ★ 1.0 RESEARCH-01（2026-11-17）：write_research_report（来源绑定报告）
@@ -3616,6 +3632,8 @@ class _ApprovalHook extends AgentHook {
     'write_document',
     // 2026-12-07：HTML 离屏渲染为 PNG/JPG，属于工作区内写文件。
     'render_html_to_image',
+    // 2026-12-22：按需调用云端生图并落盘工作区，同样属于写文件。
+    'generate_image',
     // 1.0 RESEARCH-01（2026-11-17）：写调研报告同样是写操作。
     'write_research_report',
     // 1.0 DOC-01（2026-11-17）：生成 PPT 同样是写操作。
@@ -3687,6 +3705,7 @@ class _ApprovalHook extends AgentHook {
   static const _readOnly = {
     // 文件读
     'read_file', 'view_image', 'list_files', 'find_files', 'grep_files',
+    'list_settings',
     // 文档 / 表格的**纯读**（2026-11-17）：只读字节并解析，不写任何状态。
     // ⚠️ 曾经漏登记 ⇒ manual/workspaceAuto 下读文档/分析表格会弹审批，
     //    与"读取/分析可自动执行"的产品裁定冲突（fail-closed 默认把未知工具
@@ -3733,6 +3752,21 @@ class _ApprovalHook extends AgentHook {
   @override
   Future<ToolCallHookResult> beforeToolCall(ToolCallHookContext context) async {
     final tool = context.call.name;
+    // 对 `update_setting` 做按键分级门禁：密钥一律拒绝；非敏感偏好在自动档直接生效；
+    // 权限/安全敏感键在非完全访问档始终需要用户审批。
+    if (tool == 'update_setting') {
+      final rawKey =
+          _argsMapOf(context.call.arguments)['key']?.toString().trim() ?? '';
+      if (rawKey.isNotEmpty && isSecretSettingKey(rawKey)) {
+        return ToolCallHookResult.deny(content: [
+          TextPart('禁止通过对话读取或修改 API Key / Token 等密钥设置。'),
+        ]);
+      }
+      final isSensitive = kSensitiveSettingKeys.contains(rawKey);
+      if (!isSensitive && mode != ApprovalMode.manual) {
+        return ToolCallHookResult.proceed(context.call);
+      }
+    }
     if (!needsApproval(tool)) {
       return ToolCallHookResult.proceed(context.call);
     }
@@ -4537,7 +4571,9 @@ class _ViewImageInjectionHook extends AgentHook {
   @override
   ToolResultHookResult afterToolCall(ToolResultHookContext context) {
     final name = context.result.name;
-    if ((name != 'view_image' && name != 'render_html_to_image') ||
+    if ((name != 'view_image' &&
+            name != 'render_html_to_image' &&
+            name != 'generate_image') ||
         context.result.isError ||
         _queue.isEmpty) {
       return ToolResultHookResult.proceed(result: context.result);

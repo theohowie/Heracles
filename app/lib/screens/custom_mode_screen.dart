@@ -8,6 +8,8 @@ import '../theme/app_theme.dart';
 import '../theme/cupertino_kit.dart';
 import '../widgets/bw_approval.dart';
 import '../widgets/declarative_feature_view.dart';
+import '../widgets/h_text_field.dart';
+import '../widgets/h_ui/h_button.dart';
 
 /// 自定义模式管理页（严格遵循 08-customization.md + 附录 A，零业务硬编码）。
 ///
@@ -91,23 +93,10 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    TextField(
+                    HTextField(
                       controller: ctrl,
                       maxLines: 6,
-                      style: TextStyle(fontSize: kBodySize, color: h.text),
-                      decoration: InputDecoration(
-                        hintText: tr('粘贴 JSON 清单'),
-                        hintStyle: TextStyle(
-                          fontSize: kBodySize,
-                          color: h.textFaint,
-                        ),
-                        filled: true,
-                        fillColor: h.surfaceAlt,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: h.border),
-                        ),
-                      ),
+                      hint: tr('粘贴 JSON 清单'),
                     ),
                   if (parseErr != null) ...[
                     const SizedBox(height: 8),
@@ -185,32 +174,17 @@ class _CustomModeScreenState extends State<CustomModeScreen> {
                     onChanged: (v) => setSheetState(() => clearData = v == true),
                   ),
                   const SizedBox(height: 12),
-                  Row(
+                  HButtonRow(
                     children: [
-                      Expanded(
-                        child: TextButton(
-                          onPressed: () => Navigator.of(ctx).pop(false),
-                          child: Text(
-                            tr('取消'),
-                            style: TextStyle(fontSize: kBodySize, color: h.textDim),
-                          ),
-                        ),
+                      HButton(
+                        label: tr('取消'),
+                        variant: HButtonVariant.secondary,
+                        onPressed: () => Navigator.of(ctx).pop(false),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: HColors.error,
-                          ),
-                          onPressed: () => Navigator.of(ctx).pop(true),
-                          child: Text(
-                            tr('卸载'),
-                            style: const TextStyle(
-                              fontSize: kBodySize,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
+                      HButton(
+                        label: tr('卸载'),
+                        variant: HButtonVariant.danger,
+                        onPressed: () => Navigator.of(ctx).pop(true),
                       ),
                     ],
                   ),
