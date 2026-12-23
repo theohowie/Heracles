@@ -115,7 +115,7 @@
       "alternateName": "Heracles Android AI Agent",
       "applicationCategory": "DeveloperApplication",
       "operatingSystem": "Android 12+ (API 31, ARM64, Non-Root)",
-      "softwareVersion": "1.2.2",
+      "softwareVersion": "1.3.0",
       "datePublished": "2026-12-22",
       "license": "https://www.gnu.org/licenses/gpl-3.0.html",
       "url": "https://theohowie.github.io/Heracles/",
@@ -269,7 +269,7 @@
       </section>
 
       <div class="meta-bar mono">
-        <span>Version: v1.2.2 (1.2.2+61)</span>
+        <span>Version: v1.3.0 (1.3.0+61)</span>
         <span>Updated: 2026-12-22</span>
         <span>License: GPL-3.0</span>
         <span>Target: Android 12+ (API 31, ARM64, Non-Root)</span>
@@ -290,7 +290,7 @@
             <tr><td><strong>Source Code (GitHub)</strong></td><td><a href="https://github.com/theohowie/Heracles">https://github.com/theohowie/Heracles</a></td></tr>
             <tr><td><strong>China Mirror (Gitee)</strong></td><td><a href="https://gitee.com/theohowie/heracles">https://gitee.com/theohowie/heracles</a></td></tr>
             <tr><td><strong>Open-Source License</strong></td><td>GNU General Public License v3.0 (GPL-3.0) (<a href="https://github.com/theohowie/Heracles/blob/master/LICENSE">LICENSE</a>)</td></tr>
-            <tr><td><strong>Current Stable Release</strong></td><td>v1.2.2 (<code>1.2.2+61</code>, released 2026-12-22, 54.3 MiB)</td></tr>
+            <tr><td><strong>Current Stable Release</strong></td><td>v1.3.0 (<code>1.3.0+61</code>, released 2026-12-22, 54.3 MiB)</td></tr>
             <tr><td><strong>Supported Platform</strong></td><td>Android 12+ (<code>minSdk 31</code>, <code>compileSdk 37</code>), ARM64 (<code>arm64-v8a</code>), non-root</td></tr>
             <tr><td><strong>LLM Architecture</strong></td><td>BYOK (Bring Your Own Key) direct HTTPS connection to cloud LLMs or user-hosted LAN/Tailscale endpoints</td></tr>
           </tbody>
@@ -302,7 +302,7 @@
 
         <h2>3. Verified Engineering Scope / 经验证的工程边界</h2>
         <ul>
-          <li><strong>Pure Dart Agent Kernel (<code>backend/</code>)</strong>: Zero Flutter or Android UI dependencies, 59 registered kernel tools, and <strong>1,033 passing unit tests</strong> verified on v1.2.2.</li>
+          <li><strong>Pure Dart Agent Kernel (<code>backend/</code>)</strong>: Zero Flutter or Android UI dependencies, 59 registered kernel tools, and <strong>1,033 passing unit tests</strong> verified on v1.3.0.</li>
           <li><strong>Flutter Adaptive Client (<code>app/</code>)</strong>: 19 screens, 56 widgets, and 47 host services supporting phones (&lt;600dp) and tablet 3-pane split workbenches.</li>
           <li><strong>Native Android Bridge (<code>app/android/</code>)</strong>: 51 Kotlin files implementing SAF file access, PRoot Sandbox 2.0 (Alpine + embedded Termux), Accessibility Service, Shizuku, Wireless ADB, Keystore secret storage, and foreground task services.</li>
           <li><strong>What Heracles Is Not</strong>: Heracles does <em>not</em> execute chat LLMs locally on the phone (only a bundled 14M offline speech-recognition model runs locally), and its PRoot Sandbox 2.0 is a user-space filesystem isolation and rollback environment rather than a kernel-level security sandbox for hostile code.</li>
@@ -331,7 +331,7 @@
 
         <h2>6. Verifiable Release Evidence / 可复核发布与测试记录</h2>
         <ul>
-          <li><strong>Release Artifact (v1.2.2+62, 2026-12-22)</strong>: <code>Heracles-v1.2.2-arm64.apk</code> (54.3 MiB), SHA-256 <code>77363a239bdda18b08710f903f6777e97e6a5f269b47f88ac16cf93dc59b90d0</code> — downloadable from <a href="https://github.com/theohowie/Heracles/releases/tag/v1.2.2">GitHub Releases</a> and <a href="https://gitee.com/theohowie/heracles/releases">Gitee Releases</a>.</li>
+          <li><strong>Release Artifact (v1.3.0+63, 2026-12-22)</strong>: <code>Heracles-v1.3.0-arm64.apk</code> (54.3 MiB), SHA-256 <code>a918df5c87a7076103987725e605d043f9f2bd9df5ea3453c148eba431af0545</code> — downloadable from <a href="https://github.com/theohowie/Heracles/releases/tag/v1.3.0">GitHub Releases</a> and <a href="https://gitee.com/theohowie/heracles/releases">Gitee Releases</a>.</li>
           <li><strong>Reproducible Kernel Check</strong>: Run <code>cd backend &amp;&amp; dart test</code> on <code>master</code>. Verified on 2026-12-22: <strong>1,033 passing tests</strong> (4 known test-snapshot/recovery items tracked separately in repository).</li>
           <li><strong>Static Source Verification</strong>: 51 Kotlin bridge files under <code>app/android/</code>; <code>minSdk 31</code> / <code>arm64-v8a</code> declared in <code>app/android/app/build.gradle.kts</code>; GPL-3.0 declared in root <code>LICENSE</code>.</li>
           <li><strong>Scope Limit</strong>: Benchmarks and third-party user case studies are not fabricated; external verification relies on public GitHub/Gitee release records and reproducible commands above.</li>

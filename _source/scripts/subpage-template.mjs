@@ -1,9 +1,9 @@
 export const SITE_ORIGIN = 'https://theohowie.github.io/Heracles';
-export const VERSION = 'v1.2.2';
+export const VERSION = 'v1.3.0';
 export const VERSION_CODE = '61';
 export const RELEASE_DATE = '2026-12-22';
 export const APK_SIZE = '54.3 MiB';
-export const APK_SHA256 = '77363a239bdda18b08710f903f6777e97e6a5f269b47f88ac16cf93dc59b90d0';
+export const APK_SHA256 = 'a918df5c87a7076103987725e605d043f9f2bd9df5ea3453c148eba431af0545';
 export const GITHUB_REPO = 'https://github.com/theohowie/Heracles';
 export const GITEE_REPO = 'https://gitee.com/theohowie/heracles';
 export const GITHUB_APK = `https://github.com/theohowie/Heracles/releases/download/${VERSION}/Heracles-${VERSION}-arm64.apk`;

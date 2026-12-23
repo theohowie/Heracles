@@ -1,6 +1,6 @@
 # Heracles — FAQ
 
-> Updated: 2026-12-22 | Version: v1.2.2 (1.2.2+61) | License: GPL-3.0
+> Updated: 2026-12-22 | Version: v1.3.0 (1.3.0+61) | License: GPL-3.0
 > Canonical Website: https://theohowie.github.io/Heracles/ | GitHub: https://github.com/theohowie/Heracles
 
 ## Q: What is Heracles?
@@ -19,9 +19,9 @@ No. Chat LLMs run via cloud or self-hosted endpoints (BYOK). Only the bundled 14
 API keys stay in Android Keystore and request headers only; public cleartext HTTP is disabled; all tool calls pass through a strict allowlist and three-state parameter gate (`Allow` / `NeedsApproval` / `Deny`).
 
 ## Q: Where do I download Heracles?
-- GitHub Releases: https://github.com/theohowie/Heracles/releases/tag/v1.2.2
-- Gitee Releases: https://gitee.com/theohowie/heracles/releases/tag/v1.2.2
-- SHA-256: `77363a239bdda18b08710f903f6777e97e6a5f269b47f88ac16cf93dc59b90d0`
+- GitHub Releases: https://github.com/theohowie/Heracles/releases/tag/v1.3.0
+- Gitee Releases: https://gitee.com/theohowie/heracles/releases/tag/v1.3.0
+- SHA-256: `a918df5c87a7076103987725e605d043f9f2bd9df5ea3453c148eba431af0545`
 
 ## HTML Reference
 

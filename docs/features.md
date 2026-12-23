@@ -1,9 +1,9 @@
 # Heracles — Verified Features
 
-> Updated: 2026-12-22 | Version: v1.2.2 (1.2.2+61) | License: GPL-3.0
+> Updated: 2026-12-22 | Version: v1.3.0 (1.3.0+61) | License: GPL-3.0
 > Canonical Website: https://theohowie.github.io/Heracles/ | GitHub: https://github.com/theohowie/Heracles
 
-## Core Capabilities (v1.2.2)
+## Core Capabilities (v1.3.0)
 
 - **AI Coding & Repo-Map**: Structural code indexing (`repo_map`), read-before-edit diffs (`edit`, `apply_patch`), grep/find, and 11 built-in Git tools.
 - **Sandbox 2.0 (PRoot + Alpine + Embedded Termux)**: Rootless Linux container with `apk` and embedded Termux `pkg`/`apt`/`bash`, snapshots/rollback, localhost preview, and inline interactive terminal.

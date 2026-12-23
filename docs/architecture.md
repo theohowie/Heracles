@@ -1,6 +1,6 @@
 # Heracles — Architecture
 
-> Updated: 2026-12-22 | Version: v1.2.2 (1.2.2+61) | License: GPL-3.0
+> Updated: 2026-12-22 | Version: v1.3.0 (1.3.0+61) | License: GPL-3.0
 > Canonical Website: https://theohowie.github.io/Heracles/ | GitHub: https://github.com/theohowie/Heracles
 
 ## Four-Layer Design
