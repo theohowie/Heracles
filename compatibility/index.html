@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Heracles Compatibility &amp; Verification Matrix — Heracles | Heracles 兼容性要求、权限清单与已知限制</title>
-    <meta name="description" content="Verified Android version, CPU architecture, root requirements, Android permissions, test evidence, and known technical limitations of Heracles v1.2.1." />
+    <meta name="description" content="Verified Android version, CPU architecture, root requirements, Android permissions, test evidence, and known technical limitations of Heracles v1.2.2." />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://theohowie.github.io/Heracles/compatibility/" />
     <link rel="alternate" hreflang="en" href="https://theohowie.github.io/Heracles/compatibility/" />
@@ -15,13 +15,13 @@
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="Heracles" />
     <meta property="og:title" content="Heracles Compatibility &amp; Verification Matrix — Heracles" />
-    <meta property="og:description" content="Verified Android version, CPU architecture, root requirements, Android permissions, test evidence, and known technical limitations of Heracles v1.2.1." />
+    <meta property="og:description" content="Verified Android version, CPU architecture, root requirements, Android permissions, test evidence, and known technical limitations of Heracles v1.2.2." />
     <meta property="og:url" content="https://theohowie.github.io/Heracles/compatibility/" />
     <meta property="og:image" content="https://theohowie.github.io/Heracles/logo.png" />
 
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="Heracles Compatibility &amp; Verification Matrix — Heracles" />
-    <meta name="twitter:description" content="Verified Android version, CPU architecture, root requirements, Android permissions, test evidence, and known technical limitations of Heracles v1.2.1." />
+    <meta name="twitter:description" content="Verified Android version, CPU architecture, root requirements, Android permissions, test evidence, and known technical limitations of Heracles v1.2.2." />
     <meta name="twitter:image" content="https://theohowie.github.io/Heracles/logo.png" />
 
     <link rel="icon" type="image/png" href="../logo-96.png" />
@@ -95,7 +95,7 @@
       "@type": "TechArticle",
       "@id": "https://theohowie.github.io/Heracles/compatibility/#article",
       "headline": "Heracles Android Compatibility, Requirements & Known Limits",
-      "description": "Hardware, Android OS, CPU ABI, permission requirements, verification evidence, and known limits for Heracles v1.2.1.",
+      "description": "Hardware, Android OS, CPU ABI, permission requirements, verification evidence, and known limits for Heracles v1.2.2.",
       "url": "https://theohowie.github.io/Heracles/compatibility/",
       "datePublished": "2026-12-22",
       "dateModified": "2026-12-22",
@@ -247,12 +247,12 @@
       <p class="zh-sub">Heracles 兼容性要求、权限清单与已知限制</p>
 
       <section class="lead-box" aria-label="Canonical Product Definition">
-        <p>Heracles v1.2.1 requires Android 12 (API 31) or higher and an ARM64 (arm64-v8a) processor. Root is not required. All compatibility specifications below are verified directly against build.gradle.kts, AndroidManifest.xml, and release gate checks.</p>
-        <p>Heracles v1.2.1 要求 Android 12（API 31）及以上与 ARM64（arm64-v8a）架构，全程免 Root。下表所有要求与限制均以 build.gradle.kts、AndroidManifest.xml 与实测门禁为依据。</p>
+        <p>Heracles v1.2.2 requires Android 12 (API 31) or higher and an ARM64 (arm64-v8a) processor. Root is not required. All compatibility specifications below are verified directly against build.gradle.kts, AndroidManifest.xml, and release gate checks.</p>
+        <p>Heracles v1.2.2 要求 Android 12（API 31）及以上与 ARM64（arm64-v8a）架构，全程免 Root。下表所有要求与限制均以 build.gradle.kts、AndroidManifest.xml 与实测门禁为依据。</p>
       </section>
 
       <div class="meta-bar mono">
-        <span>Version: v1.2.1 (1.2.1+61)</span>
+        <span>Version: v1.2.2 (1.2.2+61)</span>
         <span>Updated: 2026-12-22</span>
         <span>License: GPL-3.0</span>
         <span>Target: Android 12+ (API 31, ARM64, Non-Root)</span>
@@ -293,8 +293,8 @@
 
         <h2>3. Verification Evidence &amp; Known Limitations / 实测记录与技术限制</h2>
         <div class="callout">
-          <strong>Release Gate Evidence (2026-12-22, Heracles v1.2.1+61):</strong>
-          Automated desktop checks: <code>backend/</code> <code>dart analyze</code> clean, <code>dart test</code> <strong>1,033 passing</strong>; <code>app/</code> <code>flutter analyze</code> clean; <code>flutter build apk --release --target-platform android-arm64</code> produced 54,202,933 bytes (54.2 MiB). On-device functional checks were executed on a USB-connected ARM64 Android test device (1080×2400 @420dpi, ~411dp logical width) covering approval gates, live cancellation, 3-tier context compaction, read-before-edit, and permission flows.
+          <strong>Release Gate Evidence (2026-12-22, Heracles v1.2.2+62):</strong>
+          Automated desktop checks: <code>backend/</code> <code>dart analyze</code> clean, <code>dart test</code> <strong>1,033 passing</strong>; <code>app/</code> <code>flutter analyze</code> clean; <code>flutter build apk --release --target-platform android-arm64</code> produced 54,202,933 bytes (54.3 MiB). On-device functional checks were executed on a USB-connected ARM64 Android test device (1080×2400 @420dpi, ~411dp logical width) covering approval gates, live cancellation, 3-tier context compaction, read-before-edit, and permission flows.
         </div>
         <ul>
           <li><strong>OpenAI Responses Cache Audit</strong>: OpenAI-compatible and Anthropic Messages tracks (including Claude 4.6+/5.x Adaptive Thinking multi-turn thought + signature roundtrip) are live-key verified; native OpenAI Responses prompt-cache audit remains pending a native key.</li>

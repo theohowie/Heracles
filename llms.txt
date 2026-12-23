@@ -2,7 +2,7 @@
 
 > Heracles is an open-source (GPL-3.0) Android AI Agent and mobile development environment designed to bring AI-powered coding, device automation, and intelligent workflows directly to Android devices.
 >
-> Updated: 2026-12-22 | Latest Stable Release: v1.2.1 (1.2.1+61, ARM64, Android 12+, non-root) | License: GPL-3.0
+> Updated: 2026-12-22 | Latest Stable Release: v1.2.2 (1.2.2+61, ARM64, Android 12+, non-root) | License: GPL-3.0
 
 ## Official Knowledge Base (HTML)
 - [Homepage](https://theohowie.github.io/Heracles/): Interactive overview, screenshots, and quick start
@@ -13,7 +13,7 @@
 - [Compatibility & Limits](https://theohowie.github.io/Heracles/compatibility/): Android 12+ ARM64 specs, permissions, verification evidence, and known limits
 - [Security Model](https://theohowie.github.io/Heracles/security/): Android Keystore, network_security_config, fail-closed approvals, and PRoot boundary
 - [FAQ](https://theohowie.github.io/Heracles/faq/): Concise, verifiable answers to common user and developer questions
-- [Changelog](https://theohowie.github.io/Heracles/changelog/): Verified release history from v0.2.0 to v1.2.1
+- [Changelog](https://theohowie.github.io/Heracles/changelog/): Verified release history from v0.2.0 to v1.2.2
 
 ## Markdown Knowledge Resources
 - [Overview (Markdown)](https://theohowie.github.io/Heracles/docs/overview.md)
@@ -24,7 +24,7 @@
 
 ## Canonical Repository & Releases
 - GitHub Repository: https://github.com/theohowie/Heracles
-- GitHub Releases: https://github.com/theohowie/Heracles/releases/tag/v1.2.1
+- GitHub Releases: https://github.com/theohowie/Heracles/releases/tag/v1.2.2
 - Gitee Mirror: https://gitee.com/theohowie/heracles
 - Interface Contract: https://github.com/theohowie/Heracles/blob/master/docs/INTERFACE.md
 - Design System: https://github.com/theohowie/Heracles/blob/master/docs/DESIGN.md

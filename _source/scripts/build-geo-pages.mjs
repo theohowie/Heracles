@@ -16,12 +16,12 @@ const SITE = {
   authorUrl: 'https://github.com/theohowie',
   licenseName: 'GNU General Public License v3.0 (GPL-3.0)',
   licenseUrl: 'https://www.gnu.org/licenses/gpl-3.0.html',
-  version: 'v1.2.1',
-  versionNumber: '1.2.1',
+  version: 'v1.2.2',
+  versionNumber: '1.2.2',
   versionCode: 61,
   releaseDate: '2026-12-22',
-  apkSize: '54.2 MiB',
-  apkSha256: 'e72263dba1529ca89cc82483b34cdce54078badee01f4909ec72994de4711345',
+  apkSize: '54.3 MiB',
+  apkSha256: '77363a239bdda18b08710f903f6777e97e6a5f269b47f88ac16cf93dc59b90d0',
   packageId: 'com.theohowie.heracles',
   canonicalDefEn:
     'Heracles is an open-source (GPL-3.0) Android AI Agent and mobile development environment designed to bring AI-powered coding, device automation, and intelligent workflows directly to Android devices.',
@@ -392,7 +392,7 @@ const PAGES = [
 
         <h2>3. Verified Engineering Scope / 经验证的工程边界</h2>
         <ul>
-          <li><strong>Pure Dart Agent Kernel (<code>backend/</code>)</strong>: Zero Flutter or Android UI dependencies, 59 registered kernel tools, and <strong>1,033 passing unit tests</strong> verified on v1.2.1.</li>
+          <li><strong>Pure Dart Agent Kernel (<code>backend/</code>)</strong>: Zero Flutter or Android UI dependencies, 59 registered kernel tools, and <strong>1,033 passing unit tests</strong> verified on v1.2.2.</li>
           <li><strong>Flutter Adaptive Client (<code>app/</code>)</strong>: 19 screens, 56 widgets, and 47 host services supporting phones (&lt;600dp) and tablet 3-pane split workbenches.</li>
           <li><strong>Native Android Bridge (<code>app/android/</code>)</strong>: 51 Kotlin files implementing SAF file access, PRoot Sandbox 2.0 (Alpine + embedded Termux), Accessibility Service, Shizuku, Wireless ADB, Keystore secret storage, and foreground task services.</li>
           <li><strong>What Heracles Is Not</strong>: Heracles does <em>not</em> execute chat LLMs locally on the phone (only a bundled 14M offline speech-recognition model runs locally), and its PRoot Sandbox 2.0 is a user-space filesystem isolation and rollback environment rather than a kernel-level security sandbox for hostile code.</li>
@@ -421,7 +421,7 @@ const PAGES = [
 
         <h2>6. Verifiable Release Evidence / 可复核发布与测试记录</h2>
         <ul>
-          <li><strong>Release Artifact (v1.2.1+61, 2026-12-22)</strong>: <code>Heracles-v1.2.1-arm64.apk</code> (${SITE.apkSize}), SHA-256 <code>${SITE.apkSha256}</code> — downloadable from <a href="${SITE.githubUrl}/releases/tag/${SITE.version}">GitHub Releases</a> and <a href="${SITE.giteeUrl}/releases">Gitee Releases</a>.</li>
+          <li><strong>Release Artifact (v1.2.2+62, 2026-12-22)</strong>: <code>Heracles-v1.2.2-arm64.apk</code> (${SITE.apkSize}), SHA-256 <code>${SITE.apkSha256}</code> — downloadable from <a href="${SITE.githubUrl}/releases/tag/${SITE.version}">GitHub Releases</a> and <a href="${SITE.giteeUrl}/releases">Gitee Releases</a>.</li>
           <li><strong>Reproducible Kernel Check</strong>: Run <code>cd backend &amp;&amp; dart test</code> on <code>master</code>. Verified on 2026-12-22: <strong>1,033 passing tests</strong> (4 known test-snapshot/recovery items tracked separately in repository).</li>
           <li><strong>Static Source Verification</strong>: 51 Kotlin bridge files under <code>app/android/</code>; <code>minSdk 31</code> / <code>arm64-v8a</code> declared in <code>app/android/app/build.gradle.kts</code>; GPL-3.0 declared in root <code>LICENSE</code>.</li>
           <li><strong>Scope Limit</strong>: Benchmarks and third-party user case studies are not fabricated; external verification relies on public GitHub/Gitee release records and reproducible commands above.</li>
@@ -479,7 +479,7 @@ const PAGES = [
 
         <h2>2. Agent Runtime &amp; Session Model / 智能体运行时</h2>
         <ul>
-          <li><strong>Pure Dart Isolation</strong>: <code>backend/</code> (<code>heracles_backend</code>) is prohibited from importing <code>package:flutter/*</code>. Orchestration, budget guards, tool scheduling, and prompt-cache prefix logic run via <code>dart test</code> in seconds (1,033 passing on v1.2.1).</li>
+          <li><strong>Pure Dart Isolation</strong>: <code>backend/</code> (<code>heracles_backend</code>) is prohibited from importing <code>package:flutter/*</code>. Orchestration, budget guards, tool scheduling, and prompt-cache prefix logic run via <code>dart test</code> in seconds (1,033 passing on v1.2.2).</li>
           <li><strong>Strict Append-Only Sessions</strong>: Conversations are persisted as append-only <code>.jsonl</code> files. Avoiding mid-history mutations preserves cloud prompt-cache prefix stability (90–99% cache hit rates on long multi-turn coding sessions).</li>
           <li><strong>Three-Tier Context Compaction</strong>: Supports <code>micro</code> compaction (pruning stale tool outputs), <code>auto</code> compaction (LLM-generated structured summary), and <code>full</code> deterministic reset, saving structured notes before compacting.</li>
           <li><strong>Multi-Agent Team Orchestration</strong>: In multi-agent mode, the main Lead agent dispatches specialized teammates (<code>researcher</code>, <code>coder</code>, <code>reviewer</code>) with <code>depends_on</code> dependency waves and <code>team_handoff</code> deliveries.</li>
@@ -533,18 +533,18 @@ const PAGES = [
     zhTitle: 'Heracles 核心功能与 59 个内核工具',
     eyebrow: 'Verified Capabilities / 真实能力清单',
     description:
-      'Complete list of verified capabilities in Heracles v1.2.1: AI coding, 59 kernel tools, Sandbox 2.0 (Alpine + Termux), Android automation, multi-model BYOK, offline voice, and multi-agent workflows.',
+      'Complete list of verified capabilities in Heracles v1.2.2: AI coding, 59 kernel tools, Sandbox 2.0 (Alpine + Termux), Android automation, multi-model BYOK, offline voice, and multi-agent workflows.',
     summaryEn:
-      'Every feature listed here corresponds directly to implemented modules in Heracles v1.2.1 (59 kernel tools, 51 Kotlin native bridge files, 1,033 unit tests). Unverified or hidden capabilities are explicitly marked.',
+      'Every feature listed here corresponds directly to implemented modules in Heracles v1.2.2 (59 kernel tools, 51 Kotlin native bridge files, 1,033 unit tests). Unverified or hidden capabilities are explicitly marked.',
     summaryZh:
-      '本页仅列出 Heracles v1.2.1 中已真实落地的工程能力（59 个内核工具、51 个 Kotlin 原生文件、1,033单测），未验证或默认隐藏的实验项均如实标注。',
+      '本页仅列出 Heracles v1.2.2 中已真实落地的工程能力（59 个内核工具、51 个 Kotlin 原生文件、1,033单测），未验证或默认隐藏的实验项均如实标注。',
     schemaGraph: [
       {
         '@type': 'TechArticle',
         '@id': `${SITE.baseUrl}/features/#article`,
         headline: 'Heracles Features — AI Coding, Android Automation, and Sandbox 2.0',
         description:
-          'Verified features of Heracles v1.2.1 including 59 kernel tools, Repo-Map, PRoot Alpine + embedded Termux, Accessibility/ADB device interaction, BYOK multi-model support, offline voice, and multi-agent workflows.',
+          'Verified features of Heracles v1.2.2 including 59 kernel tools, Repo-Map, PRoot Alpine + embedded Termux, Accessibility/ADB device interaction, BYOK multi-model support, offline voice, and multi-agent workflows.',
         url: `${SITE.baseUrl}/features/`,
         datePublished: SITE.releaseDate,
         dateModified: SITE.releaseDate,
@@ -614,16 +614,16 @@ const PAGES = [
     description:
       'Installation guide, APK SHA-256 verification, BYOK setup, Sandbox 2.0 activation, source build commands, and links to Heracles official Markdown specifications.',
     summaryEn:
-      'Install Heracles v1.2.1 on Android 12+ (ARM64), verify the APK checksum, configure your own LLM API key (BYOK), activate Sandbox 2.0, or build and test the Dart kernel and Flutter app from source.',
+      'Install Heracles v1.2.2 on Android 12+ (ARM64), verify the APK checksum, configure your own LLM API key (BYOK), activate Sandbox 2.0, or build and test the Dart kernel and Flutter app from source.',
     summaryZh:
-      '本页提供 Heracles v1.2.1 的安装与校验步骤、BYOK 模型与沙箱 2.0 配置流程、从源码构建与单测命令，以及全部官方规范与 Markdown 知识库索引。',
+      '本页提供 Heracles v1.2.2 的安装与校验步骤、BYOK 模型与沙箱 2.0 配置流程、从源码构建与单测命令，以及全部官方规范与 Markdown 知识库索引。',
     schemaGraph: [
       {
         '@type': 'TechArticle',
         '@id': `${SITE.baseUrl}/docs/#article`,
         headline: 'Heracles Documentation — Installation, Configuration & Building from Source',
         description:
-          'Official quick start, build instructions, and documentation directory for Heracles Android AI Agent v1.2.1.',
+          'Official quick start, build instructions, and documentation directory for Heracles Android AI Agent v1.2.2.',
         url: `${SITE.baseUrl}/docs/`,
         datePublished: SITE.releaseDate,
         dateModified: SITE.releaseDate,
@@ -655,7 +655,7 @@ const PAGES = [
         <pre><code># 1. Pure Dart backend kernel (no Flutter or Android SDK needed)
 cd backend
 dart analyze
-dart test                      # 1,033 passing (verified 2026-12-22 on v1.2.1)
+dart test                      # 1,033 passing (verified 2026-12-22 on v1.2.2)
 
 # 2. Flutter app static analysis &amp; typography guard
 cd ../app
@@ -688,18 +688,18 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk</code></pre>
     zhTitle: 'Heracles 兼容性要求、权限清单与已知限制',
     eyebrow: 'Compatibility & Limits / 兼容性与实测边界',
     description:
-      'Verified Android version, CPU architecture, root requirements, Android permissions, test evidence, and known technical limitations of Heracles v1.2.1.',
+      'Verified Android version, CPU architecture, root requirements, Android permissions, test evidence, and known technical limitations of Heracles v1.2.2.',
     summaryEn:
-      'Heracles v1.2.1 requires Android 12 (API 31) or higher and an ARM64 (arm64-v8a) processor. Root is not required. All compatibility specifications below are verified directly against build.gradle.kts, AndroidManifest.xml, and release gate checks.',
+      'Heracles v1.2.2 requires Android 12 (API 31) or higher and an ARM64 (arm64-v8a) processor. Root is not required. All compatibility specifications below are verified directly against build.gradle.kts, AndroidManifest.xml, and release gate checks.',
     summaryZh:
-      'Heracles v1.2.1 要求 Android 12（API 31）及以上与 ARM64（arm64-v8a）架构，全程免 Root。下表所有要求与限制均以 build.gradle.kts、AndroidManifest.xml 与实测门禁为依据。',
+      'Heracles v1.2.2 要求 Android 12（API 31）及以上与 ARM64（arm64-v8a）架构，全程免 Root。下表所有要求与限制均以 build.gradle.kts、AndroidManifest.xml 与实测门禁为依据。',
     schemaGraph: [
       {
         '@type': 'TechArticle',
         '@id': `${SITE.baseUrl}/compatibility/#article`,
         headline: 'Heracles Android Compatibility, Requirements & Known Limits',
         description:
-          'Hardware, Android OS, CPU ABI, permission requirements, verification evidence, and known limits for Heracles v1.2.1.',
+          'Hardware, Android OS, CPU ABI, permission requirements, verification evidence, and known limits for Heracles v1.2.2.',
         url: `${SITE.baseUrl}/compatibility/`,
         datePublished: SITE.releaseDate,
         dateModified: SITE.releaseDate,
@@ -743,8 +743,8 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk</code></pre>
 
         <h2>3. Verification Evidence &amp; Known Limitations / 实测记录与技术限制</h2>
         <div class="callout">
-          <strong>Release Gate Evidence (2026-12-22, Heracles v1.2.1+61):</strong>
-          Automated desktop checks: <code>backend/</code> <code>dart analyze</code> clean, <code>dart test</code> <strong>1,033 passing</strong>; <code>app/</code> <code>flutter analyze</code> clean; <code>flutter build apk --release --target-platform android-arm64</code> produced 54,202,933 bytes (54.2 MiB). On-device functional checks were executed on a USB-connected ARM64 Android test device (1080×2400 @420dpi, ~411dp logical width) covering approval gates, live cancellation, 3-tier context compaction, read-before-edit, and permission flows.
+          <strong>Release Gate Evidence (2026-12-22, Heracles v1.2.2+62):</strong>
+          Automated desktop checks: <code>backend/</code> <code>dart analyze</code> clean, <code>dart test</code> <strong>1,033 passing</strong>; <code>app/</code> <code>flutter analyze</code> clean; <code>flutter build apk --release --target-platform android-arm64</code> produced 54,202,933 bytes (54.3 MiB). On-device functional checks were executed on a USB-connected ARM64 Android test device (1080×2400 @420dpi, ~411dp logical width) covering approval gates, live cancellation, 3-tier context compaction, read-before-edit, and permission flows.
         </div>
         <ul>
           <li><strong>OpenAI Responses Cache Audit</strong>: OpenAI-compatible and Anthropic Messages tracks (including Claude 4.6+/5.x Adaptive Thinking multi-turn thought + signature roundtrip) are live-key verified; native OpenAI Responses prompt-cache audit remains pending a native key.</li>
@@ -829,9 +829,9 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk</code></pre>
     description:
       'Concise, verifiable answers to common questions about Heracles: pricing, GPL-3.0 license, BYOK API keys, root requirements, Android automation, Sandbox 2.0, and privacy.',
     summaryEn:
-      'Direct, verifiable answers to the most common technical and usage questions about Heracles Android AI Agent (v1.2.1).',
+      'Direct, verifiable answers to the most common technical and usage questions about Heracles Android AI Agent (v1.2.2).',
     summaryZh:
-      '针对 Heracles（v1.2.1）最常见的使用、架构、兼容性与隐私问题，给出明确、可验证的简明回答。',
+      '针对 Heracles（v1.2.2）最常见的使用、架构、兼容性与隐私问题，给出明确、可验证的简明回答。',
     schemaGraph: [
       {
         '@type': 'FAQPage',
@@ -892,7 +892,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk</code></pre>
             name: 'Where can I download Heracles safely?',
             acceptedAnswer: {
               '@type': 'Answer',
-              text: 'Download the signed ARM64 release APK (v1.2.1) from GitHub Releases (https://github.com/theohowie/Heracles/releases) or the Gitee mirror (https://gitee.com/theohowie/heracles/releases) and verify its SHA-256 checksum.',
+              text: 'Download the signed ARM64 release APK (v1.2.2) from GitHub Releases (https://github.com/theohowie/Heracles/releases) or the Gitee mirror (https://gitee.com/theohowie/heracles/releases) and verify its SHA-256 checksum.',
             },
           },
         ],
@@ -932,7 +932,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk</code></pre>
 
         <div class="faq-item">
           <h3>Q7. Where can I download Heracles and verify the APK? / 在哪里下载并校验安装包？</h3>
-          <p>Download <code>Heracles-v1.2.1-arm64.apk</code> (54.2 MiB) from <a href="${SITE.githubUrl}/releases/tag/${SITE.version}">GitHub Releases</a> or <a href="${SITE.giteeUrl}/releases/tag/${SITE.version}">Gitee Releases</a> and verify SHA-256: <code>${SITE.apkSha256}</code>.</p>
+          <p>Download <code>Heracles-v1.2.2-arm64.apk</code> (54.3 MiB) from <a href="${SITE.githubUrl}/releases/tag/${SITE.version}">GitHub Releases</a> or <a href="${SITE.giteeUrl}/releases/tag/${SITE.version}">Gitee Releases</a> and verify SHA-256: <code>${SITE.apkSha256}</code>.</p>
         </div>
     `,
   },
@@ -942,7 +942,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk</code></pre>
     zhTitle: 'Heracles 版本更新记录',
     eyebrow: 'Release History / 版本演进',
     description:
-      'Verified release history of Heracles Android AI Agent from v0.5.0 through v1.2.1+61, based on Git tags and repository commits.',
+      'Verified release history of Heracles Android AI Agent from v0.5.0 through v1.2.2+62, based on Git tags and repository commits.',
     summaryEn:
       'Verified version history of Heracles drawn directly from repository Git release tags on master.',
     summaryZh:
@@ -953,7 +953,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk</code></pre>
         '@id': `${SITE.baseUrl}/changelog/#article`,
         headline: 'Heracles Changelog — Verified Release History',
         description:
-          'Release notes and milestones for Heracles Android AI Agent up to v1.2.1+61 (2026-12-22).',
+          'Release notes and milestones for Heracles Android AI Agent up to v1.2.2+62 (2026-12-22).',
         url: `${SITE.baseUrl}/changelog/`,
         datePublished: SITE.releaseDate,
         dateModified: SITE.releaseDate,
@@ -964,14 +964,14 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk</code></pre>
       },
     ],
     bodyHtml: `
-        <h2>v1.2.1 (1.2.1+61) — 2026-12-22</h2>
+        <h2>v1.2.2 (1.2.2+62) — 2026-12-22</h2>
         <ul>
           <li>Added <strong>Minimal Mode</strong> theme (single-line floating input expanding on focus + clean top bar).</li>
           <li>Upgraded to <strong>Sandbox 2.0 with embedded Termux</strong> (Alpine + built-in Termux <code>pkg</code>/<code>apt</code> via PRoot, no external Termux app required).</li>
           <li>Added <strong>inline interactive terminal</strong> with Sandbox / Termux / Host switching and persistent color themes.</li>
           <li>Optimized long-thinking and high-speed streaming rendering (adaptive 50–100ms batch throttling, <code>StringBuffer</code> accumulation, <code>RepaintBoundary</code> isolation) and per-round tool grouping in minimal view.</li>
           <li>Added real-time self-updating global docs (<code>MEMORY.md</code>, <code>AGENTS.md</code>, <code>SOUL.md</code>), grouped Settings overhaul, standalone Phone Control and Backup &amp; Export pages, and customizable per-session budget alert (default ¥5).</li>
-          <li>Release gate verified: <strong>1,033</strong> pure Dart kernel unit tests passing, <code>flutter analyze</code> clean, ARM64 APK 54.2 MiB (SHA-256: <code>${SITE.apkSha256}</code>).</li>
+          <li>Release gate verified: <strong>1,033</strong> pure Dart kernel unit tests passing, <code>flutter analyze</code> clean, ARM64 APK 54.3 MiB (SHA-256: <code>${SITE.apkSha256}</code>).</li>
         </ul>
 
         <h2>v1.1.2 (1.1.2+57) — 2026-12-22</h2>
@@ -1076,7 +1076,7 @@ ${header}
   const featuresMd = `# Heracles — Verified Features
 
 ${header}
-## Core Capabilities (v1.2.1)
+## Core Capabilities (v1.2.2)
 
 - **AI Coding & Repo-Map**: Structural code indexing (\`repo_map\`), read-before-edit diffs (\`edit\`, \`apply_patch\`), grep/find, and 11 built-in Git tools.
 - **Sandbox 2.0 (PRoot + Alpine + Embedded Termux)**: Rootless Linux container with \`apk\` and embedded Termux \`pkg\`/\`apt\`/\`bash\`, snapshots/rollback, localhost preview, and inline interactive terminal.

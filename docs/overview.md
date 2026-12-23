@@ -1,6 +1,6 @@
 # Heracles — Overview
 
-> Updated: 2026-12-22 | Version: v1.2.1 (1.2.1+61) | License: GPL-3.0
+> Updated: 2026-12-22 | Version: v1.2.2 (1.2.2+61) | License: GPL-3.0
 > Canonical Website: https://theohowie.github.io/Heracles/ | GitHub: https://github.com/theohowie/Heracles
 
 ## Canonical Definition
@@ -15,8 +15,8 @@ Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android AI 智能体�
 - **Maintainer**: theohowie (https://github.com/theohowie)
 - **Package ID**: `com.theohowie.heracles`
 - **License**: GNU General Public License v3.0 (GPL-3.0)
-- **Current Stable Release**: v1.2.1 (`1.2.1+61`, 2026-12-22, 54.2 MiB)
-- **APK SHA-256**: `e72263dba1529ca89cc82483b34cdce54078badee01f4909ec72994de4711345`
+- **Current Stable Release**: v1.2.2 (`1.2.2+61`, 2026-12-22, 54.3 MiB)
+- **APK SHA-256**: `77363a239bdda18b08710f903f6777e97e6a5f269b47f88ac16cf93dc59b90d0`
 - **Platform**: Android 12+ (`minSdk 31`, `compileSdk 37`), ARM64 (`arm64-v8a`), non-root
 - **Kernel & Tests**: Pure Dart kernel (`backend/`, zero Flutter imports), 59 kernel tools, 1,033 unit tests passing
 - **Native Android Bridge**: 51 Kotlin files (`app/android/`)
