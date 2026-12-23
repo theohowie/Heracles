@@ -23,9 +23,9 @@ Language: [English](README_EN.md) | 中文
 
 > **Official Website / 项目官网**：https://theohowie.github.io/Heracles/ ｜ **技术知识库**：[关于](https://theohowie.github.io/Heracles/about/) · [架构](https://theohowie.github.io/Heracles/architecture/) · [功能](https://theohowie.github.io/Heracles/features/) · [文档](https://theohowie.github.io/Heracles/docs/) · [兼容性](https://theohowie.github.io/Heracles/compatibility/) · [安全模型](https://theohowie.github.io/Heracles/security/) · [FAQ](https://theohowie.github.io/Heracles/faq/) · [更新日志](https://theohowie.github.io/Heracles/changelog/) ｜ **AI 索引**：[`llms.txt`](https://theohowie.github.io/Heracles/llms.txt)
 >
-> **Latest Release / 正式版本**：**v1.2.2**（`1.2.2+62` · 2026-12-23 · `arm64-only` · Android 12+ · A+B 双轨生图/改图与视频生成 · 通话模式（离线 TTS + 云端音色自动回落 + VAD）· 对话直改 31 项设置 · 后台进程/浏览器操控/GitHub PR-CI 等 98 工具）
+> **Latest Release / 正式版本**：**v1.3.0**（`1.3.0+63` · 2026-12-23 · `arm64-only` · Android 12+ · A+B 双轨生图/改图与视频生成 · 通话模式（离线 TTS + 云端音色自动回落 + VAD）· 对话直改 31 项设置 · 后台进程/浏览器操控/GitHub PR-CI 等 98 工具）
 >
-> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.2.2) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.2.2) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [代码规范 `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
+> ⬇️ [**码云 Gitee 下载（国内默认直链）**](https://gitee.com/theohowie/heracles/releases/tag/v1.3.0) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.3.0) ｜ 📄 [接口契约 `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [设计语言 `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [代码规范 `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
 
 Tip：我们鼓励贡献者为稳定性高的代码提交 PR，而不是仅将修改保留在自己的 Fork 仓库中。
 
@@ -52,7 +52,7 @@ Tip：我们鼓励贡献者为稳定性高的代码提交 PR，而不是仅将�
 | **特色能力 / Highlights** | **全新「简洁模式」主题**（单行悬浮输入聚焦展开 + 精简顶栏）、**沙箱 2.0 内嵌 Termux**（一键激活同时就绪 Alpine + Termux `pkg`/`apt`）、**沉浸式箱内交互终端**（自定义背景/字体颜色 + `color`/`clear`/`help` 命令）、**长思考与高速流式渲染优化**、**精简模式按轮次聚合工具调用**、**AI 实时主动维护全局记忆/`AGENTS.md`/`SOUL.md`**、**平板自适应三栏工作台**、**多智能体团队协作**、**多模型群聊**、**大项目 Repo-Map 索引**与**批量文件夹作业审阅汇总**、LaTeX 公式渲染、代码高亮手改保存、16:9 主题 PPTX / DOCX / A4 PDF 导出、自定义像素桌面宠物、14M 离线中文流式语音、四通道机器人联动与独立「手机操控」设置页 |
 | **许可与费用 / License** | GPL-3.0 完全开源免费，Android 12（API 31）+ ARM64 免 Root 运行 |
 
-> **v1.2.2 重点更新（2026-12-23）**：全面落地 **A+B 双轨架构** —— 新增 `generate_image`（文生图 + 图生图 `/images/edits`）与 `generate_video`（异步 MP4），默认 HTML/SVG 直出；新增**通话模式**（`VoiceCallScreen` + `VoiceVadController` + 原生离线 TTS 与云端 `/audio/speech` 自动回落）；新增 **`list_settings` / `update_setting`**（对话直改 31 项设置）；新增 **`process_action`、`browser_action`（真实 WebView 点填滚 + JS/HTTP 报错捕获）、`github_pr`（含 diff 与 CI runs）** 及 6 个扩展多动作工具域（总工具数 98）。已知边界见 [10. 已知限制与未验证](#10-已知限制与未验证)。
+> **v1.3.0 重点更新（2026-12-23）**：A+B 双轨架构里程碑正式版 —— 默认免费直出与离线语音零门槛开箱即用，高阶能力（生图/改图、视频生成、云端 TTS）全部支持 BYOK 自选配置并无缝回落；内置 98 个原生工具（含对话直改 31 项设置、`process_action`、`browser_action`、`github_pr` 及六大扩展工具域）。已知边界见 [10. 已知限制与未验证](#10-已知限制与未验证)。
 
 ---
 
@@ -301,11 +301,11 @@ flowchart TD
 
 ### 6.1 安装
 
-从 [码云 Gitee Releases（国内默认）](https://gitee.com/theohowie/heracles/releases/tag/v1.2.2) 或 [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.2.2) 下载 APK，当前版本 **v1.2.2**（2026-12-23）：
+从 [码云 Gitee Releases（国内默认）](https://gitee.com/theohowie/heracles/releases/tag/v1.3.0) 或 [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.3.0) 下载 APK，当前版本 **v1.3.0**（2026-12-23）：
 
-- 码云直链：[`Heracles-v1.2.2-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.2.2/Heracles-v1.2.2-arm64.apk) · **54.3 MiB**（56,910,448 字节）· `versionCode 62` · **仅 arm64-v8a**
-- GitHub 直链：[`Heracles-v1.2.2-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.2.2/Heracles-v1.2.2-arm64.apk)
-- 校验：`sha256 = 77363a239bdda18b08710f903f6777e97e6a5f269b47f88ac16cf93dc59b90d0`
+- 码云直链：[`Heracles-v1.3.0-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.3.0/Heracles-v1.3.0-arm64.apk) · **54.3 MiB**（56,910,463 字节）· `versionCode 63` · **仅 arm64-v8a**
+- GitHub 直链：[`Heracles-v1.3.0-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.3.0/Heracles-v1.3.0-arm64.apk)
+- 校验：`sha256 = a918df5c87a7076103987725e605d043f9f2bd9df5ea3453c148eba431af0545`
 - 应用内更新：安装后进入 `设置 → 关于 Heracles` 可一键直达项目官网或手动检查更新，启动时也会默认从 Gitee 自动检测新版本并弹窗展示更新日志。
 
 要求 **Android 12（API 31）及以上**、**arm64（arm64-v8a）** 设备。已使用正式密钥签名（`CN=Heracles`）；从早期 debug 签名旧版升级需先卸载再安装。
@@ -363,7 +363,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 > - 同一时刻只运行一个 `flutter` 进程（避免 `build` 与 `test` 争抢 `app/.dart_tool/`）。
 > - 修改 Kotlin 原生代码后，需执行 `flutter build apk --debug` 或 `--release` 验证编译（`flutter analyze` 仅检查 Dart）。
 
-**v1.2.2 发布门禁（2026-12-23 实跑）**：`backend` `dart analyze` 零问题、核心工具测试全绿（98 工具 / ≤ 39,000 字符）；`app` `flutter analyze` 与单测全绿；真机 `e35e48c6` 启动零崩溃零溢出；`flutter build apk --release --target-platform android-arm64`（`1.2.2+62`）成功产出正式签名包（56,910,448 B / 54.3 MiB，SHA-256 `77363a239bdda18b08710f903f6777e97e6a5f269b47f88ac16cf93dc59b90d0`）。
+**v1.3.0 发布门禁（2026-12-23 实跑）**：`backend` `dart analyze` 零问题、核心工具测试全绿（98 工具 / ≤ 39,000 字符）；`app` `flutter analyze` 与单测全绿；真机 `e35e48c6` 启动零崩溃零溢出；`flutter build apk --release --target-platform android-arm64`（`1.3.0+63`）成功产出正式签名包（56,910,463 B / 54.3 MiB，SHA-256 `a918df5c87a7076103987725e605d043f9f2bd9df5ea3453c148eba431af0545`）。
 
 ---
 

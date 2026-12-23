@@ -23,9 +23,9 @@ Language: English | [中文](README.md)
 
 > **Official Website**: https://theohowie.github.io/Heracles/ ｜ **Knowledge Base**: [About](https://theohowie.github.io/Heracles/about/) · [Architecture](https://theohowie.github.io/Heracles/architecture/) · [Features](https://theohowie.github.io/Heracles/features/) · [Docs](https://theohowie.github.io/Heracles/docs/) · [Compatibility](https://theohowie.github.io/Heracles/compatibility/) · [Security](https://theohowie.github.io/Heracles/security/) · [FAQ](https://theohowie.github.io/Heracles/faq/) · [Changelog](https://theohowie.github.io/Heracles/changelog/) ｜ **AI Index**: [`llms.txt`](https://theohowie.github.io/Heracles/llms.txt)
 >
-> **Latest Release**: **v1.2.2** (`1.2.2+62` · 2026-12-23 · `arm64-only` · Android 12+ · A+B Image/Video Generation · Voice Call Mode (Offline TTS + Cloud Fallback + VAD) · In-Chat Settings Control (31 keys) · 98 Native Tools)
+> **Latest Release**: **v1.3.0** (`1.3.0+63` · 2026-12-23 · `arm64-only` · Android 12+ · A+B Image/Video Generation · Voice Call Mode (Offline TTS + Cloud Fallback + VAD) · In-Chat Settings Control (31 keys) · 98 Native Tools)
 >
-> ⬇️ [**Gitee Releases (default direct download in China)**](https://gitee.com/theohowie/heracles/releases/tag/v1.2.2) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.2.2) ｜ 📄 [Interface contract `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [Design language `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [Coding guidelines `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
+> ⬇️ [**Gitee Releases (default direct download in China)**](https://gitee.com/theohowie/heracles/releases/tag/v1.3.0) ｜ ⬇️ [**GitHub Releases**](https://github.com/theohowie/Heracles/releases/tag/v1.3.0) ｜ 📄 [Interface contract `docs/INTERFACE.md`](docs/INTERFACE.md) ｜ 🎨 [Design language `docs/DESIGN.md`](docs/DESIGN.md) ｜ 📘 [Coding guidelines `docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)
 
 Tip: We encourage contributors to submit PRs for stable improvements rather than keeping changes only in forks.
 
@@ -52,7 +52,7 @@ Issues and Pull Requests are welcome. Before submitting code, please make sure:
 | **Highlights** | **New Minimal Mode theme** (single-line floating input expanding on focus + clean top bar), **Sandbox 2.0 with embedded Termux** (one-tap activation for Alpine + built-in Termux `pkg`/`apt`), **inline interactive terminal** (custom background/font colors + `color`/`clear`/`help`), **smoother long-thinking & fast streaming**, **per-round tool grouping in minimal view**, **real-time self-updating `MEMORY.md` / `AGENTS.md` / `SOUL.md`**, **tablet 3-pane adaptive workbench**, **multi-agent team collaboration**, **Group Chat Arena**, **Repo-Map code index** & **batch folder review**, native LaTeX math, syntax-highlighted inline code editor, 16:9 themed PPTX / DOCX / A4 PDF export, custom pixel desktop pet, bundled 14M offline Chinese streaming ASR, 4-channel bots, and dedicated Phone Control settings |
 | **License & Cost** | GPL-3.0, 100% free and open source; Android 12 (API 31)+ ARM64, rootless |
 
-> **v1.2.2 Highlights (2026-12-23)**: lands the **A+B dual-track architecture** — adds `generate_image` (text-to-image + `/images/edits` with default-direct HTML/SVG rendering) & `generate_video` (async MP4) with dedicated Keystore-backed settings pages; adds **Voice Call Mode** (`VoiceCallScreen` + `VoiceVadController` + offline Android `TextToSpeech` with automatic fallback from optional `/audio/speech` cloud voices); adds **`list_settings` / `update_setting`** (31 live settings with 3-tier safety gating); adds **`process_action`, `browser_action` (live WebView + JS/HTTP error capture), `github_pr` (with PR diff & CI runs)** and 6 compact extended tool domains (98 total tools). Known boundaries are listed in [10. Known Limits & Unverified](#10-known-limits--unverified).
+> **v1.3.0 Highlights (2026-12-23)**: milestone **A+B dual-track release** — free built-in rendering & offline speech work out of the box with zero API keys, while optional BYOK tracks (image gen/edits, async video gen, cloud `/audio/speech` TTS with automatic offline fallback) unlock upgraded quality; ships 98 native tools including in-chat settings control, `process_action`, `browser_action`, `github_pr`, and 6 compact extended domains. Known boundaries are listed in [10. Known Limits & Unverified](#10-known-limits--unverified).
 
 ---
 
@@ -164,11 +164,11 @@ flowchart TD
 
 ### 6.1 Install
 
-Download the APK from [Gitee Releases (default in China)](https://gitee.com/theohowie/heracles/releases/tag/v1.2.2) or [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.2.2). The current version is **v1.2.2** (2026-12-23):
+Download the APK from [Gitee Releases (default in China)](https://gitee.com/theohowie/heracles/releases/tag/v1.3.0) or [GitHub Releases](https://github.com/theohowie/Heracles/releases/tag/v1.3.0). The current version is **v1.3.0** (2026-12-23):
 
-- Gitee direct link: [`Heracles-v1.2.2-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.2.2/Heracles-v1.2.2-arm64.apk) · **54.3 MiB** (56,910,448 bytes) · `versionCode 62` · **arm64-v8a only**
-- GitHub direct link: [`Heracles-v1.2.2-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.2.2/Heracles-v1.2.2-arm64.apk)
-- Checksum: `sha256 = 77363a239bdda18b08710f903f6777e97e6a5f269b47f88ac16cf93dc59b90d0`
+- Gitee direct link: [`Heracles-v1.3.0-arm64.apk`](https://gitee.com/theohowie/heracles/releases/download/v1.3.0/Heracles-v1.3.0-arm64.apk) · **54.3 MiB** (56,910,463 bytes) · `versionCode 63` · **arm64-v8a only**
+- GitHub direct link: [`Heracles-v1.3.0-arm64.apk`](https://github.com/theohowie/Heracles/releases/download/v1.3.0/Heracles-v1.3.0-arm64.apk)
+- Checksum: `sha256 = a918df5c87a7076103987725e605d043f9f2bd9df5ea3453c148eba431af0545`
 - In-app updates: Go to `Settings → About Heracles` to open the website or check for updates; the app also checks Gitee on startup.
 
 Requires **Android 12 (API 31)+** and **ARM64 (`arm64-v8a`)**. Signed with the release key (`CN=Heracles`); uninstall early debug-signed builds before upgrading.
@@ -202,7 +202,7 @@ flutter build apk --release --target-platform android-arm64
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
-**v1.2.2 Release Gate (verified 2026-12-23)**: `backend` `dart analyze` clean & tool tests passing (98 tools / ≤ 39,000 chars); `app` `flutter analyze` & targeted tests passing; real device `e35e48c6` launch clean (0 crashes / 0 Flutter overflows); `flutter build apk --release --target-platform android-arm64` (`1.2.2+62`) succeeded (56,910,448 B / 54.3 MiB, SHA-256 `77363a239bdda18b08710f903f6777e97e6a5f269b47f88ac16cf93dc59b90d0`).
+**v1.3.0 Release Gate (verified 2026-12-23)**: `backend` `dart analyze` clean & tool tests passing (98 tools / ≤ 39,000 chars); `app` `flutter analyze` & targeted tests passing; real device `e35e48c6` launch clean (0 crashes / 0 Flutter overflows); `flutter build apk --release --target-platform android-arm64` (`1.3.0+63`) succeeded (56,910,463 B / 54.3 MiB, SHA-256 `a918df5c87a7076103987725e605d043f9f2bd9df5ea3453c148eba431af0545`).
 
 ---
 
