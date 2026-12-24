@@ -1,7 +1,8 @@
 export const SITE_ORIGIN = 'https://theohowie.github.io/Heracles';
 export const VERSION = 'v1.3.0';
 export const VERSION_CODE = '61';
-export const RELEASE_DATE = '2026-12-22';
+export const RELEASE_DATE = '2026-12-23';
+export const UPDATED_DATE = '2026-12-24';
 export const APK_SIZE = '54.3 MiB';
 export const APK_SHA256 = 'a918df5c87a7076103987725e605d043f9f2bd9df5ea3453c148eba431af0545';
 export const GITHUB_REPO = 'https://github.com/theohowie/Heracles';
@@ -87,7 +88,7 @@ export function renderSubpage({
       description,
       inLanguage: lang,
       isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
-      dateModified: RELEASE_DATE,
+      dateModified: UPDATED_DATE,
     },
   ];
 

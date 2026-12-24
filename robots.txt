@@ -4,6 +4,7 @@
 #   - Allow documented search & AI search/retrieval crawlers to access public pages.
 #   - Explicitly separate OpenAI search (OAI-SearchBot / ChatGPT-User) from training (GPTBot).
 #   - Explicitly disallow AI model training crawlers per maintainer content policy.
+#   - Bytespider (Doubao/Toutiao retrieval) and YisouSpider (Quark) are allowed for AI search citation (maintainer decision, 2026-12-24).
 #   - Block internal Vite build source directory (/_source/) from all crawlers.
 
 # === Traditional & AI Search / Retrieval Crawlers (Allowed) ===
@@ -67,6 +68,16 @@ Allow: /
 Disallow: /_source/
 Disallow: /Heracles/_source/
 
+User-agent: Bytespider
+Allow: /
+Disallow: /_source/
+Disallow: /Heracles/_source/
+
+User-agent: YisouSpider
+Allow: /
+Disallow: /_source/
+Disallow: /Heracles/_source/
+
 # === AI Model Training Crawlers (Disallowed by Maintainer Policy) ===
 User-agent: GPTBot
 Disallow: /
@@ -83,8 +94,6 @@ Disallow: /
 User-agent: anthropic-ai
 Disallow: /
 
-User-agent: Bytespider
-Disallow: /
 
 User-agent: CCBot
 Disallow: /

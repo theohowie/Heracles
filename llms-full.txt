@@ -1,12 +1,12 @@
 # Heracles — Full Technical Documentation Export
 
-> Generated from verified repository and website sources on 2026-12-22 for Heracles v1.3.0 (1.3.0+61).
+> Generated from verified repository and website sources on 2026-12-24 for Heracles v1.3.0 (1.3.0+63).
 
 ---
 
 # Heracles — Overview
 
-> Updated: 2026-12-22 | Version: v1.3.0 (1.3.0+61) | License: GPL-3.0
+> Updated: 2026-12-24 | Version: v1.3.0 (1.3.0+63) | License: GPL-3.0
 > Canonical Website: https://theohowie.github.io/Heracles/ | GitHub: https://github.com/theohowie/Heracles
 
 ## Canonical Definition
@@ -21,10 +21,10 @@ Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android AI 智能体�
 - **Maintainer**: theohowie (https://github.com/theohowie)
 - **Package ID**: `com.theohowie.heracles`
 - **License**: GNU General Public License v3.0 (GPL-3.0)
-- **Current Stable Release**: v1.3.0 (`1.3.0+61`, 2026-12-22, 54.3 MiB)
+- **Current Stable Release**: v1.3.0 (`1.3.0+63`, 2026-12-23, 54.3 MiB)
 - **APK SHA-256**: `a918df5c87a7076103987725e605d043f9f2bd9df5ea3453c148eba431af0545`
 - **Platform**: Android 12+ (`minSdk 31`, `compileSdk 37`), ARM64 (`arm64-v8a`), non-root
-- **Kernel & Tests**: Pure Dart kernel (`backend/`, zero Flutter imports), 59 kernel tools, 1,033 unit tests passing
+- **Kernel & Tests**: Pure Dart kernel (`backend/`, zero Flutter imports), 98 tools in total (59 kernel tools), 1,030 unit tests passing
 - **Native Android Bridge**: 51 Kotlin files (`app/android/`)
 - **Model Connection**: BYOK (DeepSeek, Qwen, OpenAI-compatible, Anthropic, Responses, or user-hosted LAN/Tailscale endpoints)
 
@@ -44,14 +44,14 @@ Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android AI 智能体�
 
 # Heracles — Architecture
 
-> Updated: 2026-12-22 | Version: v1.3.0 (1.3.0+61) | License: GPL-3.0
+> Updated: 2026-12-24 | Version: v1.3.0 (1.3.0+63) | License: GPL-3.0
 > Canonical Website: https://theohowie.github.io/Heracles/ | GitHub: https://github.com/theohowie/Heracles
 
 ## Four-Layer Design
 
 1. **Flutter Adaptive UI (`app/lib/screens`: 19, `widgets`: 56)**: Mobile drawer layout (<600dp) and tablet 3-pane adaptive workbench, 5 themes (B&W, Minimal Mode, Mist, Aurora, Vitality), inline interactive terminal, and syntax-highlighted code editor.
 2. **Host Services (`app/lib/services`: 47)**: `AgentBridge`, `LocalAgent`, `SessionStore` (append-only `.jsonl`), `SandboxService`, `AgentDocsService`, `VoiceStream`, `BotService`, `ConfigBackupService`.
-3. **Pure Dart Kernel (`backend/` + vendored MIT `core/`)**: `HeraclesAgent`, 59 kernel tools, tool allowlist + 3-state parameter gate (`Allow` / `NeedsApproval` / `Deny`), 3-tier context compaction (`micro` / `auto` / `full`), `RepoMap`, and multi-agent team orchestration. Zero `package:flutter/*` imports; 1,033 `dart test` passing.
+3. **Pure Dart Kernel (`backend/` + vendored MIT `core/`)**: `HeraclesAgent`, 59 kernel tools, tool allowlist + 3-state parameter gate (`Allow` / `NeedsApproval` / `Deny`), 3-tier context compaction (`micro` / `auto` / `full`), `RepoMap`, and multi-agent team orchestration. Zero `package:flutter/*` imports; 1,030 `dart test` passing.
 4. **Native Android Bridge (`app/android/.../kotlin`: 40 `.kt` files)**:
    - Files & Workspaces: `DeviceFs.kt`, `WorkspaceRegistry.kt`, `FolderPickerBridge.kt` (SAF grants + app-private workspace mounted at `/opt/ws-real`)
    - Local Dev Sandbox 2.0: `SandboxBridge.kt`, `EmbeddedTermuxRuntime.kt` (PRoot Alpine Linux ~9 MB offline + embedded Termux bootstrap at `/data/data/com.termux/files/usr`)
@@ -77,7 +77,7 @@ Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android AI 智能体�
 
 # Heracles — Verified Features
 
-> Updated: 2026-12-22 | Version: v1.3.0 (1.3.0+61) | License: GPL-3.0
+> Updated: 2026-12-24 | Version: v1.3.0 (1.3.0+63) | License: GPL-3.0
 > Canonical Website: https://theohowie.github.io/Heracles/ | GitHub: https://github.com/theohowie/Heracles
 
 ## Core Capabilities (v1.3.0)
@@ -111,15 +111,15 @@ Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android AI 智能体�
 - **Release Artifact**: `Heracles-v1.3.0-arm64.apk`, 54.3 MiB, SHA-256 `a918df5c87a7076103987725e605d043f9f2bd9df5ea3453c148eba431af0545`.
 - **Network Security**: Public cleartext HTTP disabled (`cleartextTrafficPermitted="false"`); local/LAN/Tailscale (`127.0.0.1`, `localhost`, `10.0.2.2`, `*.local`, `*.lan`, `*.home.arpa`, `*.ts.net`) permitted; trusts system and user CAs.
 - **Key Storage**: Android Keystore only; transmitted only in request headers; redacted from logs and errors.
-- **Approval Guardrails**: Strict 59-tool allowlist + 3-state parameter gate (`Allow` / `NeedsApproval` / `Deny`) + fail-closed execution.
+- **Approval Guardrails**: Strict tool allowlist (98 tools, 59 kernel tools) + 3-state parameter gate (`Allow` / `NeedsApproval` / `Deny`) + fail-closed execution.
 - **Sandbox Boundary**: Sandbox 2.0 (PRoot) provides user-space filesystem isolation and snapshot rollback, NOT kernel namespace/cgroup/seccomp isolation for hostile binaries.
-- **Verification Gate (2026-12-22)**: `backend/` `dart analyze` clean, 1,033 `dart test` passing; `app/` `flutter analyze` clean; release ARM64 APK build verified.
+- **Verification Gate (2026-12-23)**: `backend/` `dart analyze` clean, 1,030 `dart test` passing; `app/` `flutter analyze` clean; release ARM64 APK build verified.
 
 ---
 
 # Heracles — FAQ
 
-> Updated: 2026-12-22 | Version: v1.3.0 (1.3.0+61) | License: GPL-3.0
+> Updated: 2026-12-24 | Version: v1.3.0 (1.3.0+63) | License: GPL-3.0
 > Canonical Website: https://theohowie.github.io/Heracles/ | GitHub: https://github.com/theohowie/Heracles
 
 ## Q: What is Heracles?
@@ -136,6 +136,21 @@ No. Chat LLMs run via cloud or self-hosted endpoints (BYOK). Only the bundled 14
 
 ## Q: How are API keys and permissions secured?
 API keys stay in Android Keystore and request headers only; public cleartext HTTP is disabled; all tool calls pass through a strict allowlist and three-state parameter gate (`Allow` / `NeedsApproval` / `Deny`).
+
+## Q: How is Heracles different from Termux?
+Termux is a terminal emulator giving you a Linux shell on Android. Heracles is an AI agent that uses a Linux environment for you: Sandbox 2.0 embeds a Termux toolchain (PRoot + Alpine + embedded Termux), with a pure Dart agent kernel, 98 built-in tools, multi-agent collaboration, and approval gates on top.
+
+## Q: Can I run Claude Code or Codex on my phone?
+Claude Code and Codex are desktop/server agents and do not officially run on Android. Heracles is an independent open-source project bringing a similar agent loop natively to Android via BYOK; it is not affiliated with Anthropic or OpenAI.
+
+## Q: Which LLM models are supported?
+BYOK with built-in DeepSeek and Qwen presets; OpenAI-compatible, Anthropic (native thinking effort mapping), and Responses protocols; plus self-hosted LAN/Tailscale endpoints. No developer relay server or markup.
+
+## Q: How does rootless Linux work (PRoot)?
+PRoot intercepts system calls via ptrace in user space and rewrites paths, so Alpine Linux plus an embedded Termux toolchain run inside the app sandbox without root or unlocking. Trade-offs: I/O overhead and no kernel-level isolation.
+
+## Q: Are API keys uploaded to a server?
+No. Keys stay in the Android Keystore, are sent only in request headers to your configured provider, and are redacted from logs and errors.
 
 ## Q: Where do I download Heracles?
 - GitHub Releases: https://github.com/theohowie/Heracles/releases/tag/v1.3.0

@@ -6,6 +6,7 @@ import {
   SITE_ORIGIN,
   VERSION,
   RELEASE_DATE,
+  UPDATED_DATE,
   GITHUB_REPO,
   GITEE_REPO,
   GITHUB_APK,
@@ -67,7 +68,7 @@ function generateEnglishHomeSource() {
           operatingSystem: 'Android 12+ (API 31, ARM64, Non-Root)',
           softwareVersion: VERSION.replace(/^v/, ''),
           datePublished: RELEASE_DATE,
-          dateModified: RELEASE_DATE,
+          dateModified: UPDATED_DATE,
           inLanguage: ['en', 'zh-CN'],
           isAccessibleForFree: true,
           license: 'https://www.gnu.org/licenses/gpl-3.0.html',
@@ -86,7 +87,7 @@ function generateEnglishHomeSource() {
             'Heracles is an open-source Android AI Agent that brings AI-powered coding, automation, local development, and intelligent mobile workflows to your Android device.',
           offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
           featureList: [
-            'Pure Dart Agent Kernel (59 kernel tools, 1,033 unit tests)',
+            '98 built-in tools (59 kernel tools) with Pure Dart Agent Kernel, 1,030 unit tests',
             'Non-Root Sandbox 2.0 (PRoot + Alpine Linux + Embedded Termux)',
             'Android Automation via Accessibility Service, Shizuku & Wireless ADB',
             'BYOK Cloud LLM Support (DeepSeek, Qwen, OpenAI-compatible, Anthropic, Responses)',
@@ -386,7 +387,7 @@ ${entries
     <xhtml:link rel="alternate" hreflang="en" href="${e.en}" />
 ${e.zh ? `    <xhtml:link rel="alternate" hreflang="zh-CN" href="${e.zh}" />
 ` : ''}    <xhtml:link rel="alternate" hreflang="x-default" href="${e.en}" />
-    <lastmod>${RELEASE_DATE}</lastmod>
+    <lastmod>${UPDATED_DATE}</lastmod>
     <changefreq>${e.changefreq}</changefreq>
     <priority>${e.priority}</priority>
   </url>`

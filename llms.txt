@@ -2,13 +2,13 @@
 
 > Heracles is an open-source (GPL-3.0) Android AI Agent and mobile development environment designed to bring AI-powered coding, device automation, and intelligent workflows directly to Android devices.
 >
-> Updated: 2026-12-22 | Latest Stable Release: v1.3.0 (1.3.0+61, ARM64, Android 12+, non-root) | License: GPL-3.0
+> Updated: 2026-12-24 | Latest Stable Release: v1.3.0 (1.3.0+63, ARM64, Android 12+, non-root) | License: GPL-3.0
 
 ## Official Knowledge Base (HTML)
 - [Homepage](https://theohowie.github.io/Heracles/): Interactive overview, screenshots, and quick start
 - [About & Entity Identity](https://theohowie.github.io/Heracles/about/): Canonical product definition, maintainer, license, and verified scope
-- [Architecture](https://theohowie.github.io/Heracles/architecture/): Pure Dart kernel (59 tools, 1,033 tests), 51 Kotlin bridge files, Accessibility, ADB, and Sandbox 2.0
-- [Features](https://theohowie.github.io/Heracles/features/): Verified AI coding, Android automation, BYOK multi-model, offline voice, and 59-tool inventory
+- [Architecture](https://theohowie.github.io/Heracles/architecture/): Pure Dart kernel (98 tools incl. 59 kernel tools, 1,030 tests), 51 Kotlin bridge files, Accessibility, ADB, and Sandbox 2.0
+- [Features](https://theohowie.github.io/Heracles/features/): Verified AI coding, Android automation, BYOK multi-model, offline voice, and 98-tool inventory (59 kernel tools)
 - [Documentation & Quick Start](https://theohowie.github.io/Heracles/docs/): Installation, SHA-256 verification, BYOK setup, and source build commands
 - [Compatibility & Limits](https://theohowie.github.io/Heracles/compatibility/): Android 12+ ARM64 specs, permissions, verification evidence, and known limits
 - [Security Model](https://theohowie.github.io/Heracles/security/): Android Keystore, network_security_config, fail-closed approvals, and PRoot boundary

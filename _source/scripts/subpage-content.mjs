@@ -325,7 +325,7 @@ export function buildAllSubpages() {
       navKey: 'architecture',
       title: 'Architecture - Heracles Android AI Agent Runtime & Guardrails',
       description:
-        'Deep dive into Heracles Android AI Agent architecture: pure Dart agent kernel (1,033 unit tests), 51 Kotlin native bridges, PRoot + Termux Sandbox 2.0, append-only JSONL sessions, and fail-closed security boundaries.',
+        'Deep dive into Heracles Android AI Agent architecture: pure Dart agent kernel (1,030 unit tests), 51 Kotlin native bridges, PRoot + Termux Sandbox 2.0, append-only JSONL sessions, and fail-closed security boundaries.',
       eyebrow: 'SYSTEM ARCHITECTURE · 4-LAYER DESIGN',
       h1: 'Android AI Agent Architecture & Runtime',
       lead: 'Heracles separates UI, agent orchestration, and Android OS bridges into four strict layers so safety, prompt-cache stability, and testability are guaranteed by architecture rather than prompt luck.',
@@ -364,7 +364,7 @@ export function buildAllSubpages() {
               <tr>
                 <td><strong>3. Pure Dart Kernel</strong></td>
                 <td class="mono">backend/ (heracles_backend)</td>
-                <td>Zero Flutter or Android imports. Houses <code>HeraclesAgent</code>, <strong>59 kernel tools</strong>, 3-stage compaction, <code>RepoMap</code>, and three-state guardrails. Verified by <strong>1,033 passing pure Dart unit tests</strong>.</td>
+                <td>Zero Flutter or Android imports. Houses <code>HeraclesAgent</code>, <strong>59 kernel tools</strong>, 3-stage compaction, <code>RepoMap</code>, and three-state guardrails. Verified by <strong>1,030 passing pure Dart unit tests</strong>.</td>
               </tr>
               <tr>
                 <td><strong>4. Native Android Bridge</strong></td>
@@ -422,7 +422,7 @@ export function buildAllSubpages() {
       navKey: 'architecture',
       title: '系统架构 - Heracles 纯 Dart 内核、沙箱 2.0 与安全边界',
       description:
-        '深入解析 Heracles Android AI 智能体四层架构：纯 Dart 内核（1,033 项单测、59 个内核工具）、51 个 Kotlin 原生桥接文件、PRoot + 内嵌 Termux 沙箱路由与故障闭锁安全边界。',
+        '深入解析 Heracles Android AI 智能体四层架构：纯 Dart 内核（1,030 项单测、59 个内核工具）、51 个 Kotlin 原生桥接文件、PRoot + 内嵌 Termux 沙箱路由与故障闭锁安全边界。',
       eyebrow: '系统架构 · 四层工程设计',
       h1: 'Heracles Android AI 智能体架构与运行时',
       lead: 'Heracles 将界面层、宿主服务层、纯 Dart 智能体内核与 Kotlin 设备桥严格解耦，用架构级门禁而非提示词约束来保障端侧执行可靠性。',
@@ -461,7 +461,7 @@ export function buildAllSubpages() {
               <tr>
                 <td><strong>3. 纯 Dart 内核</strong></td>
                 <td class="mono">backend/ (heracles_backend)</td>
-                <td>零 Flutter / Android 依赖，集中实现 <code>HeraclesAgent</code>、<strong>59 个内核工具</strong>、三步压缩流水线、<code>RepoMap</code> 与三态门禁，由 <strong>1,033 项纯 Dart 单元测试</strong>持续回归。</td>
+                <td>零 Flutter / Android 依赖，集中实现 <code>HeraclesAgent</code>、<strong>59 个内核工具</strong>、三步压缩流水线、<code>RepoMap</code> 与三态门禁，由 <strong>1,030 项纯 Dart 单元测试</strong>持续回归。</td>
               </tr>
               <tr>
                 <td><strong>4. Kotlin 原生桥</strong></td>
@@ -694,7 +694,7 @@ export function buildAllSubpages() {
       const enFaqs = [
         {
           q: 'What is Heracles?',
-          a: 'Heracles is an open-source (GPL-3.0), rootless Android AI Agent and mobile development environment. It brings a full agent loop (plan → tool call → approval → execute → verify) directly to Android phones and tablets, powered by a pure Dart kernel (59 tools, 1,033 unit tests), 51 Kotlin native bridge files, and Sandbox 2.0 (PRoot + Alpine + embedded Termux).',
+          a: 'Heracles is an open-source (GPL-3.0), rootless Android AI Agent and mobile development environment. It brings a full agent loop (plan → tool call → approval → execute → verify) directly to Android phones and tablets, powered by a 98 built-in tools and a pure Dart kernel (59 kernel tools, 1,030 unit tests), 51 Kotlin native bridge files, and Sandbox 2.0 (PRoot + Alpine + embedded Termux).',
         },
         {
           q: 'Is Heracles open source and free?',
@@ -719,6 +719,26 @@ export function buildAllSubpages() {
         {
           q: 'How can I connect my own LLM API?',
           a: 'Open Settings → Models → Add. You can use built-in DeepSeek and Qwen presets or configure any custom provider with your own Base URL, model ID, and API key across OpenAI-compatible, Anthropic, and Responses protocols. API keys are stored only in Android Keystore and sent directly in request headers.',
+        },
+        {
+          q: 'How is Heracles different from Termux?',
+          a: 'Termux is a terminal emulator that gives you a Linux shell on Android. Heracles is an AI agent that can use a Linux environment for you: it embeds a Termux toolchain inside Sandbox 2.0 (PRoot + Alpine + embedded Termux), and adds a pure Dart agent kernel with 98 built-in tools, multi-agent collaboration, approval gates, and phone automation on top. If you want to type commands yourself, Termux is enough; if you want an agent to read code, edit files, and run commands on your phone, that is what Heracles adds.',
+        },
+        {
+          q: 'Can I run Claude Code or Codex on my phone? How does Heracles relate to them?',
+          a: 'Claude Code and Codex are desktop/server coding agents and do not officially run on Android phones. Heracles is an independent open-source project that brings a similar agent loop (plan, tool call, approval, execute, verify) natively to Android: you bring your own API key (BYOK) for Claude, GPT-compatible, DeepSeek, Qwen, or other models, and the agent runs on-device with a rootless Linux sandbox. It is not affiliated with Anthropic or OpenAI.',
+        },
+        {
+          q: 'Which LLM models does Heracles support? Can I use DeepSeek or Qwen?',
+          a: 'Yes. Heracles is BYOK (Bring Your Own Key) with built-in DeepSeek and Qwen presets, and supports OpenAI-compatible, Anthropic (including native thinking effort mapping), and Responses protocols, plus self-hosted endpoints on your LAN or Tailscale. You connect directly to the provider; there is no developer relay server or markup.',
+        },
+        {
+          q: 'How does Heracles run Linux without root? What is PRoot?',
+          a: 'PRoot is a user-space implementation of chroot and bind mounts: it intercepts system calls via ptrace and rewrites file paths, so a full Linux distribution (Alpine, plus an embedded Termux toolchain) can run inside the app sandbox without root, unlocking, or kernel changes. The trade-off is some I/O performance overhead and no kernel-level isolation, so Sandbox 2.0 is for development work, not for running hostile code.',
+        },
+        {
+          q: 'Are my API keys safe? Are they uploaded to a server?',
+          a: 'API keys are stored only in the Android Keystore on your phone and sent directly in request headers to the model provider you configured. Heracles has no developer relay server, keys are redacted from logs and errors, and public cleartext HTTP is disabled. All tool calls also pass a strict allowlist and a three-state approval gate (Allow / NeedsApproval / Deny).',
         },
         {
           q: 'How can I contribute to Heracles?',
@@ -776,7 +796,7 @@ export function buildAllSubpages() {
       const zhFaqs = [
         {
           q: 'Heracles 是什么？和普通手机 AI 聊天软件有什么区别？',
-          a: 'Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android 移动端 AI 编程与通用执行智能体。它不只是问答聊天窗，而是内置纯 Dart 智能体内核（59 个内核工具、1,033 项单测）、沙箱 2.0（PRoot + Alpine + 内嵌 Termux）、行级 Diff 修改、手机操控与三态审批门禁的完整端侧执行环境。',
+          a: 'Heracles 是一款开源免费（GPL-3.0）、免 Root 的 Android 移动端 AI 编程与通用执行智能体。它不只是问答聊天窗，而是内置 98 个工具与纯 Dart 智能体内核（59 个内核工具、1,030 项单测）、沙箱 2.0（PRoot + Alpine + 内嵌 Termux）、行级 Diff 修改、手机操控与三态审批门禁的完整端侧执行环境。',
         },
         {
           q: 'Heracles 是免费开源的吗？有没有中转抽成或订阅费？',
@@ -801,6 +821,26 @@ export function buildAllSubpages() {
         {
           q: '如何接入我自己的大模型 API？',
           a: '打开「设置 → 模型 → 添加」，可直接选用 DeepSeek、通义千问 Qwen 预设，或自定义第三方服务商的 Base URL、模型名称与 API Key，兼容 OpenAI、Anthropic 与 Responses 三轨协议。密钥仅存于 Android Keystore 与请求头中，不写入日志。',
+        },
+        {
+          q: 'Heracles 和 Termux 有什么区别？',
+          a: 'Termux 是终端模拟器，给你在安卓上一个 Linux 命令行；Heracles 是能替你用这个 Linux 环境的 AI 智能体：沙箱 2.0（PRoot + Alpine + 内嵌 Termux）里就带了 Termux 工具链，上面还有纯 Dart 智能体内核、98 个内置工具、多智能体协作、三态审批门禁和手机自动化。想自己敲命令，Termux 就够；想让 Agent 在手机上读代码、改文件、跑命令，就是 Heracles 多出来的部分。',
+        },
+        {
+          q: '手机上能跑 Claude Code / Codex 吗？Heracles 和它们是什么关系？',
+          a: 'Claude Code 和 Codex 是桌面/服务器端的编程 Agent，官方不支持在安卓手机上运行。Heracles 是独立的开源项目，把类似的 Agent 闭环（规划 → 工具调用 → 审批 → 执行 → 验证）原生带到安卓：你自带 API Key（BYOK）接入 Claude、GPT 兼容接口、DeepSeek、通义千问等模型，Agent 在手机本地配合免 Root Linux 沙箱运行。Heracles 与 Anthropic、OpenAI 无隶属关系。',
+        },
+        {
+          q: 'Heracles 支持哪些大模型？DeepSeek、通义千问能用吗？',
+          a: '能。Heracles 采用 BYOK（自带密钥），内置 DeepSeek 与通义千问 Qwen 预设，兼容 OpenAI、Anthropic（含原生思考档位映射）与 Responses 三轨协议，也支持局域网 / Tailscale 自建接口。手机直连模型服务商，没有开发者中转服务器，也没有抽成。',
+        },
+        {
+          q: '免 Root 怎么在手机上跑 Linux？PRoot 是什么原理？',
+          a: 'PRoot 是用户态实现的 chroot 与 bind mount：它通过 ptrace 拦截系统调用并重写文件路径，让完整的 Linux 发行版（Alpine + 内嵌 Termux 工具链）跑在 App 沙箱里，不需要 Root、不用解锁、不改内核。代价是 I/O 密集场景有一定性能损耗，且没有内核级隔离，所以沙箱 2.0 适合开发作业，不适合运行恶意代码。',
+        },
+        {
+          q: 'API Key 安全吗？会不会上传到服务器？',
+          a: 'API Key 只存放在手机的 Android Keystore 中，只在请求头里直连你配置的模型服务商。Heracles 没有开发者中转服务器，密钥会从日志和报错中脱敏，公网明文 HTTP 被禁用。所有工具调用还受白名单与三态审批门禁（允许 / 需审批 / 拒绝）约束。',
         },
         {
           q: '如何参与开源贡献或反馈问题？',
@@ -883,12 +923,12 @@ export function buildAllSubpages() {
           enFixes: [
             'Optimized long-thinking and high-speed token streaming rendering to reduce scroll and typing jank.',
             'Fixed lingering decision-mode icon after disabling JEV mode and sidebar back-gesture accidental exits.',
-            'Verified 1,033 项 backend pure Dart unit tests and live-key Anthropic thinking effort wire mapping.',
+            'Verified 1,030 项 backend pure Dart unit tests and live-key Anthropic thinking effort wire mapping.',
           ],
           zhFixes: [
             '优化长思考与高速流式吐字渲染，显著减轻滑动与打字卡顿。',
             '修复关闭决策模式后左上角入口残留及侧滑返回误退应用问题。',
-            '通过 1,033 项纯 Dart 内核单测及真 Key Anthropic 思考档位 wire 验证。',
+            '通过 1,030 项纯 Dart 内核单测及真 Key Anthropic 思考档位 wire 验证。',
           ],
           compatEn: 'ARM64-only signed release (CN=Heracles, 54.3 MiB). Dedicated APK repack tools hidden by default (manual shell build remains available).',
           compatZh: '仅限 ARM64 正式签名包（CN=Heracles，54.3 MiB）。APK 逆向五件套默认隐藏（沙箱内仍可用命令构建签名）。',

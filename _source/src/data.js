@@ -37,7 +37,7 @@ export const I18N = {
         '通过 BYOK 直连 DeepSeek、Qwen 及任意 OpenAI 兼容大模型，结合端侧 沙箱 2.0（PRoot + Alpine + 内嵌 Termux）、51 个 Kotlin 原生桥接文件与内置 14M 离线中文流式语音模型，在手机上即可完成代码审阅、原地改文件与命令执行。',
         'v1.3.0 推出全新「自定义模式」（会话内自然语言定制 + 附录 A 声明式渲染引擎 + 试用卡片隔离试算 + 动态侧边栏挂载 + 隐藏语音入口与变更撤销）、工作区原生文件分享与 A4 PDF 导出、120 Hz 流式缓冲性能优化以及精准计费账本。',
       ],
-      badges: ['v1.3.0+63', '54.3 MiB ARM64', '免 Root 沙箱', '1,033 项内核单测', 'BYOK 云端大模型'],
+      badges: ['v1.3.0+63', '54.3 MiB ARM64', '免 Root 沙箱', '1,030 项内核单测', 'BYOK 云端大模型'],
     },
     features: {
       title: '精选界面',
@@ -163,7 +163,7 @@ export const I18N = {
         'Connect directly to DeepSeek, Qwen, or any OpenAI-compatible provider via BYOK. Paired with a non-root Sandbox 2.0 (PRoot + Alpine + embedded Termux), 51 Kotlin native bridge files, and a bundled 14M offline streaming speech model, you can review code, patch files, and run commands anywhere.',
         'v1.3.0 introduces natural-language Custom Mode (Appendix A declarative renderer, inline isolated Trial Cards, dynamic sidebar mounting, real voice-button hide/restore, undoable change log & rollback), native Android file sharing & A4 PDF export, 120 Hz streaming buffer optimizations, and accurate billing ledger accounting.',
       ],
-      badges: ['v1.3.0+63', '54.3 MiB ARM64', 'Non-Root Sandbox', '1,033 Kernel Tests', 'BYOK Cloud API'],
+      badges: ['v1.3.0+63', '54.3 MiB ARM64', 'Non-Root Sandbox', '1,030 Kernel Tests', 'BYOK Cloud API'],
     },
     features: {
       title: 'FEATURED SCREENS',
@@ -458,10 +458,10 @@ export const BENTO_FEATURES = [
     span: 3,
     title: { zh: '纯 Dart 内核 + Flutter 前端', en: 'Pure Dart Kernel + Flutter UI' },
     desc: {
-      zh: 'backend/ 是纯 Dart 包，1,033 项单测不依赖 Flutter 与 Android；设备能力由 Kotlin 桥提供，界面层是 Flutter。',
-      en: 'backend/ is a pure Dart package running 1,033 unit tests without Flutter or Android; device bridges live in Kotlin and UI in Flutter.',
+      zh: 'backend/ 是纯 Dart 包，1,030 项单测不依赖 Flutter 与 Android；设备能力由 Kotlin 桥提供，界面层是 Flutter。',
+      en: 'backend/ is a pure Dart package running 1,030 unit tests without Flutter or Android; device bridges live in Kotlin and UI in Flutter.',
     },
-    spec: { zh: 'backend/ 1,033 项 dart test', en: '1,033 Pure Dart Tests' },
+    spec: { zh: 'backend/ 1,030 项 dart test', en: '1,030 Pure Dart Tests' },
   },
   {
     span: 3,
@@ -678,9 +678,9 @@ export const TOOLKIT_CARDS = [
     cat: 'KERNEL',
     tone: 'dark',
     name: 'dart_tests',
-    sig: '1,033 passed · 0 warnings',
+    sig: '1,030 passed · 0 warnings',
     title: { zh: '纯 Dart 内核回归', en: 'Pure Dart Test Suite' },
-    desc: { zh: '无 Flutter 依赖，桌面端毫秒级验证', en: '1,033 unit tests decoupled from UI' },
+    desc: { zh: '无 Flutter 依赖，桌面端毫秒级验证', en: '1,030 unit tests decoupled from UI' },
   },
 ];
 
@@ -843,12 +843,12 @@ export const ARCHITECTURE_ROWS = [
       zh: [
         '严格 append-only 会话日志，最大化云端 Prompt Cache 命中率',
         '结构化工具调用协议与解析失败零猜测原则',
-        '1,033 项纯 Dart 单元测试持续回归，dart analyze 零告警',
+        '1,030 项纯 Dart 单元测试持续回归，dart analyze 零告警',
       ],
       en: [
         'Strict append-only session logs maximize cloud prompt cache hit rates.',
         'Constrained tool schemas with zero-guessing parse failure handling.',
-        '1,033 pure Dart unit tests passing continuously with zero static analysis warnings.',
+        '1,030 pure Dart unit tests passing continuously with zero static analysis warnings.',
       ],
     },
     tech: ['Dart 3.12', 'dart_agent_core', 'Dio', 'Append-Only Context', 'Contract Constants'],
@@ -993,8 +993,8 @@ export const STATUS_RUNS = [
     date: '2026-12-23',
     tag: { zh: '单测', en: 'Tests' },
     text: {
-      zh: 'backend dart test 1,033 项 · dart analyze / flutter analyze 零告警 · 字号铁律与平板回归 14/14 全绿',
-      en: 'backend dart test 1,033 passing · dart/flutter analyze clean · typography & tablet regression 14/14 passed',
+      zh: 'backend dart test 1,030 项 · dart analyze / flutter analyze 零告警 · 字号铁律与平板回归 14/14 全绿',
+      en: 'backend dart test 1,030 passing · dart/flutter analyze clean · typography & tablet regression 14/14 passed',
     },
   },
   {
@@ -1026,7 +1026,7 @@ export const STATUS_WORKS = [
   { zh: '持久目录/环境变量终端 + Ctrl+C 中断 + 手机快捷符号栏；自动化 5 段 Cron 与外部 Intent 触发', en: 'Persistent CWD/env terminal with Ctrl+C & mobile keybar; 5-field Cron & external Intent automation' },
   { zh: '多通道机器人（飞书 / QQ 官方 v2 / 微信 ClawBot / OneBot 11）与 MCP 真实 JSON-RPC 探活', en: 'Multi-channel bots (Feishu / QQ v2 / WeChat ClawBot / OneBot 11) & real MCP JSON-RPC probing' },
   { zh: '内置 14M 离线中文流式语音（断网可用）、待办/提问/审批/切档四面板与多智能体团队协作', en: 'Bundled 14M offline streaming ASR, Todo/Ask/Approval/Mode panels & multi-agent team collaboration' },
-  { zh: '内核 1,033 项 backend 纯 Dart 单测全绿，dart analyze / flutter analyze 零问题', en: '1,033 backend pure Dart unit tests passing; dart analyze / flutter analyze clean' },
+  { zh: '内核 1,030 项 backend 纯 Dart 单测全绿，dart analyze / flutter analyze 零问题', en: '1,030 backend pure Dart unit tests passing; dart analyze / flutter analyze clean' },
 ];
 
 export const STATUS_LIMITS = [
@@ -1035,7 +1035,7 @@ export const STATUS_LIMITS = [
   { zh: 'APK 专用构建/逆向五件套（build_apk / apk_*）已在 v1.3.0 默认隐藏，沙箱内仍可直接通过 shell 命令完成构建与签名', en: 'Dedicated APK build/repack toolset is hidden by default in v1.3.0 (manual shell build/sign remains available in sandbox)' },
   { zh: '记忆三作用域（私有 / 工作区 / 全局）：后端与单测完成，注入顺序端到端真机台账待补', en: '3-scope memory backend & tests complete; live-device injection-order audit pending' },
   { zh: '流式语音质量未做长句 / 强噪声 / 方言系统评测（更高精度可另下 SenseVoice）', en: 'Streaming ASR not yet benchmarked on noisy/dialect long speech' },
-  { zh: '测试门禁：已补齐 GitHub Actions CI（后端 1,033 单测 + flutter analyze + Debug APK）；部分历史 UI 测试文件仍在陆续收敛', en: 'CI gate active via GitHub Actions (1,033 backend tests + flutter analyze + Debug APK); legacy UI tests undergoing cleanup' },
+  { zh: '测试门禁：已补齐 GitHub Actions CI（后端 1,030 单测 + flutter analyze + Debug APK）；部分历史 UI 测试文件仍在陆续收敛', en: 'CI gate active via GitHub Actions (1,030 backend tests + flutter analyze + Debug APK); legacy UI tests undergoing cleanup' },
 ];
 
 export const BUILD_MANIFEST = [

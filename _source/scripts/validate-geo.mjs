@@ -122,7 +122,7 @@ for (const md of [
   'docs/faq.md',
 ]) {
   const txt = fs.readFileSync(path.join(root, md), 'utf8');
-  if (!txt.includes('v1.2.1') || !txt.includes('2026-12-22')) {
+  if (!txt.includes('v1.3.0') || !txt.includes('2026-12-24')) {
     errors.push(`Missing version/date in ${md}`);
   }
 }
